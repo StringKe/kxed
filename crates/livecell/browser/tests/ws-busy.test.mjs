@@ -83,9 +83,9 @@ test('a websocket command still busy after the bounded retries fails as a comman
 
 test('a websocket command busy again once the budget cannot cover another lock wait fails as a busy command error without moving to POST', async () => {
   const { browser, timers, socket } = await attached({ operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 })
-  const now = Date.now
+  const now = performance.now
   let clock = 1_000_000
-  Date.now = () => clock
+  performance.now = () => clock
   try {
     const pending = window.$kxed.send('save')
     const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
@@ -109,7 +109,7 @@ test('a websocket command busy again once the budget cannot cover another lock w
     assertConnectionKept(browser, socket)
     await failure
   } finally {
-    Date.now = now
+    performance.now = now
   }
 })
 

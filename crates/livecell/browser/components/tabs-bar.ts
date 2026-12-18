@@ -84,6 +84,7 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
   let root: HTMLElement
   let dispose: KxedDispose | null = null
   let edges: ScrollEdges | null = null
+  let painted = ''
   const key = () => root.dataset.kxedTabsKey || 'kxed-tabs'
   const go = (href: string) => {
     if (document.querySelector('[data-livecell-page]')) void kxed.navigate(href).catch(() => {})
@@ -102,6 +103,10 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
     if (!list) return
     const current = currentTab(root, window.location).path
     const home = homeTab(root)?.path
+    // 页面别处的 morph 也会走到这里；标签数据没变就不重建，保住用户的滚动位置与焦点。
+    const signature = JSON.stringify([self.tabs, current, home])
+    if (signature === painted && list.childElementCount > 0) return
+    painted = signature
     const rows = self.tabs.map((tab, index) => {
       const item = document.createElement('li')
       item.className = 'kxed-panel-tab'

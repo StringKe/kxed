@@ -36,6 +36,8 @@ function createPendingBackend() {
   let running = false
   const backend: AudioBackendAdapter = {
     play() {},
+    setMasterGain() {},
+    setTrackGain() {},
     isUnlocked: () => running,
     unlock() {
       attempts += 1

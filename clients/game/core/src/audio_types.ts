@@ -61,6 +61,7 @@ export interface PlayOptions {
 
 export interface AudioPlayRequest {
   track: AudioTrack
+  /** 调用方给的单声部音量（0 到 1），不含主音量、静音和分轨增益；增益由 `setMasterGain`、`setTrackGain` 推送，后端自行相乘。 */
   volume: number
   loop: boolean
   rate: number
@@ -71,8 +72,8 @@ export interface AudioBackendAdapter {
   play(id: string, request: AudioPlayRequest): void | string
   stop?(idOrHandle: string): void
   stopTrack?(track: AudioTrack): void
-  setTrackGain?(track: AudioTrack, gain: number): void
-  setMasterGain?(gain: number): void
+  setTrackGain(track: AudioTrack, gain: number): void
+  setMasterGain(gain: number): void
   suspend?(): void
   resume?(): void | boolean | Promise<void | boolean>
   isUnlocked?(): boolean

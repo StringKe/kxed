@@ -91,8 +91,8 @@ function unwrapLoadedMessages(raw: unknown): GameLocaleMessages | null {
 function interpolate(template: string, params?: Record<string, string | number>): string {
   if (!params) return template
   return template.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (match, name: string) => {
-    const value = params[name]
-    return value === undefined ? match : String(value)
+    // 只取自有属性：{constructor}、{toString} 不能取到原型上的函数。
+    return Object.hasOwn(params, name) && params[name] !== undefined ? String(params[name]) : match
   })
 }
 
@@ -159,9 +159,13 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
 
   if (shouldApplyDoc) applyDocumentLocale(doc, initialLocale, initialProfile)
 
+  // 从完整标签逐段去掉末尾子标签：zh-Hant-TW -> zh-Hant -> zh。
   const buildTargetTags = (normalized: string): string[] => {
-    const base = getBaseLocale(normalized)
-    return base !== normalized ? [normalized, base] : [normalized]
+    const tags = [normalized]
+    for (let i = normalized.lastIndexOf('-'); i > 0; i = tags[tags.length - 1]!.lastIndexOf('-')) {
+      tags.push(tags[tags.length - 1]!.slice(0, i))
+    }
+    return tags
   }
 
   const buildChain = (tag: string): string[] => {
@@ -171,16 +175,24 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
     return chain
   }
 
-  const loadTag = async (tag: string): Promise<{ tag: string; dict: GameLocaleMessages | null; error?: unknown }> => {
-    if (!options.loader || loadedFullTags.has(tag)) {
-      return { tag, dict: null }
-    }
-    try {
-      const loaded = unwrapLoadedMessages(await options.loader(tag))
-      return { tag, dict: loaded ? { ...loaded } : null }
-    } catch (error) {
-      return { tag, dict: null, error }
-    }
+  type LoadedTag = { tag: string; dict: GameLocaleMessages | null; error?: unknown }
+  // 同一标签的在途请求共用一个 Promise，避免创建时自动加载与紧接的 setLocale 重复请求。
+  const inflight = new Map<string, Promise<LoadedTag>>()
+  const loadTag = (tag: string): Promise<LoadedTag> => {
+    const loader = options.loader
+    if (!loader || loadedFullTags.has(tag)) return Promise.resolve({ tag, dict: null })
+    const pending = inflight.get(tag)
+    if (pending) return pending
+    const request = (async (): Promise<LoadedTag> => {
+      try {
+        const loaded = unwrapLoadedMessages(await loader(tag))
+        return { tag, dict: loaded ? { ...loaded } : null }
+      } catch (error) {
+        return { tag, dict: null, error }
+      }
+    })().finally(() => inflight.delete(tag))
+    inflight.set(tag, request)
+    return request
   }
 
   const lookup = (key: string): string | undefined => {
@@ -292,7 +304,10 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
   }
 
   if (options.loader && options.autoLoadInitial !== false) {
-    void setLocale(initialLocale, initialDir).catch(() => {})
+    // 加载失败也要结束 ready：t() 会回落到内置词条或 key，界面不应一直停在加载中。
+    void setLocale(initialLocale, initialDir).catch(() => {
+      if (!disposed) flush(() => signals.setReadySignal(true))
+    })
   }
 
   return {

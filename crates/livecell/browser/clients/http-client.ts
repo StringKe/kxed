@@ -89,9 +89,10 @@ export class HttpClient implements CommandTransportClient {
     this.assertOpen()
     const { controller, cleanup } = this.createController(init.signal, init.timeoutMs ?? this.options.timeoutMs)
     try {
-      const headers = await this.buildHeaders(init.headers, init.body !== undefined)
+      const url = this.resolveUrl(urlOrPath)
+      const headers = await this.buildHeaders(init.headers, init.body !== undefined, url)
       const body = this.serializeBody(init.body)
-      const response = await this.fetchImpl(this.resolveUrl(urlOrPath), {
+      const response = await this.fetchImpl(url, {
         method: init.method ?? 'GET',
         credentials: init.credentials ?? this.options.credentials ?? 'same-origin',
         headers,
@@ -136,8 +137,9 @@ export class HttpClient implements CommandTransportClient {
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
     try {
       this.assertOpen()
-      const headers = await this.buildHeaders({ accept: 'text/event-stream', ...options.headers }, body !== undefined)
-      const response = await this.fetchImpl(this.resolveUrl(urlOrPath), {
+      const url = this.resolveUrl(urlOrPath)
+      const headers = await this.buildHeaders({ accept: 'text/event-stream', ...options.headers }, body !== undefined, url)
+      const response = await this.fetchImpl(url, {
         method: options.method ?? 'POST',
         credentials: options.credentials ?? this.options.credentials ?? 'same-origin',
         headers,
@@ -193,11 +195,13 @@ export class HttpClient implements CommandTransportClient {
     return `${this.url.replace(/\/+$/, '')}/${urlOrPath.replace(/^\/+/, '')}`
   }
 
-  private async buildHeaders(extra?: HeaderMap, hasBody = false): Promise<HeaderMap> {
+  private async buildHeaders(extra: HeaderMap | undefined, hasBody: boolean, url: string): Promise<HeaderMap> {
     const base = await resolveHeaders(this.options.headers)
     const merged: HeaderMap = { ...base, ...extra }
     const csrf = typeof this.options.csrfToken === 'function' ? this.options.csrfToken() : this.options.csrfToken
-    if (csrf && !hasHeader(merged, this.csrfHeader)) merged[this.csrfHeader] = csrf
+    // CSRF 令牌只发给本站；绝对地址指向第三方时不能带出去。没有 location 的非浏览器环境里没有「本站」可比，照常附加。
+    const sameOrigin = typeof location === 'undefined' || new URL(url, location.href).origin === location.origin
+    if (csrf && sameOrigin && !hasHeader(merged, this.csrfHeader)) merged[this.csrfHeader] = csrf
     if (hasBody && !hasHeader(merged, 'content-type')) merged['content-type'] = 'application/json'
     return merged
   }

@@ -160,7 +160,7 @@ describe('SSR dehydration, codec & host transport', () => {
       },
     }
 
-    // 1. 同一 (tenant, viewer_id, build_id) 多处水合同步命中脱水缓存，零重复发 RPC
+    // 1. 首次水合同步命中脱水缓存，零发 RPC；脱水数据只消费一次
     const hydrated = createRoot((dispose) => ({
       dispose,
       q1: createRpcQuery<{ page: number }, { items: string[] }>({
@@ -172,19 +172,9 @@ describe('SSR dehydration, codec & host transport', () => {
         viewerId: 'user-1',
         buildId: 'build-100',
       }),
-      q2: createRpcQuery<{ page: number }, { items: string[] }>({
-        name: 'feed.list',
-        input,
-        transport,
-        dehydrationStore: store,
-        tenant: 'tenant-a',
-        viewerId: 'user-1',
-        buildId: 'build-100',
-      }),
     }))
 
     expect(hydrated.q1.data()).toEqual({ items: ['from-ssr'] })
-    expect(hydrated.q2.data()).toEqual({ items: ['from-ssr'] })
     expect(callSpy).toHaveBeenCalledTimes(0)
 
     hydrated.q1.mutate({ items: ['mutated'] })
@@ -196,6 +186,31 @@ describe('SSR dehydration, codec & host transport', () => {
     expect(seenOpts[0]?.serializedInput).toBe('{"page":1}')
     expect(hydrated.q1.data()).toEqual({ items: ['from-network'] })
     hydrated.dispose()
+
+    // 1b. 重新挂载的同名同参查询不得再读到首屏脱水数据（页面级 store 不过期）
+    clearClientDehydrationCache()
+    const store2 = readSsrDehydration(fakeDoc)!
+    const mount = () =>
+      createRoot((dispose) => ({
+        dispose,
+        q: createRpcQuery<{ page: number }, { items: string[] }>({
+          name: 'feed.list',
+          input,
+          transport,
+          dehydrationStore: store2,
+          tenant: 'tenant-a',
+          viewerId: 'user-1',
+          buildId: 'build-100',
+        }),
+      }))
+    const first = mount()
+    expect(first.q.data()).toEqual({ items: ['from-ssr'] })
+    first.dispose()
+    const callsBefore = callSpy.mock.calls.length
+    const second = mount()
+    expect(await resolve(() => second.q.data())).toEqual({ items: ['from-network'] })
+    expect(callSpy).toHaveBeenCalledTimes(callsBefore + 1)
+    second.dispose()
 
     // 2. 切换租户 tenant-b 时严禁复用 tenant-a 的脱水数据，必须重新请求网络
     const isolated = createRoot((dispose) => ({
@@ -211,7 +226,7 @@ describe('SSR dehydration, codec & host transport', () => {
       }),
     }))
     const value = await resolve(() => isolated.query.data())
-    expect(callSpy).toHaveBeenCalledTimes(2)
+    expect(callSpy).toHaveBeenCalledTimes(3)
     expect(value).toEqual({ items: ['from-network'] })
     isolated.dispose()
   })
@@ -344,6 +359,29 @@ describe('createRpcMutation & createRpcStream & ClientOnly', () => {
     expect(onAuthError).toHaveBeenCalledTimes(1)
 
     unmount()
+  })
+
+  it('createRpcStream 输入变化后重新订阅并清空旧输入的条目', async () => {
+    const host = document.createElement('div')
+    const [room, setRoom] = createSignal('A')
+    let handle!: ReturnType<typeof createRpcStream<string, string>>
+    const dispose = render(() => {
+      handle = createRpcStream<string, string>({
+        name: 'room.sub',
+        input: room,
+        stream: async function* (input, opts) {
+          yield `${input}-1`
+          await new Promise<void>((resolveWait) =>
+            opts.signal?.addEventListener('abort', () => resolveWait()),
+          )
+        },
+      })
+      return null
+    }, host)
+    await vi.waitFor(() => expect(handle.items()).toEqual(['A-1']))
+    setRoom('B')
+    await vi.waitFor(() => expect(handle.items()).toEqual(['B-1']))
+    dispose()
   })
 
   it('createRpcStream 在作用域清理时自动 Abort 并取消底层流', async () => {

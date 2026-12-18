@@ -95,6 +95,39 @@ describe('MasterClock', () => {
     clock.dispose()
   })
 
+  it('监听器抛错后仍排下一帧，时钟继续推进', () => {
+    const scheduler = new ManualScheduler()
+    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
+    let calls = 0
+    clock.subscribe(() => {
+      calls += 1
+      if (calls === 1) throw new Error('render failed')
+    })
+    clock.start()
+    scheduler.step(0)
+    expect(() => scheduler.step(16)).toThrow('render failed')
+    scheduler.step(16)
+    expect(calls).toBe(2)
+    clock.dispose()
+  })
+
+  it('一次长卡顿不会把画质档位直接降到 low', () => {
+    const scheduler = new ManualScheduler()
+    const clock = createMasterClock({
+      scheduler,
+      autoPauseOnHidden: false,
+      sampleWindow: 4,
+      lowFpsThreshold: 20,
+      mediumFpsThreshold: 50,
+    })
+    clock.start()
+    scheduler.step(0)
+    for (let i = 0; i < 3; i += 1) scheduler.step(16.6667)
+    scheduler.step(2000)
+    expect(clock.qualityTier()).toBe('medium')
+    clock.dispose()
+  })
+
   it('订阅 @kxed/solid PlatformAdapter 实现切后台自动挂起及低内存降级', () => {
     const scheduler = new ManualScheduler()
     let hidden = false

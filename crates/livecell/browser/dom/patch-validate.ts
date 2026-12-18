@@ -1,5 +1,5 @@
 import type { WireKeyedPatchOp, WireListKey, WirePatchOp } from '../protocol'
-import { ELEMENT_NODE, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { ELEMENT_NODE, isSafeAttrName, isSafeBoolProp, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE } from './patch-guards'
 import { createSlotScope, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, type BlockAnchor, type KeyedEntry, type SlotScope } from './patch-hydrate'
 
 interface SimulatedBlock {
@@ -159,7 +159,7 @@ export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: Wir
       const target = el as Element
       if (!isSafeAttrName(op.SetAttr.name)) return false
       const lowerName = op.SetAttr.name.toLowerCase()
-      if (URL_ATTRS.has(lowerName) && !isSafeUrl(op.SetAttr.value)) return false
+      if (isUrlAttr(target, lowerName) && !isSafeUrl(op.SetAttr.value)) return false
       if (isIllegalSimulatedFileValue(target, lowerName, op.SetAttr.value, state)) return false
       if (target.tagName === 'INPUT' && lowerName === 'type') {
         state.simulatedInputTypes.set(target, op.SetAttr.value.toLowerCase())

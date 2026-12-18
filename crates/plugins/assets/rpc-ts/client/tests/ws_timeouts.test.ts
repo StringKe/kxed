@@ -145,6 +145,7 @@ test('onSubscriptionState tracks subscribing -> active -> reconnecting -> active
   const states: WsSubscriptionStateEvent[] = []
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
+    reconnect: { baseMs: 1, maxMs: 2 },
     onSubscriptionState: (event) => states.push(event),
   })
 
@@ -159,10 +160,10 @@ test('onSubscriptionState tracks subscribing -> active -> reconnecting -> active
   assert.equal(first.done, false)
   assert.deepEqual(first.value, { kind: 'item', payload: 'p1', seq: 1 })
 
-  // 触发非终局断线，可靠订阅带 resume_from=1 重订
+  // 触发非终局断线，可靠订阅退避后带 resume_from=1 重订
   const nextPromise = stream.frames.next()
   opened[0].close(1006, 'drop')
-  await tick()
+  await tick(20)
   assert.equal(opened.length, 2)
   opened[1].open()
   await tick()
@@ -190,7 +191,7 @@ test('onSubscriptionState tracks subscribing -> active -> reconnecting -> active
   )
 })
 
-test('after dispose there are zero ghost sends from abort, first-frame timeout, late open, or new calls', async () => {
+test('after dispose there are zero ghost sends from abort, first-frame timeout, a late open event, or new calls', async () => {
   const { opened, socket } = sockets()
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
@@ -207,7 +208,8 @@ test('after dispose there are zero ghost sends from abort, first-frame timeout, 
   assert.equal(sentBeforeDispose, 1)
 
   transport.dispose('leave_table')
-  // dispose 之后无论触发取消、等待首帧超时、还是继续发起调用，发送计数增量必须为 0
+  // dispose 之后无论底层连接再报一次 open、触发取消、等待首帧超时、还是继续发起调用，发送计数增量必须为 0
+  opened[0].open()
   abortCtrl.abort()
   await assert.rejects(stream.frames.next(), (error: unknown) => isRpcError(error, DISPOSED))
   await assert.rejects(transport.call('table.after', {}, {}), (error: unknown) => isRpcError(error, DISPOSED))

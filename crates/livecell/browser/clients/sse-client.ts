@@ -20,6 +20,8 @@ export interface SseClientOptions {
   retry?: RetryPolicy
   fatalStatuses?: number[]
   minStableMs?: number
+  // 连接建立与每次读到数据之间允许的最长静默；休眠唤醒或代理不发关闭通知就断开时，read() 永不返回，只能靠它重连。
+  idleTimeoutMs?: number
   isHealthyEvent?: (event: SseEvent) => boolean
   now?: () => number
   fetch?: typeof globalThis.fetch
@@ -128,8 +130,20 @@ export class SseClient implements PushStreamClient<SseEvent> {
     const controller = new AbortController()
     this.controller = controller
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+    let idled = false
+    let idleTimer: ReturnType<typeof globalThis.setTimeout> | null = null
+    const armIdle = () => {
+      const idleMs = this.options.idleTimeoutMs
+      if (!idleMs) return
+      if (idleTimer !== null) this.clearTimer(idleTimer)
+      idleTimer = this.setTimer(() => {
+        idled = true
+        controller.abort(new DOMException('SSE stream idle', 'AbortError'))
+      }, idleMs)
+    }
 
     try {
+      armIdle()
       const baseHeaders = await resolveHeaders(this.options.headers)
       if (gen !== this.generation) return
       const headers: HeaderMap = { accept: 'text/event-stream', 'cache-control': 'no-cache', ...baseHeaders, ...this.headerOverrides }
@@ -181,6 +195,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
       while (gen === this.generation) {
         const { done, value } = await reader.read()
         if (done) break
+        armIdle()
         if (value && value.byteLength > 0) parser.feed(value)
       }
       if (gen !== this.generation || this.state() === 'closed') return
@@ -189,7 +204,9 @@ export class SseClient implements PushStreamClient<SseEvent> {
       if (receivedHealthy && this.now() - openedAt >= this.minStableMs) this.attempt = 0
       this.scheduleReconnect(gen, new Error('SSE stream ended'))
     } catch (error) {
-      if (gen !== this.generation || controller.signal.aborted) return
+      if (gen !== this.generation) return
+      if (idled) return this.scheduleReconnect(gen, new Error('SSE stream idle'))
+      if (controller.signal.aborted) return
       this.emitError(error)
       if (error instanceof SseHttpError && this.fatalStatuses.has(error.status)) {
         this.setState('closed')
@@ -197,6 +214,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
       }
       this.scheduleReconnect(gen, error)
     } finally {
+      if (idleTimer !== null) this.clearTimer(idleTimer)
       if (this.controller === controller) this.controller = null
       if (reader) {
         try {

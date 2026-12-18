@@ -320,8 +320,8 @@ export function updateSelectionStats(table: HTMLTableElement) {
     return
   }
   const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')
-  target.setAttribute('data-selected-count', String(selectedRows.length))
-  target.textContent = ''
+  // 先写进离屏容器再比对：aria-live 区域内容没变就不动，读屏器不会重复播报。
+  const next = document.createElement('div')
   const countSpan = document.createElement('span')
   countSpan.setAttribute('data-kxed-stats-count', '')
   const countStrong = document.createElement('strong')
@@ -331,7 +331,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
   } else {
     countSpan.append(countStrong, ' selected')
   }
-  target.append(countSpan)
+  next.append(countSpan)
   for (const [colIdx, entry] of sums.entries()) {
     const sumSpan = document.createElement('span')
     sumSpan.setAttribute('data-kxed-stats-sum', String(colIdx))
@@ -339,6 +339,8 @@ export function updateSelectionStats(table: HTMLTableElement) {
     valueStrong.textContent = formatNumber(entry.sum, entry.decimals)
     const prefix = isZh ? (entry.label ? `${entry.label}合计：` : '合计：') : entry.label ? `${entry.label} sum: ` : 'Sum: '
     sumSpan.append(prefix, valueStrong)
-    target.append(sumSpan)
+    next.append(sumSpan)
   }
+  target.setAttribute('data-selected-count', String(selectedRows.length))
+  if (target.innerHTML !== next.innerHTML) target.replaceChildren(...Array.from(next.childNodes))
 }

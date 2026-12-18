@@ -38,7 +38,7 @@ export default defineConfig({
 
 | `backend.mode` | 进程与代理 |
 | --- | --- |
-| `spawn`（默认） | 构建并启动后端，等 `/readyz` 就绪。构建失败时保留旧进程 |
+| `spawn`（默认） | 构建并启动后端，等 `/readyz` 就绪。构建失败时保留旧进程。后端二进制无法执行时给出错误提示，不会让开发服务器崩溃。停止或重启与进行中的启动竞态时，不遗留后端进程 |
 | `attach` | 连接 `backend.target` 或读取 `backend.addrFile`，适合已有服务。`vite preview` 也使用此模式 |
 | `off` | 不启动、不代理，只同步类型，适合 Tauri / Capacitor / 自研 WebView |
 
@@ -49,6 +49,7 @@ export default defineConfig({
 | 目标 | 选择 |
 | --- | --- |
 | 客户端类型 | `types.target` 默认 `web`，还支持 `tauri`、`capacitor`、`webview`、`nsh`。本地描述文件用 `types.localDescribe`，兼容旧的 `desktop` 目标和同名字段 |
+| 文件监听 | 项目位于名为 `target` 的目录下时仍监听改动，只忽略项目内的 Rust 构建输出 |
 | 获取过程描述 | `types.source` 默认 `cli`，也可选 `http`。CI 可打开 `types.check` 检查已生成文件 |
 | 调试服务端渲染 | 开启 `ssr.enabled`，增量重建 `dist/server/ssr.js`，刷新 `build-id`，由 [Web SSR](WEB-SSR.md) 加载 |
 | 核对 SSR 产物 | 构建时检查禁止导入的模块。需要完整校验时可配置 `ssr.checkCommand` 调用应用的 `web-ssr check` |

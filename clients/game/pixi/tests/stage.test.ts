@@ -239,7 +239,6 @@ describe('PixiStageManager', () => {
     const stage2 = createPixiStageManager({
       clock,
       app: pendingMock.app,
-      restoreGsapTickerOnDestroy: true,
       gsapDriver: {
         detachTicker: () => pendingEvents.push('detach'),
         attachTicker: () => pendingEvents.push('attach'),
@@ -251,7 +250,9 @@ describe('PixiStageManager', () => {
     releaseInit()
     await initPromise
     expect(pendingMock.destroyed()).toBe(true)
-    expect(pendingEvents).toContain('attach')
+    // 初始化没完成就销毁：从没摘过 ticker，也不能恢复
+    expect(pendingEvents).not.toContain('detach')
+    expect(pendingEvents).not.toContain('attach')
 
     clock.dispose()
   })

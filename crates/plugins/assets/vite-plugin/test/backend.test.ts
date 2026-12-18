@@ -69,6 +69,17 @@ describe('serial latest queue, watch filter, and cargo message parser', () => {
     assert.equal(filter('/repo/src/notes.md'), null)
   })
 
+  test('createWatchFilter does not ignore a project that lives under a directory named target', () => {
+    const filter = createWatchFilter({
+      cwd: '/work/target/app',
+      watch: ['src'],
+      watchConfig: [],
+      outPath: '/work/target/app/web/kxed-rpc.ts',
+    })
+    assert.equal(filter('/work/target/app/src/main.rs'), 'build-and-restart')
+    assert.equal(filter('/work/target/app/target/debug/app'), null)
+  })
+
   test('cargo build json parser and bin selector handle single and multi-bin workspaces', () => {
     const artifact = parseCargoBuildMessage(
       JSON.stringify({

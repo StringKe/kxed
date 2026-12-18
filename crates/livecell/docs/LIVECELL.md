@@ -194,7 +194,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 ### 内置提示的文案
 
-运行时自建的六组系统提示在首次挂载（`MountReason::Initial`）时按页面 locale 解析为 `data-livecell-<组>-<项>` 属性写入 page root（FTL 键名为 `livecell-<组>-<项>`）。
+运行时自建的七组系统提示在首次挂载（`MountReason::Initial`）时按页面 locale 解析为 `data-livecell-<组>-<项>` 属性写入 page root（FTL 键名为 `livecell-<组>-<项>`）。
 
 | 组 | 提示场景 | 包含的文案项 |
 | --- | --- | --- |
@@ -202,6 +202,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `leave` | 离开未保存表单确认框 | `title`、`message`、`stay`、`discard` |
 | `limit` | 单批动作超限拦截框 | `title`、`message`、`dismiss` |
 | `command-failed` / `command-waiting` | 命令无结论失败通知 / 超首段期限等待提示 | `title`、`message`、`retry`、`dismiss` / `title`、`message` |
+| `command-unsent` | 页面重挂期间排队的命令没有发出 | `title`、`message` |
 | `copy` | 剪贴板复制结果通知 | `done`、`failed`、`dismiss` |
 
 - `builtin_text` 先查应用当前语言的同名键，再查内置语言目录，最后回退到内置英文。通知关闭按钮遵循同一顺序。
@@ -228,7 +229,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | 配置 | 默认 | 其他选项 |
 | --- | --- | --- |
 | `livecell.command_transport` | `http` | `websocket` 优先使用已连接的 WebSocket，未连接时仍走 POST |
-| `livecell.push_transport` | `sse` | `websocket`、`webtransport` 或 `none`。需要双向 WebSocket 时将两项都设为 `websocket` |
+| `livecell.push_transport` | `sse` | `websocket`、`webtransport` 或 `none`。需要双向 WebSocket 时将两项都设为 `websocket`。WebTransport 从未连上时浏览器回落到 SSE |
 
 | 请求 | 用途与约束 |
 | --- | --- |
@@ -243,7 +244,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 ### SSE 重连与停机
 
-- 内建流默认每 15 秒发一条 `: ping` 注释。反向代理需关闭该路径的响应缓冲。重连时浏览器带上 `Last-Event-ID`，本机从会话的有限缓存中补发该页事件。序号无效或落后过多时，服务端返回当前页面状态。
+- 内建流默认每 15 秒发一条 `: ping` 注释。浏览器 45 秒没有收到任何数据（含心跳）就中止连接并重连。反向代理需关闭该路径的响应缓冲。重连时浏览器带上 `Last-Event-ID`，本机从会话的有限缓存中补发该页事件。序号无效或落后过多时，服务端返回当前页面状态。
 - 收到 `HttpDrainSignal` 后，内建流停止生成推送，优先发送一帧 `kxed.drain` 并立即结束响应，无需等下一次心跳。`data: draining` 是纯文本，`retry: 1000` 给出重连退避的基准毫秒数。原节点已下线时见[状态恢复](#83-状态恢复)。
 - 用 `sse_response` 或 `sse_response_with_heartbeat` 自建业务流时，需自行取得 `ctx.http_drain_signal()?`，在生产者中等待 `signal.draining()` 并结束写入。
 
@@ -761,14 +762,14 @@ impl LiveComponent for Region {
 | --- | --- |
 | HTTP 401/403，或 WS `code = "unauthorized"` | 冻结命令队列并断开连接，派发可取消的 `livecell:unauthorized`，默认整页重载（30s 内再次被拒改为派发 `livecell:expired` 防死循环） |
 | HTTP 404 `page_gone`，或 WS `code = "page_gone"` | `recovery` 关闭时页面已销毁：冻结队列，派发 `livecell:expired`（`reason: "gone"`），弹出阻断式重新加载对话框 |
-| HTTP 409，或 WS connect `code = "revision_conflict"` | 发起重挂切换新 page（若因在途 HTTP 命令导致握手分叉，先等结算再重试握手至多 3 次） |
+| HTTP 409，或 WS connect `code = "revision_conflict"` | 发起重挂切换新 page（若因在途 HTTP 命令导致握手分叉，先等结算再重试握手至多 3 次）。有命令经 HTTP 在途时，SSE 重连遇到 revision 冲突只停止推送，不重挂，POST 结算后按当时的 revision 重开推送 |
 | 重挂预算耗尽（60s 内 3 次结构性失败） | 派发 `livecell:expired`（`reason: "remount"`）。429/502/503/504/断网等暂时故障不扣预算，按 `0.5s..30s` full jitter 持续退避重挂 |
 
 ### 探活与响应期限
 
 | 机制 | 行为规则 |
 | --- | --- |
-| 命令等待与失败提示 | 发出 8.5s 未决显示 info 级 `lc-livecell-command-waiting`。无结论失败时派发 `livecell:command-failed` 并切换为带「重试」的 `lc-livecell-command-failed` |
+| 命令等待与失败提示 | 发出 8.5s 未决显示 info 级 `lc-livecell-command-waiting`。无结论失败时派发 `livecell:command-failed` 并切换为带「重试」的 `lc-livecell-command-failed`。重挂期间，在途命令提示操作结果未确认（沿用 `command-failed`），排队命令提示操作未发出（`command-unsent`），两者都不自动重放。迟到的重挂信号不会把进行中的重挂命令判为失败。命令期限按单调时钟计时 |
 | 断线提示条 | `[data-livecell-offline]`（如 SDUI `OfflineNotice`，见 [SDUI 反馈](SDUI.md#反馈)）仅在已建连 WS 断开超 1s 至重连成功之间浮现 |
 | 客户端命令预算 | 单条命令总预算为 `2 × command_timeout_ms + 2s`（默认 42s，未取到时 QUERY 8s / POST 16s / WS 24s）。外来转发另受 `livecell.forward.timeout`（默认 5s）约束 |
 | `ack` 确认与 `ping` 探活 | 握手带 `{"ack": true}` 时收帧即回 `ack`。`auto` 命令 8s 无 `ack` 视为半开，同 `event_id` 改走 POST 并重连。回到可见且空闲时发 `ping` 探活 |
@@ -942,7 +943,7 @@ flowchart LR
 
 原节点离线或重启时，开启 `livecell.recovery` 后可触发 `Effect::Remount`。浏览器合并 `data-livecell-store` 快照与尚未提交的输入，在存活节点重建页面。
 
-默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
+默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。草稿只保存用户改过的字段。用 hidden 控件存值的组件（如自定义 Select）仍保存全部字段。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
 
 - 响应需包含新凭据和指向原页面的 `Morph`。原 ID 缺失时，运行时通过 `data-livecell-id` 定位唯一外层渲染区。
 - 原页面已切换、候选不唯一、ID 被占用或缺少 `Morph` 时，保留旧凭据且不发出 `livecell:remounted`。

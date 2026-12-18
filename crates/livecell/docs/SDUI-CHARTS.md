@@ -153,7 +153,7 @@ fn summary(trend: &[f64]) -> Widgets {
 - **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、说明、`extra`、`footer`、跨度与可见性。标题 16px、600 字重，下方不画分隔线；body 里的表格不论外壳是否画框都自带 1px 圆角外框与浅色表头。`bare()` 去掉卡片边框、背景与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
 - **`StatWidget` 与迷你图** `Stat` 排布标签、`--kxed-font-size-xl` 主数值与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
 - **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
-- **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。
+- **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。每个新截止时间归零时都触发一次到期动作。
 - **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。
 - **图表选项** `option_patch` 深合并配置。`renderer` 选 Canvas 或 SVG，`theme` 选 Auto、Light 或 Dark。用 `without_legend` 隐藏图例。
 - **图表事件** `on_click` 与 `on_legend_change` 把点击和图例变更传给服务端。
@@ -367,7 +367,7 @@ impl LiveComponent for AdvancedCharts {
 }
 ```
 
-使用 Canvas 2D 叠加页面热力图，可切换点击分布和滚动深度。
+使用 Canvas 2D 叠加页面热力图，可切换点击分布和滚动深度。透明度滑条不会被数据更新重置，RTL 下按指针位置和左右键方向取值。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore

@@ -43,12 +43,21 @@ test('ssrTransport invokes __kxed_ssr_call with canonical key dehydration and hy
   await assert.rejects(rpcServer.orders.fail({}), (err: unknown) => isRpcError(err, 'forbidden') && err.status === 403)
 
   const { sent, fetch } = server([() => json({ ok: true, id: 10 })])
-  const clientTransport = ssrTransport({ dehydrated, consumeOnce: true, fallback: fetchTransport('', { fetch }) })
+  const clientTransport = ssrTransport({ dehydrated, fallback: fetchTransport('', { fetch }) })
   const rpcClient = createRpcClient<any>({ transport: clientTransport }, { 'orders.get': { kind: 'query', stream: false } })
   assert.deepEqual(await rpcClient.orders.get({ b: 2, a: 1 }), { ok: true, id: 9 })
   assert.equal(sent.length, 0, 'hydration hit must not trigger network fetch')
   assert.deepEqual(await rpcClient.orders.get({ a: 1, b: 2 }), { ok: true, id: 10 })
-  assert.equal(sent.length, 1, 'second call after consumeOnce falls back to fetch')
+  assert.equal(sent.length, 1, 'by default the dehydrated value is used once, then the same call fetches fresh data')
+})
+
+test('ssrTransport keeps serving the dehydrated value when consumeOnce is false', async () => {
+  const dehydrated: Record<string, unknown> = { [ssrCacheKey('orders.get', { id: 1 })]: { id: 1 } }
+  const { sent, fetch } = server([])
+  const rpc = createRpcClient<any>({ transport: ssrTransport({ dehydrated, consumeOnce: false, fallback: fetchTransport('', { fetch }) }) }, { 'orders.get': { kind: 'query', stream: false } })
+  assert.deepEqual(await rpc.orders.get({ id: 1 }), { id: 1 })
+  assert.deepEqual(await rpc.orders.get({ id: 1 }), { id: 1 })
+  assert.equal(sent.length, 0)
 })
 
 test('capacitorTransport calls KxedRpc, handles 503 offline, 426 upgrade, and 32-frame stream acks', async () => {

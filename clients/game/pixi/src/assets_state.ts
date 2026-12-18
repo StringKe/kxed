@@ -25,7 +25,6 @@ export interface InFlightLoad {
 export interface BundleState {
   loaded: boolean
   value: unknown
-  trackedResources: ReadonlySet<object> | null
   readonly holders: Set<string>
   readonly backgroundHolders: Set<string>
   inFlight: InFlightLoad | null
@@ -39,7 +38,6 @@ export function createBundleState(): BundleState {
   return {
     loaded: false,
     value: undefined,
-    trackedResources: null,
     holders: new Set(),
     backgroundHolders: new Set(),
     inFlight: null,

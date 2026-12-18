@@ -80,7 +80,7 @@ function info(item: HTMLElement): TreeItemInfo {
 function keydown(kxed: KxedBrowser, tree: HTMLElement, item: HTMLElement | null, event: KeyboardEvent, prefix: string) {
   if (!item || event.target !== item || event.altKey || event.ctrlKey || event.metaKey) return
   const visible = items(tree)
-  const action = treeKeyAction(visible.map(info), visible.indexOf(item), event.key)
+  const action = treeKeyAction(visible.map(info), visible.indexOf(item), event.key, typeof getComputedStyle === 'function' && getComputedStyle(item).direction === 'rtl')
   if (!action) return
   event.preventDefault()
   if (action.kind === 'focus') {

@@ -252,7 +252,7 @@ function MinigameApp() {
               },
               destroy: () => {
                 unbindViewport()
-                manager.destroy(true)
+                manager.destroy()
               },
             }
           }}

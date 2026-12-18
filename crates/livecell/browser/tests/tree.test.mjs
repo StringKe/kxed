@@ -27,6 +27,13 @@ test('right expands a closed node or enters an open one, left collapses or climb
   assert.equal(treeKeyAction(items, 2, 'ArrowLeft'), null)
 })
 
+test('in rtl left expands or enters and right collapses or climbs', () => {
+  assert.deepEqual(treeKeyAction(items, 2, 'ArrowLeft', true), { kind: 'call', operation: 'expand', id: 'src' })
+  assert.deepEqual(treeKeyAction(items, 0, 'ArrowLeft', true), { kind: 'focus', index: 1 })
+  assert.deepEqual(treeKeyAction(items, 0, 'ArrowRight', true), { kind: 'call', operation: 'collapse', id: 'docs' })
+  assert.deepEqual(treeKeyAction(items, 1, 'ArrowRight', true), { kind: 'focus', index: 0 })
+})
+
 test('enter selects and space checks, other keys are left to the browser', () => {
   assert.deepEqual(treeKeyAction(items, 0, 'Enter'), { kind: 'activate', target: 'label' })
   assert.deepEqual(treeKeyAction(items, 0, ' '), { kind: 'activate', target: 'checkbox' })

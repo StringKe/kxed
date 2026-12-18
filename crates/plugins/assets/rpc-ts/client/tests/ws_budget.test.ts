@@ -54,11 +54,12 @@ test('slow handshake plus slow first item exceeds total budget while peer subscr
   const { opened, socket } = sockets()
   const closedEvents: WsCloseEvent[] = []
   const states: WsSubscriptionStateEvent[] = []
+  // 握手 50ms 离总预算 250ms 有 5 倍余量，预算离其余期限 2000ms 有 8 倍余量，CI 负载抖动不会改变先后顺序。
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
-    connectTimeoutMs: 200,
-    streamFirstFrameTimeoutMs: 200,
-    streamFirstItemBudgetMs: 65,
+    connectTimeoutMs: 2000,
+    streamFirstFrameTimeoutMs: 2000,
+    streamFirstItemBudgetMs: 250,
     onClose: (event) => closedEvents.push(event),
     onSubscriptionState: (event) => states.push(event),
   })
@@ -77,12 +78,12 @@ test('slow handshake plus slow first item exceeds total budget while peer subscr
   })()
   const fastItems: unknown[] = []
   const fastDone = (async () => {
-    for await (const item of rpc.table.fast({ id: 'B' }, { firstItemBudgetMs: 200 })) fastItems.push(item)
+    for await (const item of rpc.table.fast({ id: 'B' }, { firstItemBudgetMs: 2000 })) fastItems.push(item)
   })()
   const debitPromise = rpc.wallet.debit({ amount: 50 })
 
-  // 慢握手 40ms（未超 connectTimeoutMs=200，也未超总预算 65ms）
-  await tick(40)
+  // 慢握手 50ms（未超 connectTimeoutMs，也未超总预算）
+  await tick(50)
   assert.equal(opened.length, 1)
   opened[0].open()
   await tick(5)
@@ -95,7 +96,7 @@ test('slow handshake plus slow first item exceeds total budget while peer subscr
   // 订阅 B 先收到首条数据
   opened[0].receive({ corr: fastFrame.corr, kind: 'item', payload: 'b1' })
 
-  // 再等 40ms：握手 40ms + 首帧等待 45ms = 85ms > 65ms 总预算（仍远小于 streamFirstFrameTimeoutMs=200）
+  // 握手之后一直没有首条数据，从开始连接起算 250ms 时总预算到期（远小于 streamFirstFrameTimeoutMs）
   await assert.rejects(slowDone, (error: unknown) => isRpcError(error, WS_FIRST_ITEM_TIMEOUT))
   assert.deepEqual(slowItems, [])
 
@@ -158,6 +159,7 @@ test('unsequenced stream explicit onDone modes: complete, error, and resubscribe
   const states: WsSubscriptionStateEvent[] = []
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
+    reconnect: { baseMs: 1, maxMs: 2 },
     onSubscriptionState: (event) => states.push(event),
   })
 
@@ -183,7 +185,7 @@ test('unsequenced stream explicit onDone modes: complete, error, and resubscribe
 
   const secondNext = resubStream.frames.next()
   opened[0].receive({ corr: firstCall.corr, kind: 'done' })
-  await tick()
+  await tick(20)
   const resubCalls = opened[0].sent.filter((f) => f.name === 'feed.resub_on_done')
   assert.equal(resubCalls.length, 2, 'must resubscribe once on done')
   assert.equal('resume_from' in resubCalls[1], false)
@@ -212,6 +214,7 @@ test('unsequenced stream explicit onRecoverableError: error blocks auto-reconnec
   const { opened, socket } = sockets()
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
+    reconnect: { baseMs: 1, maxMs: 2 },
     unsequencedStream: { onDone: 'resubscribe', onRecoverableError: 'resubscribe', maxResubscribeAttempts: 2 },
   })
   const rpc = createRpcClient<any>(
@@ -248,7 +251,7 @@ test('unsequenced stream explicit onRecoverableError: error blocks auto-reconnec
   opened[1].receive({ corr: sub1.corr, kind: 'item', payload: 'm1' })
   await tick()
   opened[1].receive({ corr: sub1.corr, kind: 'error', payload: { status: 503, error: 'unavailable', message: 'busy' } })
-  await tick()
+  await tick(20)
   const subCalls = opened[1].sent.filter((f) => f.name === 'feed.retryable')
   assert.equal(subCalls.length, 2, 'recoverable 503 error frame must trigger resubscribe')
   opened[1].receive({ corr: subCalls[1].corr, kind: 'item', payload: 'm2' })
@@ -275,6 +278,7 @@ test('unsequenced stream resubscribes on disconnect 1006 but stops immediately o
   const { opened, socket } = sockets()
   const transport = wsTransport('ws://test/_rpc/ws', {
     socket,
+    reconnect: { baseMs: 1, maxMs: 2 },
     unsequencedStream: { onRecoverableError: 'resubscribe' },
   })
   const open = transport.stream('table.live', {}, {})
@@ -288,7 +292,7 @@ test('unsequenced stream resubscribes on disconnect 1006 but stops immediately o
 
   const nextP = stream.frames.next()
   opened[0].close(1006, 'net_drop')
-  await tick()
+  await tick(20)
   assert.equal(opened.length, 2)
   opened[1].open()
   await tick()

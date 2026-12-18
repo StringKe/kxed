@@ -32,7 +32,8 @@ export function nshTransport(baseUrlOrOptions: string | NshTransportOptions = ''
     try {
       const init: RequestInit = { method: 'POST', headers, signal: call.signal }
       if (input !== undefined) init.body = JSON.stringify(input)
-      response = await send(`${base}${endpoint}/${name}`, init)
+      // 名字整体编码成一个路径段，含 `/` 或 `..` 的名字不能落到另一个 procedure 的路径上。
+      response = await send(`${base}${endpoint}/${encodeURIComponent(name)}`, init)
     } catch (error) {
       throw call.signal?.aborted ? error : disconnected(error)
     }

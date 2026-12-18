@@ -1,113 +1,8 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { announceExpired, resetAutoReloadGuardForTest } from '../client/expired-notice.ts'
+import { announceExpired } from '../client/expired-notice.ts'
 import { restoreFormDraft, saveFormDraft, TOAST_DURATION_MS } from '../client/form-draft.ts'
-
-class FakeElement {
-  constructor(tag) {
-    this.tagName = tag.toUpperCase()
-    this.attributes = new Map()
-    this.listeners = new Map()
-    this.children = []
-    this.dataset = {}
-    this.style = {}
-    this.offsetHeight = 0
-    this.textContent = ''
-  }
-
-  setAttribute(name, value) {
-    this.attributes.set(name, value)
-  }
-
-  getAttribute(name) {
-    return this.attributes.get(name) ?? null
-  }
-
-  removeAttribute(name) {
-    this.attributes.delete(name)
-  }
-
-  querySelector(selector) {
-    if (selector === '.kxed-notifications') return this.find('kxed-notifications')
-    return null
-  }
-
-  addEventListener(name, handler) {
-    this.listeners.set(name, handler)
-  }
-
-  append(...children) {
-    this.children.push(...children)
-    for (const child of children) {
-      child.parentElement = this
-      if (child.id) registry.set(child.id, child)
-    }
-  }
-
-  remove() {
-    if (this.parentElement) {
-      this.parentElement.children = this.parentElement.children.filter((child) => child !== this)
-      this.parentElement = null
-    }
-    if (this.id) registry.delete(this.id)
-  }
-
-  focus() {
-    focused = this
-  }
-
-  find(className) {
-    for (const child of this.children) {
-      if (String(child.className).split(' ').includes(className)) return child
-      const nested = child.find(className)
-      if (nested) return nested
-    }
-    return null
-  }
-}
-
-let registry = new Map()
-let focused = null
-
-function bootDocument(expiredText = {}) {
-  resetAutoReloadGuardForTest()
-  const events = []
-  const reloads = []
-  registry = new Map()
-  focused = null
-  const root = new FakeElement('main')
-  Object.assign(root.dataset, { livecellPage: 'page-a' }, expiredText)
-  const body = new FakeElement('body')
-  globalThis.CustomEvent = class {
-    constructor(type, options = {}) {
-      this.type = type
-      this.detail = options.detail
-      this.cancelable = Boolean(options.cancelable)
-      this.defaultPrevented = false
-    }
-
-    preventDefault() {
-      if (this.cancelable) this.defaultPrevented = true
-    }
-  }
-  globalThis.document = {
-    body,
-    createElement: (tag) => new FakeElement(tag),
-    getElementById: (id) => registry.get(id) ?? null,
-    querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null),
-  }
-  const listeners = []
-  globalThis.window = {
-    location: { reload: () => reloads.push(true) },
-    addEventListener: (name, handler) => listeners.push({ name, handler }),
-    dispatchEvent(event) {
-      events.push(event)
-      for (const listener of listeners) if (listener.name === event.type) listener.handler(event)
-      return !event.defaultPrevented
-    },
-  }
-  return { events, reloads, root, body }
-}
+import { bootDocument, FakeElement, focusedElement } from './support/expired-harness.mjs'
 
 const notices = (body) => body.children.filter((child) => child.getAttribute('role') === 'alertdialog')
 const banners = (body) => body.children.filter((child) => child.className === 'kxed-expired-banner')
@@ -202,7 +97,7 @@ test('a page with a dirty form shows a non-blocking banner instead of locking th
 
   assert.equal(notices(body).length, 0, 'must not render blocking alertdialog overlay')
   assert.equal(root.getAttribute('inert'), null, 'dirty page must remain interactive for copying drafts')
-  assert.equal(focused, null, 'must not steal focus away from user input')
+  assert.equal(focusedElement(), null, 'must not steal focus away from user input')
 
   const banner = body.children.find((child) => child.className === 'kxed-expired-banner')
   assert.ok(banner, 'non-blocking banner is attached')
@@ -246,7 +141,7 @@ test('a page with an edited textarea or focused input shows the non-blocking ban
     announceExpired('gone')
     assert.equal(notices(body).length, 0)
     assert.equal(root.getAttribute('inert'), null)
-    assert.equal(focused, null)
+    assert.equal(focusedElement(), null)
     assert.ok(body.children.some((child) => child.className === 'kxed-expired-banner'))
   } finally {
     globalThis.HTMLTextAreaElement = prevTextArea

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   GAME_SYSTEM_FONT_STACKS,
   createGameI18n,
@@ -242,12 +242,12 @@ describe('createGameI18n', () => {
       },
     })
 
-    // 快速连切：A(seq=1 慢) -> B(seq=2 快) -> A(seq=3 中)
+    // 快速连切：A(seq=1) -> B(seq=2) -> A(seq=3)，A 的在途请求共用一次加载
     const firstA = i18n.setLocale('hi')
     const middleB = i18n.setLocale('gu')
     const lastA = i18n.setLocale('hi')
 
-    expect(queueA).toHaveLength(2)
+    expect(queueA).toHaveLength(1)
     expect(queueB).toHaveLength(1)
 
     // B 最先返回，但因已有更新的 seq=3，不得生效
@@ -256,14 +256,9 @@ describe('createGameI18n', () => {
     expect(i18n.locale()).toBe('en')
     expect(i18n.t('title')).toBe('English')
 
-    // 最后一次 A 返回，提交生效
-    queueA[1]!.resolve({ title: 'Hindi A Final' })
+    // A 返回：最后一次选择提交生效，较早的 seq=1 必须丢弃，不能回盖
+    queueA[0]!.resolve({ title: 'Hindi A Final' })
     await expect(lastA).resolves.toBe(true)
-    expect(i18n.locale()).toBe('hi')
-    expect(i18n.t('title')).toBe('Hindi A Final')
-
-    // 迟到的第一次 A 返回，必须按序号丢弃，不能回盖
-    queueA[0]!.resolve({ title: 'Hindi A Stale' })
     await expect(firstA).resolves.toBe(false)
     expect(i18n.locale()).toBe('hi')
     expect(i18n.t('title')).toBe('Hindi A Final')
@@ -311,6 +306,53 @@ describe('createGameI18n', () => {
     expect(i18n.t('play')).toBe('کھیلیں')
     expect(activeAtlas).toBe('atlas-ur')
 
+    i18n.dispose()
+  })
+
+  it('首次自动加载失败后 ready() 仍变为 true，并回落到内置词条', async () => {
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      messages: { en: { title: 'Boot' } },
+      loader: async () => {
+        throw new Error('network offline')
+      },
+    })
+    expect(i18n.ready()).toBe(false)
+    await vi.waitFor(() => expect(i18n.ready()).toBe(true))
+    expect(i18n.t('title')).toBe('Boot')
+    expect(i18n.t('missing')).toBe('missing')
+    i18n.dispose()
+  })
+
+  it('带脚本子标签的语言先回落到 language-script 词典', async () => {
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      autoLoadInitial: false,
+      messages: { en: { title: 'Title' }, zh: { title: '简体' }, 'zh-Hant': { title: '繁體' } },
+    })
+    await i18n.setLocale('zh-Hant-TW')
+    expect(i18n.t('title')).toBe('繁體')
+    i18n.dispose()
+  })
+
+  it('同一语言包的在途请求只发一次', async () => {
+    const calls: string[] = []
+    const gate = createDeferred<GameLocaleMessages>()
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      loader: async (tag) => {
+        calls.push(tag)
+        return tag === 'en' ? await gate.promise : null
+      },
+    })
+    const switched = i18n.setLocale('en')
+    gate.resolve({ title: 'Title' })
+    await switched
+    await vi.waitFor(() => expect(i18n.ready()).toBe(true))
+    expect(calls.filter((t) => t === 'en')).toHaveLength(1)
     i18n.dispose()
   })
 })

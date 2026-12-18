@@ -91,7 +91,7 @@ function restore(remembered: Map<string, string>) {
     const control = document.getElementById(controlId)
     const option = document.getElementById(optionId)
     const popup = control ? document.getElementById(control.dataset.livecellCombobox || '') : null
-    if (control && option && popup && popup.contains(option) && isNavigable(option)) activate(control, popup, option, remembered)
+    if (control && option && popup && popup.contains(option) && popupOpen(popup) && isNavigable(option)) activate(control, popup, option, remembered)
     else if (control) clear(control, remembered)
     else remembered.delete(controlId)
   }

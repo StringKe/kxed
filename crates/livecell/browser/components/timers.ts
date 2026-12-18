@@ -127,9 +127,13 @@ export function notification(options: NotificationOptions): Component<Notificati
   let self: NotificationState & AlpineMagics
   let root: HTMLElement
   let timer: ReturnType<typeof setInterval> | undefined
+  let last = 0
   const tick = () => {
     if (!root.isConnected) return self.stop()
-    self.left -= TICK_MS
+    // 后台标签页的定时器会被降频，按真实流逝时间扣减才不会拉长停留。
+    const now = Date.now()
+    self.left -= now - last
+    last = now
     if (self.left > 0) return
     self.stop()
     root.querySelector<HTMLElement>('[data-kxed-notification-dismiss]')?.click()
@@ -146,6 +150,7 @@ export function notification(options: NotificationOptions): Component<Notificati
     },
     start() {
       self.stop()
+      last = Date.now()
       if (self.left > 0) timer = setInterval(tick, TICK_MS)
     },
     stop() {
@@ -162,19 +167,20 @@ interface CountdownState {
 }
 
 // 截止时刻与格式读 data-kxed-deadline 与 data-kxed-format，morph 换掉截止时刻后下一秒即按新值计算；
-// 归零时发一次 data-kxed-finish 声明的动作。
+// 每个截止时刻归零时发一次 data-kxed-finish 声明的动作；挂载时已到期的不发，服务端渲染的就是结束态。
 export function countdown(kxed: KxedBrowser): Component<CountdownState> {
   let self: CountdownState & AlpineMagics
   let root: HTMLElement
   let timer: ReturnType<typeof setInterval> | undefined
+  let finished: number | undefined
   const tick = () => {
     const deadline = Number(root.dataset.kxedDeadline)
     if (!Number.isFinite(deadline)) return
     const left = Math.max(0, deadline - Date.now())
     self.text = formatRemaining(left, root.dataset.kxedFormat || 'HH:mm:ss')
-    if (left > 0 || timer === undefined) return
-    clearInterval(timer)
-    timer = undefined
+    if (left > 0 || finished === deadline) return
+    finished = deadline
+    if (timer === undefined) return
     const action = root.dataset.kxedFinish
     if (action) void kxed.send(action).catch(() => {})
   }

@@ -11,9 +11,12 @@ export type TreeKeyAction = { kind: 'focus'; index: number } | { kind: 'call'; o
 
 export type DropPosition = 'before' | 'after' | 'inside'
 
-export function treeKeyAction(items: readonly TreeItemInfo[], index: number, key: string): TreeKeyAction | null {
+export function treeKeyAction(items: readonly TreeItemInfo[], index: number, key: string, rtl = false): TreeKeyAction | null {
   const current = items[index]
   if (!current) return null
+  // RTL 下「向前」是左键：展开/进入子级与折叠/回到父级的按键互换。
+  const forward = rtl ? 'ArrowLeft' : 'ArrowRight'
+  const back = rtl ? 'ArrowRight' : 'ArrowLeft'
   switch (key) {
     case 'ArrowDown':
       return index + 1 < items.length ? { kind: 'focus', index: index + 1 } : null
@@ -23,20 +26,20 @@ export function treeKeyAction(items: readonly TreeItemInfo[], index: number, key
       return { kind: 'focus', index: 0 }
     case 'End':
       return { kind: 'focus', index: items.length - 1 }
-    case 'ArrowRight':
+    case 'Enter':
+      return { kind: 'activate', target: 'label' }
+    case ' ':
+      return { kind: 'activate', target: 'checkbox' }
+    case forward:
       if (current.expanded === false) return { kind: 'call', operation: 'expand', id: current.id }
       if (current.expanded === true && items[index + 1]?.level === current.level + 1) return { kind: 'focus', index: index + 1 }
       return null
-    case 'ArrowLeft':
+    case back:
       if (current.expanded === true) return { kind: 'call', operation: 'collapse', id: current.id }
       for (let parent = index - 1; parent >= 0; parent -= 1) {
         if (items[parent].level === current.level - 1) return { kind: 'focus', index: parent }
       }
       return null
-    case 'Enter':
-      return { kind: 'activate', target: 'label' }
-    case ' ':
-      return { kind: 'activate', target: 'checkbox' }
     default:
       return null
   }

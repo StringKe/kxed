@@ -113,16 +113,20 @@ export function detectRendererBackendFromType(
   return fallback
 }
 
+const tickCallback = () => {
+  gsap.updateRoot(gsap.ticker.time)
+}
+
+// GSAP ticker 是全局的：按已摘除的驱动数计数，首个摘除、最后一个恢复，多舞台并存时不会被提前加回。
+let detachedDrivers = 0
+
 export function createDefaultGsapDriver(): GsapClockDriver {
-  const tickCallback = () => {
-    gsap.updateRoot(gsap.ticker.time)
-  }
   return {
     detachTicker() {
-      gsap.ticker.remove(gsap.updateRoot)
+      if (detachedDrivers++ === 0) gsap.ticker.remove(gsap.updateRoot)
     },
     attachTicker() {
-      gsap.ticker.add(tickCallback)
+      if (detachedDrivers > 0 && --detachedDrivers === 0) gsap.ticker.add(tickCallback)
     },
     updateRoot(elapsedSeconds: number) {
       gsap.updateRoot(elapsedSeconds)

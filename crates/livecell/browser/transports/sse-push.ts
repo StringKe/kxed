@@ -19,6 +19,7 @@ export interface PushPageCredentials {
 export interface SsePushLifecycle {
   connected?: () => void
   unauthorized(): void
+  // 调用时推送通道已停。宿主有 POST 在途时不得重挂：该 POST 已让服务端 revision 前进，重连带旧 revision 必然冲突，重挂会把已执行的命令判失败并诱使用户重复提交；命令回执应用后推送按新 revision 重开。
   reconcile(): void
   expired?: () => void
   malformed(error: unknown): void
@@ -26,6 +27,8 @@ export interface SsePushLifecycle {
 
 const UNAUTHORIZED_EVENT = 'kxed.unauthorized'
 const SSE_CONNECT_EVENT_ID = 'sse-connect'
+// 服务端每 15 秒写一帧 `: ping` 注释且间隔不可配置：静默超过它的 3 倍就视为连接已死。
+const SSE_IDLE_TIMEOUT_MS = 45_000
 
 function isHealthySseFrame(event: SseEvent): boolean {
   if (event.event === UNAUTHORIZED_EVENT || !event.data) return false
@@ -130,6 +133,7 @@ export class SsePushTransport {
       url: `${endpoint}/stream`,
       headers: () => this.buildHeaders(this.credentials()),
       retry: { baseDelayMs: 500, maxDelayMs: 30_000 },
+      idleTimeoutMs: SSE_IDLE_TIMEOUT_MS,
       isHealthyEvent: isHealthySseFrame,
       fetch: async (input, init) => {
         const response = await globalThis.fetch(input, init)
@@ -164,9 +168,21 @@ export class SsePushTransport {
     }
     const Wt = window.Kxed?.clients?.WebTransportClient
     if (!Wt?.isSupported()) return this.startSse(creds.endpoint, gen)
-    const client = new Wt({ url: creds.wtUrl })
+    // 握手失败时 WebTransportClient 自己吞掉错误并重试，connect() 照常返回：回落必须挂在状态上。
+    // 只有从未连上过才放弃重试；已连上后的断线仍由客户端重连。
+    let opened = false
+    const client = new Wt({ url: creds.wtUrl, retry: { shouldRetry: () => opened } })
+    const fallback = () => {
+      if (gen !== this.generation) return
+      this.stop()
+      this.startSse(creds.endpoint, this.generation)
+    }
     client.onState((state) => {
-      if (gen === this.generation && state === 'open') this.lifecycle.connected?.()
+      if (gen !== this.generation) return
+      if (state === 'open') {
+        opened = true
+        this.lifecycle.connected?.()
+      } else if (state === 'closed') fallback()
     })
     client.onMessage((message) => {
       if (gen !== this.generation) return
@@ -186,8 +202,7 @@ export class SsePushTransport {
     void client.connect().catch((error) => {
       if (gen !== this.generation) return
       this.lifecycle.malformed(error)
-      this.stop()
-      this.startSse(creds.endpoint, this.generation)
+      fallback()
     })
   }
 

@@ -12,10 +12,17 @@ import {
   type AssetsBackendLike,
   type ProgressCallback,
 } from './assets_types.js'
-import {
-  registerManagedBundleResources,
-  unregisterManagedBundleResources,
-} from './texture_registry.js'
+
+/** 回收等后台卸载没有调用方可抛，错误交给全局 `reportError`；缺少该函数的宿主改为异步抛出，保证不被吞掉。 */
+function reportUnloadError(error: unknown): void {
+  if (typeof globalThis.reportError === 'function') {
+    globalThis.reportError(error)
+    return
+  }
+  queueMicrotask(() => {
+    throw error
+  })
+}
 
 /** 资源包生命周期状态机：维护引用计数、在途加载复用与取消回收、以及加载/卸载串行化。 */
 export class BundleLifecycleStore {
@@ -146,7 +153,6 @@ export class BundleLifecycleStore {
     bundleIds: readonly string[],
     scopeLabel: string | undefined,
     unloadUnownedIfIdle: boolean,
-    asArray: boolean,
   ): Promise<void> {
     const toUnload: string[] = []
     for (const bundleId of new Set(bundleIds)) {
@@ -171,7 +177,7 @@ export class BundleLifecycleStore {
     }
 
     if (toUnload.length > 0) {
-      await this.unloadFromBackend(toUnload, asArray)
+      await this.unloadFromBackend(toUnload)
     }
   }
 
@@ -186,7 +192,7 @@ export class BundleLifecycleStore {
       }
     }
     if (toUnload.length > 0) {
-      await this.unloadFromBackend(toUnload, true)
+      await this.unloadFromBackend(toUnload)
     }
     for (const [bundleId, entry] of Array.from(this.entries)) {
       this.pruneEntryIfIdle(bundleId, entry)
@@ -252,7 +258,6 @@ export class BundleLifecycleStore {
 
         entry.loaded = true
         entry.value = result
-        entry.trackedResources = registerManagedBundleResources(result)
         entry.backgroundLoaded = false
         this.loadedBundles.add(bundleId)
         for (const waiter of waiters) waiter.resolve(result)
@@ -265,6 +270,8 @@ export class BundleLifecycleStore {
           entry.holders.delete(waiter.ownerKey)
           waiter.reject(error)
         }
+        // 失败前可能已有部分资产进入后端缓存，没人持有时要安排回收，否则再无记录指向它们。
+        this.scheduleReclaim(bundleId, entry)
         this.pruneEntryIfIdle(bundleId, entry)
       })
 
@@ -273,45 +280,40 @@ export class BundleLifecycleStore {
 
   private scheduleReclaim(bundleId: string, entry: BundleState): void {
     if (entry.holders.size > 0 || entry.backgroundHolders.size > 0 || entry.unloading) return
-    const reclaim = this.unloadFromBackend([bundleId], false)
-      .catch(() => {})
+    const reclaim = this.unloadFromBackend([bundleId])
+      .catch(reportUnloadError)
       .finally(() => {
         this.pendingReclaims.delete(reclaim)
       })
     this.pendingReclaims.add(reclaim)
   }
 
-  private async unloadFromBackend(bundleIds: readonly string[], asArray: boolean): Promise<void> {
+  private async unloadFromBackend(bundleIds: readonly string[]): Promise<void> {
     if (bundleIds.length === 0) return
     const batch = Array.from(new Set(bundleIds))
-    const payload: string | string[] = !asArray && batch.length === 1 ? batch[0]! : batch
 
     let releaseUnloading!: () => void
     const unloadingPromise = new Promise<void>((resolve) => {
       releaseUnloading = resolve
     })
 
-    const releasedResources: Array<ReadonlySet<object> | null> = []
     for (const id of batch) {
       const entry = this.getOrCreateEntry(id)
       entry.loaded = false
       entry.value = undefined
-      releasedResources.push(entry.trackedResources)
-      entry.trackedResources = null
       entry.backgroundLoaded = false
       entry.unloading = unloadingPromise
       this.loadedBundles.delete(id)
     }
 
     try {
-      await this.backend.unloadBundle(payload)
-      for (const id of batch) {
-        await this.onAfterUnload(id)
-      }
+      await this.backend.unloadBundle(batch)
+      // 单个包的回调失败不能让同批其余包跳过 releasePack。
+      const results = await Promise.allSettled(batch.map((id) => this.onAfterUnload(id)))
+      const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []))
+      if (errors.length === 1) throw errors[0]
+      if (errors.length > 1) throw new AggregateError(errors, 'afterUnload callbacks failed')
     } finally {
-      for (const resources of releasedResources) {
-        unregisterManagedBundleResources(resources)
-      }
       for (const id of batch) {
         const entry = this.entries.get(id)
         if (entry && entry.unloading === unloadingPromise) {

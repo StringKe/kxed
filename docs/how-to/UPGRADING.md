@@ -84,6 +84,21 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 | 自动签发证书 | `tls-acme`、`tls-acme-route53` | 依照[TLS 配置](../reference/CONFIGURATION.md#tls-加密监听)核对域名、验证方式和续期 |
 | 调试单次页面请求 | `debug-bar` | 按[调试条权限](../../crates/plugins/docs/DEBUG-BAR.md)核对查看者身份，换账号后不能读取其他用户的记录 |
 
+## 前端包接口替换
+
+下表列出 npm 包里已删除或改变语义的接口。先在前端工程搜索第一列的名字，再按第三列改写。行为细节见各包文档。
+
+| 包和接口 | 现在的行为 | 迁移 |
+| --- | --- | --- |
+| `@kxed/game-pixi`：`texturePolicy`、`textureDestroyPolicy`、`StageTextureDestroyPolicy`、`destroy(boolean)` | 舞台销毁只销毁通过 `ownTexture()` 登记的纹理。销毁选项只剩 `removeView` 与 `preserveTextures` | 删除策略参数。原来靠 `'all'` 销毁的纹理逐个 `ownTexture()` 登记，见[舞台销毁](../../clients/game/pixi/README.md#销毁时保留共享纹理) |
+| `@kxed/game-pixi`：`restoreGsapTickerOnDestroy` | 默认 GSAP 驱动按舞台计数，最后一个舞台销毁时恢复全局 ticker | 删除该选项 |
+| `@kxed/game-core`：`AudioBackendAdapter` | `setMasterGain` 与 `setTrackGain` 必选。`AudioPlayRequest.volume` 只含调用方音量 | 实现两个方法，在后端把主音量、静音、分轨增益与 `volume` 相乘，见[音频后端](../../clients/game/core/README.md#音频解锁和中断恢复) |
+| `@kxed/solid`：子应用宿主请求头 | 只把 `idempotency-key` 交给 `executeSubRpc` 和 `streamSubRpc` | 需要其他请求头（如用户确认凭据）时，由宿主在自己的 `executeSubRpc` 实现里加入，不能由子应用代填，见[嵌入子应用](../../clients/solid/README.md#嵌入子应用) |
+| `rpc-ts`：`WsUnsequencedStreamPolicy.resubscribeDelayMs`、`WsSubscriptionStateEvent` | 重订间隔由 `WsOptions.reconnect` 设置。事件新增必填 `id` | 删除 `resubscribeDelayMs`，改在 `wsTransport` 传 `reconnect`。自己构造事件的测试代码补上 `id`，见[订阅重连](../../crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
+| `rpc-ts`：`ssrTransport` | `consumeOnce` 默认为 `true` | 需要同一份脱水数据多次命中时显式传 `consumeOnce: false` |
+| `@kxed/capacitor`：`UpdaterRemoteFetcher` | `fetchLatestJson` 返回 `Uint8Array`。`fetchAssetManifest` 换成 `fetchBundle`。`fetchRevocations` 返回 `{ bytes, signature } \| null`。`UpdaterEngineOptions.unpackBundle` 必填，`AssetManifest` 类型已删除 | 按[更新流程](../../clients/capacitor/README.md#更新和子页面)的方法表改写 `remote`，并实现 `unpackBundle`。服务端须发布 `revocations.json.sig` |
+| `@kxed/capacitor`：`RevocationList` | 字段改为服务端的 snake_case，新增按 `revoked_packs` 吊销 | 自己构造或读取吊销表的代码改用 `revoked_keys`、`revoked_packages`、`revoked_packs` |
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。外部服务连通性另行测试。

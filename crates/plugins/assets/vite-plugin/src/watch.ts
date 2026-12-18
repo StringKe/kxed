@@ -98,7 +98,8 @@ export function createWatchFilter(params: WatchFilterParams): (filePath: string)
   return (rawPath: string): TaskKind | null => {
     const abs = path.resolve(rawPath)
     if (abs === outAbs || abs.startsWith(`${outAbs}.tmp-`)) return null
-    const segments = abs.split(path.sep)
+    // 只看相对项目根的路径，项目自身位于名为 target 的目录下时不能全部忽略。
+    const segments = path.relative(params.cwd, abs).split(path.sep)
     if (segments.some((seg) => IGNORED_SEGMENTS.has(seg))) return null
 
     const base = path.basename(abs)

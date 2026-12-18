@@ -13,7 +13,8 @@ npm install @kxed/solid@alpha @kxed/game-core@alpha solid-js@^2.0.5 @solidjs/web
 | 情况 | 默认行为 |
 | --- | --- |
 | 启动和恢复 | 第一帧记录时间基准。单帧传入的 `dt` 最大 0.1 秒，`elapsed` 累加受限后的时间 |
-| 画质调整 | 初始 `high`。每 30 帧按实际时间采样，默认分界为 30、50 FPS，升档留出 5 FPS 余量。平台低内存事件会切到 `low` |
+| 监听器抛错 | 错误照常上报，时钟仍排下一帧 |
+| 画质调整 | 初始 `high`。每 30 帧按钳制后的帧间隔采样，默认分界为 30、50 FPS，升档留出 5 FPS 余量。平台低内存事件会切到 `low` |
 | 页面隐藏 | 自动暂停，重新可见时只恢复因隐藏而暂停的时钟。`pause` 和 `resume` 供业务单独控制 |
 | 场景退出 | 调用 `subscribe` 返回的函数移除订阅。`stop` 停止调度，`dispose` 还会解除平台监听，释放后不再启动 |
 
@@ -43,17 +44,19 @@ export function mountAudio(backend: AudioBackendAdapter) {
 }
 ```
 
+- `AudioBackendAdapter` 必须实现 `setMasterGain` 和 `setTrackGain`。`play` 请求里的 `volume` 只是调用方给的单声部音量，主音量、静音和分轨增益经这两个方法推送，由后端相乘。
 - `play(id, options)` 默认使用 `sfx`。`bgm` 默认循环，`voice` 和 `sfx` 默认不循环。主音量和分轨音量限制在 0 到 1。`setHostMuted(true)`、主静音或切到后台都能把有效音量设为零，保留原有分轨设置。
 - `bindGestureUnlock` 默认监听窗口。鼠标按下触发，触摸和笔抬起触发。`gestureUnlock.pointerTriggers` 可针对各设备选 `down`、`up`、`both` 或 `none`。`click` 和 `keydown` 单独监听，键盘长按的 `repeat` 事件会被忽略。`capture` 和 `requireTrusted` 默认关闭。
 - 仅调用 `unlock()` 会复用在途尝试。后端仍未就绪时，托管监听收到新手势会重新解锁。主动调用要传 `restartIfPending: true`。同一手势请传相同原生事件、`nativeEvent` 包装事件、`changedTouches` 中的 `Touch` 或同一个自定义标识。默认伴随事件去重窗口为 500 毫秒。
+- `unlock()` 被新手势、重新上锁或 `dispose()` 取代时返回 `false`。
 - 成功后临时移除托管监听。平台中断通过 `subscribeInterruption` 或 `notifyInterrupted()` 通知控制器。回到前台恢复失败时重新进入 `locked` 并挂回监听。过期的尝试不会覆盖新结果。
 - 同一目标和同一配置只绑定一套监听。每次绑定都要配对解绑。`dispose()` 清除全部监听和订阅，底层播放器的资源仍由应用关闭。
 
 ## 分段加载语言
 
-`createGameI18n` 用 `messages` 提供首屏词条。有 `loader` 时默认在创建后异步补齐初始语言。需要自己捕获加载失败时，设置 `autoLoadInitial: false` 并等待 `setLocale`。`ready()` 表示完成了一次提交，判断对应语言是否已加载用 `isLocaleLoaded(tag)`。
+`createGameI18n` 用 `messages` 提供首屏词条。有 `loader` 时默认在创建后异步补齐初始语言。需要自己捕获加载失败时，设置 `autoLoadInitial: false` 并等待 `setLocale`。`ready()` 表示完成了一次提交，或初始语言加载失败（此时只有内置词条可用），判断对应语言是否已加载用 `isLocaleLoaded(tag)`。同一语言包的在途请求只发一次。
 
-查词按完整语言标签、基础语言、`defaultLocale`（默认 `en`）的顺序回退。没有译文时 `t` 返回键名。`fontProfile()` 提供字体栈、方向、行高和字距。默认同步页面的 `lang`、`dir` 与字体变量，嵌入其他页面时可用 `applyDocumentAttributes: false` 关闭。
+查词按完整语言标签、逐段去掉末尾子标签（`zh-Hant-TW` 依次试 `zh-Hant`、`zh`）、`defaultLocale`（默认 `en`）的顺序回退。没有译文时 `t` 返回键名。插值只读参数对象的自有属性。`t` 返回纯文本，不做 HTML 转义，写入 `innerHTML` 前要自行转义。`fontProfile()` 提供字体栈、方向、行高和字距。默认同步页面的 `lang`、`dir` 与字体变量，嵌入其他页面时可用 `applyDocumentAttributes: false` 关闭。
 
 只切换文字用 `await i18n.setLocale(tag)`。要同时替换语言图集时按[按语言加载图集](../../../docs/how-to/GAME-UI-MOTION-TEXT.md#按语言加载图集)调用 `prepare`。准备期间旧词典仍有效。较早的请求、同一份结果的重复提交和已释放实例的 `commit()` 都返回 `false`。
 
@@ -63,8 +66,8 @@ export function mountAudio(backend: AudioBackendAdapter) {
 
 | 任务 | 调用和边界 |
 | --- | --- |
-| 加载与对局 | `reportLoadingProgress` 只推进进度。`loadingFinished`、`gameplayStart`、`gameplayStop` 和 `quit` 记录阶段，重复调用可能返回 `false` |
-| 玩家存储 | `storage` 隔离游戏和账号，持久化不可用时退回内存。`getSessionTicket` 只在内存缓存，默认提前 30 秒刷新。独立运行或获取失败返回 `null` |
+| 加载与对局 | `reportLoadingProgress` 只推进进度。`loadingFinished`、`gameplayStart`、`gameplayStop` 和 `quit` 记录阶段，重复调用可能返回 `false`。`loadingFinished` 不等待加载进度上报 |
+| 玩家存储 | `storage` 隔离游戏和账号，持久化不可用时退回内存。云端写入失败的键记入待同步，下次读写同一个键时以本地值为准补推，删除和清空同理，不在后台自动重试。`getSessionTicket` 只在内存缓存，默认提前 30 秒刷新。切换账号时，在途的票据请求返回后不写入新账号的缓存。独立运行或获取失败返回 `null` |
 | 成绩和事件 | `submitScore` 与 `reportMilestone` 提交客户端声明。独立运行返回 `accepted: false`。收到宿主回复也不能据此发奖，服务端仍需校验。`trackEvent` 只接受允许的事件 |
 | 分享和反馈 | `share` 返回实际方式，`openLocalePicker` 请求宿主切换语言，`reportError` 对重复错误限频。退出时调用 `dispose` |
 

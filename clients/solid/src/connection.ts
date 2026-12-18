@@ -22,6 +22,8 @@ export interface ReconnectPolicy {
   maxAttempts?: number
   baseDelayMs?: number
   maxDelayMs?: number
+  /** 单次探测的超时毫秒数，默认 10000。 */
+  probeTimeoutMs?: number
 }
 
 export type DisconnectListener = (error?: unknown) => void
@@ -62,6 +64,7 @@ export class Connection {
   private readonly maxAttempts: number
   private readonly baseDelayMs: number
   private readonly maxDelayMs: number
+  private readonly probeTimeoutMs: number
   private readonly disposeRoot: () => void
 
   private readonly disconnectListeners = new Set<DisconnectListener>()
@@ -91,6 +94,7 @@ export class Connection {
     this.maxAttempts = Math.max(1, options.reconnect?.maxAttempts ?? 5)
     this.baseDelayMs = Math.max(0, options.reconnect?.baseDelayMs ?? 300)
     this.maxDelayMs = Math.max(this.baseDelayMs, options.reconnect?.maxDelayMs ?? 5000)
+    this.probeTimeoutMs = Math.max(1, options.reconnect?.probeTimeoutMs ?? 10000)
 
     if (options.onDisconnect) this.disconnectListeners.add(options.onDisconnect)
     if (options.onReconnect) this.reconnectListeners.add(options.onReconnect)
@@ -224,6 +228,23 @@ export class Connection {
     }
   }
 
+  /** 探测请求挂起时状态会永远停在「重连中」，所以每次尝试都限时并中止底层请求。 */
+  private async withProbeTimeout(run: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error(`reconnect probe timed out after ${this.probeTimeoutMs}ms`))
+      }, this.probeTimeoutMs)
+    })
+    try {
+      await Promise.race([run(controller.signal), timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   /** 按指数退避重试探测恢复连接，成功后同步时钟并触发恢复回调。 */
   async reconnect(probe?: () => Promise<void>): Promise<boolean> {
     if (this.disposed) return false
@@ -240,11 +261,13 @@ export class Connection {
         }
 
         try {
-          if (probe) {
-            await probe()
-          } else if (this.syncClockProvider) {
-            await this.syncClock()
-          }
+          await this.withProbeTimeout(async (signal) => {
+            if (probe) {
+              await probe()
+            } else if (this.syncClockProvider) {
+              await this.syncClock(signal)
+            }
+          })
           flushWrite(() => {
             this.setStatus('connected')
             this.setReconnectAttempt(0)

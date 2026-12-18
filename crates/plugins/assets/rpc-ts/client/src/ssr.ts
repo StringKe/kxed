@@ -11,7 +11,7 @@ export interface SsrTransportOptions {
   call?: SsrCallFn
   /** 脱水调用缓存表（默认优先读取 `globalThis.__KXED_DATA__?.calls`）；键格式为 `${name}:${canonicalJson(input)}`。 */
   dehydrated?: Record<string, unknown>
-  /** 客户端水合命中缓存后是否消费即删（默认 false；配合按需重新拉取可设为 true）。 */
+  /** 客户端水合命中缓存后是否消费即删（默认 true：首屏数据只用一次，之后同名同参调用走 fallback 取最新值；设为 false 时整页生命周期内重复命中）。 */
   consumeOnce?: boolean
   /** 客户端未命中脱水缓存且无 `__kxed_ssr_call` 时的兜底传输（例如 `fetchTransport()`）。 */
   fallback?: Transport
@@ -34,7 +34,7 @@ export function ssrTransport(options: SsrTransportOptions = {}): Transport {
     if (!ssrCall) {
       if (cache && Object.prototype.hasOwnProperty.call(cache, key)) {
         const cached = cache[key]
-        if (options.consumeOnce) delete cache[key]
+        if (options.consumeOnce ?? true) delete cache[key]
         return cached
       }
       if (options.fallback) {

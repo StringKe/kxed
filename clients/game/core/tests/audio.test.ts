@@ -94,6 +94,7 @@ describe('AudioController', () => {
     let suspended = 0
     let resumed = 0
     let unlockCalls = 0
+    const trackGains: Partial<Record<string, number>> = {}
 
     const backend: AudioBackendAdapter = {
       async unlock() {
@@ -103,6 +104,10 @@ describe('AudioController', () => {
       play(id, req) {
         calls.push({ id, req })
         return `${id}-handle`
+      },
+      setMasterGain() {},
+      setTrackGain(track, gain) {
+        trackGains[track] = gain
       },
       suspend() {
         suspended += 1
@@ -132,8 +137,13 @@ describe('AudioController', () => {
     expect(target.activeCount()).toBe(0)
 
     audio.play('theme', { track: 'bgm' })
-    expect(calls[0]?.req.volume).toBeCloseTo(0.4, 5)
+    // 请求只带调用方音量，增益（主音量 0.8 × bgm 0.5）经 setTrackGain 推给后端
+    expect(calls[0]?.req.volume).toBe(1)
+    expect(trackGains.bgm).toBeCloseTo(0.4, 5)
     expect(calls[0]?.req.loop).toBe(true)
+
+    audio.play('hit', { track: 'sfx', volume: 0.3 })
+    expect(calls[1]?.req.volume).toBeCloseTo(0.3, 5)
 
     vis.setHidden(true)
     expect(suspended).toBe(1)
@@ -166,6 +176,8 @@ describe('AudioController', () => {
         return true
       },
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       suspend() {
         ctxRunning = false
       },
@@ -228,6 +240,8 @@ describe('AudioController', () => {
 
     const backend: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       async resume() {
         resumeCalls += 1
         return true
@@ -283,6 +297,8 @@ describe('AudioController', () => {
         return true
       },
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
     }
 
     const audio = createAudioController({ backend, autoSuspendOnHidden: false })
@@ -353,6 +369,8 @@ describe('AudioController', () => {
         return true
       },
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       subscribeInterruption(cb) {
         interruption.trigger = cb
         return () => {
@@ -420,6 +438,8 @@ describe('AudioController', () => {
         return Promise.resolve(true)
       },
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       resume() {
         return new Promise<boolean>((resolve) => {
           staleResume.resolve = resolve

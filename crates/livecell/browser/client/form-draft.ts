@@ -74,6 +74,13 @@ function controlKey(control: HTMLElement): string {
   return control.id ? `id:${control.id}` : ''
 }
 
+// 值与服务端渲染的默认值不同才算用户改过。
+function isChanged(control: HTMLElement): boolean {
+  if (isSelect(control)) return Array.from(control.options).some((option) => option.selected !== option.defaultSelected)
+  if (isInput(control) && (control.type === 'checkbox' || control.type === 'radio')) return control.checked !== control.defaultChecked
+  return (control as HTMLInputElement | HTMLTextAreaElement).value !== (control as HTMLInputElement | HTMLTextAreaElement).defaultValue
+}
+
 export function saveFormDraft(root: Document = document): boolean {
   const key = draftStorageKey()
   const storage = getStorage()
@@ -89,11 +96,17 @@ export function saveFormDraft(root: Document = document): boolean {
     }
   }
 
+  // 只存用户改过的字段（同名的 checkbox/radio 组有一个改过就整组存）：重载后服务端渲染的值可能已被别人或超时却已执行的命令更新，回填没碰过的字段会把它改回旧值并触发 on-change。
+  // shortcut: hidden 控件的 value 与 defaultValue 在浏览器里恒等，无法判脏，仍全部保存；等 hidden 载体能记录初始值时再收紧。
+  const isHidden = (control: HTMLElement) => isInput(control) && control.type === 'hidden'
+  const changedKeys = new Set(controls.filter((control) => !isHidden(control) && isChanged(control)).map(controlKey))
+
   const entries: Record<string, DraftEntry> = {}
   let count = 0
 
   for (const control of controls) {
     if (isSearchControl(control)) continue
+    if (!isHidden(control) && !changedKeys.has(controlKey(control))) continue
     if (isInput(control)) {
       if (control.disabled || control.readOnly || SKIP_INPUT_TYPES.has(control.type)) continue
       if (control.name && SKIP_NAMES.has(control.name)) continue

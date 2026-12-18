@@ -46,7 +46,24 @@ export const DEFAULT_HIGH_RISK_CAPABILITIES: readonly string[] = Object.freeze([
   'auth.scoped_token',
 ])
 
+// 与服务端 `valid_procedure_name` 同一字符集。宿主的 executeSubRpc 可能把名字直接拼进 URL，
+// 不先收紧字符集时 `storage./../account.delete` 能通过 `storage.*` 前缀匹配，再被浏览器归一化成任意 RPC。
+const PROCEDURE_NAME = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/
+
+// 子应用只能传幂等键；其余请求头（如 x-password-confirmation）属于宿主的用户凭据，不允许子应用代填。
+const FORWARDED_HEADERS = new Set(['idempotency-key'])
+
+function forwardedHeaders(headers: unknown): Record<string, string> | undefined {
+  if (!headers || typeof headers !== 'object') return undefined
+  const picked: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (FORWARDED_HEADERS.has(key.toLowerCase()) && typeof value === 'string') picked[key.toLowerCase()] = value
+  }
+  return Object.keys(picked).length > 0 ? picked : undefined
+}
+
 function isAllowedByAcl(permissions: readonly string[], name: string): boolean {
+  if (name.length > 128 || !PROCEDURE_NAME.test(name)) return false
   for (const rule of permissions) {
     if (rule === name) return true
     if (rule.endsWith('.*') && name.startsWith(rule.slice(0, -1))) return true
@@ -92,19 +109,24 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
     postReply({ channel: 'kxed_sub_rpc', type: 'reject', callId, status, error: body, body })
   }
 
-  const handleCapabilityMessage = async (msg: Extract<SubAppWireMessage, { type: 'capability' }>) => {
-    if (!isAllowedByAcl(options.permissions, msg.capability)) {
-      rejectCall(msg.callId, 403, 'subapp_permission_denied', `capability ${msg.capability} is not allowed by ACL`)
-      return
+  // capability、call、stream 三个入口最终都调 executeSubRpc，必须共用这一处判断，
+  // 否则子应用换一种消息类型就能跳过 ACL 或高危确认。
+  const authorize = async (name: unknown, payload: unknown) => {
+    if (typeof name !== 'string' || !isAllowedByAcl(options.permissions, name)) {
+      return { status: 403, error: 'subapp_permission_denied', message: `procedure ${String(name)} is not allowed by ACL` }
     }
-    if (highRiskSet.has(msg.capability)) {
-      const confirmed = options.onConfirmCapability
-        ? await options.onConfirmCapability(msg.capability, msg.payload)
-        : false
-      if (!confirmed) {
-        rejectCall(msg.callId, 403, 'subapp_user_denied', `capability ${msg.capability} confirmation denied`)
-        return
-      }
+    if (highRiskSet.has(name)) {
+      const confirmed = options.onConfirmCapability ? await options.onConfirmCapability(name, payload) : false
+      if (!confirmed) return { status: 403, error: 'subapp_user_denied', message: `capability ${name} confirmation denied` }
+    }
+    return null
+  }
+
+  const handleCapabilityMessage = async (msg: Extract<SubAppWireMessage, { type: 'capability' }>) => {
+    const denied = await authorize(msg.capability, msg.payload)
+    if (denied) {
+      rejectCall(msg.callId, denied.status, denied.error, denied.message)
+      return
     }
     try {
       const result = await options.executeSubRpc(msg.capability, msg.payload, {})
@@ -120,20 +142,15 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
     controller: AbortController,
   ) => {
     streamControllers.set(msg.callId, controller)
+    const headers = forwardedHeaders(msg.headers)
     try {
       if (!options.streamSubRpc) {
-        const result = await options.executeSubRpc(msg.name, msg.input, {
-          signal: controller.signal,
-          headers: msg.headers,
-        })
+        const result = await options.executeSubRpc(msg.name, msg.input, { signal: controller.signal, headers })
         postReply({ channel: 'kxed_sub_rpc', type: 'frame', callId: msg.callId, frame: { kind: 'item', payload: result } })
         postReply({ channel: 'kxed_sub_rpc', type: 'frame', callId: msg.callId, frame: { kind: 'done' } })
         return
       }
-      const stream = await options.streamSubRpc(msg.name, msg.input, {
-        signal: controller.signal,
-        headers: msg.headers,
-      })
+      const stream = await options.streamSubRpc(msg.name, msg.input, { signal: controller.signal, headers })
       for (;;) {
         if (controller.signal.aborted) break
         const next = await stream.frames.next()
@@ -183,17 +200,10 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
       return
     }
     if ((msg.type === 'call' || msg.type === 'stream') && msg.callId && msg.name) {
-      if (!isAllowedByAcl(options.permissions, msg.name)) {
-        const message = `procedure ${msg.name} is not allowed by ACL`
-        if (msg.type === 'call') rejectCall(msg.callId, 403, 'subapp_permission_denied', message)
-        else {
-          postReply({
-            channel: 'kxed_sub_rpc',
-            type: 'frame',
-            callId: msg.callId,
-            frame: { kind: 'error', payload: { status: 403, error: 'subapp_permission_denied', message } },
-          })
-        }
+      const denied = await authorize(msg.name, msg.input)
+      if (denied) {
+        if (msg.type === 'call') rejectCall(msg.callId, denied.status, denied.error, denied.message)
+        else postReply({ channel: 'kxed_sub_rpc', type: 'frame', callId: msg.callId, frame: { kind: 'error', payload: denied } })
         return
       }
       const controller = new AbortController()
@@ -203,7 +213,10 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
       }
       callControllers.set(msg.callId, controller)
       try {
-        const result = await options.executeSubRpc(msg.name, msg.input, { signal: controller.signal, headers: msg.headers })
+        const result = await options.executeSubRpc(msg.name, msg.input, {
+          signal: controller.signal,
+          headers: forwardedHeaders(msg.headers),
+        })
         postReply({ channel: 'kxed_sub_rpc', type: 'resolve', callId: msg.callId, result })
       } catch (err) {
         const rpcErr = toSubAppRpcError(err)

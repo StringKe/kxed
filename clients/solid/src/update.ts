@@ -128,7 +128,7 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
             triggerReload()
           }
         } catch {
-          triggerReload()
+          // 无法记录刷新时间就无法防循环，宁可不刷新。
         }
       }
     }

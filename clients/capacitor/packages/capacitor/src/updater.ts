@@ -6,7 +6,9 @@ import {
   type UpdaterCryptoAdapter,
   type UpdaterRemoteFetcher,
 } from './updater-client.js'
+import { isRevoked, isSafeSlotPath, loadVerifiedRevocations, parseJsonBytes } from './updater-verify.js'
 import type {
+  DeliveryManifest,
   DeliveryPlatformAsset,
   LruCleanupResult,
   PackManifest,
@@ -29,6 +31,8 @@ export interface UpdaterEngineOptions {
   slots: SlotStorageAdapter
   crypto: UpdaterCryptoAdapter
   remote: UpdaterRemoteFetcher
+  /** Unpacks the verified bundle (a zip from the delivery server) into slot-relative entries. */
+  unpackBundle(bundle: Uint8Array): Promise<Array<{ path: string; bytes: Uint8Array }>>
   now?: () => number
   onRuntimeUpdateRequired?: (info: { currentRuntime: string; minRuntime: string; asset?: DeliveryPlatformAsset }) => void
 }
@@ -48,7 +52,7 @@ export class OtaUpdaterStateMachine {
   private stagedSha256?: string
   private stagedKeyId?: string
   private pendingConfirm = false
-  private revocationSequence = 0
+  private revocationSequence?: number
   private readonly blacklistedBuilds = new Set<number>()
   private readonly installedPacks = new Map<string, PackManifest>()
   private readonly packHashes = new Map<string, string[]>()
@@ -74,7 +78,7 @@ export class OtaUpdaterStateMachine {
       stagedSlot: this.stagedSlot,
       stagedBuild: this.stagedBuild,
       pendingConfirm: this.pendingConfirm,
-      revocationSequence: this.revocationSequence,
+      revocationSequence: this.revocationSequence ?? 0,
       blacklistedBuilds: [...this.blacklistedBuilds].sort((a, b) => a - b),
       casFileCount: entries.length,
       casTotalBytes: entries.reduce((sum, item) => sum + item.size, 0),
@@ -91,41 +95,33 @@ export class OtaUpdaterStateMachine {
 
   async checkForUpdate(): Promise<UpdateCheckResult> {
     this.lifecycle = 'checking'
-    const { bytes: manifestBytes, manifest } = await this.opts.remote.fetchLatestJson()
+    const manifestBytes = await this.opts.remote.fetchLatestJson()
     const signature = await this.opts.remote.fetchLatestSignature()
 
-    const manifestValid = await this.opts.crypto.verifyEd25519(
-      this.opts.publicKeyBase64,
-      manifestBytes,
-      signature,
-    )
-    if (!manifestValid) {
+    if (!(await this.opts.crypto.verifyEd25519(this.opts.publicKeyBase64, manifestBytes, signature))) {
       this.lifecycle = 'idle'
       return { status: 'rejected', reason: 'invalid_manifest_signature' }
     }
+    const manifest = parseJsonBytes<DeliveryManifest>(manifestBytes)
 
     this.lifecycle = 'revocation_check'
-    const { list: revocations } = await this.opts.remote.fetchRevocations()
-    if (revocations.sequence < this.revocationSequence) {
+    const { remote, crypto, publicKeyBase64 } = this.opts
+    const outcome = await loadVerifiedRevocations(remote, crypto, publicKeyBase64, this.revocationSequence)
+    if (!outcome.ok) {
       this.lifecycle = 'idle'
-      return { status: 'rejected', reason: 'revocation_sequence_rollback' }
+      return { status: 'rejected', reason: outcome.reason }
     }
-    this.revocationSequence = revocations.sequence
-
-    const isRevokedShaOrKey = (sha?: string, keyId?: string): boolean => {
-      if (sha && revocations.revokedPackages.some((x) => x.toLowerCase() === sha.toLowerCase())) return true
-      if (keyId && revocations.revokedKeys.some((x) => x.toLowerCase() === keyId.toLowerCase())) return true
-      return false
-    }
+    const revocations = outcome.list
+    if (revocations) this.revocationSequence = revocations.sequence
 
     for (const [packId, pack] of [...this.installedPacks.entries()]) {
-      if (isRevokedShaOrKey(pack.sha256)) {
+      if (isRevoked(revocations, pack.sha256)) {
         this.installedPacks.delete(packId)
         this.packHashes.delete(packId)
       }
     }
 
-    if (isRevokedShaOrKey(this.activeSha256, this.activeKeyId)) {
+    if (isRevoked(revocations, this.activeSha256, this.activeKeyId)) {
       await this.rollback('active_slot_revoked')
       return { status: 'revoked_rollback', reason: 'active_slot_revoked', build: this.activeBuild }
     }
@@ -158,7 +154,7 @@ export class OtaUpdaterStateMachine {
       }
     }
 
-    if (isRevokedShaOrKey(pkg.sha256, pkg.releaseKeyId)) {
+    if (isRevoked(revocations, pkg.sha256, pkg.releaseKeyId)) {
       this.blacklistedBuilds.add(pkg.build)
       this.lifecycle = 'idle'
       return { status: 'rejected', reason: 'candidate_package_revoked', build: pkg.build }
@@ -175,39 +171,38 @@ export class OtaUpdaterStateMachine {
     }
 
     this.lifecycle = 'downloading_bundle'
-    const assetManifest = await this.opts.remote.fetchAssetManifest(pkg.url)
+    const bundle = await this.opts.remote.fetchBundle(pkg.url)
+    // Only the whole bundle is covered by the signed `package.sha256`, as in the native `check_and_stage` path.
+    if ((await this.opts.crypto.sha256Hex(bundle)) !== pkg.sha256.toLowerCase()) {
+      this.lifecycle = 'idle'
+      return { status: 'rejected', reason: 'bundle_sha256_mismatch', build: pkg.build }
+    }
+    const entries = await this.opts.unpackBundle(bundle)
+    for (const entry of entries) {
+      const reason = !isSafeSlotPath(entry.path)
+        ? `unsafe_asset_path:${entry.path}`
+        : entry.path === 'sw.js' || entry.path.endsWith('/sw.js')
+          ? 'forbidden_service_worker_in_native_bundle'
+          : undefined
+      if (reason) {
+        this.lifecycle = 'idle'
+        return { status: 'rejected', reason }
+      }
+    }
+
     const targetSlot: 'slot-a' | 'slot-b' = this.activeSlot === 'slot-a' ? 'slot-b' : 'slot-a'
     await this.opts.slots.clearSlot(targetSlot)
-
-    let downloadedBytes = 0
     let reusedCasFiles = 0
-
-    for (const file of assetManifest.files) {
-      if (file.path === 'sw.js' || file.path.endsWith('/sw.js')) {
-        await this.opts.slots.clearSlot(targetSlot)
-        this.lifecycle = 'idle'
-        return { status: 'rejected', reason: 'forbidden_service_worker_in_native_bundle' }
-      }
-      if (await this.opts.cas.has(file.sha256)) {
-        const cached = await this.opts.cas.get(file.sha256)
-        if (cached && (await this.opts.crypto.sha256Hex(cached)) === file.sha256.toLowerCase()) {
-          reusedCasFiles += 1
-          await this.opts.cas.touch(file.sha256, this.now())
-          await this.opts.slots.writeSlotFile(targetSlot, file.path, file.sha256)
-          continue
-        }
-      }
-      const bytes = await this.opts.remote.fetchCasAsset(file.path, file.sha256)
-      if ((await this.opts.crypto.sha256Hex(bytes)) !== file.sha256.toLowerCase()) {
-        await this.opts.slots.clearSlot(targetSlot)
-        this.lifecycle = 'idle'
-        return { status: 'rejected', reason: `sha256_mismatch:${file.path}` }
-      }
-      downloadedBytes += bytes.byteLength
-      await this.opts.cas.put(file.sha256, bytes)
-      await this.opts.cas.touch(file.sha256, this.now())
-      await this.opts.slots.writeSlotFile(targetSlot, file.path, file.sha256)
+    for (const entry of entries) {
+      // Entry digests are computed here, never taken from unsigned input.
+      const sha = await this.opts.crypto.sha256Hex(entry.bytes)
+      const cached = (await this.opts.cas.has(sha)) ? await this.opts.cas.get(sha) : undefined
+      if (cached && (await this.opts.crypto.sha256Hex(cached)) === sha) reusedCasFiles += 1
+      else await this.opts.cas.put(sha, entry.bytes)
+      await this.opts.cas.touch(sha, this.now())
+      await this.opts.slots.writeSlotFile(targetSlot, entry.path, sha)
     }
+    const downloadedBytes = bundle.byteLength
 
     this.stagedSlot = targetSlot
     this.stagedBuild = pkg.build

@@ -22,6 +22,11 @@ export const NOTICE_DEFAULTS = {
     retry: 'Retry',
     dismiss: 'Dismiss',
   },
+  // 重挂期间被拒、从未发出的命令；重试与关闭沿用 command-failed 的文案。
+  'command-unsent': {
+    title: 'The action was not sent',
+    message: 'The page was reconnecting, so this action was not sent to the server. Your input is still on the page. Try again once the page is back.',
+  },
   'command-waiting': {
     title: 'Still waiting for the server',
     message: 'The action was sent, but the server has not confirmed it yet. Your input is still on the page.',

@@ -1,6 +1,5 @@
 import type { ApplicationOptions, Container, DestroyOptions } from 'pixi.js'
 import type { MasterClock } from '@kxed/game-core'
-import type { StageTextureDestroyPolicy } from './stage_destroy.js'
 import type { GsapClockDriver, RendererProbeInput } from './stage_probe.js'
 
 export interface SpineUpdatable {
@@ -41,8 +40,5 @@ export interface PixiStageManagerOptions {
   devicePixelRatio?: number
   qualityResolutionMap?: Partial<QualityResolutionMap>
   applicationOptions?: Partial<ApplicationOptions>
-  restoreGsapTickerOnDestroy?: boolean
   probeOptions?: RendererProbeInput
-  /** 默认销毁纹理策略：`'owned'` 仅销毁本舞台拥有的纹理（默认），`'all'` 全部销毁，`'none'` 不销毁纹理。 */
-  textureDestroyPolicy?: StageTextureDestroyPolicy
 }

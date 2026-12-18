@@ -40,7 +40,6 @@ export {
   type RendererProbeResult,
   type SpineUpdatable,
   type StageFrameHook,
-  type StageTextureDestroyPolicy,
 } from './stage.js'
 
 export {

@@ -77,8 +77,13 @@ export function createRpcStream<TInput = void, TItem = unknown>(
       activeController = controller
       let cancelled = false
 
-      setStatus('connecting')
-      setError(undefined)
+      // 输入变化会重跑本 effect，旧输入的条目不能混进新订阅的列表。
+      flushWrite(() => {
+        setItems([])
+        setLatest(undefined)
+        setStatus('connecting')
+        setError(undefined)
+      })
 
       void (async () => {
         try {

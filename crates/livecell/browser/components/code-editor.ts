@@ -26,6 +26,12 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
     const scope = (event as CustomEvent<{ element?: Element }>).detail?.element
     if (!scope || scope.contains(root)) self.paint()
   }
+  // Esc 之后的下一次 Tab 放行给浏览器，键盘用户才能离开编辑器；其他按键重新计数。
+  let releaseTab = false
+  const trackEscape = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') releaseTab = true
+    else if (event.key !== 'Tab') releaseTab = false
+  }
   return {
     init() {
       self = this
@@ -33,9 +39,12 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
       window.addEventListener('kxed:morph.updated', repaint)
       self.$nextTick(() => self.paint())
       // Prism 是排在 Alpine 之后的 application 脚本，首屏初始化时还没执行；全部 defer 脚本跑完才派发 DOMContentLoaded。
-      document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true })
+      // 页面加载完后新建的编辑器不会再等到该事件，Prism 此时早已就绪。
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true })
+      root.addEventListener('keydown', trackEscape)
     },
     destroy() {
+      root.removeEventListener('keydown', trackEscape)
       window.removeEventListener('kxed:morph.updated', repaint)
     },
     paint() {
@@ -68,6 +77,10 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
     indent(event) {
       const input = self.$refs.input as HTMLTextAreaElement | undefined
       if (!input) return
+      if (releaseTab) {
+        releaseTab = false
+        return
+      }
       const start = input.selectionStart
       const value = input.value
       const head = value.lastIndexOf('\n', start - 1) + 1

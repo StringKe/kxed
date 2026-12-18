@@ -145,7 +145,7 @@ describe('AssetBundleManager 生命周期安全与场景引用计数', () => {
 
     expect(manager.isLoaded('a-inflight')).toBe(false)
     expect(manager.isLoaded('shared-inflight')).toBe(true)
-    expect(ctrl.unloadedHistory).toContain('a-inflight')
+    expect(ctrl.unloadedHistory).toContainEqual(['a-inflight'])
 
     // 4. 场景 B 退出后，共用资源引用归零并全部卸载
     await sceneB.dispose()
@@ -237,7 +237,7 @@ describe('AssetBundleManager 生命周期安全与场景引用计数', () => {
     packLoad.resolve({ bg: 'tex' })
     await manager.whenIdle()
     expect(manager.isLoaded('pack-inflight')).toBe(false)
-    expect(ctrl.unloadedHistory).toContain('pack-inflight')
+    expect(ctrl.unloadedHistory).toContainEqual(['pack-inflight'])
     expect(releasePack).toHaveBeenCalledTimes(1)
     expect(releasePack).toHaveBeenCalledWith('pack-inflight')
 
@@ -299,8 +299,8 @@ describe('AssetBundleManager 生命周期安全与场景引用计数', () => {
     await Promise.all([bgNext, bgPromote])
     await manager.whenIdle()
 
-    expect(ctrl.unloadedHistory).toContain('bg-next')
-    expect(ctrl.unloadedHistory).not.toContain('bg-promote')
+    expect(ctrl.unloadedHistory).toContainEqual(['bg-next'])
+    expect(ctrl.unloadedHistory).not.toContainEqual(['bg-promote'])
     expect(manager.isLoaded('bg-promote')).toBe(true)
 
     await sceneB.dispose()

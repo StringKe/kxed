@@ -36,6 +36,8 @@ export class AssetBundleManager {
   private readonly shellBuild?: number
   private readonly registeredPacks = new Map<string, DeliveryPackManifest>()
   private readonly lifecycle: BundleLifecycleStore
+  private readonly addressOwners = new Map<string, string>()
+  private readonly activeLoads = new Map<string, number>()
   private manifestInitialized = false
   private scopeSeq = 0
   private unloadAllEpoch = 0
@@ -59,6 +61,12 @@ export class AssetBundleManager {
   }
 
   registerBundle(bundleId: string, assets: Record<string, string | UnresolvedAsset> | UnresolvedAsset[]): void {
+    const list: Array<string | UnresolvedAsset> = Array.isArray(assets) ? assets : Object.values(assets)
+    const addresses = list.flatMap((asset): string[] => {
+      const src: unknown = typeof asset === 'string' ? asset : asset.src
+      return (Array.isArray(src) ? src : [src]).filter((s): s is string => typeof s === 'string')
+    })
+    this.claimAddresses(bundleId, addresses)
     this.backend.addBundle(bundleId, assets)
   }
 
@@ -83,6 +91,7 @@ export class AssetBundleManager {
       mappedAssets[alias] = url
     }
 
+    this.claimAddresses(manifest.id, Object.values(mappedAssets))
     this.backend.addBundle(manifest.id, mappedAssets)
     this.registeredPacks.set(manifest.id, manifest)
   }
@@ -105,9 +114,9 @@ export class AssetBundleManager {
       loadDeliveryPack: <T = Record<string, unknown>>(manifest: DeliveryPackManifest, onProgress?: ProgressCallback) =>
         this.loadDeliveryPackForOwner<T>(ownerKey, id, manifest, onProgress, isDisposed),
       backgroundLoad: (bundleIds: string | string[]) => this.lifecycle.backgroundLoad(ownerKey, bundleIds, isDisposed),
-      releaseBundle: (bundleId: string) => this.lifecycle.releaseOwnerBundles(ownerKey, [bundleId], id, false, false),
+      releaseBundle: (bundleId: string) => this.lifecycle.releaseOwnerBundles(ownerKey, [bundleId], id, false),
       releaseBundles: (bundleIds: readonly string[]) =>
-        this.lifecycle.releaseOwnerBundles(ownerKey, bundleIds, id, false, true),
+        this.lifecycle.releaseOwnerBundles(ownerKey, bundleIds, id, false),
       releaseAll: () => this.releaseOwnerAll(ownerKey, id),
       getHeldBundles: () => this.lifecycle.getOwnerBundles(ownerKey),
       dispose: async () => {
@@ -139,7 +148,7 @@ export class AssetBundleManager {
 
   /** 卸载分包以释放 GPU 纹理；若仍有其他场景持有引用则保留，在途加载在完成后确定性回收。 */
   async unloadBundle(bundleId: string): Promise<void> {
-    await this.lifecycle.releaseOwnerBundles(DIRECT_OWNER, [bundleId], undefined, true, false)
+    await this.lifecycle.releaseOwnerBundles(DIRECT_OWNER, [bundleId], undefined, true)
   }
 
   async unloadPack(packId: string): Promise<void> {
@@ -148,7 +157,7 @@ export class AssetBundleManager {
 
   async unloadBundles(bundleIds: readonly string[]): Promise<void> {
     if (bundleIds.length === 0) return
-    await this.lifecycle.releaseOwnerBundles(DIRECT_OWNER, bundleIds, undefined, true, true)
+    await this.lifecycle.releaseOwnerBundles(DIRECT_OWNER, bundleIds, undefined, true)
   }
 
   /** 取消全部在途加载并卸载全部已加载资源包，未完成的在途加载落盘后自动回收。 */
@@ -227,6 +236,9 @@ export class AssetBundleManager {
     const perBundleProgress = new Map<string, number>()
     for (const id of uniqueIds) perBundleProgress.set(id, 0)
 
+    // 同一所有者并发的重叠批次共享同一份持有记录：回滚时跳过仍被其他批次使用的包，避免取消对方的等待者。
+    for (const id of uniqueIds) this.bumpActiveLoads(ownerKey, id, 1)
+
     let failed = false
     const reportTotal = () => {
       if (!onProgress || failed || isOwnerDisposed()) return
@@ -257,18 +269,40 @@ export class AssetBundleManager {
       return Object.fromEntries(pairs)
     } catch (error) {
       failed = true
-      const toRollback = uniqueIds.filter((id) => !preHeld.has(id))
+      const toRollback = uniqueIds.filter(
+        (id) => !preHeld.has(id) && (this.activeLoads.get(`${ownerKey}\0${id}`) ?? 0) <= 1,
+      )
       if (toRollback.length > 0) {
-        await this.lifecycle.releaseOwnerBundles(ownerKey, toRollback, scopeLabel, false, true)
+        await this.lifecycle.releaseOwnerBundles(ownerKey, toRollback, scopeLabel, false)
       }
       throw error
+    } finally {
+      for (const id of uniqueIds) this.bumpActiveLoads(ownerKey, id, -1)
     }
+  }
+
+  private bumpActiveLoads(ownerKey: string, bundleId: string, delta: number): void {
+    const key = `${ownerKey}\0${bundleId}`
+    const next = (this.activeLoads.get(key) ?? 0) + delta
+    if (next <= 0) this.activeLoads.delete(key)
+    else this.activeLoads.set(key, next)
+  }
+
+  /** 同一个地址只能属于一个资源包：后端按地址缓存且卸载不计数，共享地址会让一个包的卸载毁掉另一个包的资源。 */
+  private claimAddresses(bundleId: string, addresses: readonly string[]): void {
+    for (const address of addresses) {
+      const owner = this.addressOwners.get(address)
+      if (owner !== undefined && owner !== bundleId) {
+        throw new Error(`asset address "${address}" in bundle "${bundleId}" is already registered by bundle "${owner}"`)
+      }
+    }
+    for (const address of addresses) this.addressOwners.set(address, bundleId)
   }
 
   private async releaseOwnerAll(ownerKey: string, scopeLabel?: string): Promise<void> {
     const owned = this.lifecycle.getOwnerBundles(ownerKey)
     if (owned.length === 0) return
-    await this.lifecycle.releaseOwnerBundles(ownerKey, owned, scopeLabel, false, true)
+    await this.lifecycle.releaseOwnerBundles(ownerKey, owned, scopeLabel, false)
   }
 }
 

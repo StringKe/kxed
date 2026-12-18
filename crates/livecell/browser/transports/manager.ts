@@ -38,7 +38,7 @@ export class TransportManager {
     lifecycle: WebSocketLifecycle,
     private readonly jitter: () => number = Math.random,
     private readonly sleep: (ms: number) => Promise<void> = delay,
-    private readonly now: () => number = () => Date.now(),
+    private readonly now: () => number = () => performance.now(),
     push?: PushTransportOptions,
   ) {
     const http = new HttpChannel(endpoint)

@@ -13,7 +13,7 @@ import { KxedEffects } from '../extensions/effects'
 import { KxedHooks, type KxedBrowser, type KxedDispose } from '../extensions/hooks'
 import { KxedIslands, type KxedIslandDriver } from '../extensions/islands'
 import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage } from '../protocol'
-import { TransportManager } from '../transports'
+import type { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { reportError } from './errors'
 import { FailureNotice } from './failure-notice'
@@ -25,6 +25,7 @@ import { RemountController } from './page-remount'
 import { restoreLimits } from './page-restore'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
+import { createSessionTransports } from './session-transports'
 import type { KxedRequests } from './requests'
 import { rememberScroll } from './scroll-memory'
 
@@ -68,53 +69,13 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       (event) => this.navFeedback.handleClick(event),
     )
     this.effects = new KxedEffects(hooks)
-    this.transports = new TransportManager(
-      () => this.state.endpoint,
-      (response) => this.responseApply.receive(response),
-      (eventId, error) => this.commandFailed(eventId, error),
-      {
-        opened: () => this.pump.transportOpened(),
-        disconnected: (detail) => this.pump.transportDisconnected(detail),
-        acknowledged: (eventId) => this.pump.acknowledged(eventId),
-        busy: () => this.pump.commandInFlight(),
-        malformed: reportError,
-        exhausted: (attempts, detail) => {
-          // WS 退避耗尽即宣告该部署没有可用 WS：命令泵必须降级为 HTTP-only 继续工作，否则 'fatal' 只剩一条永远走不通的 WS 握手出口。
-          this.pump.resumeDegraded()
-          window.dispatchEvent(
-            new CustomEvent('livecell:offline', {
-              detail: {
-                attempts,
-                reason: detail?.reason ?? 'exhausted',
-                code: detail?.code ?? null,
-                stage: detail?.stage ?? 'backoff',
-              },
-            }),
-          )
-        },
-      },
-      undefined,
-      undefined,
-      undefined,
-      {
-        credentials: () => ({
-          endpoint: this.state.endpoint,
-          page: this.state.page,
-          connection: this.state.connection,
-          csrf: this.state.csrf,
-          revision: this.state.revision,
-          guard: this.state.guard,
-          wtUrl: this.state.wtUrl,
-        }),
-        sseLifecycle: {
-          connected: () => window.dispatchEvent(new CustomEvent('livecell:connected')),
-          unauthorized: () => this.recovery.apply('reauthenticate'),
-          reconcile: () => this.recovery.apply('reconcile'),
-          expired: () => this.recovery.apply('stream_expired'),
-          malformed: reportError,
-        },
-      },
-    )
+    this.transports = createSessionTransports({
+      state: this.state,
+      receive: (response) => this.responseApply.receive(response),
+      fail: (eventId, error) => this.commandFailed(eventId, error),
+      pump: () => this.pump,
+      recovery: () => this.recovery,
+    })
     this.failureNotice = new FailureNotice(
       (command) => void this.pump.enqueue(command).catch(() => {}),
       (eventId) => this.pump.has(eventId),
@@ -315,9 +276,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   private commandFailed(eventId: string, error: unknown) {
-    const action = recoveryAction(this.pump.pending(eventId)?.kind, error)
+    const pending = this.pump.pending(eventId)
+    const action = recoveryAction(pending?.kind, error)
     this.pump.failActive(eventId, error, action === null || action === 'reconcile')
     this.recovery.apply(action)
+    // 在途 POST 期间 SSE 因 revision 冲突被停掉：命令以普通错误失败时没有回执可触发重开，在这里按当前 revision 补开；409 与认证失效走各自的恢复流程。
+    if (action === null && pending) this.pump.syncPushTransport()
   }
 
   // 与 drop 不同：服务端 page 已经不可用，不发 drop beacon，也不销毁 hooks，页面停在原处等待刷新或重载。

@@ -100,6 +100,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
 
     const backend: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       isUnlocked: () => running,
       unlock() {
         attempts += 1
@@ -145,6 +147,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
 
     const backend: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       isUnlocked: () => running,
       unlock() {
         attempts += 1
@@ -186,6 +190,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     let directCalls = 0
     const backend2: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       isUnlocked: () => false,
       unlock() {
         directCalls += 1
@@ -216,6 +222,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
 
     const backend: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       isUnlocked: () => false,
       unlock() {
         attempts += 1
@@ -286,6 +294,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     let attempts = 0
     const backend: AudioBackendAdapter = {
       play() {},
+      setMasterGain() {},
+      setTrackGain() {},
       isUnlocked: () => false,
       async unlock() {
         attempts += 1
@@ -336,6 +346,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     const customAudio = createAudioController({
       backend: {
         play() {},
+        setMasterGain() {},
+        setTrackGain() {},
         isUnlocked: () => false,
         async unlock() {
           customAttempts += 1
@@ -390,6 +402,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     const audio = createAudioController({
       backend: {
         play() {},
+        setMasterGain() {},
+        setTrackGain() {},
         isUnlocked: () => false,
         unlock() {
           attempts += 1
@@ -429,6 +443,8 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
       const ctrl = createAudioController({
         backend: {
           play() {},
+          setMasterGain() {},
+          setTrackGain() {},
           isUnlocked: () => false,
           unlock: () => pending.promise,
         },

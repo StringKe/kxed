@@ -6,7 +6,7 @@ import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireE
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
-import { KxedCommandError, reportError } from './errors'
+import { KxedCommandError, LivecellRemountError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 import { captureFieldFocus, restoreFieldFocus } from './page-restore'
 import { BUSY, PAGE_GONE, REVISION_CONFLICT, TOPIC_LAGGED, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
@@ -105,7 +105,7 @@ export class ResponseApply {
     // 推送通道落后：错过的推送无法补发，在途命令的结果也不再可靠，整页重挂取回一致状态。
     if (code === TOPIC_LAGGED) {
       void this.remount.request()
-      this.pump.failActive(command?.eventId || this.pump.activeEventId(), new KxedCommandError(response.error, response.returns, response.revision))
+      this.failInflight(command, new KxedCommandError(response.error, response.returns, response.revision))
       return
     }
     if (response.event_id && !connecting && !command) {
@@ -125,7 +125,7 @@ export class ResponseApply {
       if (connecting && this.pump.inFlightOverHttp()) return
       void this.remount.request()
       // 信号可能不带 event_id（推送帧或宿主合成的 gone body），request() 提前返回时也不会结算在途命令：它永远完成不了，不在这里失败就会让 active 守卫把后续命令永久卡在队列里。
-      this.pump.failActive(command?.eventId || this.pump.activeEventId(), new Error('Livecell page is remounting'))
+      this.failInflight(command, new LivecellRemountError(true))
       return
     }
     // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
@@ -226,6 +226,13 @@ export class ResponseApply {
     } else if (response.event_id && response.error) {
       this.pump.failActive(response.event_id, new KxedCommandError(response.error, response.returns, response.revision))
     } else if (response.event_id) this.pump.complete(response.event_id, response)
+  }
+
+  // 没回显 event_id 的信号（推送帧、宿主合成的 gone body）可能迟于重挂命令发出：此时在途的正是重挂命令，它只能由自己的回执结算，误判失败会让进行中的重挂白白重来。
+  private failInflight(command: ActiveCommand | undefined, error: Error) {
+    const eventId = command?.eventId || this.pump.activeEventId()
+    if (!command && this.pump.pending(eventId)?.kind === 'remount') return
+    this.pump.failActive(eventId, error)
   }
 
   private rejectResponse(response: unknown, error: Error) {

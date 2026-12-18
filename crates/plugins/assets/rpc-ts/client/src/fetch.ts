@@ -21,7 +21,8 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
     try {
       const init: RequestInit = { method: 'POST', credentials: 'same-origin', headers, signal: call.signal }
       if (input !== undefined) init.body = JSON.stringify(input)
-      response = await send(`${baseUrl}/_rpc/${name}`, init)
+      // 名字整体编码成一个路径段：含 `/` 或 `..` 的名字不能被浏览器归一化成另一个 procedure 的路径。
+      response = await send(`${baseUrl}/_rpc/${encodeURIComponent(name)}`, init)
     } catch (error) {
       throw call.signal?.aborted ? error : disconnected(error)
     }

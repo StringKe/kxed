@@ -5,7 +5,7 @@ export const COMMENT_NODE = 8
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const MATH_NS = 'http://www.w3.org/1998/Math/MathML'
 const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
-export const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster'])
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster'])
 const SAFE_ATTR_NAME_RE = /^[a-zA-Z_:@][a-zA-Z0-9_.:@-]*$/
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-zA-Z0-9+/=\s]+$/i
 const UNSAFE_BOOL_PROPS = new Set(['__proto__', 'constructor', 'prototype', 'innerHTML', 'outerHTML'])
@@ -34,6 +34,16 @@ export function ensureGlobalImeTracking() {
 
 export function isGlobalComposing(el: Element): boolean {
   return globalComposing.has(el)
+}
+
+const SVG_ANIMATION_URL_ATTRS = new Set(['values', 'to', 'from'])
+
+// `<object data>` 与 SVG 动画的 values/to/from 也能装载或写入 URL，只在这些元素上按 URL 校验，避免误伤其他元素上同名的普通属性。
+export function isUrlAttr(el: Element, name: string): boolean {
+  const lower = name.toLowerCase()
+  if (URL_ATTRS.has(lower)) return true
+  if (lower === 'data') return el.tagName === 'OBJECT'
+  return SVG_ANIMATION_URL_ATTRS.has(lower) && el.namespaceURI === SVG_NS && /^(animate|set)/.test(el.localName)
 }
 
 export function isSafeAttrName(name: string): boolean {
@@ -82,6 +92,13 @@ const CLIENT_FLOATING_ATTRS = new Set(['data-kxed-floating', 'data-kxed-staging'
 
 export function isClientFloatingState(attrName: string): boolean {
   return CLIENT_FLOATING_ATTRS.has(attrName)
+}
+
+// 日期范围的选择阶段、当前显示月份与表格单元格焦点只由浏览器改写；服务端 HTML 没有或只带初始值，morph 照抄会让选了一半的范围回到初始状态。
+const CLIENT_OWNED_ATTRS = new Set(['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused'])
+
+export function isClientOwnedAttr(attrName: string): boolean {
+  return CLIENT_OWNED_ATTRS.has(attrName)
 }
 
 // Alpine 进出场期间挂上的 x-transition class 只在浏览器里；morph 照服务端覆盖 class 会掐断淡出，面板闪回不透明后突然消失。

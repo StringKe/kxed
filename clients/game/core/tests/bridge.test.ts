@@ -115,6 +115,7 @@ describe('createGameBridge', () => {
     const backend: AudioBackendAdapter = {
       play: () => undefined,
       setMasterGain: (g) => masterGains.push(g),
+      setTrackGain: () => undefined,
       suspend: () => {
         suspended += 1
       },
@@ -338,6 +339,93 @@ describe('createGameBridge', () => {
     expect(shareRes).toEqual({ shared: true, method: 'host' })
 
     unbind()
+    bridge.dispose()
+    subApp.dispose()
+    host.dispose()
+  })
+
+  it('加载进度上报不返回时，loadingFinished 仍发出加载完成通知', async () => {
+    const { host, subApp, getReadyCount } = createConnectedPair({
+      executeSubRpc: (name) => (name === 'lifecycle.loading_progress' ? new Promise(() => {}) : Promise.resolve({ ok: true })),
+    })
+    const bridge = createGameBridge({ slug: 'arrow-escape', bridge: subApp })
+
+    await expect(bridge.loadingFinished()).resolves.toBe(true)
+    await vi.waitFor(() => expect(getReadyCount()).toBe(1))
+    expect(bridge.phase()).toBe('ready')
+
+    bridge.dispose()
+    subApp.dispose()
+    host.dispose()
+  })
+
+  it('离线写入、删除、清空在恢复联网后不被云端旧值覆盖，并补推到云端', async () => {
+    const cloud = new Map<string, unknown>([
+      ['level', 1],
+      ['coins', 5],
+      ['gems', 7],
+    ])
+    let offline = false
+    const { host, subApp } = createConnectedPair({
+      player: { isGuest: false, playerId: 'p-1' },
+      executeSubRpc: async (name, input) => {
+        if (!name.startsWith('storage.')) return { ok: true }
+        if (offline) throw new Error('offline')
+        const rec = (input ?? {}) as Record<string, unknown>
+        if (name === 'storage.set') cloud.set(String(rec.key), rec.value)
+        if (name === 'storage.remove') cloud.delete(String(rec.key))
+        if (name === 'storage.clear') cloud.clear()
+        return { value: cloud.get(String(rec.key)) ?? null }
+      },
+    })
+    const bridge = createGameBridge({ slug: 'arrow-escape', bridge: subApp, localStorage: undefined })
+    await vi.waitFor(() => expect(bridge.player().playerId).toBe('p-1'))
+
+    offline = true
+    await bridge.storage.set('level', 9)
+    await bridge.storage.remove('coins')
+    offline = false
+
+    expect(await bridge.storage.get('level')).toBe(9)
+    expect(cloud.get('level')).toBe(9)
+    expect(await bridge.storage.get('coins')).toBeNull()
+    expect(cloud.has('coins')).toBe(false)
+
+    offline = true
+    await bridge.storage.clear()
+    offline = false
+    expect(await bridge.storage.get('gems')).toBeNull()
+    expect(cloud.size).toBe(0)
+
+    bridge.dispose()
+    subApp.dispose()
+    host.dispose()
+  })
+
+  it('取票请求在途时切换账号，旧账号的票据不进缓存，新账号重新取票', async () => {
+    let ticketSeq = 0
+    let releaseFirst: () => void = () => {}
+    const { host, subApp } = createConnectedPair({
+      executeSubRpc: async (name) => {
+        if (name !== 'session.ticket') return { ok: true }
+        ticketSeq += 1
+        const n = ticketSeq
+        if (n === 1) await new Promise<void>((r) => (releaseFirst = r))
+        return { playSessionId: `ps-${n}`, seed: 1, ticket: `tok-${n}`, expiresAt: Date.now() + 600_000 }
+      },
+    })
+    const bridge = createGameBridge({ slug: 'arrow-escape', bridge: subApp })
+
+    const stale = bridge.getSessionTicket()
+    await vi.waitFor(() => expect(ticketSeq).toBe(1))
+    host.sendLifecycle({ type: 'account_change', player: { isGuest: false, playerId: 'p-b' } })
+    await vi.waitFor(() => expect(bridge.player().playerId).toBe('p-b'))
+
+    releaseFirst()
+    await stale
+    const fresh = await bridge.getSessionTicket()
+    expect(fresh?.ticket).toBe('tok-2')
+
     bridge.dispose()
     subApp.dispose()
     host.dispose()

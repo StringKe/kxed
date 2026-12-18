@@ -23,11 +23,23 @@
 
 ## 更新和子页面
 
-`KxedUpdaterClient` 调用原生更新插件，`OtaUpdaterStateMachine` 提供独立的 TypeScript 更新逻辑。服务端使用 [Delivery](../../crates/plugins/docs/DELIVERY.md) 生成资源。检查清单签名、吊销序号、最低运行时版本和文件摘要后再激活。运行时版本不足时先升级应用。
+`KxedUpdaterClient` 调用原生更新插件，`OtaUpdaterStateMachine` 提供独立的 TypeScript 更新逻辑。服务端使用 [Delivery](../../crates/plugins/docs/DELIVERY.md) 生成资源。检查清单签名、吊销序号、最低运行时版本和文件摘要后再激活。运行时版本不足时先升级应用。最低运行时版本按 SemVer 2.0 比较，`0.0.19-alpha.1` 低于 `0.0.19`。
 
-资源按摘要复用，下载完成后暂存在备用槽。切槽后默认等待启动确认 10 秒，未确认时回退并标记失败构建。按需包使用 `installPack`，通过 `cleanupLru` 回收旧资源。排查更新时同时检查活动槽、待确认槽和原生端的失败记录。
+`OtaUpdaterStateMachine` 的 `remote` 只交原始字节，不交解析好的对象：
 
-`KxedSubWebViewClient.openFromPack` 从已验证的分包清单提取入口、权限和允许连接的来源。传入当前吊销表及 `handlers`，先检查能力，再通过宿主原生界面确认高风险操作。没有确认回调时拒绝此类请求。关闭时等待返回句柄的 `dispose()`，释放监听和子窗口。
+| 方法 | 返回 | 状态机的校验 |
+| --- | --- | --- |
+| `fetchLatestJson` | `latest.json` 原始字节 | 用 `fetchLatestSignature` 的签名验证这份字节，之后只从这份字节解析清单 |
+| `fetchRevocations` | `revocations.json` 原始字节和 `revocations.json.sig` 的内容；服务端返回 404 时返回 `null` | 用同一把公钥验签，字段按服务端的 snake_case 读取。签名不符时拒绝更新。见过吊销表之后再拿到 `null`，以 `revocation_list_missing` 拒绝 |
+| `fetchBundle` | `package.url` 指向的整包原始字节，也就是服务端发布的 zip | 字节的 SHA-256 必须等于已签名清单里的 `package.sha256`，否则以 `bundle_sha256_mismatch` 拒绝，不解包 |
+
+`package.sha256` 是整包的摘要，和 Android、iOS、Rust 端的校验方式一致，可以和原生端共用同一个 channel。解包由宿主实现：构造时传入 `unpackBundle(bytes)`，返回 `{ path, bytes }` 条目列表。状态机自己计算每个条目的 SHA-256，不信任任何未签名的摘要。任一条目路径为空、含 `..` 或 `.` 段、含空段或 `\`、以 `/` 开头时，以 `unsafe_asset_path` 拒绝；含 `sw.js` 时以 `forbidden_service_worker_in_native_bundle` 拒绝。拒绝发生在写入 CAS 和槽位之前。
+
+资源按摘要复用，每次下载整包，解包后内容已在 CAS 中的条目不再重复存储，然后暂存在备用槽。切槽后默认等待启动确认 10 秒，未确认时回退并标记失败构建。按需包使用 `installPack`，通过 `cleanupLru` 回收旧资源。排查更新时同时检查活动槽、待确认槽和原生端的失败记录。
+
+`KxedSubWebViewClient.openFromPack` 从已验证的分包清单提取入口、权限和允许连接的来源。传入当前吊销表及 `handlers`，先检查能力，再通过宿主原生界面确认高风险操作。没有确认回调时拒绝此类请求。关闭时等待返回句柄的 `dispose()`，释放监听和子窗口。打开失败时监听已经移除，不会拿到 `dispose`。吊销表按服务端字段读取，`revoked_packages` 按摘要吊销，`revoked_packs` 按分包 id 或摘要吊销。
+
+`buildSubAppBootstrapScript` 生成的 `window.$kxedSubApp.call` 每次调用都有期限，由 `callTimeoutMs` 设置，默认 30 秒。Android 与 iOS 插件注入的是各自内置的脚本，目前没有这个期限。宿主一直不回复时以 `504 sub_rpc_timeout` 结束，之后到达的回复被丢弃。调用时传入的 `signal` 在等待期间也生效，中止时以 `499 rpc_cancelled` 结束。要等用户操作的能力（例如支付）需调大 `callTimeoutMs`，否则子页面可能先看到超时，宿主端却已经执行完成。
 
 ## 本地检查
 

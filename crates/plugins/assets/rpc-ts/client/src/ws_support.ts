@@ -1,10 +1,11 @@
 // WebSocket 传输共享类型、错误常量、帧元数据转换、无 seq 流策略解析与异步帧收件箱。
+// 这里不声明内部类型名：生成物把全部源码拼进一个模块，模块顶层的类型名都会和用户 schema 的类型名冲突。
 import { isRpcError, RpcError } from './errors'
 import type { ErrorBody } from './errors'
-import type { Frame, Transport, WsUnsequencedDoneMode, WsUnsequencedErrorMode, WsUnsequencedStreamPolicy, WsUnsequencedTimeoutMode } from './shared'
+import { DISCONNECTED, isReconnectable, WS_CONNECT_TIMEOUT } from './shared'
+import type { Frame, Reconnect, Transport, WsUnsequencedStreamPolicy } from './shared'
 
 export const DISPOSED = 'rpc_disposed'
-export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 export const WS_FIRST_FRAME_TIMEOUT = 'rpc_ws_first_frame_timeout'
 export const WS_FIRST_ITEM_TIMEOUT = 'rpc_ws_first_item_timeout'
 export const WS_STREAM_CLOSED = 'rpc_ws_stream_closed'
@@ -22,6 +23,8 @@ export interface WsCloseEvent {
 export type WsSubscriptionState = 'subscribing' | 'active' | 'reconnecting' | 'closed'
 
 export interface WsSubscriptionStateEvent {
+  /** 本传输内每次 `stream()` 分配的订阅编号，区分同一 procedure 的多条订阅；外层 `iterate` 重新调用时是新编号。 */
+  id: number
   /** 订阅 procedure 名称。 */
   name: string
   /** 当前订阅生命周期状态。 */
@@ -42,10 +45,12 @@ export interface WsOptions {
   socket?: (url: string, protocols: string[]) => WebSocket
   /** 可选握手超时（毫秒）；超时后关闭挂起连接并上报 `WS_CONNECT_TIMEOUT`。 */
   connectTimeoutMs?: number
-  /** 可选流首帧超时（毫秒）；仅取消超时订阅，不关闭共用连接上的其他订阅。 */
+  /** 可选流首帧超时（毫秒）；仅取消超时订阅，不关闭共用连接上的其他订阅；订阅交付过数据后的续传不再计时。 */
   streamFirstFrameTimeoutMs?: number
-  /** 可选单次订阅首条数据总预算（毫秒），从开始连接（握手前）计至收到首条 `item` 帧；与 `connectTimeoutMs` 可同时用。 */
+  /** 可选订阅首条数据总预算（毫秒），从开始连接（握手前）计至收到首条 `item` 帧；与 `connectTimeoutMs` 可同时用；订阅交付过数据后的续传不再计时。 */
   streamFirstItemBudgetMs?: number
+  /** 订阅在传输内续传或重订前的退避，默认 `{ baseMs: 500, maxMs: 10_000 }`；连续失败次数在收到数据时清零。 */
+  reconnect?: Reconnect
   /** 无 `seq` 流的默认超时、`done` 与可恢复错误重订策略。 */
   unsequencedStream?: WsUnsequencedStreamPolicy
   /** 连接断开、握手超时或 `dispose()` 关闭底层连接时通知调用方。 */
@@ -59,22 +64,22 @@ export interface WsTransport extends Transport {
   dispose(reason?: string): void
 }
 
-/** 一帧的等待队列：WebSocket 的 message 事件把帧推进来，异步迭代取走。 */
-export class Inbox implements AsyncIterator<Frame> {
-  private frames: Frame[] = []
-  private waiting: { resolve: (result: IteratorResult<Frame>) => void; reject: (error: unknown) => void }[] = []
-  private failure: RpcError | undefined
-  private ended = false
-  private sawFrame = false
+/** 一帧的等待队列：WebSocket 的 message 事件把帧推进来，异步迭代取走。用类表达式只占值名，不占类型名；实例类型写作 `InstanceType<typeof Inbox>`。 */
+export const Inbox = class implements AsyncIterator<Frame> {
+  frames: Frame[] = []
+  waiting: { resolve: (result: IteratorResult<Frame>) => void; reject: (error: unknown) => void }[] = []
+  failure: RpcError | undefined
+  ended = false
+  readonly onEnd?: () => void
+  readonly onFrame?: (frame: Frame) => void
 
-  constructor(
-    private readonly onEnd?: () => void,
-    private readonly onFrame?: (frame: Frame) => void,
-  ) {}
+  constructor(onEnd?: () => void, onFrame?: (frame: Frame) => void) {
+    this.onEnd = onEnd
+    this.onFrame = onFrame
+  }
 
   push(frame: Frame) {
     if (this.ended) return
-    if (!this.sawFrame) this.sawFrame = true
     this.onFrame?.(frame)
     const waiter = this.waiting.shift()
     if (waiter) waiter.resolve({ value: frame, done: false })
@@ -92,7 +97,7 @@ export class Inbox implements AsyncIterator<Frame> {
     this.close()
   }
 
-  private close() {
+  close() {
     if (this.ended) return
     this.ended = true
     this.onEnd?.()
@@ -159,8 +164,20 @@ export function disposedError(reason?: string): RpcError {
   return new RpcError(0, { error: DISPOSED, code: DISPOSED, message: reason ? `the WebSocket transport was disposed: ${reason}` : 'the WebSocket transport was disposed' })
 }
 
+/** 建连阶段的失败一定发生在任何调用帧发出之前，标成 `not_executed`；`autoTransport` 只对这类失败回落 HTTP。 */
+const NOT_SENT = { class: 'not_executed', executed: false } as const
+
 export function connectTimeoutError(ms: number): RpcError {
-  return new RpcError(0, { error: WS_CONNECT_TIMEOUT, code: WS_CONNECT_TIMEOUT, message: `the WebSocket handshake timed out after ${ms}ms` })
+  return new RpcError(0, { error: WS_CONNECT_TIMEOUT, code: WS_CONNECT_TIMEOUT, message: `the WebSocket handshake timed out after ${ms}ms`, failure: NOT_SENT })
+}
+
+export function connectFailedError(message: string): RpcError {
+  return new RpcError(0, { error: DISCONNECTED, message, failure: NOT_SENT })
+}
+
+/** 只有建连失败可以换传输重发：发出之后的断连可能已经执行，mutation 不得重放。 */
+export function isConnectFailure(error: unknown): boolean {
+  return (isRpcError(error, DISCONNECTED) || isRpcError(error, WS_CONNECT_TIMEOUT)) && (error as RpcError).failure?.class === 'not_executed'
 }
 
 export function firstFrameTimeoutError(name: string, ms: number): RpcError {
@@ -179,32 +196,22 @@ export function isWsStreamTimeoutError(error: unknown): boolean {
   return isRpcError(error, WS_FIRST_ITEM_TIMEOUT) || isRpcError(error, WS_FIRST_FRAME_TIMEOUT)
 }
 
-export interface ResolvedUnsequencedPolicy {
-  onTimeout: WsUnsequencedTimeoutMode
-  onDone: WsUnsequencedDoneMode
-  onRecoverableError: WsUnsequencedErrorMode
-  isRecoverableError?: (error: RpcError) => boolean
-  resubscribeDelayMs?: number | ((attempt: number) => number)
-  maxResubscribeAttempts?: number
-  explicitNoAutoReconnect: boolean
-}
-
-export function resolveUnsequencedPolicy(base?: WsUnsequencedStreamPolicy, override?: WsUnsequencedStreamPolicy): ResolvedUnsequencedPolicy {
+export function resolveUnsequencedPolicy(base?: WsUnsequencedStreamPolicy, override?: WsUnsequencedStreamPolicy) {
   const onRecoverableError = override?.onRecoverableError ?? base?.onRecoverableError
   return {
     onTimeout: override?.onTimeout ?? base?.onTimeout ?? 'error',
     onDone: override?.onDone ?? base?.onDone ?? 'complete',
     onRecoverableError: onRecoverableError ?? 'error',
     isRecoverableError: override?.isRecoverableError ?? base?.isRecoverableError,
-    resubscribeDelayMs: override?.resubscribeDelayMs ?? base?.resubscribeDelayMs,
     maxResubscribeAttempts: override?.maxResubscribeAttempts ?? base?.maxResubscribeAttempts,
     // 调用方显式指定无 seq 策略（不重订或由 wsTransport 内部接管重订）时，外层 iterate 不再越权自动重连。
     explicitNoAutoReconnect: onRecoverableError !== undefined,
   }
 }
 
+/** 无 seq 流 `onRecoverableError: 'resubscribe'` 的默认判定：在 `isReconnectable` 之外再接受 lagged 与网关类暂时错误。 */
 export function isDefaultRecoverableWsError(error: RpcError): boolean {
-  if (error.code === 'rpc_disconnected' || error.code === WS_CONNECT_TIMEOUT || error.code === 'topic_lagged') return true
+  if (isReconnectable(error) || error.code === 'topic_lagged') return true
   if (error.status === 429 || error.status === 502 || error.status === 503 || error.status === 504) return true
   return error.failure?.class === 'not_executed' && (error.status === 408 || error.status === 429 || error.status >= 500)
 }
@@ -213,15 +220,8 @@ export function normalizeErrorBody(payload: unknown): ErrorBody {
   return (payload ?? { error: 'rpc_failed', message: 'the call failed' }) as ErrorBody
 }
 
-export interface FirstItemBudget {
-  readonly abort: Promise<never>
-  isExpired: () => boolean
-  bindInFlight: (onTimeout: () => void) => void
-  clear: () => void
-}
-
 /** 从建连前启动单次首条数据总预算计时器；到期时若仍在握手仅中断本调用，若已在途仅取消本流。 */
-export function createFirstItemBudget(name: string, ms: number | undefined): FirstItemBudget | undefined {
+export function createFirstItemBudget(name: string, ms: number | undefined) {
   if (typeof ms !== 'number' || ms <= 0) return undefined
   let expired = false
   let rejectWait: ((error: RpcError) => void) | undefined
@@ -239,7 +239,7 @@ export function createFirstItemBudget(name: string, ms: number | undefined): Fir
   return {
     abort,
     isExpired: () => expired,
-    bindInFlight: (handler) => {
+    bindInFlight: (handler: () => void) => {
       onInFlight = handler
     },
     clear: () => {

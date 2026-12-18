@@ -91,10 +91,42 @@ export function createScopedGameStorage(params: ScopedStorageParams): GameStorag
     }
   }
 
+  // 云端写失败的变更：读到这些键时以本地为准并重推，避免恢复联网后云端旧值覆盖离线进度。
+  const pendingKeys = new Map<string, { remove: true } | { value: unknown }>()
+  const pendingClear = new Set<string>()
+
+  const cloudOk = async (capability: string, payload: unknown): Promise<boolean> => {
+    try {
+      await params.requestCapability(capability, payload)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 先补推待清空，再补推该键的待同步变更；返回云端是否已与本地一致。 */
+  const syncPending = async (key?: string): Promise<boolean> => {
+    const scope = getPrefix()
+    if (pendingClear.has(scope)) {
+      if (!(await cloudOk('storage.clear', { slug: params.slug }))) return false
+      pendingClear.delete(scope)
+    }
+    if (key === undefined) return true
+    const storageKey = fullKey(key)
+    const op = pendingKeys.get(storageKey)
+    if (!op) return true
+    const ok =
+      'remove' in op
+        ? await cloudOk('storage.remove', { slug: params.slug, key })
+        : await cloudOk('storage.set', { slug: params.slug, key, value: op.value })
+    if (ok && pendingKeys.get(storageKey) === op) pendingKeys.delete(storageKey)
+    return ok
+  }
+
   return {
     async get<T = unknown>(key: string): Promise<T | null> {
       const storageKey = fullKey(key)
-      if (shouldUseCloud()) {
+      if (shouldUseCloud() && (await syncPending(key))) {
         try {
           const remote = await params.requestCapability<{ value?: unknown } | unknown>('storage.get', {
             slug: params.slug,
@@ -129,42 +161,30 @@ export function createScopedGameStorage(params: ScopedStorageParams): GameStorag
       const storageKey = fullKey(key)
       writeLocalRaw(storageKey, JSON.stringify(value))
       if (shouldUseCloud()) {
-        try {
-          await params.requestCapability('storage.set', {
-            slug: params.slug,
-            key,
-            value,
-          })
-        } catch {
-          // 云同步失败时已保留本地/内存副本，不中断游戏主流程
-        }
+        // 云同步失败时保留本地/内存副本并记入待同步，不中断游戏主流程
+        pendingKeys.set(storageKey, { value })
+        await syncPending(key)
       }
     },
 
     async remove(key: string): Promise<void> {
-      removeLocalRaw(fullKey(key))
+      const storageKey = fullKey(key)
+      removeLocalRaw(storageKey)
       if (shouldUseCloud()) {
-        try {
-          await params.requestCapability('storage.remove', {
-            slug: params.slug,
-            key,
-          })
-        } catch {
-          // ignore cloud failure
-        }
+        pendingKeys.set(storageKey, { remove: true })
+        await syncPending(key)
       }
     },
 
     async clear(): Promise<void> {
       clearLocalScope()
       if (shouldUseCloud()) {
-        try {
-          await params.requestCapability('storage.clear', {
-            slug: params.slug,
-          })
-        } catch {
-          // ignore cloud failure
+        const scope = getPrefix()
+        for (const k of Array.from(pendingKeys.keys())) {
+          if (k.startsWith(scope)) pendingKeys.delete(k)
         }
+        pendingClear.add(scope)
+        await syncPending()
       }
     },
   }

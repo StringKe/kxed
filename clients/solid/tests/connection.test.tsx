@@ -99,6 +99,18 @@ describe('Connection', () => {
     host.remove()
   })
 
+  it('重连探测挂起时按 probeTimeoutMs 超时，耗尽重试后进入 disconnected', async () => {
+    const connection = createConnection({
+      transport: createMockTransport(async () => ({ ok: true })),
+      sleep: async () => {},
+      reconnect: { maxAttempts: 2, probeTimeoutMs: 20 },
+    })
+    const recovered = await connection.reconnect(() => new Promise<void>(() => {}))
+    expect(recovered).toBe(false)
+    expect(connection.status()).toBe('disconnected')
+    connection.dispose()
+  })
+
   it('并发 reconnect() 调用合并为同一次退避探测，避免重连风暴', async () => {
     let probes = 0
     const connection = createConnection({

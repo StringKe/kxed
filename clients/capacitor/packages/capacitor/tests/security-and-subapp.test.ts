@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertPackNotRevoked,
   buildSubAppBootstrapScript,
@@ -41,6 +41,8 @@ describe('Security: Token isolation, frozen window.$kxedSubApp, and kxed_sub_rpc
           kxed_sub_rpc: { postMessage },
         },
       },
+      setTimeout,
+      clearTimeout,
     }
     sandbox.window = sandbox
 
@@ -103,11 +105,26 @@ describe('Security: Token isolation, frozen window.$kxedSubApp, and kxed_sub_rpc
           permissions: ['auth.profile_readonly'],
         },
         {
-          appId: 'dev.kxed.app',
+          app_id: 'dev.kxed.app',
           sequence: 2,
-          revokedKeys: [],
-          revokedPackages: ['DEADBEEF'],
-          updatedAtMs: 1000,
+          revoked_keys: [],
+          revoked_packages: ['DEADBEEF'],
+          updated_at_ms: 1000,
+        },
+      ),
+    ).toThrow(/revoked/)
+
+    // `revoked_packs` revokes by pack id, as the delivery server's `is_pack_revoked` does
+    expect(() =>
+      assertPackNotRevoked(
+        { id: 'mini-shop', version: '1.0.0', minShellBuild: 1, sha256: 'cafebabe', permissions: [] },
+        {
+          app_id: 'dev.kxed.app',
+          sequence: 3,
+          revoked_keys: [],
+          revoked_packages: [],
+          revoked_packs: ['mini-shop'],
+          updated_at_ms: 1000,
         },
       ),
     ).toThrow(/revoked/)
@@ -180,5 +197,95 @@ describe('Security: Token isolation, frozen window.$kxedSubApp, and kxed_sub_rpc
 
     await session.dispose()
     expect(close).toHaveBeenCalledWith({ appId: 'mini-shop' })
+  })
+})
+
+type InjectedBridge = {
+  call: (method: string, params?: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>
+  __resolveHostResponse: (msg: { requestId: string; ok: boolean; result?: unknown }) => void
+  appId: string
+  permissions: readonly string[]
+}
+
+/** Android-style bridge: `postMessage` returns nothing and the host answers later via `__resolveHostResponse`. */
+function injectAndroidBridge(callTimeoutMs?: number) {
+  const sent: Array<{ requestId: string; method: string }> = []
+  const sandbox: Record<string, unknown> = {
+    document: { readyState: 'complete', documentElement: null, addEventListener: vi.fn() },
+    kxedSubBridge: { postMessage: (raw: string) => sent.push(JSON.parse(raw)) },
+    setTimeout,
+    clearTimeout,
+  }
+  sandbox.window = sandbox
+  runInNewContext(buildSubAppBootstrapScript({ appId: 'mini-game', permissions: ['game.progress'], callTimeoutMs }), sandbox)
+  return { bridge: sandbox.$kxedSubApp as InjectedBridge, sent }
+}
+
+describe('Sub-app bridge calls settle even when the host never replies', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('rejects with sub_rpc_timeout after callTimeoutMs and ignores the late host reply', async () => {
+    vi.useFakeTimers()
+    const { bridge, sent } = injectAndroidBridge(1_000)
+
+    const settled = vi.fn()
+    const pending = bridge.call('game.progress', { value: 0.5 }).then(settled, (err) => {
+      settled(err)
+      throw err
+    })
+    const assertion = expect(pending).rejects.toMatchObject({ status: 504, code: 'sub_rpc_timeout' })
+    await vi.advanceTimersByTimeAsync(1_001)
+    await assertion
+
+    bridge.__resolveHostResponse({ requestId: sent[0]!.requestId, ok: true, result: 'late' })
+    await Promise.resolve()
+    expect(settled).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('resolves on the host reply and leaves no timer behind', async () => {
+    vi.useFakeTimers()
+    const { bridge, sent } = injectAndroidBridge()
+
+    const pending = bridge.call('game.progress', null)
+    bridge.__resolveHostResponse({ requestId: sent[0]!.requestId, ok: true, result: { saved: true } })
+    await expect(pending).resolves.toEqual({ saved: true })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('aborts an in-flight call through subAppTransport when the signal fires after the call started', async () => {
+    vi.useFakeTimers()
+    const { bridge, sent } = injectAndroidBridge()
+    const transport = subAppTransport(bridge)
+    const controller = new AbortController()
+
+    const pending = transport.call('game.progress', null, { signal: controller.signal })
+    expect(sent).toHaveLength(1)
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ status: 499, code: 'rpc_cancelled' })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('removes the subRpcRequest listener when opening the sub WebView fails', async () => {
+    const remove = vi.fn(async () => undefined)
+    const plugin: KxedSubWebViewPlugin = {
+      open: vi.fn(async () => {
+        throw new Error('webview_create_failed')
+      }),
+      close: vi.fn(async () => ({ closed: true, memoryReleased: true })),
+      resolveRpc: vi.fn(async () => undefined),
+      getState: vi.fn(async () => ({ open: false, appId: 'mini-game', permissions: [] })),
+      addListener: vi.fn(async () => ({ remove })),
+    }
+
+    await expect(
+      new KxedSubWebViewClient(plugin).openFromPack(
+        { id: 'mini-game', version: '1.0.0', minShellBuild: 1, sha256: 'cafebabe', permissions: ['game.progress'] },
+        { handlers: { onCall: async () => null } },
+      ),
+    ).rejects.toThrow('webview_create_failed')
+    expect(remove).toHaveBeenCalledTimes(1)
   })
 })

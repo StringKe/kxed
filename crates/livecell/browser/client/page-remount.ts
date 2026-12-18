@@ -5,7 +5,7 @@ import { LivecellHttpError, rejectedBeforeExecution } from '../transports/http'
 import { LivecellTimeoutError } from './command-deadline'
 import type { KxedHooks } from '../extensions'
 import type { CommandPump } from './command-pump'
-import { reportError } from './errors'
+import { LivecellRemountError, reportError } from './errors'
 import { announceExpired } from './expired-notice'
 import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
 import type { LivecellPageState } from './page-state'
@@ -120,7 +120,7 @@ export class RemountController {
     this.host.pump.pauseForRemount()
     // transports.stop() 中止的在途命令不会再有结算，留在 active 会把 remount 命令挡在队列后面直到超时。
     const inflight = this.host.pump.activeEventId()
-    if (inflight) this.host.pump.failActive(inflight, new Error('Livecell page is remounting'), false)
+    if (inflight) this.host.pump.failActive(inflight, new LivecellRemountError(true), false)
     this.host.abortUploads()
     // 中止 WS 等待：当前 socket 绑定重挂前的 page token，留着只会触发过期 token 重连与断连噪音。
     this.host.transports.stop()

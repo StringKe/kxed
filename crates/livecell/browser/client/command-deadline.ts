@@ -27,7 +27,8 @@ export class CommandDeadline {
 
   constructor(
     private readonly capabilities: () => Promise<KxedCapabilities>,
-    private readonly now: () => number = () => Date.now(),
+    // 单调时钟：期限只比较差值，系统时钟回拨时 Date.now() 会让剩余预算虚增、队列停很久。
+    private readonly now: () => number = () => performance.now(),
   ) {}
 
   prepare() {

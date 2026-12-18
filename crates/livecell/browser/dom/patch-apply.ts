@@ -1,6 +1,6 @@
 import type { WireKeyedPatchOp, WirePatchOp } from '../protocol'
 import { captureUnconfirmedControlsInNodes, clearControlDirty, restoreUnconfirmedControlsInNodes } from './form-dirty'
-import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE } from './patch-guards'
 import { findUniqueNestedRef, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, itemNodes, refNode, type SlotScope } from './patch-hydrate'
 import { listKeyToString } from './patch-validate'
 
@@ -69,7 +69,7 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
       if (!isLiveNodeInRoot(host.root, el, host.templateHosts) || el.nodeType !== ELEMENT_NODE) return false
       if (!isSafeAttrName(op.name)) return false
       const val = op.value == null ? '' : String(op.value)
-      if (URL_ATTRS.has(op.name.toLowerCase()) && !isSafeUrl(val)) return false
+      if (isUrlAttr(el as Element, op.name) && !isSafeUrl(val)) return false
       if (isIllegalFileInputValue(el as Element, op.name, val)) return false
       if (op.name === 'value' && isFormControl(el)) {
         if (host.isProtected(el, op.force)) return true

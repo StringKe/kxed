@@ -74,6 +74,7 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
   let disposed = false
   let cachedTicket: GameSessionTicket | null = null
   let ticketInFlight: Promise<GameSessionTicket | null> | null = null
+  let accountGeneration = 0
   const lastErrorAt = new Map<string, number>()
   const runtimeCleanups = new Set<() => void>()
 
@@ -101,6 +102,7 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
     } else if (event.type === 'audio_change') {
       for (const fn of audioListeners) fn(event.muted)
     } else if (event.type === 'account_change') {
+      accountGeneration += 1
       cachedTicket = null
       ticketInFlight = null
       const next = subApp.player()
@@ -230,7 +232,8 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
       if (loadingCompleted || quitSent) return false
       if (maxProgress < 1) {
         maxProgress = 1
-        await safeCapability('lifecycle.loading_progress', { slug: options.slug, progress: 1 })
+        // 不等待：宿主回复丢失时，「加载完成」通知不能被这次进度上报拖住。
+        void safeCapability('lifecycle.loading_progress', { slug: options.slug, progress: 1 })
       }
       loadingCompleted = true
       flush(() => setPhase('ready'))
@@ -263,16 +266,19 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
         return cachedTicket
       }
       if (!opts?.forceRefresh && ticketInFlight) return ticketInFlight
+      const gen = accountGeneration
       ticketInFlight = (async () => {
         try {
           const res = await subApp.requestCapability<GameSessionTicket>('session.ticket', { slug: options.slug })
           if (!res || typeof res.ticket !== 'string' || !res.ticket) return null
+          // 请求期间切了账号：票据属于旧账号，不入缓存。
+          if (gen !== accountGeneration) return null
           cachedTicket = { ...res }
           return cachedTicket
         } catch {
           return null
         } finally {
-          ticketInFlight = null
+          if (gen === accountGeneration) ticketInFlight = null
         }
       })()
       return ticketInFlight

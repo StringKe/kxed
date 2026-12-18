@@ -259,22 +259,23 @@ export class MasterClock {
     const rawDt = Math.max(0, (nowMs - this.lastTimestampMs) / 1000)
     this.lastTimestampMs = nowMs
 
-    if (rawDt > 0) {
-      this.recordFpsSample(rawDt)
-    }
-
+    // 采样用钳制后的间隔：一次长卡顿不应把画质档位降到最低。
     const clampedDt = Math.min(rawDt, this.maxDt)
-    if (clampedDt > 0) {
-      this.elapsedSeconds += clampedDt
-      flush(() => {
-        this.setElapsed(this.elapsedSeconds)
-      })
-      for (const listener of this.listeners) {
-        listener(clampedDt, this.elapsedSeconds)
+    // 监听器抛错也要排下一帧，否则 running() 仍为 true 而时钟无法重启。
+    try {
+      if (clampedDt > 0) {
+        this.recordFpsSample(clampedDt)
+        this.elapsedSeconds += clampedDt
+        flush(() => {
+          this.setElapsed(this.elapsedSeconds)
+        })
+        for (const listener of this.listeners) {
+          listener(clampedDt, this.elapsedSeconds)
+        }
       }
+    } finally {
+      this.scheduleNext()
     }
-
-    this.scheduleNext()
   }
 
   private recordFpsSample(rawDt: number): void {

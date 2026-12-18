@@ -53,6 +53,20 @@ fn the_builtin_copy_follows_the_page_locale() {
     }
 }
 
+/// 重挂期间没发出的命令有自己的提示文案，每种内置语言都给出，不回落到 key。
+#[test]
+fn the_unsent_command_notice_is_localized() {
+    for (tag, title) in [("en", "The action was not sent"), ("zh-CN", "操作未发出")] {
+        let copy = NoticeCopy::resolve(&language(tag, None));
+        assert_eq!(copy.get("command-unsent-title"), Some(title), "{tag}");
+        assert!(
+            copy.get("command-unsent-message")
+                .is_some_and(|text| !text.starts_with("livecell-")),
+            "{tag}"
+        );
+    }
+}
+
 /// 支持第三种语言的应用在自己的目录里写 `livecell-*` 条目即可，只写的那几项生效，其余回到内置英文。
 #[test]
 fn an_application_catalog_supplies_a_third_language() {

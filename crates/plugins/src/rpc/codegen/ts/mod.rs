@@ -87,7 +87,8 @@ pub(crate) fn runtime_source() -> String {
     .join("\n")
 }
 
-/// 运行时导出的名字，命名类型不能与它们同名。
+/// 运行时模块顶层声明的类型名（导出与否都算），命名类型不能与它们同名。
+/// 生成物把命名类型写成 `export type X`，只与类型名冲突；函数和常量在值空间，内部辅助函数因此不占保留名。
 pub(crate) fn runtime_exports() -> Vec<&'static str> {
     [
         ERRORS,
@@ -107,9 +108,22 @@ pub(crate) fn runtime_exports() -> Vec<&'static str> {
     ]
     .into_iter()
     .flat_map(str::lines)
-    .filter_map(|line| line.strip_prefix("export "))
-    .filter_map(|rest| rest.split_whitespace().nth(1))
-    .map(|name| name.split(['<', '(', ' ', ':', '=']).next().unwrap_or(name))
+    .filter(|line| !line.starts_with(char::is_whitespace))
+    .filter_map(|line| {
+        let mut words = line
+            .strip_prefix("export ")
+            .unwrap_or(line)
+            .split_whitespace();
+        matches!(words.next(), Some("interface" | "type" | "class" | "enum"))
+            .then(|| words.next())
+            .flatten()
+    })
+    .map(|name| {
+        name.split(['<', '(', ' ', ':', '=', '{'])
+            .next()
+            .unwrap_or(name)
+    })
+    .filter(|name| !name.is_empty())
     .collect()
 }
 
@@ -186,6 +200,43 @@ impl Command for RpcTs {
         let source =
             generate_with(&documents[0], documents.get(1), options).map_err(usage_error)?;
         write_or_check(out, &source, self.check, "rpc ts")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{generate, RpcTarget};
+    use serde_json::{json, Value};
+
+    fn returning(name: &str) -> Value {
+        json!({
+            "api_version": 1,
+            "procedures": [{ "name": "probe", "kind": "query", "stream": false,
+                "input": { "root": { "type": "null" }, "types": {} },
+                "output": { "root": { "$ref": format!("#/components/schemas/{name}") }, "types": { name: { "type": "object" } } } }],
+        })
+    }
+
+    #[test]
+    fn internal_runtime_helpers_do_not_reserve_schema_type_names() {
+        for name in [
+            "Inbox",
+            "FirstItemBudget",
+            "SubscriptionRunner",
+            "ResolvedUnsequencedPolicy",
+        ] {
+            let source = generate(&returning(name), None, RpcTarget::Web)
+                .unwrap_or_else(|err| panic!("{name}: {err}"));
+            assert!(source.contains(&format!("export type {name} = ")), "{name}");
+        }
+    }
+
+    #[test]
+    fn public_runtime_types_stay_reserved() {
+        for name in ["RpcError", "Frame", "Reconnect", "WsSubscriptionStateEvent"] {
+            let err = generate(&returning(name), None, RpcTarget::Web).unwrap_err();
+            assert!(err.contains("clashes"), "{name}: {err}");
+        }
     }
 }
 

@@ -177,6 +177,30 @@ test('registerPasskey runs start -> credentials.create -> finish with CSRF and d
   assert.equal(button.hasAttribute('data-kxed-passkey-busy'), false)
 })
 
+test('loginPasskey refuses a javascript: redirect from the finish response', async () => {
+  const button = new FakeElement('button', {
+    'data-kxed-passkey-login': '',
+    'data-kxed-passkey-start': '/account/login/passkey/start',
+    'data-kxed-passkey-finish': '/account/login/passkey/finish',
+  })
+  const env = createPasskeyEnv({
+    fetchImpl: async (url) => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(url.endsWith('/start') ? { publicKey: { challenge: encodeBase64Url(bytesFrom([1])) } } : { ok: true, redirect: 'java\tscript:alert(1)' }),
+    }),
+  })
+  env.credentials.get.mockResolvedValue({
+    id: 'c',
+    rawId: bytesFrom([1]),
+    type: 'public-key',
+    response: { authenticatorData: bytesFrom([1]), clientDataJSON: bytesFrom([1]), signature: bytesFrom([1]), userHandle: null },
+    getClientExtensionResults: () => ({}),
+  })
+  await loginPasskey(button)
+  assert.deepEqual(env.assignedUrls, [])
+})
+
 test('loginPasskey runs start -> credentials.get -> finish with username, remember, and redirect', async () => {
   const calls = []
   const usernameInput = new FakeElement('input', {}, { value: 'alice@example.test' })

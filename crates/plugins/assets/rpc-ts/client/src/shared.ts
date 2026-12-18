@@ -8,7 +8,7 @@ export interface ProcedureInfo {
   stream: boolean
   idempotent?: boolean
 }
-/** 无 `seq` 流在首条数据总预算超时后的结束方式。 */
+/** 无 `seq` 流在首帧超时或首条数据总预算超时后的结束方式。 */
 export type WsUnsequencedTimeoutMode = 'error' | 'complete'
 /** 无 `seq` 流收到 `done` 帧时的处理方式。 */
 export type WsUnsequencedDoneMode = 'complete' | 'error' | 'resubscribe'
@@ -20,7 +20,7 @@ export interface WsUnsequencedStreamPolicy {
   onDone?: WsUnsequencedDoneMode
   onRecoverableError?: WsUnsequencedErrorMode
   isRecoverableError?: (error: RpcError) => boolean
-  resubscribeDelayMs?: number | ((attempt: number) => number)
+  /** 整条订阅生命周期内累计的重订次数上限，收到数据不清零；不填或小于等于 0 表示不限。重订间隔用 `WsOptions.reconnect` 的退避。 */
   maxResubscribeAttempts?: number
 }
 export interface CallOptions {
@@ -31,11 +31,14 @@ export interface CallOptions {
   /** 单次无 `seq` 流的显式超时、`done` 与可恢复错误重订策略；覆写传输层默认配置。 */
   unsequenced?: WsUnsequencedStreamPolicy
 }
-export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
+/** 可靠订阅的 item 带 `seq`；`epoch` 是主题代际，续传时一并带回，服务端据它发现主题已重置。 */
+export type Frame = { kind: 'item'; payload: unknown; seq?: number; epoch?: string } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
 /** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
 export interface FrameStream {
   kind?: ProcedureKind
   single?: { value: unknown }
+  /** 传输发出时分不清响应是值还是流（WebSocket 的帧不带形状）；没有描述的 `await` 按帧判断：一条 `item` 后接 `done` 即为值。 */
+  unshaped?: boolean
   /** 传输层已按显式策略处理重订或终止时设为 `true`，外层 `iterate` 不再擅自重连。 */
   noAutoReconnect?: boolean
   frames: AsyncIterator<Frame>
@@ -48,12 +51,46 @@ export interface Transport {
 }
 
 export const DISCONNECTED = 'rpc_disconnected'
+export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 /** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
 export const ACK_EVERY = 32
 
 /** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
 export function disconnected(reason: unknown): RpcError {
   return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) })
+}
+
+/** 断线、握手超时和 503 `unavailable`（服务端排空或离线）都是暂时的：订阅与 query 流据此重连，mutation 由调用方排除。 */
+export function isReconnectable(error: unknown): boolean {
+  return isRpcError(error, DISCONNECTED) || isRpcError(error, WS_CONNECT_TIMEOUT) || isRpcError(error, 'unavailable')
+}
+
+/** 断线与订阅落后时重新调用，等待按次数翻倍并带抖动。 */
+export interface Reconnect {
+  baseMs: number
+  maxMs: number
+}
+
+export const RECONNECT: Reconnect = { baseMs: 500, maxMs: 10_000 }
+
+/** 第 `attempt` 次连续失败后的等待：上限翻倍，取上限的一半到全部之间的随机值，避免客户端同时重连。 */
+export function reconnectDelay(policy: Reconnect, attempt: number): number {
+  const ceiling = Math.min(policy.maxMs, policy.baseMs * 2 ** attempt)
+  return ceiling / 2 + Math.random() * (ceiling / 2)
+}
+
+/** 等待 `ms` 或 `signal` 取消，先到者结束并移除另一方，长寿命 signal 上不留监听。 */
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve()
+    const finish = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, ms)
+    signal?.addEventListener('abort', finish, { once: true })
+  })
 }
 
 /** 断网调用 remote procedure 时立即返回 503 unavailable（reason = "offline"），绝不隐式重放变更。 */
@@ -164,7 +201,7 @@ export async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'done' }
 }
 
-/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；读到一半断开报 `rpc_disconnected`。 */
+/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；行尾接受 `\n`、`\r\n` 与 `\r`；读到一半断开报 `rpc_disconnected`。 */
 export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
   if (!response.body) throw disconnected('the stream has no body')
   const reader = response.body.getReader()
@@ -174,20 +211,19 @@ export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
     for (;;) {
       let split = buffer.indexOf('\n\n')
       while (split >= 0) {
-        let id: number | undefined
+        let id: { seq: number; epoch?: string } | undefined
         const dataLines: string[] = []
-        for (const raw of buffer.slice(0, split).split('\n')) {
-          const line = raw.replace(/\r$/, '')
+        for (const line of buffer.slice(0, split).split('\n')) {
           if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
-          else if (line.startsWith('id:')) {
-            const parsed = Number(line.slice(3).trimStart())
-            if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed
-          }
+          else if (line.startsWith('id:')) id = parseEventId(line.slice(3).trim()) ?? id
         }
         buffer = buffer.slice(split + 2)
         if (dataLines.length > 0) {
           const frame = JSON.parse(dataLines.join('\n')) as Frame
-          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) frame.seq = id
+          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) {
+            frame.seq = id.seq
+            if (id.epoch !== undefined) frame.epoch = id.epoch
+          }
           yield frame
         }
         split = buffer.indexOf('\n\n')
@@ -199,11 +235,21 @@ export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
         throw disconnected(error)
       }
       if (chunk.done) return
-      buffer += decoder.decode(chunk.value, { stream: true })
+      // 行尾统一成 `\n`；块末尾单独的 `\r` 留到下一块，它可能是被切开的 `\r\n`。
+      buffer = (buffer + decoder.decode(chunk.value, { stream: true })).replace(/\r\n|\r(?=[\s\S])/g, '\n')
     }
   } finally {
     await reader.cancel().catch(() => undefined)
   }
+}
+
+/** SSE `id:` 是 `<seq>` 或 `<epoch>:<seq>`。 */
+function parseEventId(raw: string): { seq: number; epoch?: string } | undefined {
+  const colon = raw.lastIndexOf(':')
+  const digits = raw.slice(colon + 1)
+  const seq = Number(digits)
+  if (digits === '' || !Number.isSafeInteger(seq) || seq < 0) return undefined
+  return colon > 0 ? { seq, epoch: raw.slice(0, colon) } : { seq }
 }
 
 export function frameQueue() {

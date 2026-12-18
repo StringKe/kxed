@@ -262,6 +262,52 @@ test('SseClient sends auth headers, resumes with Last-Event-ID, handles 429/401 
   assert.equal(errors.at(-1) instanceof SseHttpError && errors.at(-1).status === 401, true)
 })
 
+test('SseClient reconnects when a stream goes silent for longer than the idle timeout', async () => {
+  const timers = []
+  let calls = 0
+  const sse = createSseClient({
+    url: '/_livecell/stream',
+    retry: { baseDelayMs: 500, jitter: () => 1 },
+    idleTimeoutMs: 45_000,
+    setTimeout: (fn, delay) => {
+      timers.push({ fn, delay, cleared: false })
+      return timers.length
+    },
+    clearTimeout: (id) => {
+      if (timers[id - 1]) timers[id - 1].cleared = true
+    },
+    // 休眠唤醒或代理静默丢连接后 read() 永不返回，只有中止信号能结束它。
+    fetch: async (_url, init) => {
+      calls += 1
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        body: new ReadableStream({
+          start(controller) {
+            init.signal.addEventListener('abort', () => controller.error(init.signal.reason))
+          },
+        }),
+      }
+    },
+  })
+
+  sse.connect()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(calls, 1)
+  const idle = timers.find((timer) => timer.delay === 45_000 && !timer.cleared)
+  assert.ok(idle, 'an idle watchdog is armed while the stream is silent')
+  idle.fn()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(sse.state(), 'reconnecting')
+  const reconnect = timers.find((timer) => timer.delay !== 45_000 && !timer.cleared)
+  assert.ok(reconnect, 'a reconnect is scheduled after the idle abort')
+  reconnect.fn()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(calls, 2)
+  sse.close()
+})
+
 test('SseClient backs off exponentially up to 30s when 200 streams end immediately and resets only after a stable healthy frame or heartbeat', async () => {
   const timers = []
   let clock = 10_000
@@ -318,4 +364,29 @@ test('SseClient backs off exponentially up to 30s when 200 streams end immediate
   const afterStable = timers.shift()
   assert.equal(afterStable.delay, 500)
   sse.close()
+})
+
+test('HttpClient sends the CSRF header to the same origin only', async () => {
+  const seen = []
+  const client = createHttpClient({
+    csrfToken: 'tok',
+    fetch: async (url, init) => {
+      seen.push([url, init.headers['x-csrf-token']])
+      return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({}) }
+    },
+  })
+  const previous = globalThis.location
+  globalThis.location = new URL('https://app.test/page')
+  try {
+    await client.post('/local', {})
+    await client.post('https://app.test/abs', {})
+    await client.post('https://third.test/x', {})
+  } finally {
+    globalThis.location = previous
+  }
+  assert.deepEqual(seen, [
+    ['/local', 'tok'],
+    ['https://app.test/abs', 'tok'],
+    ['https://third.test/x', undefined],
+  ])
 })

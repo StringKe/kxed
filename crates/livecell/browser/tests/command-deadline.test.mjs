@@ -18,7 +18,7 @@ function bootWindow() {
   const timers = new Map()
   let sequence = 0
   let clock = 1_000_000
-  Date.now = () => clock
+  performance.now = () => clock
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
   globalThis.document = { addEventListener() {}, visibilityState: 'visible' }

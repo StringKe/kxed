@@ -12,6 +12,7 @@ pub(crate) const NOTICES: &[(&str, &[&str])] = &[
     ("leave", &["title", "message", "stay", "discard"]),
     ("limit", &["title", "message", "dismiss"]),
     ("command-failed", &["title", "message", "retry", "dismiss"]),
+    ("command-unsent", &["title", "message"]),
     ("command-waiting", &["title", "message"]),
     ("copy", &["done", "failed", "dismiss"]),
 ];

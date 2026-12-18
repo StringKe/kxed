@@ -295,9 +295,11 @@ export function appSwitcher(): Component<AppSwitcherState> {
       let next = 0
       if (key === 'ArrowDown') next = idx < 0 ? 0 : (verticalNeighbour(items, idx, 1) ?? 0)
       else if (key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (verticalNeighbour(items, idx, -1) ?? items.length - 1)
-      else if (key === 'ArrowRight') next = Math.min(idx + 1, items.length - 1)
-      else if (key === 'ArrowLeft') next = Math.max(idx - 1, 0)
-      else if (key === 'End') next = items.length - 1
+      else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+        // RTL 下网格从右向左排，右键是上一项。
+        const step = (key === 'ArrowRight') === (getComputedStyle(panel).direction !== 'rtl') ? 1 : -1
+        next = Math.min(Math.max(idx + step, 0), items.length - 1)
+      } else if (key === 'End') next = items.length - 1
       items[next]?.focus()
     },
     focusLeave(event) {

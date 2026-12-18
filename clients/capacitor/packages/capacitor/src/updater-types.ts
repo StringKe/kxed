@@ -35,26 +35,21 @@ export interface DeliveryManifest {
   publishedAt: number
 }
 
+/** Wire shape of the delivery server's `revocations.json`, which serializes snake_case fields. */
 export interface RevocationList {
-  appId: string
+  app_id: string
   sequence: number
-  revokedKeys: string[]
-  revokedPackages: string[]
+  revoked_keys: string[]
+  revoked_packages: string[]
+  revoked_packs?: string[]
   signature?: string
-  updatedAtMs: number
+  updated_at_ms: number
 }
 
 export interface AssetManifestEntry {
   path: string
   sha256: string
   size: number
-}
-
-export interface AssetManifest {
-  build: number
-  version?: string
-  minRuntime?: string
-  files: AssetManifestEntry[]
 }
 
 export interface PackManifest {

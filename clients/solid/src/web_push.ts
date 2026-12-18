@@ -180,12 +180,14 @@ export function useWebPush(
       if (reg?.pushManager) return reg
     }
     const sw = win?.navigator?.serviceWorker
+    // 未注册 Service Worker 时 ready 永不结束，必须先确认存在注册再等待。
+    if (sw?.getRegistration) {
+      const found = await sw.getRegistration()
+      if (found?.pushManager) return found
+      if (!found) throw new Error('Active Service Worker with PushManager is unavailable')
+    }
     if (sw?.ready) {
       const reg = await sw.ready
-      if (reg?.pushManager) return reg
-    }
-    if (sw?.getRegistration) {
-      const reg = await sw.getRegistration()
       if (reg?.pushManager) return reg
     }
     throw new Error('Active Service Worker with PushManager is unavailable')

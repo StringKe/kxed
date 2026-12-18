@@ -159,6 +159,7 @@ export function createPortClient(port: SubAppMessagePortLike, timeoutMs: number)
         pending.reject(new RpcError(499, { error: 'subapp_disposed', message: 'subapp bridge disposed' }))
       }
       pendingCalls.clear()
+      for (const queue of pendingStreams.values()) queue.push({ kind: 'done' })
       pendingStreams.clear()
       lifecycleListeners.clear()
       if (port.removeEventListener) {

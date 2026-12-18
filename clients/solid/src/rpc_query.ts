@@ -122,7 +122,8 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
       store &&
       scopeMatches(scope, store.scope)
     ) {
-      const hit = store.get<TOutput>(key, currentCallKey)
+      // consume 而非 get：客户端 store 是页面级单例，重新挂载的同名查询必须重新请求。
+      const hit = store.consume<TOutput>(key, currentCallKey)
       if (hit.hit) {
         hasConsumedDehydrated = true
         return hit.value as TOutput

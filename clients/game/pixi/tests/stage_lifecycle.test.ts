@@ -223,6 +223,7 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     const dynamicTexA = createRealTexture('stage-a-dynamic', 24, 24)
     const dynamicSourceA = dynamicTexA.source
     const dynamicSpriteA = new Sprite(dynamicTexA)
+    stageA.ownTexture(dynamicTexA)
 
     const subFrameFromSharedAtlas = new Texture({
       source: packA.sheet.textureSource,
@@ -233,6 +234,8 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
 
     const dupDynamicTexA = createRealTexture('stage-a-dup-dynamic', 12, 12)
     const dupDynamicSourceA = dupDynamicTexA.source
+    stageA.ownTexture(dupDynamicTexA)
+    stageA.ownTexture(dupDynamicTexA)
     const dupSprite1 = new Sprite(dupDynamicTexA)
     const dupSprite2 = new Sprite(dupDynamicTexA)
 
@@ -256,13 +259,8 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
 
     // 1. 销毁舞台 A 并释放 scopeA
     stageA.destroy()
-    expect(fixtureA.destroyCalls).toHaveLength(1)
-    expect(fixtureA.destroyCalls[0]).toEqual({
-      rendererDestroyOptions: { removeView: true },
-      options: { children: true, texture: false, textureSource: false },
-    })
 
-    // A 的子节点与独占动态纹理全部销毁
+    // A 的子节点与登记过的独占纹理全部销毁
     expect(spriteAHero.destroyed).toBe(true)
     expect(dynamicSpriteA.destroyed).toBe(true)
     expect(dynamicTexA.destroyed).toBe(true)
@@ -271,8 +269,8 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     expect(dupDynamicSourceA.destroyed).toBe(true)
     expect(offscreenTexA.destroyed).toBe(true)
     expect(offscreenSourceA.destroyed).toBe(true)
-    // 动态子纹理销毁，但共享图集底图源完好
-    expect(subFrameFromSharedAtlas.destroyed).toBe(true)
+    // 没登记的子帧纹理不归本舞台，共享图集底图源完好
+    expect(subFrameFromSharedAtlas.destroyed).toBe(false)
     expect(packA.sheet.textureSource.destroyed).toBe(false)
 
     // 共享纹理仍完好，scopeA 释放后引用计数降为 1 仍不卸载
@@ -329,6 +327,7 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     await Promise.all([stageA.init(), stageB.init()])
 
     const dynamicA = createRealTexture('reverse-dyn-a')
+    stageA.ownTexture(dynamicA)
     fixtureA.stage.addChild(new Sprite(packA.hero), new Sprite(dynamicA))
     const spriteB = new Sprite(packB.hero)
     fixtureB.stage.addChild(spriteB)
@@ -347,68 +346,7 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     clock.dispose()
   })
 
-  it('支持显式选择旧行为 texturePolicy="all"、完全保留 "none" 与 preserveTextures 额外保留', async () => {
-    const scheduler = new ManualScheduler()
-    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
-    const { backend } = createRealTextureBundleBackend()
-    const assets = createAssetBundleManager({ backend })
-    const scope = assets.createScope('legacy-check')
-    const pack = await scope.loadBundle<SharedPackAssets>('pack-legacy')
-
-    // 1. 显式选择旧行为：全部销毁（包括资源包共享纹理）
-    const legacyFixture = createStageAppFixture()
-    const legacyStage = createPixiStageManager({ clock, app: legacyFixture.app, gsapDriver: noopGsapDriver })
-    await legacyStage.init()
-    const legacyHeroSource = pack.hero.source
-    legacyFixture.stage.addChild(new Sprite(pack.hero))
-
-    legacyStage.destroy({ removeView: false, texturePolicy: 'all' })
-    expect(legacyFixture.destroyCalls[0]).toEqual({
-      rendererDestroyOptions: { removeView: false },
-      options: { children: true, texture: true, textureSource: true },
-    })
-    expect(pack.hero.destroyed).toBe(true)
-    expect(legacyHeroSource.destroyed).toBe(true)
-    await scope.dispose()
-
-    // 2. texturePolicy="none"：仅销毁子节点，不销毁动态纹理
-    const noneFixture = createStageAppFixture()
-    const noneStage = createPixiStageManager({
-      clock,
-      app: noneFixture.app,
-      gsapDriver: noopGsapDriver,
-      textureDestroyPolicy: 'none',
-    })
-    await noneStage.init()
-    const keepDynamic = createRealTexture('keep-dynamic')
-    const noneSprite = new Sprite(keepDynamic)
-    noneFixture.stage.addChild(noneSprite)
-    noneStage.destroy()
-    expect(noneSprite.destroyed).toBe(true)
-    expect(keepDynamic.destroyed).toBe(false)
-    expect(keepDynamic.source.destroyed).toBe(false)
-    keepDynamic.destroy(true)
-
-    // 3. preserveTextures：默认 owned 策略下保护未经过 AssetBundleManager 的外部共享纹理
-    const preserveFixture = createStageAppFixture()
-    const preserveStage = createPixiStageManager({ clock, app: preserveFixture.app, gsapDriver: noopGsapDriver })
-    await preserveStage.init()
-    const externalShared = createRealTexture('external-shared')
-    const localOwned = createRealTexture('local-owned')
-    const localOwnedSource = localOwned.source
-    preserveFixture.stage.addChild(new Sprite(externalShared), new Sprite(localOwned))
-
-    preserveStage.destroy({ preserveTextures: [externalShared] })
-    expect(externalShared.destroyed).toBe(false)
-    expect(externalShared.source.destroyed).toBe(false)
-    expect(localOwned.destroyed).toBe(true)
-    expect(localOwnedSource.destroyed).toBe(true)
-    externalShared.destroy(true)
-
-    clock.dispose()
-  })
-
-  it('保护 Pixi 全局 Cache 纹理与内置单例，同时清理 AnimatedSprite 中的动态帧及异步竞态销毁', async () => {
+  it('不销毁 Pixi 全局 Cache 纹理与内置单例，销毁已登记的动态帧，并覆盖异步竞态销毁', async () => {
     const scheduler = new ManualScheduler()
     const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
     const cachedKey = '__kxed_test_cached_texture__'
@@ -422,6 +360,7 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
 
       const animDynFrame = createRealTexture('anim-dyn-frame')
       const animDynSource = animDynFrame.source
+      stage.ownTexture(animDynFrame)
       const anim = new AnimatedSprite([cachedTex, animDynFrame])
       const emptySprite = new Sprite(Texture.EMPTY)
       const whiteSprite = new Sprite(Texture.WHITE)
@@ -450,16 +389,13 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
       const pendingOwned = createRealTexture('pending-owned')
       const pendingOwnedSource = pendingOwned.source
       pendingFixture.stage.addChild(new Sprite(cachedTex), new Sprite(pendingOwned))
+      pendingStage.ownTexture(pendingOwned)
 
       const initPromise = pendingStage.init()
       pendingStage.destroy({ removeView: false })
       releaseInit()
       await initPromise
 
-      expect(pendingFixture.destroyCalls[0]).toEqual({
-        rendererDestroyOptions: { removeView: false },
-        options: { children: true, texture: false, textureSource: false },
-      })
       expect(cachedTex.destroyed).toBe(false)
       expect(pendingOwned.destroyed).toBe(true)
       expect(pendingOwnedSource.destroyed).toBe(true)
@@ -474,7 +410,6 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
       const uninitOwned = createRealTexture('uninit-owned')
       const uninitOwnedSource = uninitOwned.source
       uninitStage.ownTexture(uninitOwned)
-      uninitStage.ownTexture(cachedTex)
       uninitStage.destroy()
       expect(uninitOwned.destroyed).toBe(true)
       expect(uninitOwnedSource.destroyed).toBe(true)

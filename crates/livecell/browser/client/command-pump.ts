@@ -6,7 +6,7 @@ import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutEr
 import { CommandQueue } from './command-queue'
 import { ConnectTracker } from './connect-tracker'
 import { captureCommandDirtySnapshots, transferCommandDirtySnapshots } from './dirty-snapshots'
-import { LivecellDisconnectedError, reportError, serializationError } from './errors'
+import { LivecellDisconnectedError, LivecellRemountError, reportError, serializationError } from './errors'
 import { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。
@@ -33,7 +33,7 @@ export class CommandPump {
     private readonly transports: TransportManager,
     private readonly state: LivecellPageState,
     private readonly envelope: Envelope,
-    private readonly onFailed: (command: ActiveCommand, error: unknown) => void = () => {},
+    private readonly onFailed: (command: Command, error: unknown) => void = () => {},
     private readonly attach: () => Promise<boolean> = () => Promise.resolve(false),
   ) {}
 
@@ -66,7 +66,10 @@ export class CommandPump {
       const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livecell page changed')))
       if (!command) return
       if (this.paused === 'remount' && command.kind !== 'remount') {
-        this.rejectCommand(command, new Error('Livecell page is remounting'))
+        // rejectCommand 不走失败提示：这条命令从未发出，用户需要知道操作没有生效。
+        const error = new LivecellRemountError(false)
+        this.rejectCommand(command, error)
+        this.onFailed(command, error)
         continue
       }
       const outgoing = this.envelope(command, command.resendEventId)

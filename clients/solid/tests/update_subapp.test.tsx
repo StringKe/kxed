@@ -11,6 +11,7 @@ import {
   type NativeKxedSubAppGlobal,
   type SubAppMessagePortLike,
 } from '../src/index.js'
+import { createPortClient } from '../src/subapp_port.js'
 
 describe('notifyReady & useAppUpdate', () => {
   it('在 Tauri / Capacitor / kxed-webview 宿主发送启动健康信号并注销残留 SW', async () => {
@@ -123,6 +124,55 @@ describe('notifyReady & useAppUpdate', () => {
     expect(reload).toHaveBeenCalledTimes(2)
 
     update.dispose()
+  })
+})
+
+describe('useAppUpdate preloadError 防循环', () => {
+  it('sessionStorage 抛错时不刷新页面，避免资源持续缺失时无限刷新', () => {
+    const reload = vi.fn()
+    const listeners = new Map<string, Set<(ev: unknown) => void>>()
+    const update = useAppUpdate({
+      globals: {
+        window: {
+          location: { reload },
+          sessionStorage: {
+            getItem: () => {
+              throw new Error('denied')
+            },
+            setItem: () => {
+              throw new Error('denied')
+            },
+          },
+          addEventListener(type, fn) {
+            let s = listeners.get(type)
+            if (!s) {
+              s = new Set()
+              listeners.set(type, s)
+            }
+            s.add(fn)
+          },
+          removeEventListener(type, fn) {
+            listeners.get(type)?.delete(fn)
+          },
+        },
+      },
+    })
+    for (const fn of listeners.get('vite:preloadError') ?? []) fn({ preventDefault: vi.fn() })
+    expect(update.preloadError()).toBe(true)
+    expect(reload).not.toHaveBeenCalled()
+    update.dispose()
+  })
+})
+
+describe('createPortClient', () => {
+  it('dispose 结束等待中的流读取', async () => {
+    const port: SubAppMessagePortLike = { postMessage: () => {} }
+    const client = createPortClient(port, 1000)
+    const { frames } = await client.transport.stream('feed.sub', {}, {})
+    const pending = frames.next()
+    client.dispose()
+    const result = await pending
+    expect(result.value).toEqual({ kind: 'done' })
   })
 })
 

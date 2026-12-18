@@ -50,7 +50,7 @@ export async function useButton(show: (bundle: Record<string, unknown>) => Promi
 
 ## 让动画随场景退出
 
-舞台初始化时关闭 Pixi 自动播放与共享 ticker，接管 GSAP 更新。每帧依次推进 GSAP、已注册的 Spine、`addPreRenderHook` 和渲染。销毁舞台时默认不恢复 GSAP 原定时器。其他页面还要使用时按需设置 `restoreGsapTickerOnDestroy`。
+舞台初始化时关闭 Pixi 自动播放与共享 ticker，接管 GSAP 更新。每帧依次推进 GSAP、已注册的 Spine、`addPreRenderHook` 和渲染。默认驱动按舞台计数：首个舞台初始化时摘掉 GSAP 全局 ticker，最后一个舞台销毁时恢复。初始化没完成就销毁的舞台不会触发恢复。
 
 - `TimelineController` 只管理已加入的时间轴。`setTimeScale` 接受有限正数。`skipAll` 推到结束并触发回调，`killAll` 直接结束。单独终止时同步 `remove`。
 - `ObjectPool` 负责预热、借出和归还。使用 `SpinePool.play` 可等待句柄的 `promise` 或调用 `interrupt`。借出时调用 `stage.registerSpine`，归还时解除注册。
@@ -58,12 +58,19 @@ export async function useButton(show: (bundle: Record<string, unknown>) => Promi
 
 ## 销毁时保留共享纹理
 
-`stage.destroy()` 默认移除画布并使用 `owned` 策略。可在构造时设置 `textureDestroyPolicy`，或在销毁时传 `texturePolicy` 覆盖。布尔参数只控制是否移除画布。
+`stage.destroy({ removeView })` 默认移除画布。舞台只销毁调用过 `ownTexture(texture)` 的纹理及其纹理源，显示树上其余纹理（资源包、`Assets.load`、Pixi 缓存、跨舞台共用的图集或 `RenderTexture`）一律不碰。没登记的动态纹理会泄漏，需要自己销毁。
 
-| 策略 | 适用范围 |
-| --- | --- |
-| `owned` | 回收场景树中的动态纹理和用 `ownTexture` 登记的离屏纹理，保留资源包托管、全局缓存、内置和 `preserveTextures` 指定的资源。自行共享且未登记的纹理需显式保护 |
-| `none` | 由外部管理器统一释放纹理和纹理源 |
-| `all` | 请求销毁子节点使用的纹理和纹理源。只适用于没有共享者的独占舞台，不能依赖 `preserveTextures` 保护共享资源 |
+- 已登记但要留给别处使用的纹理，销毁时用 `preserveTextures` 排除。
+- 舞台销毁后再调 `ownTexture` 会立即销毁传入的纹理。
+- 不要登记与其他纹理共用纹理源的子帧纹理，销毁它会连带销毁共用的纹理源。
+- `destroy` 中途抛错时仍会销毁自有纹理并释放 Solid root，错误继续向上抛。
+
+## 资源包的限制
+
+- 一个页面只创建一个 `AssetBundleManager`。持有记录是管理器私有的，而 Pixi 的 `Assets` 是全局的，两个管理器各自卸载同一个包会互相毁掉对方的纹理。
+- 同一个资源地址只能出现在一个资源包里，第二次注册会抛错。多个场景共用的公共图集放进独立的资源包，由场景分别持有。
+- 资源包内容变化（哈希变了）要先卸载再重新注册，已加载的记录不会自动更新。
+- 同一场景并发调用 `loadBundles` 且包有重叠时，一次失败不会取消另一次共用的包。
+- 后台回收时卸载失败通过全局 `reportError` 上报，不再静默丢弃。
 
 跨舞台复用见[销毁测试](tests/stage_lifecycle.test.ts)，加载取消和语言图集见[资源测试](tests/assets_lifecycle.test.ts)。

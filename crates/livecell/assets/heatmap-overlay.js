@@ -153,10 +153,15 @@
       canvas.style.opacity = toggleInput.checked ? String(pct / 100) : "0";
     }
 
+    function isRtl() {
+      return getComputedStyle(opacityTrack).direction === "rtl";
+    }
+
     function setOpacityFromClientX(clientX) {
       var rect = opacityTrack.getBoundingClientRect();
       if (!rect.width) return;
-      state.opacity = Math.round(10 + clamp((clientX - rect.left) / rect.width, 0, 1) * 90);
+      var offset = isRtl() ? rect.right - clientX : clientX - rect.left;
+      state.opacity = Math.round(10 + clamp(offset / rect.width, 0, 1) * 90);
       applyOpacity();
     }
 
@@ -195,7 +200,8 @@
       var width = Math.max(1, Number(p.viewportWidth) || 1280);
       var height = Math.max(1, Number(p.viewportHeight) || 720);
       controls.hidden = p.showControls === false;
-      if (typeof p.opacity === "number") state.opacity = Math.round(clamp(p.opacity, 0.1, 1) * 100);
+      // 服务端的透明度只是初始值；之后每次数据更新都重置会覆盖用户拖动过的滑条。
+      if (!state.opacitySeeded && typeof p.opacity === "number") state.opacitySeeded = true, state.opacity = Math.round(clamp(p.opacity, 0.1, 1) * 100);
       syncBackdrop();
       canvas.width = width;
       canvas.height = height;
@@ -255,9 +261,9 @@
     });
 
     opacityTrack.addEventListener("keydown", function (event) {
-      var next = event.key === "Home" ? 10 : event.key === "End" ? 100
-        : event.key === "ArrowLeft" || event.key === "ArrowDown" ? clamp(state.opacity - 5, 10, 100)
-        : event.key === "ArrowRight" || event.key === "ArrowUp" ? clamp(state.opacity + 5, 10, 100) : null;
+      var dir = isRtl() ? -1 : 1;
+      var step = { ArrowUp: 5, ArrowDown: -5, ArrowRight: 5 * dir, ArrowLeft: -5 * dir }[event.key];
+      var next = event.key === "Home" ? 10 : event.key === "End" ? 100 : step === undefined ? null : clamp(state.opacity + step, 10, 100);
       if (next === null) return;
       event.preventDefault();
       state.opacity = next;

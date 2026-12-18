@@ -1,13 +1,13 @@
 // kxed procedure 客户端运行时核心：`createRpcClient`、重连迭代与全端传输再导出。
 import { isRpcError, RpcError } from './errors'
-import { DISCONNECTED, disconnected } from './shared'
-import type { CallOptions, FrameStream, ProcedureInfo, ProcedureKind, Transport } from './shared'
+import { disconnected, isReconnectable, RECONNECT, reconnectDelay, sleep } from './shared'
+import type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Reconnect, Transport } from './shared'
 
 // kxed:reexports-begin
 export { RpcError, isRpcError } from './errors'
 export type { ErrorBody, FailureClass, Violation } from './errors'
 export { DISCONNECTED, canonicalJson, cancelledError, disconnected, isUpgradeRequired, offlineError } from './shared'
-export type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Transport, WsUnsequencedDoneMode, WsUnsequencedErrorMode, WsUnsequencedStreamPolicy, WsUnsequencedTimeoutMode } from './shared'
+export type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Reconnect, Transport, WsUnsequencedDoneMode, WsUnsequencedErrorMode, WsUnsequencedStreamPolicy, WsUnsequencedTimeoutMode } from './shared'
 export { fetchTransport } from './fetch'
 export type { FetchOptions } from './fetch'
 export { tauriTransport } from './tauri'
@@ -28,12 +28,6 @@ export type { DescribeDocumentLike, HybridTransport, HybridTransportOptions, Pla
 
 const LAGGED = 'topic_lagged'
 
-/** 断线与订阅落后时重新调用，等待按次数翻倍并带抖动。 */
-export interface Reconnect {
-  baseMs: number
-  maxMs: number
-}
-
 export interface RpcOptions {
   transport: Transport
   reconnect?: Reconnect
@@ -41,11 +35,12 @@ export interface RpcOptions {
   apiVersion?: number
 }
 
-const RECONNECT: Reconnect = { baseMs: 500, maxMs: 10_000 }
-
 const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
 
-/** query 流与 subscription 断线后重新调用并继续产出；mutation 流断线时报错，重调会重复副作用。 */
+/** mutation 与不知道 kind 的调用（可能是 mutation）不许传输层按无 seq 策略重订、把超时当正常结束：重调会重复副作用，提前结束会掩盖执行了一半。 */
+const guardedCall = (call: CallOptions, kind: ProcedureKind | undefined): CallOptions => (kind === 'query' || kind === 'subscription' ? call : { ...call, unsequenced: { ...call.unsequenced, onDone: 'complete', onRecoverableError: 'error', onTimeout: 'error' } })
+
+/** query 流与 subscription 断线、超时或服务端 503 排空后按退避重新调用并继续产出；mutation 流报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
   const policy = options.reconnect ?? RECONNECT
   let attempt = 0
@@ -57,9 +52,7 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     let opened: FrameStream | undefined
     try {
       const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
-      // mutation 流严禁触发任何无 seq 重订或自动重发。
-      const safeCall = kind === 'mutation' ? { ...nextCall, unsequenced: { ...nextCall.unsequenced, onDone: 'complete' as const, onRecoverableError: 'error' as const } } : nextCall
-      const source = pending ?? options.transport.stream(name, input, safeCall)
+      const source = pending ?? options.transport.stream(name, input, guardedCall(nextCall, kind))
       pending = undefined
       opened = await source
       kind ??= opened.kind
@@ -71,7 +64,7 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
-          if (typeof frame.seq === 'number') cursor = String(frame.seq)
+          if (typeof frame.seq === 'number') cursor = frame.epoch ? `${frame.epoch}:${frame.seq}` : String(frame.seq)
           yield frame.payload
           continue
         }
@@ -85,36 +78,47 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       if (call.signal?.aborted) return
       if (opened?.noAutoReconnect) throw error
       if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
-      else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
+      else if (!isReconnectable(error) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()
     }
-    await sleep(delay(policy, attempt++), call.signal)
+    await sleep(reconnectDelay(policy, attempt++), call.signal)
     if (call.signal?.aborted) return
   }
 }
-const delay = (policy: Reconnect, attempt: number): number => {
-  const ceiling = Math.min(policy.maxMs, policy.baseMs * 2 ** attempt)
-  return ceiling / 2 + Math.random() * (ceiling / 2)
+
+const streamExpected = (name: string) => new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+
+/** 响应形状未知时按帧取值：一条 `item` 后接 `done` 是值，`done` 前出现第二条 `item` 是流。 */
+async function unaryValue(name: string, frames: AsyncIterator<Frame>): Promise<unknown> {
+  let value: unknown = undefined
+  let items = 0
+  try {
+    for (;;) {
+      const next = await frames.next()
+      if (next.done) throw disconnected(`${name}: the stream ended before done`)
+      const frame = next.value
+      if (frame.kind === 'done') return value
+      if (frame.kind === 'error') throw new RpcError(frame.payload.status ?? 0, frame.payload)
+      if (++items > 1) throw streamExpected(name)
+      value = frame.payload
+    }
+  } finally {
+    await frames.return?.()
+  }
 }
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true })
-  })
 
 /** 没有描述的一次调用立即发出：值的响应用 `await` 取，流的响应用 `for await` 读，两者共用这一次请求。 */
 export type RpcCall<T = unknown> = Promise<T> & AsyncIterable<T>
 
 function undescribed(options: RpcOptions, name: string, input: unknown, call: CallOptions): RpcCall {
-  const opened = options.transport.stream(name, input, call)
+  const opened = options.transport.stream(name, input, guardedCall(call, undefined))
   let started = false
   const value = opened.then(async (reply) => {
-    if (!reply.single) {
-      if (!started) await reply.frames.return?.()
-      throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
-    }
-    return reply.single.value
+    if (reply.single) return reply.single.value
+    if (reply.unshaped && !started) return unaryValue(name, reply.frames)
+    if (!started) await reply.frames.return?.()
+    throw streamExpected(name)
   })
   // 只被 for await 读的流不会有人 await 这个值，它的拒绝不能变成未处理的 rejection。
   value.catch(() => undefined)

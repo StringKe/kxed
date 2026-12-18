@@ -28,6 +28,14 @@ export class LivecellDisconnectedError extends Error {
   }
 }
 
+// 重挂期间命令的结局：sent 为真是已发出、结果未确认的在途命令（服务端可能已执行），为假是根本没发出的排队命令。失败提示据此选文案，两者都不自动重放。
+export class LivecellRemountError extends Error {
+  constructor(readonly sent: boolean) {
+    super('Livecell page is remounting')
+    this.name = 'LivecellRemountError'
+  }
+}
+
 export function reportError(detail: unknown) {
   window.dispatchEvent(new CustomEvent('livecell:error', { detail }))
 }

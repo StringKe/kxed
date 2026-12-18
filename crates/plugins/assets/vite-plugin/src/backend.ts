@@ -226,6 +226,8 @@ export class BackendSupervisor {
     while (Date.now() <= retryDeadline) {
       await fs.mkdir(path.dirname(options.backend.addrFile), { recursive: true })
       await fs.unlink(options.backend.addrFile).catch(() => undefined)
+      // stop() 可能在上面的 await 期间已经清理过子进程，此时不能再起新进程。
+      if (signal.aborted) throw new Error('[kxed] 后端启动已取消')
 
       const child = spawn(binPath, options.backend.args, {
         cwd: options.backend.cwd,
@@ -242,10 +244,18 @@ export class BackendSupervisor {
         if (this.child === child) this.child = null
       })
 
+      // 没有 error 监听器时，二进制不可执行会抛未捕获异常拖垮 Vite 进程。
+      let spawnError: Error | null = null
+      child.once('error', (err) => {
+        spawnError = err
+      })
+
       this.pipeOutput(child)
       const pid = child.pid
       if (!pid) {
-        throw new Error(`[kxed] 无法启动后端进程 "${binPath}"`)
+        this.child = null
+        const reason = (spawnError as Error | null)?.message
+        throw new Error(`[kxed] 无法启动后端进程 "${binPath}"${reason ? `: ${reason}` : ''}`)
       }
 
       try {
@@ -259,6 +269,8 @@ export class BackendSupervisor {
         return pid
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err))
+        // 被取消的启动不能留下仍占用端口的后端进程。
+        if (signal.aborted) await this.stopChild()
         if (!exited || signal.aborted || exitCode === 0) throw lastError
         await new Promise((resolve) => setTimeout(resolve, PORT_RETRY_STEP_MS))
       }

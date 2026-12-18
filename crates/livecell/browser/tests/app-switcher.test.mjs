@@ -131,6 +131,19 @@ test('kxedAppSwitcher moves by grid cell with the arrow keys and closes when foc
   })
 })
 
+test('kxedAppSwitcher flips left and right arrows in rtl', async () => {
+  await withPage(GRID.replace('<div id="panel"', '<div dir="rtl" id="panel"'), async (page) => {
+    const active = () => page.evaluate(() => document.activeElement?.id)
+    await page.click('#trigger')
+    await reaches(page, '#panel', true)
+    await page.focus('#a2')
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await active(), 'a1')
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await active(), 'a2')
+  })
+})
+
 const MOBILE_DRAWER = `
 <div class="kxed-fly">
   <div id="layout" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true"

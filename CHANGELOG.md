@@ -15,6 +15,7 @@
 | 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
 | 后台自定义表单、分页和动作 | 重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
+| 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
 
@@ -108,7 +109,7 @@
 
 - **`rpc-ts` 的 `wsTransport` 订阅新增首条数据总预算与无 `seq` 流显式策略（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。
   - 新增单次从开始连接（握手前）到收到首条 `item` 数据的总预算（`WsOptions.streamFirstItemBudgetMs` 与 `CallOptions.firstItemBudgetMs`，超时码 `WS_FIRST_ITEM_TIMEOUT`），可与 `connectTimeoutMs` / `streamFirstFrameTimeoutMs` 同时生效。
-  - 新增无 `seq` 流显式策略 `WsUnsequencedStreamPolicy`（`WsOptions.unsequencedStream` 与 `CallOptions.unsequenced`，覆盖 `onTimeout`、`onDone`、`onRecoverableError`、`isRecoverableError`、`resubscribeDelayMs` 与 `maxResubscribeAttempts`，新增 `WS_STREAM_CLOSED`），单条订阅超时仅取消自身且绝不关闭共享连接或重发 mutation。
+  - 新增无 `seq` 流显式策略 `WsUnsequencedStreamPolicy`（`WsOptions.unsequencedStream` 与 `CallOptions.unsequenced`，覆盖 `onTimeout`、`onDone`、`onRecoverableError`、`isRecoverableError` 与 `maxResubscribeAttempts`，新增 `WS_STREAM_CLOSED`），单条订阅超时仅取消自身且绝不关闭共享连接或重发 mutation。
   - 同步重打包 `crates/runtime/assets/procedure/client.js` 并刷新 `rpc-ts` Golden 与 `examples/web-spa/web/src/kxed-rpc.ts`。
 
 - **CORS 按路径前缀跳过（`kxed`：`security`）**。
@@ -638,9 +639,18 @@
   - `@kxed/solid` 聚焦收拢为 kxed 框架核心能力（移除与框架无关的通用 `Money`/`StateMachine`/`VirtualList`/`OverlayModal`/`createI18n`）并采用 `es-toolkit` 与 `safe-stable-stringify` 替代手写工具。
   - `cargo xtask code-shape` 新增 `solid_v2` 规则强制校验全仓库仅使用 SolidJS v2。
 
-- **`@kxed/game-pixi` 的 `PixiStageManager.destroy()` 默认只销毁当前舞台拥有的动态纹理**（`0.0.19-alpha.6`）。切换场景后，其他舞台还在使用的资源包纹理、图集底图和 Pixi 缓存保持可用。异步初始化期间销毁也遵循同一策略。
-  - `AssetBundleManager` 在包加载后登记纹理与来源，引用归零卸载时解除登记。`Texture.EMPTY`、`Texture.WHITE` 和 `preserveTextures` 指定的纹理受保护。用 `ownTexture()` 登记离屏动态纹理。
-  - 可在 `PixiStageManagerOptions.textureDestroyPolicy` 或单次 `PixiStageDestroyOptions.texturePolicy` 选择 `'owned'`、`'all'` 或 `'none'`。需要旧行为时显式调用 `stage.destroy({ texturePolicy: 'all' })`。
+- **`@kxed/game-pixi` 的 `PixiStageManager.destroy()` 只销毁通过 `ownTexture()` 登记的纹理**（`0.0.19-alpha.6`）。切换场景后，其他舞台还在使用的资源包纹理、图集底图和 Pixi 缓存保持可用。异步初始化期间销毁也遵循同一规则。
+  - `AssetBundleManager` 在包加载后登记纹理与来源，引用归零卸载时解除登记。用 `ownTexture()` 登记离屏动态纹理，`preserveTextures` 可排除已登记但要留给别处的纹理。舞台销毁后再调 `ownTexture()` 会立即销毁传入的纹理。
+  - 销毁选项只剩 `removeView` 与 `preserveTextures`。`texturePolicy`、构造期 `textureDestroyPolicy`、`StageTextureDestroyPolicy` 和 `destroy(boolean)` 已删除，不再有销毁全部纹理的策略，要销毁的纹理逐个 `ownTexture()` 登记。迁移见[升级指南](docs/how-to/UPGRADING.md#前端包接口替换)。
+  - 同一资源地址出现在第二个资源包时，`registerBundle` 和 `registerDeliveryPack` 抛错。
+
+- **前端包的破坏性接口调整**。逐项迁移见[升级指南](docs/how-to/UPGRADING.md#前端包接口替换)。
+  - `@kxed/game-pixi` 删除 `restoreGsapTickerOnDestroy`。默认 GSAP 驱动按舞台计数，最后一个舞台销毁时恢复全局 ticker。
+  - `@kxed/game-core` 的 `AudioBackendAdapter.setMasterGain` 与 `setTrackGain` 变为必选，`AudioPlayRequest.volume` 只含调用方音量，主音量、静音和分轨增益由后端相乘。
+  - `@kxed/solid` 的子应用宿主只把子应用传来的 `idempotency-key` 请求头交给 `executeSubRpc` 和 `streamSubRpc`，其他请求头丢弃。
+  - `rpc-ts` 客户端删除 `WsUnsequencedStreamPolicy.resubscribeDelayMs`，重订间隔改由 `WsOptions.reconnect` 设置。`WsSubscriptionStateEvent` 新增必填 `id`。`ssrTransport` 的 `consumeOnce` 默认为 `true`。
+  - `@kxed/capacitor` 的 OTA 更新只从验过签的 `latest.json` 原始字节解析清单，`fetchLatestJson` 返回 `Uint8Array`。`fetchAssetManifest` 换成 `fetchBundle`，整包 SHA-256 与 `package.sha256` 不符时以 `bundle_sha256_mismatch` 拒绝。`UpdaterEngineOptions` 新增必填 `unpackBundle`，删除 `AssetManifest` 类型。
+  - `@kxed/capacitor` 用 `revocations.json.sig` 验证吊销表后才使用。`fetchRevocations` 返回 `{ bytes, signature } | null`，签名不符以 `invalid_revocation_signature` 拒绝，见过吊销表后缺失以 `revocation_list_missing` 拒绝。`RevocationList` 改用服务端的 snake_case 字段，`assertPackNotRevoked` 增加按 `revoked_packs` 吊销。
 
 #### 后台页面、操作和导航
 
@@ -1161,6 +1171,41 @@
 
 - **NSH Web 静态托管的缓存头（`kxed`：`nsh`）**。
   - 只有文件名或目录名带内容哈希的产物（如 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`）返回一年 `immutable`，`sw.js`、`manifest.webmanifest` 等固定名改为 `no-cache`，发版后浏览器不再一直用旧的 Service Worker。
+
+- **`rpc-ts` 客户端的重连与续传更稳（`crates/plugins/assets/rpc-ts/client`，文档见 [RPC-TS](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连)）**。
+  - `autoTransport` 只在 WebSocket 建连失败或握手超时时回落 HTTP。调用帧发出后断连，错误直接抛给调用方，不重发。
+  - 订阅与 query 流遇到 503 `unavailable` 和 `rpc_ws_connect_timeout` 时按退避重连，mutation 仍报错。所有续传和重订共用 `WsOptions.reconnect` 的指数退避（默认 500 毫秒起、10 秒封顶，收到数据清零）。
+  - 可靠订阅续传带主题 `epoch`：WebSocket 发 `resume_epoch`，HTTP 的 `Last-Event-ID` 为 `<epoch>:<seq>`。`maxResubscribeAttempts` 按累计次数计，收到数据不清零。
+  - 首帧超时与首条数据预算只作用于还没交付过数据的订阅。WebSocket 订阅首次建连失败一律抛出。调用方提前结束订阅时发送取消帧。重订等待期间传输被释放或终局关闭时，订阅抛出该错误。
+  - mutation 和没有过程描述的调用不按无序号策略重订，超时不当作正常结束。
+  - 页面脚本 `$kxed.rpc` 经 WebSocket 的 `await` 调用能拿到一元调用的值。无序号订阅经 WebSocket 断线后仍不自动重连。
+  - `fetchTransport` 和 `nshTransport` 把过程名编码成单个路径段。SSE 解析支持 CRLF 行尾。`./app rpc ts` 只把运行时的类型名作为保留名。
+
+- **`@kxed/solid` 的子应用宿主与查询修复（`clients/solid`）**。
+  - 宿主对 `call`、`stream` 和 `capability` 使用同一套 ACL 与高危能力确认，`onConfirmCapability(name, payload)` 对 `call`、`stream` 收到的 `payload` 是 `input`。不符合过程名字符集的调用名返回 403 `subapp_permission_denied`。
+  - `createRpcQuery` 的 SSR 脱水数据只消费一次，重新挂载的同名查询重新请求。多个组件同时挂载同名同参查询时，只有第一个命中脱水数据。
+  - `createRpcStream` 输入变化重新订阅时清空旧条目。子应用 port 客户端销毁时结束等待中的流读取。
+  - `Connection` 新增 `reconnect.probeTimeoutMs`（默认 10000）限制单次探测。`useWebPush` 没有注册 Service Worker 时订阅直接报错。`useAppUpdate` 在 `sessionStorage` 不可用时不再因预加载错误自动刷新。
+
+- **Vite 插件的后端进程更稳（`crates/plugins/assets/vite-plugin`）**。后端二进制无法执行时给出错误提示，不再让开发服务器崩溃。停止或重启与进行中的启动竞态时不遗留后端进程。项目位于名为 `target` 的目录下时，文件监听不再忽略所有改动。
+
+- **Livecell 浏览器 runtime 的重挂、重连与控件修复（`kxed-livecell`：`browser`）**。
+  - 有命令经 HTTP 在途时，SSE 重连遇到 revision 冲突只停推送，POST 结算后按当时的 revision 重开推送。WebTransport 从未连上时回落到 SSE。SSE 连接 45 秒没有任何数据（含心跳）就中止并重连。
+  - 重挂期间，在途命令提示操作结果未确认，排队命令提示操作未发出（新增 `command-unsent` 提示，字段 `title`、`message`），都不自动重放。迟到的重挂信号不再把进行中的重挂命令判为失败。命令期限改用单调时钟。
+  - 表单草稿只保存用户改过的字段，用 hidden 控件存值的组件（如自定义 Select）仍全部保存。
+  - morph 不清除也不覆盖日期范围的选择阶段、当前显示月份和单元格焦点标记。服务端改了初始月份时，已挂载的选择器不跟随。combobox 面板关闭后不恢复高亮项。
+  - 表格单元格键盘处理只在焦点位于该表格内时生效。选中统计内容不变时不重写 aria-live 区域。标签栏在标签数据不变时不重建。
+  - `<object data>` 与 SVG 动画元素的 `values`、`to`、`from` 按 URL 规则校验。passkey 成功跳转只允许 http、https 和相对路径。`HttpClient` 的 CSRF 头只发给同源地址。
+  - 热力图透明度滑条不被数据更新重置，RTL 下按指针位置和左右键方向取值。树和应用切换器的左右方向键在 RTL 下反转。
+  - 倒计时每个新截止时间归零都触发完成动作，通知停留时间按真实时间计算。代码编辑器按 Esc 后，下一次 Tab 离开编辑器。
+
+- **`@kxed/game-core` 与 `@kxed/game-pixi` 的生命周期修复**。
+  - 帧时钟的监听器抛错后仍排下一帧，画质采样使用钳制后的帧间隔。游戏桥切换账号后，在途的会话票据请求返回时不写入新账号的缓存。`loadingFinished` 不再等待加载进度上报。
+  - 存档云端写入失败的键记入待同步，下次读写同一个键时以本地值为准补推，删除和清空同理，不在后台自动重试。音频 `unlock()` 被新手势、重新上锁或 `dispose()` 取代时返回 `false`。
+  - 语言包回落链逐段去掉子标签，同一语言包的并发请求合并，初始加载失败时 `ready()` 为 `true`，插值只取自有属性。
+  - `stage.destroy()` 中途抛错时仍销毁自有纹理并释放 Solid root。资源包加载失败且没有持有者时，回收已进入后端缓存的资产。同一作用域重叠的 `loadBundles` 部分失败时，不取消另一次在途调用共用的包。后台回收的卸载失败用 `reportError` 上报，同批卸载后的回调失败不让其余资源包跳过 `releasePack`。
+
+- **`@kxed/capacitor` 的更新与子应用修复（`clients/capacitor`）**。写入 CAS 和槽位之前拒绝不安全的条目路径（`unsafe_asset_path`）和含 `sw.js` 的整包。`compareSemver` 按 SemVer 2.0 比较预发布段。`buildSubAppBootstrapScript` 注入的 `$kxedSubApp.call` 默认 30 秒超时（`callTimeoutMs`），等待期间响应 `signal`，`openFromPack` 打开失败时移除 RPC 监听。Android 和 iOS 原生端内置的引导脚本没有这个超时。
 
 #### 列表、排序与分页
 

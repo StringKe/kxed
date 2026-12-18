@@ -445,4 +445,22 @@ describe('useWebPush', () => {
     await expect(unsupported.subscribe()).rejects.toThrow(/not supported/)
     unsupported.dispose()
   })
+
+  it('未注册 Service Worker 时 subscribe 直接失败，不会等待永不结束的 ready', async () => {
+    const push = useWebPush('AQAB', {
+      autoRefresh: false,
+      window: {
+        PushManager: {},
+        Notification: { permission: 'granted', requestPermission: async () => 'granted' },
+        navigator: {
+          serviceWorker: {
+            ready: new Promise(() => {}),
+            getRegistration: async () => undefined,
+          },
+        },
+      },
+    })
+    await expect(push.subscribe()).rejects.toThrow(/Service Worker/)
+    push.dispose()
+  })
 })

@@ -5,7 +5,7 @@ import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { ActiveCommand, Command } from '../protocol'
 import { LivecellHttpError, LivecellResponseFormatError } from '../transports/http'
 import { COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
-import { LivecellDisconnectedError } from './errors'
+import { LivecellDisconnectedError, LivecellRemountError } from './errors'
 import { recoveryAction } from './page-recovery'
 
 const FAILED_ID = 'lc-livecell-command-failed'
@@ -17,7 +17,7 @@ export const WAITING_DELAY_MS = COMMAND_TIMEOUT_MS + 500
 export function isUnanswered(command: Command, error: unknown) {
   if (command.kind !== 'event') return false
   if (error instanceof LivecellHttpError) return recoveryAction('event', error) === null
-  return error instanceof LivecellTimeoutError || error instanceof LivecellDisconnectedError || error instanceof LivecellResponseFormatError
+  return error instanceof LivecellTimeoutError || error instanceof LivecellDisconnectedError || error instanceof LivecellResponseFormatError || error instanceof LivecellRemountError
 }
 
 // 挂进页面的通知栈，服务端 morph 通知区后由 leaving 放回；同一时刻只留最近一条命令的提示。
@@ -40,14 +40,17 @@ export class FailureNotice {
     this.waitTimer = window.setTimeout(() => this.waiting(command), WAITING_DELAY_MS)
   }
 
-  show(command: ActiveCommand, error: unknown) {
-    this.answered(command.eventId)
+  // 没发出的命令（重挂期间被拒）没有 eventId。
+  show(command: Command, error: unknown) {
+    if ('eventId' in command) this.answered((command as ActiveCommand).eventId)
     if (!isUnanswered(command, error)) return
     const requestId = error instanceof LivecellHttpError ? error.requestId : ''
     const detail = requestId ? { target: command.target, error, requestId } : { target: command.target, error }
     const proceed = window.dispatchEvent(new CustomEvent('livecell:command-failed', { cancelable: true, detail }))
     if (!proceed || !document.body) return
-    const text = noticeText('command-failed', command.loading)
+    const failed = noticeText('command-failed', command.loading)
+    // 未发出的命令只换标题与正文，重试与关闭沿用失败提示的文案。
+    const text = error instanceof LivecellRemountError && !error.sent ? { ...failed, ...noticeText('command-unsent', command.loading) } : failed
     const retry = node('button', { type: 'button', className: 'kxed-button kxed-color-primary', textContent: text.retry }, { 'data-kxed-size': 'sm' })
     retry.addEventListener('click', () => {
       this.close()
@@ -115,7 +118,7 @@ export class FailureNotice {
     if (this.root?.id === WAITING_ID) this.close()
   }
 
-  private mount(command: ActiveCommand, notice: HTMLElement) {
+  private mount(command: Command, notice: HTMLElement) {
     const stack = notificationStack()
     if (!stack) return
     const waitingFor = this.waitingFor
@@ -132,7 +135,8 @@ function content(text: { title: string; message: string }, ...rest: HTMLElement[
 }
 
 // 沿用原 event_id：超时的命令可能已在服务端执行，服务端按 event_id 回放结果，重试不会把它执行两次。
-function resend(command: ActiveCommand): Command {
+// 从未发出的命令没有 eventId，重试时按新命令发送。
+function resend(command: Command): Command {
   const { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport } = command
-  return { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport, resendEventId: command.eventId }
+  return { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport, resendEventId: 'eventId' in command ? (command as ActiveCommand).eventId : undefined }
 }

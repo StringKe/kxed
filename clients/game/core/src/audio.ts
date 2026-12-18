@@ -37,6 +37,7 @@ export class AudioController {
   private readonly gestureRegistry: GestureUnlockRegistry
   private unlockPromise: Promise<boolean> | null = null
   private unlockEpoch = 0
+  private abandonUnlock: (() => void) | null = null
   private resumeEpoch = 0
   private disposed = false
 
@@ -136,11 +137,12 @@ export class AudioController {
 
     this.gestureRegistry.recordUnlockedGesture(options?.gesture)
     this.resumeEpoch += 1
-    const epoch = ++this.unlockEpoch
+    const epoch = this.bumpUnlockEpoch()
     this.unlockPromise = null
     this.setUnlockState('unlocking')
 
     let finished = false
+    const abandoned = new Promise<false>((resolve) => (this.abandonUnlock = () => resolve(false)))
     const pending = (async () => {
       try {
         const raw = this.backend?.unlock
@@ -148,7 +150,8 @@ export class AudioController {
           : this.backend?.resume
             ? this.backend.resume()
             : undefined
-        const result = await raw
+        // 后端 Promise 可能永不返回；被新手势、relock 或 dispose 取代的尝试要能结束，否则 await unlock() 的调用方永远卡住。
+        const result = await Promise.race([raw, abandoned])
         const ok = this.resolveUnlockResult(result)
         if (this.disposed || this.unlockEpoch !== epoch) {
           return false
@@ -208,8 +211,7 @@ export class AudioController {
   play(id: string, options: PlayOptions = {}): void | string {
     if (this.disposed) return
     const track = options.track ?? 'sfx'
-    const baseGain = this.getEffectiveGain(track)
-    const volume = clampVolume(baseGain * clampVolume(options.volume ?? 1))
+    const volume = clampVolume(options.volume ?? 1)
     const loop = options.loop ?? track === 'bgm'
     const rate = options.rate ?? 1
     return this.backend?.play(id, { track, volume, loop, rate })
@@ -248,7 +250,7 @@ export class AudioController {
     if (this.disposed) return
     this.disposed = true
     this.resumeEpoch += 1
-    this.unlockEpoch += 1
+    this.bumpUnlockEpoch()
     this.unlockPromise = null
     this.gestureRegistry.clear()
     this.unsubInterruption()
@@ -316,8 +318,14 @@ export class AudioController {
     this.relock()
   }
 
+  private bumpUnlockEpoch(): number {
+    this.abandonUnlock?.()
+    this.abandonUnlock = null
+    return ++this.unlockEpoch
+  }
+
   private relock(): void {
-    this.unlockEpoch += 1
+    this.bumpUnlockEpoch()
     this.unlockPromise = null
     this.gestureRegistry.resetDeduplication()
     this.setUnlockState('locked')
@@ -328,14 +336,12 @@ export class AudioController {
     const masterGain = this.snapshot.hostMuted || this.snapshot.suspendedByVisibility || this.snapshot.masterMuted
       ? 0
       : this.snapshot.masterVolume
-    this.backend?.setMasterGain?.(masterGain)
-    for (const track of ALL_TRACKS) {
-      this.syncTrackGain(track)
-    }
+    this.backend?.setMasterGain(masterGain)
+    for (const track of ALL_TRACKS) this.syncTrackGain(track)
   }
 
   private syncTrackGain(track: AudioTrack): void {
-    this.backend?.setTrackGain?.(track, this.getEffectiveGain(track))
+    this.backend?.setTrackGain(track, this.getEffectiveGain(track))
   }
 }
 

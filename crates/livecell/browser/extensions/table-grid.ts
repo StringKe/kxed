@@ -274,7 +274,7 @@ export const tableGridPlugin: KxedPlugin = {
         return
       }
       const current = document.querySelector<HTMLTableCellElement>(`:is(td, th)[${FOCUSED_ATTR}="true"]`)
-      if (!current) return
+      if (!current || !(event.target instanceof Node) || !current.closest('table')?.contains(event.target)) return
       if (event.key === 'Escape') {
         if (document.querySelector(OPEN_OVERLAY)) return
         setFocusedCell(null)

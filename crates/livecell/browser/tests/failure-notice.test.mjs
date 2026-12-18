@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { COMMAND_TIMEOUT_MS, LivecellTimeoutError } from '../client/command-deadline.ts'
-import { KxedCommandError, LivecellDisconnectedError } from '../client/errors.ts'
+import { KxedCommandError, LivecellDisconnectedError, LivecellRemountError } from '../client/errors.ts'
 import { FailureNotice, isUnanswered, WAITING_DELAY_MS } from '../client/failure-notice.ts'
 import { LivecellHttpError } from '../transports/http.ts'
 
@@ -164,6 +164,34 @@ test('a timed-out save shows a danger notice in the page stack with the nearest 
   assert.equal(retried[0].loading, save)
   assert.deepEqual(retried[0].dispatch, command(save).dispatch)
   assert.equal('eventId' in retried[0] || 'outgoing' in retried[0] || 'timer' in retried[0], false)
+})
+
+test('a command failed by a remount is unanswered whether it was in flight or never sent', () => {
+  const event = command(null)
+  assert.equal(isUnanswered(event, new LivecellRemountError(true)), true)
+  assert.equal(isUnanswered(event, new LivecellRemountError(false)), true)
+  assert.equal(isUnanswered(command(null, 'navigate'), new LivecellRemountError(false)), false)
+})
+
+test('an in-flight command failed by a remount shows the unconfirmed-result notice and retries under the same event id', () => {
+  const { retried, notice, shown } = setup()
+  notice.show(command(null), new LivecellRemountError(true))
+  const item = shown()
+  assert.equal(item.find('kxed-command-notice-title').textContent, 'The action did not complete')
+  item.find('kxed-command-notice-actions').children[0].listeners.get('click')()
+  assert.equal(retried[0].resendEventId, 'e1')
+})
+
+test('a command rejected before it was sent during a remount shows the not-sent notice and retries as a new command', () => {
+  const { retried, notice, shown } = setup()
+  const { scope, target, payload, kind, loading, replace, operation, dispatch } = command(null)
+  notice.show({ scope, target, payload, kind, loading, replace, operation, dispatch }, new LivecellRemountError(false))
+  const item = shown()
+  assert.equal(item.find('kxed-command-notice-title').textContent, 'The action was not sent')
+  assert.equal(item.find('kxed-command-notice-actions').children[0].textContent, 'Retry')
+  item.find('kxed-command-notice-actions').children[0].listeners.get('click')()
+  assert.equal(retried.length, 1)
+  assert.equal(retried[0].resendEventId, undefined)
 })
 
 test('the notice joins an existing stack and without any copy falls back to English', () => {

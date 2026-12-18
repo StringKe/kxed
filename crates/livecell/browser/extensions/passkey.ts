@@ -83,7 +83,18 @@ async function postJson<T>(url: string, body: Record<string, unknown>, csrf: str
 
 function navigateAfterSuccess(trigger: Element, result: PasskeyFinishResult, fallback: 'reload' | 'root') {
   const target = result.redirect || trigger.getAttribute(ATTR.redirect)?.trim()
-  if (target) return window.location.assign(target)
+  if (target) {
+    // 浏览器解析 URL 时会丢掉空白与控制字符，所以先去掉再判断协议；相对路径没有协议，放行。
+    const scheme = /^([a-z][a-z\d+.-]*):/i
+      .exec(
+        Array.from(target)
+          .filter((ch) => ch.charCodeAt(0) > 0x20)
+          .join(''),
+      )?.[1]
+      .toLowerCase()
+    if (scheme && scheme !== 'http' && scheme !== 'https') throw new Error('Unsafe redirect protocol')
+    return window.location.assign(target)
+  }
   if (fallback === 'reload') {
     if (result.reload !== false) window.location.reload()
     return
