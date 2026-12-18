@@ -64,3 +64,51 @@ test('fields outside a Section line up with the fields inside it in a mixed form
     await opened.close()
   }
 })
+
+test('top-level Tabs keep one frame and align mixed fields across widths and writing directions', async () => {
+  const markup = `<div class="kxed-fly"><div class="kxed-resource-page-body">
+    <form class="kxed-resource-form">
+      ${field('bare')}
+      <div class="kxed-tabs" data-kxed-surface="auto"><div class="kxed-tab-panel">${field('inside')}</div></div>
+    </form></div></div>`
+  const opened = await openPage(browser, markup, {
+    runtime: false,
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: {
+      '/ux.css': {
+        type: 'text/css',
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css'),
+      },
+    },
+  })
+  try {
+    const failures = []
+    for (const width of [360, 640, 1024, 1440]) {
+      await opened.page.setViewportSize({ width, height: 720 })
+      const cases = await opened.page.evaluate(() => {
+        const form = document.querySelector('form')
+        const tabs = document.querySelector('.kxed-tabs')
+        const input = (id) => document.getElementById(id).getBoundingClientRect()
+        const border = (el) => parseFloat(getComputedStyle(el).borderLeftWidth)
+        return ['auto', 'card', 'plain'].flatMap((surface) => ['ltr', 'rtl'].map((dir) => {
+          form.dir = dir
+          tabs.dataset.kxedSurface = surface
+          const bare = input('bare')
+          const inside = input('inside')
+          return {
+            dir, surface, frame: border(form), edge: border(tabs),
+            left: bare.left - inside.left, right: bare.right - inside.right, span: inside.width,
+          }
+        }))
+      })
+      for (const row of cases) {
+        const aligned = Math.abs(row.left) <= 1 && Math.abs(row.right) <= 1
+        if (!aligned || !row.span || row.frame !== 0 || row.edge !== (row.surface === 'plain' ? 0 : 1)) failures.push({ width, ...row })
+      }
+    }
+    assert.deepEqual(failures, [])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
