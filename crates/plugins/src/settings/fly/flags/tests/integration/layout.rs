@@ -5,8 +5,7 @@ use crate::settings::{AppCtxFeatures, FeatureMeta, FeatureRollout, SettingsPlugi
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::sdui::LivecellRuntime;
 
-#[tokio::test]
-async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_effective_state() {
+async fn features_html() -> String {
     let harness = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .config_override("database.max_connections", 1)
@@ -48,7 +47,14 @@ async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_
         .mount("/ops/features", None, viewer("1", "ops"))
         .await
         .unwrap();
-    let html = mounted.html.as_str();
+    running.shutdown().await.unwrap();
+    mounted.html.to_string()
+}
+
+#[tokio::test]
+async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_effective_state() {
+    let html = features_html().await;
+    let html = html.as_str();
 
     let at = |needle: &str| {
         html.find(needle)
@@ -89,6 +95,26 @@ async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_
     for row in [forced_on, forced_off] {
         assert!(!row.contains("disabled"), "{row}");
     }
+}
 
-    running.shutdown().await.unwrap();
+#[tokio::test]
+#[ignore = "requires the Livecell browser test dependencies and Chrome"]
+async fn feature_switches_fit_their_label_and_the_viewport() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let html = features_html().await;
+    let mut browser = Command::new("node")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .arg("../../tests/repo/flags-layout.mjs")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    browser
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(html.as_bytes())
+        .unwrap();
+    assert!(browser.wait().unwrap().success());
 }

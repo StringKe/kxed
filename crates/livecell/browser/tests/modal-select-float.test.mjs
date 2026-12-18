@@ -53,7 +53,7 @@ test('a select dropdown inside a modal floats above the footer buttons and is no
       const hit = (x, y) => document.elementFromPoint(x, y)?.closest('#dropdown') !== null
       const clip = []
       for (let el = dropdown.parentElement; el; el = el.parentElement) {
-        const { overflow, position } = getComputedStyle(el)
+        const { overflow } = getComputedStyle(el)
         if (overflow !== 'visible') clip.push(el.className || el.tagName)
         if (el.id === 'modal') break
       }

@@ -74,3 +74,13 @@ cargo xtask package
 | [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) | 直接依赖 `kxed-livecell`（`storage-sqlite`） | 验证标准 CRUD、跨租户与外键篡改拦截、记录动作调用 `ProcedureRunner` 及一对多/多对多关联操作 |
 | [`task-redis-consumer`](fixtures/task-redis-consumer) | 组合 `kxed` 与 `kxed-runtime` 的 Redis 存储导出 | 验证 `RedisTaskStore` 契约、Valkey URL 校验及 `App::check_config()` 离线预检不发起真实网络连接 |
 | [`redis-tls-consumer`](fixtures/redis-tls-consumer) | 仅依赖 `kxed`（开启 `redis-tls` 混编 `ring` 与 `aws-lc-rs`） | 验证双密码学后端共存且未设全局默认 `CryptoProvider` 时，`rediss://` 连接失败正常报错而不触发 rustls panic |
+
+## 3. 功能开关的浏览器布局
+
+按[贡献指南](../../CONTRIBUTING.md)在 `crates/livecell` 运行 `npm ci` 并准备好 Chrome，再从仓库根目录运行以下命令。
+
+```shell
+cargo test --locked -p kxed-plugins --features settings-fly,seaorm-sqlite,testing --lib settings::fly::flags::tests::integration::layout:: -- --include-ignored --test-threads=1
+```
+
+Rust 测试用内存 SQLite 启动插件，设置全局开关后挂载实际页面。[浏览器脚本](flags-layout.mjs)读取挂载结果，在五档字号下检查开关默认、悬停、按下三种状态，并核对 320 至 640 像素宽的页面能否完整显示长标识与操作按钮。
