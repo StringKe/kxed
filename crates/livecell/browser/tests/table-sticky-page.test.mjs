@@ -38,10 +38,7 @@ async function open(viewport, options) {
 
 const firstHeadCell = (page) => page.locator('.kxed-table-head th').first()
 
-for (const [name, viewport] of [
-  ['desktop', DESKTOP],
-  ['phone', PHONE],
-]) {
+for (const [name, viewport] of [['desktop', DESKTOP], ['phone', PHONE], ...[792, 855, 1024, 1240, 1440, 1700].map((width) => [`${width}px`, { width, height: 860 }])]) {
   test(`sticky_header 的表头在横向滚动区里也随页面滚动吸在顶栏下沿（${name}）`, async () => {
     const opened = await open(viewport)
     try {

@@ -194,7 +194,7 @@ test('navigation via HTTP POST while WebSocket is handshaking cleanly rebinds WS
   assert.equal(httpRequests[1].request.page, 'page-b')
 })
 
-test('a stale connect remount signal caused by an in-flight HTTP POST navigation does not abort the navigation', async () => {
+test.each([1, 2, 3, 7, 31, 1024])('a stale connect remount at revision %i does not abort HTTP POST navigation', async (revision) => {
   const { httpRequests, events } = bootBrowser(navRoot())
   manualTimers()
   new PageSession(new KxedHooks()).start()
@@ -212,7 +212,7 @@ test('a stale connect remount signal caused by an in-flight HTTP POST navigation
       version: 1,
       page: 'page-a',
       event_id: connectEventId,
-      revision: 3,
+      revision,
       returns: [],
       assets: [],
       effects: [{ kind: 'remount', reason: 'gone' }],
