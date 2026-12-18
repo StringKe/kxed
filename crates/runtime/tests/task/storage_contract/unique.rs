@@ -75,22 +75,37 @@ pub async fn an_until_started_key_frees_once_the_holder_runs(store: Store, other
 
 /// 两条连接并发提交同键的四条，全部返回同一个 id，存储里只有那一条。
 pub async fn concurrent_duplicates_converge_on_one_record(store: Store, other: Store) {
-    let attempts: Vec<_> = (0..4)
-        .map(|_| unique(4, UniquePolicy::UntilFinished))
-        .collect();
-    let admitted = tokio::join!(
-        store.admit(attempts[0].clone()),
-        other.admit(attempts[1].clone()),
-        store.admit(attempts[2].clone()),
-        other.admit(attempts[3].clone()),
-    );
-    let ids = [admitted.0, admitted.1, admitted.2, admitted.3].map(Result::unwrap);
-    assert!(ids.iter().all(|id| *id == ids[0]), "{ids:?}");
-    let mut stored = 0;
-    for attempt in &attempts {
-        stored += usize::from(store.get(attempt.id).await.unwrap().is_some());
+    for (key, policy, period) in [
+        (4, UniquePolicy::UntilFinished, None),
+        (5, UniquePolicy::UntilStarted, None),
+        (
+            6,
+            UniquePolicy::UntilFinished,
+            Some(Duration::from_secs(3600)),
+        ),
+        (
+            7,
+            UniquePolicy::UntilStarted,
+            Some(Duration::from_secs(3600)),
+        ),
+    ] {
+        let attempts: Vec<_> = (0..4).map(|_| termed(key, policy, period, false)).collect();
+        let admitted = tokio::join!(
+            store.admit(attempts[0].clone()),
+            other.admit(attempts[1].clone()),
+            store.admit(attempts[2].clone()),
+            other.admit(attempts[3].clone()),
+        );
+        let ids = [admitted.0, admitted.1, admitted.2, admitted.3]
+            .map(|result| result.unwrap_or_else(|error| panic!("key {key}: {error:?}")));
+        assert!(attempts.iter().any(|attempt| attempt.id == ids[0]));
+        assert!(ids.iter().all(|id| *id == ids[0]), "{ids:?}");
+        let mut stored = 0;
+        for attempt in &attempts {
+            stored += usize::from(store.get(attempt.id).await.unwrap().is_some());
+        }
+        assert_eq!(stored, 1);
     }
-    assert_eq!(stored, 1);
 }
 
 /// 唯一键窗口随持有者记录按存储时钟判定：窗口到期后放行同键新提交入队且原持有者状态不变；同连接上 1h 窗口的独立持有者继续拦截同键提交。

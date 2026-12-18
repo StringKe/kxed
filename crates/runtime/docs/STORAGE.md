@@ -262,7 +262,7 @@ MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/
 
 | 存储后端 | 唯一键落点 | 原子判定方式 |
 | --- | --- | --- |
-| SQL | `kxed_task_control` kind `5` 行 | `INSERT .. ON CONFLICT DO NOTHING` 加条件改指（过期行随 `prune` 清理） |
+| SQL | `kxed_task_control` kind `5` 行 | 插入冲突时保留原行，再按条件改指。MySQL 和 TiDB 用 `FOR UPDATE` 读取唯一键和对应任务的当前状态。过期行随 `prune` 清理 |
 | Redis/Valkey | `:unique` Hash | `admit` 脚本内原子读取持有者状态并改指 |
 
 ## 限速与全局并发

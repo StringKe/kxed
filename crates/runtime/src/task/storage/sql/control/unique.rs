@@ -6,8 +6,8 @@ use crate::task::storage::sql::{SqlTaskStore, FORMAT};
 use crate::task::storage::{cancelled_result, TaskAdmission, TaskStoreError, UniqueKey};
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Stamp;
-use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
-use sea_orm::{ConnectionTrait, DbErr};
+use sea_orm::sea_query::{Expr, ExprTrait, LockType, Order, Query};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -50,12 +50,15 @@ impl SqlTaskStore {
             ];
             let insert = self.build_control_insert_ignore(values)?;
             connection.execute(&insert).await.map_err(failed)?;
-            let read = Query::select()
+            let mut read = Query::select()
                 .columns(["payload", "until_unix_ms"])
                 .expr_as(self.now(), "clock")
                 .from(self.control_table())
                 .cond_where(row.clone())
                 .to_owned();
+            if connection.get_database_backend() == DbBackend::MySql {
+                read.lock(LockType::Update);
+            }
             let Some(found) = connection.query_one(&read).await.map_err(failed)? else {
                 continue;
             };
@@ -73,7 +76,7 @@ impl SqlTaskStore {
                     }
                     None => false,
                 };
-                let blocking = Query::select()
+                let mut blocking = Query::select()
                     .expr(Expr::val(1_i64))
                     .from(self.records_table())
                     .cond_where(self.scope())
@@ -81,6 +84,9 @@ impl SqlTaskStore {
                     .and_where(Expr::col("format_version").eq(FORMAT))
                     .and_where(Expr::col("state").lte(i64::from(unique.last_blocking_code())))
                     .to_owned();
+                if connection.get_database_backend() == DbBackend::MySql {
+                    blocking.lock(LockType::Update);
+                }
                 if !replaced
                     && connection
                         .query_one(&blocking)
