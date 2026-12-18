@@ -1,5 +1,7 @@
 #[cfg(feature = "testing")]
 mod flow;
+#[cfg(feature = "auth-sqlite")]
+mod indexes;
 #[cfg(feature = "testing")]
 mod jwks;
 #[cfg(feature = "testing")]

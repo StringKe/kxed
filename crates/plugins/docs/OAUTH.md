@@ -69,6 +69,8 @@ Telegram 两种入口都检查 `auth_date`。调用方传入最大年龄，未�
 3. 按邮箱合并前先调用 `can_auto_link_by_email`。只有可信提供商给出非空、已验证邮箱时，再在当前域内查本地账户并调用 `resolve_email_match`。结果为 `LinkExisting` 或 `CreateNew`。未验证邮箱返回 403 `EmailNotVerified`。
 4. 解绑时从本地账户核实 `has_other_login_factor`。如果为假且将移除本域最后一个外部身份，返回 409 `LastLoginFactor`。先新增其他可用登录方式，再解绑。
 
+旧身份表缺少 `scope` 时，SQL 存储迁移先添加这一列，已有绑定的域保留为空串。迁移会补建缺失的索引，也会把旧版的 `(provider, external_sub)` 和 `(subject)` 索引换成以 `scope` 开头的索引。若加列后升级中断，再次执行同一迁移即可。遇到与旧版、当前版均不匹配的同名索引时，迁移报错并保留原索引。见[升级与跨域绑定测试](../src/auth/oauth/tests/indexes.rs)。
+
 创建账号与绑定需要一起提交时，使用具体 SQL 存储的 `link_in_tx` 或 `link_in_tx_with_scope`。解绑和查询也有对应的 `_in_tx` 方法。由调用方提交或回滚。见[多域隔离与外部事务测试](../src/auth/oauth/tests/scope_and_tx.rs)。
 
 ## 登录失败

@@ -558,6 +558,8 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 插件迁移先按优先级、再按插件名排序。同名迁移只保留第一次出现的实现，业务迁移取名时避开插件已有名称。仅注册 `SeaOrmPlugin::new()` 不会启用这套自动迁移。见[迁移计划](../src/seaorm/migration/plan.rs)与[注册入口](../src/seaorm/plugin/mod.rs)。
 
+认证、会话、状态机、缓存、可靠推送、Webhook 和搜索同步的存储迁移会按表名和索引名检查插件索引。MySQL 和 TiDB 上即使另一张表有同名索引，目标表缺失的索引仍会补建。已有表需要补建时，连接账号要有建索引权限。只运行已登记的迁移计划不会重放已经完成的版本，修复缺失索引可直接调用相应存储的 `migrate` 或 `migrate_with_tables`。见[逐个删除和恢复索引的测试](../src/seaorm/sql/indexes/tests.rs)。
+
 - **服务进程自动串行迁移**：服务启动时在建池后、对外暴露连接前获取跨进程迁移锁（PostgreSQL 用事务级 advisory lock，MySQL/TiDB 用 `GET_LOCK`，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s）自动执行待跑迁移，失败立即关池退出。
 - **CLI 运维命令手动控制**：运行 `./app <command>` 时不触发自动迁移，而是提供以下六条子命令（支持 `--connection <name>` 指定具名库，后四条破坏性命令在非交互终端需加 `--force`）：
 

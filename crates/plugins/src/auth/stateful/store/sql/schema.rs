@@ -1,6 +1,7 @@
 use super::{begin_detached, dialect, unavailable, AuthError, AuthTables};
 use crate::auth::UnavailableCause;
-use crate::seaorm::{lock_for_ddl_named, schema_current};
+use crate::seaorm::lock_for_ddl_named;
+use crate::seaorm::sql::indexes::{self, Index};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
 use kxed_core::database::ErrorCause;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
@@ -76,10 +77,7 @@ pub(super) async fn migrate(
 ) -> Result<(), MigrateError> {
     tables.validate().map_err(|_| AuthError::Invalid)?;
     let probes = probes(tables);
-    let account_index = tables.account_index();
-    let expiry_index = tables.expiry_index();
-    let indexes = [account_index.as_str(), expiry_index.as_str()];
-    if schema_current(database, &probes, &indexes)
+    if indexes::current(database, &probes, &specs(tables))
         .await
         .map_err(unavailable)?
     {
@@ -170,6 +168,21 @@ async fn selects(database: &DatabaseConnection, sql: &str) -> Result<bool, AuthE
     }
 }
 
+fn specs(tables: &AuthTables) -> [Index<'_>; 2] {
+    [
+        Index::new(
+            &tables.records,
+            tables.account_index(),
+            "namespace, account",
+        ),
+        Index::new(
+            &tables.records,
+            tables.expiry_index(),
+            "namespace, expires_at",
+        ),
+    ]
+}
+
 async fn create(
     database: &impl ConnectionTrait,
     dialect: SqlDialect,
@@ -178,15 +191,10 @@ async fn create(
 ) -> Result<(), AuthError> {
     let mysql = dialect.is_mysql_family();
     let audit = audit_column_definitions(dialect, kind);
-    let options = if mysql {
-        " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-    } else {
-        ""
-    };
+    let options = dialect.table_options();
     let subjects = &tables.subjects;
     let records = &tables.records;
-    let account_idx = tables.account_index();
-    let expiry_idx = tables.expiry_index();
+    let indexes = specs(tables);
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS {subjects} (
@@ -197,11 +205,11 @@ async fn create(
         ))
         .await
         .map_err(unavailable)?;
-    let indexes = if mysql {
-        format!(", INDEX {account_idx} (namespace, account), INDEX {expiry_idx} (namespace, expires_at)")
-    } else {
-        String::new()
-    };
+    let inline: String = indexes
+        .iter()
+        .filter(|_| mysql)
+        .map(Index::inline)
+        .collect();
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS {records} (
@@ -209,20 +217,12 @@ async fn create(
     device VARCHAR(128) NOT NULL, expires_at BIGINT NOT NULL, idle_secs BIGINT NOT NULL,
     last_seen_at BIGINT NOT NULL, cookie_id VARCHAR(256) NULL, body TEXT NOT NULL,
     {audit},
-    PRIMARY KEY (namespace, id){indexes}
+    PRIMARY KEY (namespace, id){inline}
 ){options}"
         ))
         .await
         .map_err(unavailable)?;
-    if !mysql {
-        for (index, column) in [(&account_idx, "account"), (&expiry_idx, "expires_at")] {
-            database
-                .execute_unprepared(&format!(
-                    "CREATE INDEX IF NOT EXISTS {index} ON {records} (namespace, {column})"
-                ))
-                .await
-                .map_err(unavailable)?;
-        }
-    }
-    Ok(())
+    indexes::ensure(database, &indexes)
+        .await
+        .map_err(unavailable)
 }

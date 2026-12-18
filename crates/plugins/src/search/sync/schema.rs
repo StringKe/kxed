@@ -1,7 +1,7 @@
 use super::sql::{begin, failed};
 use super::tables::SearchSyncTables;
-use crate::outbox::sql::inline_indexes;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::SqlDialect;
 use crate::search::SearchError;
 
@@ -49,22 +49,43 @@ async fn create(
             .await
             .map_err(failed("search sync migration"))?;
     }
-    Ok(())
+    indexes::repair(db, &specs(tables))
+        .await
+        .map_err(failed("search sync index repair"))
+}
+
+fn specs(tables: &SearchSyncTables) -> [Index<'_>; 4] {
+    [
+        Index::new(
+            &tables.outbox,
+            tables.outbox_claim_index(),
+            "id, lease_until",
+        ),
+        Index::new(
+            &tables.outbox,
+            tables.outbox_key_index(),
+            "index_name, item_key, id",
+        ),
+        Index::new(&tables.outbox, tables.outbox_owner_index(), "lease_owner"),
+        Index::new(
+            &tables.dead_letter,
+            tables.dead_letter_index_name(),
+            "index_name, id",
+        ),
+    ]
 }
 
 pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) -> Vec<String> {
     let (id, options) = (dialect.snowflake_pk(), dialect.table_options());
     let mysql = dialect.is_mysql_family();
-    let outbox_claim = tables.outbox_claim_index();
-    let outbox_key = tables.outbox_key_index();
-    let outbox_owner = tables.outbox_owner_index();
-    let dead_letter_idx = tables.dead_letter_index_name();
-    let outbox_indexes = [
-        (outbox_claim.as_str(), "id, lease_until"),
-        (outbox_key.as_str(), "index_name, item_key, id"),
-        (outbox_owner.as_str(), "lease_owner"),
-    ];
-    let dead_letter_indexes = [(dead_letter_idx.as_str(), "index_name, id")];
+    let indexes = specs(tables);
+    let inline = |table: &str| -> String {
+        indexes
+            .iter()
+            .filter(|index| mysql && index.table == table)
+            .map(Index::inline)
+            .collect()
+    };
     let outbox = &tables.outbox;
     let dead_letter = &tables.dead_letter;
     let progress = &tables.progress;
@@ -75,13 +96,13 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) 
              item_key VARCHAR(255) NOT NULL, created_at BIGINT NOT NULL, \
              lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
              attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline_indexes(dialect, &outbox_indexes)
+            inline(outbox)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {dead_letter} ({id}, index_name VARCHAR(128) NOT NULL, \
              item_key VARCHAR(255) NOT NULL, seq BIGINT NOT NULL, reason VARCHAR(512) NOT NULL, \
              attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline_indexes(dialect, &dead_letter_indexes)
+            inline(dead_letter)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {progress} (target_index VARCHAR(160) NOT NULL PRIMARY KEY, \
@@ -91,19 +112,7 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) 
         ),
     ];
     if !mysql {
-        let separate = outbox_indexes
-            .iter()
-            .map(|index| (outbox.as_str(), *index))
-            .chain(
-                dead_letter_indexes
-                    .iter()
-                    .map(|index| (dead_letter.as_str(), *index)),
-            );
-        for (table, (name, columns)) in separate {
-            statements.push(format!(
-                "CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"
-            ));
-        }
+        statements.extend(indexes.iter().map(Index::separate));
     }
     statements
 }
@@ -126,14 +135,7 @@ async fn current(db: &DatabaseConnection, tables: &SearchSyncTables) -> Result<b
              previous_index FROM {progress} WHERE 1 = 0"
         ),
     ];
-    let index_names = [
-        tables.outbox_claim_index(),
-        tables.outbox_key_index(),
-        tables.outbox_owner_index(),
-        tables.dead_letter_index_name(),
-    ];
-    let indexes: Vec<&str> = index_names.iter().map(String::as_str).collect();
-    crate::seaorm::schema_current(db, &probes, &indexes)
+    indexes::current(db, &probes, &specs(tables))
         .await
         .map_err(failed("search sync migration check"))
 }

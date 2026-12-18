@@ -148,6 +148,8 @@ async fn main() -> kxed::Result<()> {
 2. 更新业务行后，在同一事务里调用 `record::<Entity>(&txn, &model)` 或 `record_change(&txn, index, key)` 写入 `kxed_search_outbox`。实体的 `document()` 返回 `None` 表示删除索引记录。
 3. `SyncRelay` 按租约合并变更、回读主表并投递。用 `search status` 检查积压。若返回 422 `search_sync_not_registered`，检查 `with_sync` 注册。
 
+已有表丢失领取索引时，可再次执行 `search::sync::migrate`，自定义表名用 `migrate_tables`。迁移保留待投递记录，只在目标表上检查索引。见[重复启动测试](../tests/search/integration/sync/schema.rs)。
+
 | 应用子命令 | 用途 |
 | --- | --- |
 | `search status [<index>]` | 查看积压、死信和导入进度 |

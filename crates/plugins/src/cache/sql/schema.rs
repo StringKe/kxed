@@ -1,8 +1,8 @@
 use super::sorted_indexes::{ensure_sorted_sets_indexes, CacheSortedSetsIndexesMigration};
 use super::unavailable;
 use crate::cache::{CacheError, CacheTables};
-use crate::seaorm::sql::MYSQL_OPTIONS;
-use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
+use crate::seaorm::sql::indexes::{self, Index};
+use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -16,39 +16,18 @@ pub(super) async fn migrate(
     let meta = &tables.meta;
     let sorted = &tables.sorted_sets;
     let sql_dialect = dialect(database).await.map_err(unavailable)?;
-    let probes = if sql_dialect.is_mysql_family() {
-        [
-            format!(
-                "SELECT `key`, kind, value, counter, expires_at, deadline_at, generation FROM {entries} WHERE 1 = 0"
-            ),
-            format!("SELECT `key`, owner, expires_at FROM {locks} WHERE 1 = 0"),
-            format!("SELECT namespace, generation FROM {meta} WHERE 1 = 0"),
-            format!("SELECT set_key, member, score, expires_at FROM {sorted} WHERE 1 = 0"),
-        ]
+    let key = if sql_dialect.is_mysql_family() {
+        "`key`"
     } else {
-        [
-            format!(
-                "SELECT \"key\", kind, value, counter, expires_at, deadline_at, generation FROM {entries} WHERE 1 = 0"
-            ),
-            format!("SELECT \"key\", owner, expires_at FROM {locks} WHERE 1 = 0"),
-            format!("SELECT namespace, generation FROM {meta} WHERE 1 = 0"),
-            format!("SELECT set_key, member, score, expires_at FROM {sorted} WHERE 1 = 0"),
-        ]
+        r#""key""#
     };
-    let probe_refs: [&str; 4] = [
-        probes[0].as_str(),
-        probes[1].as_str(),
-        probes[2].as_str(),
-        probes[3].as_str(),
+    let probes = [
+        format!("SELECT {key}, kind, value, counter, expires_at, deadline_at, generation FROM {entries} WHERE 1 = 0"),
+        format!("SELECT {key}, owner, expires_at FROM {locks} WHERE 1 = 0"),
+        format!("SELECT namespace, generation FROM {meta} WHERE 1 = 0"),
+        format!("SELECT set_key, member, score, expires_at FROM {sorted} WHERE 1 = 0"),
     ];
-    let indexes = tables.index_names();
-    let index_refs: [&str; 4] = [
-        indexes[0].as_str(),
-        indexes[1].as_str(),
-        indexes[2].as_str(),
-        indexes[3].as_str(),
-    ];
-    if schema_current(database, &probe_refs, &index_refs)
+    if indexes::current(database, &probes, &specs(tables))
         .await
         .map_err(unavailable)?
     {
@@ -70,123 +49,78 @@ pub(super) async fn migrate(
     }
 }
 
-pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -> Vec<String> {
-    let mysql = sql_dialect.is_mysql_family();
-    let entries_table = &tables.entries;
-    let locks_table = &tables.locks;
-    let meta_table = &tables.meta;
-    let sorted_table = &tables.sorted_sets;
-    let entries_expiry_index = tables.entries_expiry_index();
-    let locks_expiry_index = tables.locks_expiry_index();
-    let sorted_rank_index = tables.sorted_rank_index();
-    let sorted_expiry_index = tables.sorted_expiry_index();
+fn specs(tables: &CacheTables) -> [Index<'_>; 4] {
+    let [entries, locks, rank, expiry] = tables.index_names();
+    [
+        Index::new(&tables.entries, entries, "expires_at"),
+        Index::new(&tables.locks, locks, "expires_at"),
+        Index::new(&tables.sorted_sets, rank, "set_key, score DESC, member ASC"),
+        Index::new(&tables.sorted_sets, expiry, "set_key, expires_at"),
+    ]
+}
 
-    let entries = match sql_dialect {
-        SqlDialect::MySql | SqlDialect::TiDb => format!(
-            "CREATE TABLE IF NOT EXISTS {entries_table} (\
-                `key` VARBINARY(1100) NOT NULL PRIMARY KEY, \
-                kind SMALLINT NOT NULL DEFAULT 0, \
-                value MEDIUMBLOB NOT NULL, \
-                counter BIGINT NULL, \
-                expires_at BIGINT NULL, \
-                deadline_at BIGINT NULL, \
-                generation BIGINT NOT NULL DEFAULT 0, \
-                INDEX {entries_expiry_index} (expires_at)\
-            ){MYSQL_OPTIONS}"
+pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -> Vec<String> {
+    let options = sql_dialect.table_options();
+    let mysql = sql_dialect.is_mysql_family();
+    let (key, value, member) = match sql_dialect {
+        SqlDialect::MySql | SqlDialect::TiDb => {
+            ("`key` VARBINARY(1100)", "MEDIUMBLOB", "VARBINARY(512)")
+        }
+        SqlDialect::Postgres => (r#""key" TEXT"#, "BYTEA", "TEXT"),
+        SqlDialect::Sqlite => (r#""key" TEXT"#, "BLOB", "TEXT"),
+    };
+    let indexes = specs(tables);
+    let inline = |table: &str| -> String {
+        indexes
+            .iter()
+            .filter(|index| mysql && index.table == table)
+            .map(Index::inline)
+            .collect()
+    };
+    let mut statements = vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS {} (
+            {key} NOT NULL PRIMARY KEY,
+            kind SMALLINT NOT NULL DEFAULT 0,
+            value {value} NOT NULL,
+            counter BIGINT NULL,
+            expires_at BIGINT NULL,
+            deadline_at BIGINT NULL,
+            generation BIGINT NOT NULL DEFAULT 0{}
+        ){options}",
+            tables.entries,
+            inline(&tables.entries)
         ),
-        SqlDialect::Postgres => format!(
-            "CREATE TABLE IF NOT EXISTS {entries_table} (\
-                \"key\" TEXT NOT NULL PRIMARY KEY, \
-                kind SMALLINT NOT NULL DEFAULT 0, \
-                value BYTEA NOT NULL, \
-                counter BIGINT NULL, \
-                expires_at BIGINT NULL, \
-                deadline_at BIGINT NULL, \
-                generation BIGINT NOT NULL DEFAULT 0\
-            )"
+        format!(
+            "CREATE TABLE IF NOT EXISTS {} (
+            {key} NOT NULL PRIMARY KEY,
+            owner VARCHAR(64) NOT NULL,
+            expires_at BIGINT NOT NULL{}
+        ){options}",
+            tables.locks,
+            inline(&tables.locks)
         ),
-        SqlDialect::Sqlite => format!(
-            "CREATE TABLE IF NOT EXISTS {entries_table} (\
-                \"key\" TEXT NOT NULL PRIMARY KEY, \
-                kind SMALLINT NOT NULL DEFAULT 0, \
-                value BLOB NOT NULL, \
-                counter BIGINT NULL, \
-                expires_at BIGINT NULL, \
-                deadline_at BIGINT NULL, \
-                generation BIGINT NOT NULL DEFAULT 0\
-            )"
+        format!(
+            "CREATE TABLE IF NOT EXISTS {} (
+            namespace VARCHAR(128) NOT NULL PRIMARY KEY,
+            generation BIGINT NOT NULL DEFAULT 0
+        ){options}",
+            tables.meta
         ),
-    };
-    let locks = if mysql {
         format!(
-            "CREATE TABLE IF NOT EXISTS {locks_table} (\
-                `key` VARBINARY(1100) NOT NULL PRIMARY KEY, \
-                owner VARCHAR(64) NOT NULL, \
-                expires_at BIGINT NOT NULL, \
-                INDEX {locks_expiry_index} (expires_at)\
-            ){MYSQL_OPTIONS}"
-        )
-    } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {locks_table} (\
-                \"key\" TEXT NOT NULL PRIMARY KEY, \
-                owner VARCHAR(64) NOT NULL, \
-                expires_at BIGINT NOT NULL\
-            )"
-        )
-    };
-    let meta = if mysql {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {meta_table} (\
-                namespace VARCHAR(128) NOT NULL PRIMARY KEY, \
-                generation BIGINT NOT NULL DEFAULT 0\
-            ){MYSQL_OPTIONS}"
-        )
-    } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {meta_table} (\
-                namespace VARCHAR(128) NOT NULL PRIMARY KEY, \
-                generation BIGINT NOT NULL DEFAULT 0\
-            )"
-        )
-    };
-    let sorted = if mysql {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {sorted_table} (\
-                set_key VARBINARY(512) NOT NULL, \
-                member VARBINARY(512) NOT NULL, \
-                score BIGINT NOT NULL, \
-                expires_at BIGINT NULL, \
-                PRIMARY KEY (set_key, member), \
-                INDEX {sorted_rank_index} (set_key, score DESC, member ASC), \
-                INDEX {sorted_expiry_index} (set_key, expires_at)\
-            ){MYSQL_OPTIONS}"
-        )
-    } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {sorted_table} (\
-                set_key TEXT NOT NULL, \
-                member TEXT NOT NULL, \
-                score BIGINT NOT NULL, \
-                expires_at BIGINT NULL, \
-                PRIMARY KEY (set_key, member)\
-            )"
-        )
-    };
-    let mut statements = vec![entries, locks, meta, sorted];
+            "CREATE TABLE IF NOT EXISTS {} (
+            set_key {member} NOT NULL,
+            member {member} NOT NULL,
+            score BIGINT NOT NULL,
+            expires_at BIGINT NULL,
+            PRIMARY KEY (set_key, member){}
+        ){options}",
+            tables.sorted_sets,
+            inline(&tables.sorted_sets)
+        ),
+    ];
     if !mysql {
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {entries_expiry_index} ON {entries_table} (expires_at)"
-        ));
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {locks_expiry_index} ON {locks_table} (expires_at)"
-        ));
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {sorted_rank_index} ON {sorted_table} (set_key, score DESC, member ASC)"
-        ));
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {sorted_expiry_index} ON {sorted_table} (set_key, expires_at)"
-        ));
+        statements.extend(indexes.iter().map(Index::separate));
     }
     statements
 }
@@ -198,6 +132,7 @@ async fn execute_create(
 ) -> Result<(), DbErr> {
     crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
         .await?;
+    indexes::repair(connection, &specs(tables)[..2]).await?;
     ensure_sorted_sets_indexes(connection, sql_dialect, tables).await
 }
 

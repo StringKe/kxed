@@ -5,8 +5,9 @@ use crate::auth::oauth::store::{
 };
 use crate::auth::oauth::OAuthError;
 use crate::auth::stateful::store::begin_detached;
-use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
+use crate::seaorm::sql::indexes::{self, Index};
+use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, TransactionOptions};
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下使用 advisory lock 串行建表或升级旧表 `scope` 列避免争锁。
 pub(super) async fn migrate(
@@ -14,12 +15,10 @@ pub(super) async fn migrate(
     tables: &OAuthTables,
 ) -> Result<(), OAuthError> {
     tables.validate()?;
-    let external_index = tables.external_index();
-    let subject_index = tables.subject_index();
-    let indexes = [external_index.as_str(), subject_index.as_str()];
-    if schema_current(database, &[probe(tables)], &indexes)
+    if crate::seaorm::schema_current(database, &[probe(tables)], &[] as &[&str])
         .await
         .map_err(unavailable)?
+        && scope_indexes(database, tables).await.map_err(unavailable)? == [ScopeIndex::Current; 2]
     {
         return Ok(());
     }
@@ -43,19 +42,29 @@ pub(super) async fn migrate(
     }
 }
 
+fn specs(tables: &OAuthTables) -> [Index<'_>; 2] {
+    let mut external = Index::new(
+        &tables.identities,
+        tables.external_index(),
+        "scope, provider, external_sub",
+    );
+    external.unique = true;
+    [
+        external,
+        Index::new(&tables.identities, tables.subject_index(), "scope, subject"),
+    ]
+}
+
 pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &OAuthTables) -> Vec<String> {
     let table = &tables.identities;
-    let external_index = tables.external_index();
-    let subject_index = tables.subject_index();
     let mysql = sql_dialect.is_mysql_family();
     let (id_column, options) = crate::seaorm::sql::snowflake_pk(sql_dialect);
-    let inline_indexes = if mysql {
-        format!(
-            ", UNIQUE INDEX {external_index} (scope, provider, external_sub), INDEX {subject_index} (scope, subject)"
-        )
-    } else {
-        String::new()
-    };
+    let indexes = specs(tables);
+    let inline_indexes: String = indexes
+        .iter()
+        .filter(|_| mysql)
+        .map(Index::inline)
+        .collect();
     let mut statements = vec![format!(
         "CREATE TABLE IF NOT EXISTS {table} (\
             {id_column}, \
@@ -71,12 +80,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &OAuthTables) -
         ){options}"
     )];
     if !mysql {
-        statements.push(format!(
-            "CREATE UNIQUE INDEX IF NOT EXISTS {external_index} ON {table} (scope, provider, external_sub)"
-        ));
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {subject_index} ON {table} (scope, subject)"
-        ));
+        statements.extend(indexes.iter().map(Index::separate));
     }
     statements
 }
@@ -86,8 +90,8 @@ async fn ensure_schema(
     sql_dialect: SqlDialect,
     tables: &OAuthTables,
 ) -> Result<(), DbErr> {
-    crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
-        .await?;
+    let ddl = create_statements(sql_dialect, tables);
+    connection.execute_unprepared(&ddl[0]).await?;
     ensure_scope_column_and_indexes(connection, sql_dialect, tables).await
 }
 
@@ -98,56 +102,122 @@ async fn ensure_scope_column_and_indexes(
     tables: &OAuthTables,
 ) -> Result<(), DbErr> {
     let table = &tables.identities;
-    if connection
-        .execute_unprepared(&format!("SELECT scope FROM {table} WHERE 1 = 0"))
-        .await
-        .is_ok()
-    {
-        return Ok(());
-    }
-    let external_index = tables.external_index();
-    let subject_index = tables.subject_index();
-    connection
-        .execute_unprepared(&format!(
+    let indexes = specs(tables);
+    let backend = connection.get_database_backend();
+    let catalog = match sql_dialect {
+        SqlDialect::Postgres => {
+            "information_schema.columns WHERE table_schema = current_schema() AND table_name = lower(?) AND column_name = 'scope'"
+        }
+        SqlDialect::Sqlite => "pragma_table_info(?) WHERE name = 'scope' COLLATE NOCASE",
+        _ => {
+            "information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = 'scope'"
+        }
+    };
+    let probe = crate::seaorm::sql::statement(
+        backend,
+        &format!("SELECT 1 FROM {catalog}"),
+        vec![table.as_str().into()],
+    );
+    if connection.query_one_raw(probe).await?.is_none() {
+        connection
+            .execute_unprepared(&format!(
             "ALTER TABLE {table} ADD COLUMN scope VARCHAR({MAX_SCOPE_BYTES}) NOT NULL DEFAULT ''"
         ))
-        .await?;
-    if sql_dialect.is_mysql_family() {
-        let _ = connection
-            .execute_unprepared(&format!("ALTER TABLE {table} DROP INDEX {external_index}"))
-            .await;
-        let _ = connection
-            .execute_unprepared(&format!("ALTER TABLE {table} DROP INDEX {subject_index}"))
-            .await;
-        connection
-            .execute_unprepared(&format!(
-                "ALTER TABLE {table} ADD UNIQUE INDEX {external_index} (scope, provider, external_sub)"
-            ))
-            .await?;
-        connection
-            .execute_unprepared(&format!(
-                "ALTER TABLE {table} ADD INDEX {subject_index} (scope, subject)"
-            ))
-            .await?;
-    } else {
-        connection
-            .execute_unprepared(&format!("DROP INDEX IF EXISTS {external_index}"))
-            .await?;
-        connection
-            .execute_unprepared(&format!("DROP INDEX IF EXISTS {subject_index}"))
-            .await?;
-        connection
-            .execute_unprepared(&format!(
-                "CREATE UNIQUE INDEX IF NOT EXISTS {external_index} ON {table} (scope, provider, external_sub)"
-            ))
-            .await?;
-        connection
-            .execute_unprepared(&format!(
-                "CREATE INDEX IF NOT EXISTS {subject_index} ON {table} (scope, subject)"
-            ))
             .await?;
     }
+    for (index, state) in indexes.iter().zip(scope_indexes(connection, tables).await?) {
+        if state == ScopeIndex::Legacy {
+            let name = &index.name;
+            let drop = if sql_dialect.is_mysql_family() {
+                format!("ALTER TABLE {table} DROP INDEX {name}")
+            } else {
+                format!("DROP INDEX IF EXISTS {name}")
+            };
+            connection.execute_unprepared(&drop).await?;
+        }
+    }
+    indexes::ensure(connection, &indexes).await?;
+    if scope_indexes(connection, tables).await? != [ScopeIndex::Current; 2] {
+        return Err(DbErr::Custom("missing OAuth scope indexes".into()));
+    }
     Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ScopeIndex {
+    Missing,
+    Legacy,
+    Current,
+}
+
+/// 只替换旧版本的两个索引。升级可能在加列后中断，这时两个索引名都还在。
+async fn scope_indexes(
+    connection: &impl ConnectionTrait,
+    tables: &OAuthTables,
+) -> Result<[ScopeIndex; 2], DbErr> {
+    let backend = connection.get_database_backend();
+    let sql = match backend {
+        DbBackend::Postgres => {
+            "SELECT i.relname::text, a.attname::text, CASE WHEN x.indisunique THEN 'y' ELSE 'n' END \
+             FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace \
+             JOIN pg_index x ON x.indrelid = t.oid JOIN pg_class i ON i.oid = x.indexrelid \
+             CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k(num, pos) \
+             LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num \
+             WHERE n.nspname = current_schema() AND t.relname = lower(?) \
+               AND i.relname IN (lower(?), lower(?)) ORDER BY i.relname, k.pos"
+        }
+        DbBackend::Sqlite => {
+            "SELECT i.name, c.name, CASE WHEN i.\"unique\" THEN 'y' ELSE 'n' END \
+             FROM pragma_index_list(?) i JOIN pragma_index_info(i.name) c \
+             WHERE i.name COLLATE NOCASE IN (?, ?) ORDER BY i.name, c.seqno"
+        }
+        _ => {
+            "SELECT index_name, column_name, CASE WHEN non_unique = 0 THEN 'y' ELSE 'n' END \
+             FROM information_schema.statistics WHERE table_schema = DATABASE() \
+               AND table_name = ? AND index_name IN (?, ?) ORDER BY index_name, seq_in_index"
+        }
+    };
+    let [external, subject] = specs(tables);
+    let rows = connection
+        .query_all_raw(crate::seaorm::sql::statement(
+            backend,
+            sql,
+            vec![
+                tables.identities.as_str().into(),
+                external.name.as_str().into(),
+                subject.name.as_str().into(),
+            ],
+        ))
+        .await?;
+    let mut columns = [Vec::new(), Vec::new()];
+    for row in rows {
+        let name: String = row.try_get_by_index(0)?;
+        let column: String = row.try_get_by_index(1)?;
+        let unique: String = row.try_get_by_index(2)?;
+        let is_external = name.eq_ignore_ascii_case(&external.name);
+        if is_external != (unique == "y") {
+            return Err(DbErr::Custom(format!("unexpected uniqueness of {name}")));
+        }
+        columns[usize::from(!is_external)].push(column.to_ascii_lowercase());
+    }
+    let mut scoped = [ScopeIndex::Missing; 2];
+    for (i, spec) in [external, subject].iter().enumerate() {
+        if columns[i].is_empty() {
+            continue;
+        }
+        let mut expected = spec.columns.split(", ");
+        if expected.clone().eq(&columns[i]) {
+            scoped[i] = ScopeIndex::Current;
+        } else if expected.next() == Some("scope") && expected.eq(&columns[i]) {
+            scoped[i] = ScopeIndex::Legacy;
+        } else {
+            return Err(DbErr::Custom(format!(
+                "unexpected columns of {}",
+                spec.name
+            )));
+        }
+    }
+    Ok(scoped)
 }
 
 fn probe(tables: &OAuthTables) -> String {

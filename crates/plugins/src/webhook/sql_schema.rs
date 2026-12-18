@@ -2,8 +2,9 @@
 // migrations-manual: outbox 是共享基础设施底座（非独立 Plugin），应用可按需通过 `webhook_outbox_migrations()` 并入 `Migrator` 或调用 `SqlWebhookOutboxStore::migrate()`。
 
 use super::tables::WebhookTables;
-use crate::outbox::sql::{create_index_statements, inline_indexes, MYSQL_OPTIONS};
-use crate::seaorm::{dialect, schema_current, SqlDialect};
+use crate::outbox::sql::MYSQL_OPTIONS;
+use crate::seaorm::sql::indexes::{self, Index};
+use crate::seaorm::{dialect, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -22,16 +23,8 @@ pub(super) async fn migrate_table(
          FROM {} WHERE 1 = 0",
         tables.outbox
     );
-    let due_index = tables.due_index();
-    let owner_index = tables.owner_index();
     let sql_dialect = dialect(database).await?;
-    if schema_current(
-        database,
-        &[probe],
-        &[due_index.as_str(), owner_index.as_str()],
-    )
-    .await?
-    {
+    if indexes::current(database, &[probe], &specs(tables)).await? {
         return Ok(());
     }
     execute_create(database, sql_dialect, tables).await?;
@@ -88,17 +81,20 @@ impl MigrationTrait for WebhookOutboxTable {
     }
 }
 
-pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables) -> Vec<String> {
-    let table = &tables.outbox;
-    let due_index = tables.due_index();
-    let owner_index = tables.owner_index();
-    let indexes = [
-        (
-            due_index.as_str(),
+fn specs(tables: &WebhookTables) -> [Index<'_>; 2] {
+    [
+        Index::new(
+            &tables.outbox,
+            tables.due_index(),
             "status, next_attempt_at_ms, created_at_ms, lease_until_ms",
         ),
-        (owner_index.as_str(), "lease_owner"),
-    ];
+        Index::new(&tables.outbox, tables.owner_index(), "lease_owner"),
+    ]
+}
+
+pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables) -> Vec<String> {
+    let table = &tables.outbox;
+    let indexes = specs(tables);
     let mysql = sql_dialect.is_mysql_family();
     let create = if mysql {
         format!(
@@ -122,7 +118,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
                 traceparent VARCHAR(128) NULL, \
                 partition_key VARCHAR(128) NULL{}\
             ){MYSQL_OPTIONS}",
-            inline_indexes(sql_dialect, &indexes)
+            indexes.iter().map(Index::inline).collect::<String>()
         )
     } else {
         format!(
@@ -155,7 +151,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
     };
     let mut statements = vec![create];
     if !mysql {
-        statements.extend(create_index_statements(sql_dialect, table, &indexes));
+        statements.extend(indexes.iter().map(Index::separate));
     }
     statements
 }
@@ -165,10 +161,9 @@ async fn execute_create(
     sql_dialect: SqlDialect,
     tables: &WebhookTables,
 ) -> Result<(), DbErr> {
-    for ddl in create_statements(sql_dialect, tables) {
-        connection.execute_unprepared(&ddl).await?;
-    }
-    Ok(())
+    crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
+        .await?;
+    indexes::repair(connection, &specs(tables)).await
 }
 
 async fn ensure_partition_key_column(

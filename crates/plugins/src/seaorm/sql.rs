@@ -6,6 +6,17 @@ use crate::seaorm::sea_orm::{
 };
 use crate::seaorm::SqlDialect;
 
+#[cfg(any(
+    feature = "auth",
+    feature = "cache-sql",
+    feature = "reliable-push-sql",
+    feature = "search",
+    feature = "session",
+    feature = "state-machine",
+    feature = "webhook-sql",
+))]
+pub(crate) mod indexes;
+
 /// 语句统一用 `?` 书写，PostgreSQL 在这里改写为 `$1, $2, ...`；调用方字面量不含问号。
 #[allow(dead_code)]
 pub fn statement(backend: DbBackend, sql: &str, values: Vec<Value>) -> Statement {

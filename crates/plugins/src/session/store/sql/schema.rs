@@ -1,5 +1,7 @@
 use super::unavailable;
-use crate::seaorm::{lock_for_ddl_named, schema_current};
+use crate::seaorm::lock_for_ddl_named;
+use crate::seaorm::sql::indexes::{self, Index};
+use crate::seaorm::sql::MYSQL_OPTIONS;
 use crate::session::SessionTables;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 use tower_sessions::session_store::{self, Error};
@@ -14,13 +16,14 @@ pub(super) async fn migrate(
         .map_err(|error| Error::Backend(error.to_string()))?;
     let records = &tables.records;
     let leases = &tables.leases;
-    let records_idx = tables.records_expiry_index();
-    let leases_idx = tables.leases_expiry_index();
+    let indexes = [
+        Index::new(records, tables.records_expiry_index(), "expires_at"),
+        Index::new(leases, tables.leases_expiry_index(), "expires_unix_ms"),
+    ];
     let probe_records = format!("SELECT id, bytes, expires_at FROM {records} WHERE 1 = 0");
     let probe_leases = format!("SELECT id, owner, expires_unix_ms FROM {leases} WHERE 1 = 0");
     let probes = [probe_records.as_str(), probe_leases.as_str()];
-    let indexes = [records_idx.as_str(), leases_idx.as_str()];
-    if schema_current(database, &probes, &indexes)
+    if indexes::current(database, &probes, &indexes)
         .await
         .map_err(unavailable)?
     {
@@ -28,7 +31,7 @@ pub(super) async fn migrate(
     }
     let backend = database.get_database_backend();
     if backend != DbBackend::Postgres {
-        return create(database, backend, tables, &records_idx, &leases_idx).await;
+        return create(database, backend, tables, &indexes).await;
     }
     // PostgreSQL 并发执行 CREATE IF NOT EXISTS 仍可能触发系统目录唯一约束冲突，需先取全局 DDL 锁。
     let transaction = database.begin().await.map_err(unavailable)?;
@@ -36,7 +39,7 @@ pub(super) async fn migrate(
     lock_for_ddl_named(&transaction, &lock_name)
         .await
         .map_err(unavailable)?;
-    create(&transaction, backend, tables, &records_idx, &leases_idx).await?;
+    create(&transaction, backend, tables, &indexes).await?;
     transaction.commit().await.map_err(unavailable)
 }
 
@@ -45,47 +48,32 @@ async fn create(
     database: &impl ConnectionTrait,
     backend: DbBackend,
     tables: &SessionTables,
-    records_idx: &str,
-    leases_idx: &str,
+    indexes: &[Index<'_>; 2],
 ) -> session_store::Result<()> {
     let records = &tables.records;
     let leases = &tables.leases;
-    let table_sql = match backend {
-        DbBackend::MySql => format!(
-            "CREATE TABLE IF NOT EXISTS {records} (\n    id VARCHAR(64) NOT NULL PRIMARY KEY, bytes MEDIUMBLOB NOT NULL, expires_at BIGINT NOT NULL,\n    INDEX {records_idx} (expires_at)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
+    let (blob, options, expiry, lease_expiry) = match backend {
+        DbBackend::MySql => (
+            "MEDIUMBLOB",
+            MYSQL_OPTIONS,
+            indexes[0].inline(),
+            indexes[1].inline(),
         ),
-        DbBackend::Postgres => format!(
-            "CREATE TABLE IF NOT EXISTS {records} (\n    id VARCHAR(64) NOT NULL PRIMARY KEY, bytes BYTEA NOT NULL, expires_at BIGINT NOT NULL\n)"
-        ),
-        _ => format!(
-            "CREATE TABLE IF NOT EXISTS {records} (\n    id VARCHAR(64) NOT NULL PRIMARY KEY, bytes BLOB NOT NULL, expires_at BIGINT NOT NULL\n)"
-        ),
+        DbBackend::Postgres => ("BYTEA", "", String::new(), String::new()),
+        _ => ("BLOB", "", String::new(), String::new()),
     };
-    let leases_sql = match backend {
-        DbBackend::MySql => format!(
-            "CREATE TABLE IF NOT EXISTS {leases} (\n    id VARCHAR(64) NOT NULL PRIMARY KEY, owner VARCHAR(32) NOT NULL, expires_unix_ms BIGINT NOT NULL,\n    INDEX {leases_idx} (expires_unix_ms)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-        ),
-        _ => format!(
-            "CREATE TABLE IF NOT EXISTS {leases} (\n    id VARCHAR(64) NOT NULL PRIMARY KEY, owner VARCHAR(32) NOT NULL, expires_unix_ms BIGINT NOT NULL\n)"
-        ),
-    };
-    for statement in [&table_sql, &leases_sql] {
-        database
-            .execute_unprepared(statement)
-            .await
-            .map_err(unavailable)?;
-    }
-    if backend != DbBackend::MySql {
-        let idx_records =
-            format!("CREATE INDEX IF NOT EXISTS {records_idx} ON {records} (expires_at)");
-        let idx_leases =
-            format!("CREATE INDEX IF NOT EXISTS {leases_idx} ON {leases} (expires_unix_ms)");
-        for statement in [&idx_records, &idx_leases] {
-            database
-                .execute_unprepared(statement)
-                .await
-                .map_err(unavailable)?;
-        }
-    }
-    Ok(())
+    let statements = [
+        format!("CREATE TABLE IF NOT EXISTS {records} (
+            id VARCHAR(64) NOT NULL PRIMARY KEY, bytes {blob} NOT NULL, expires_at BIGINT NOT NULL{expiry}
+        ){options}"),
+        format!("CREATE TABLE IF NOT EXISTS {leases} (
+            id VARCHAR(64) NOT NULL PRIMARY KEY, owner VARCHAR(32) NOT NULL, expires_unix_ms BIGINT NOT NULL{lease_expiry}
+        ){options}"),
+    ];
+    crate::seaorm::sql::execute_statements(database, &statements)
+        .await
+        .map_err(unavailable)?;
+    indexes::ensure(database, indexes)
+        .await
+        .map_err(unavailable)
 }

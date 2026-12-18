@@ -1,6 +1,7 @@
 use crate::auth::oauth::{
     MemoryOAuthIdentityStore, OAuthError, OAuthIdentityLink, OAuthIdentityStore,
 };
+#[cfg(feature = "testing")]
 use crate::auth::{AppCtxAuth, AuthPlugin};
 use serde_json::json;
 

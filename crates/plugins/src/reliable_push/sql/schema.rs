@@ -1,6 +1,6 @@
 use crate::reliable_push::tables::ReliablePushTables;
-use crate::seaorm::sql::MYSQL_OPTIONS;
-use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
+use crate::seaorm::sql::indexes::{self, Index};
+use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -22,10 +22,8 @@ pub(super) async fn migrate(
             tables.events
         ),
     ];
-    let expiry_index = tables.events_expiry_index();
-    let indexes = [expiry_index.as_str()];
     let sql_dialect = dialect(database).await?;
-    if schema_current(database, &probes, &indexes).await? {
+    if indexes::current(database, &probes, &[expiry(tables)]).await? {
         return Ok(());
     }
     if sql_dialect == SqlDialect::Postgres {
@@ -39,62 +37,51 @@ pub(super) async fn migrate(
     }
 }
 
+fn expiry(tables: &ReliablePushTables) -> Index<'_> {
+    Index::new(&tables.events, tables.events_expiry_index(), "expires_at")
+}
+
 pub(crate) fn create_statements(
     sql_dialect: SqlDialect,
     tables: &ReliablePushTables,
 ) -> Vec<String> {
     let topics_table = &tables.topics;
     let events_table = &tables.events;
-    let expiry_index = tables.events_expiry_index();
-    let mysql = sql_dialect.is_mysql_family();
-    let topics = if mysql {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {topics_table} (\
-                topic VARCHAR(512) NOT NULL PRIMARY KEY, \
-                latest_seq BIGINT NOT NULL DEFAULT 0, \
-                epoch VARCHAR(64) NOT NULL DEFAULT '', \
-                updated_at BIGINT NOT NULL\
-            ){MYSQL_OPTIONS}"
+    let expiry = expiry(tables);
+    let options = sql_dialect.table_options();
+    let (topic, name, epoch, payload, inline) = if sql_dialect.is_mysql_family() {
+        (
+            "VARCHAR(512)",
+            "VARCHAR(255)",
+            "VARCHAR(64)",
+            "MEDIUMTEXT",
+            expiry.inline(),
         )
     } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {topics_table} (\
-                topic TEXT NOT NULL PRIMARY KEY, \
-                latest_seq BIGINT NOT NULL DEFAULT 0, \
-                epoch TEXT NOT NULL DEFAULT '', \
-                updated_at BIGINT NOT NULL\
-            )"
-        )
+        ("TEXT", "TEXT", "TEXT", "TEXT", String::new())
     };
-    let events = if mysql {
+    let mut statements = vec![
         format!(
-            "CREATE TABLE IF NOT EXISTS {events_table} (\
-                topic VARCHAR(512) NOT NULL, \
-                seq BIGINT NOT NULL, \
-                name VARCHAR(255) NOT NULL, \
-                payload MEDIUMTEXT NOT NULL, \
-                expires_at BIGINT NOT NULL, \
-                PRIMARY KEY (topic, seq), \
-                INDEX {expiry_index} (expires_at)\
-            ){MYSQL_OPTIONS}"
-        )
-    } else {
+            "CREATE TABLE IF NOT EXISTS {topics_table} (
+            topic {topic} NOT NULL PRIMARY KEY,
+            latest_seq BIGINT NOT NULL DEFAULT 0,
+            epoch {epoch} NOT NULL DEFAULT '',
+            updated_at BIGINT NOT NULL
+        ){options}"
+        ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {events_table} (\
-                topic TEXT NOT NULL, \
-                seq BIGINT NOT NULL, \
-                name TEXT NOT NULL, \
-                payload TEXT NOT NULL, \
-                expires_at BIGINT NOT NULL, \
-                PRIMARY KEY (topic, seq)\
-            )"
-        )
-    };
-    let mut statements = vec![topics, events];
-    if !mysql {
-        statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {expiry_index} ON {events_table} (expires_at)"
-        ));
+            "CREATE TABLE IF NOT EXISTS {events_table} (
+            topic {topic} NOT NULL,
+            seq BIGINT NOT NULL,
+            name {name} NOT NULL,
+            payload {payload} NOT NULL,
+            expires_at BIGINT NOT NULL,
+            PRIMARY KEY (topic, seq){inline}
+        ){options}"
+        ),
+    ];
+    if !sql_dialect.is_mysql_family() {
+        statements.push(expiry.separate());
     }
     statements
 }
@@ -104,10 +91,9 @@ async fn execute_create(
     sql_dialect: SqlDialect,
     tables: &ReliablePushTables,
 ) -> Result<(), DbErr> {
-    for statement in create_statements(sql_dialect, tables) {
-        connection.execute_unprepared(&statement).await?;
-    }
-    Ok(())
+    crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
+        .await?;
+    indexes::repair(connection, &[expiry(tables)]).await
 }
 
 /// 返回 SQL 可靠推送默认表（`kxed_reliable_push_topics`、`kxed_reliable_push_events`）的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()` 统一执行。
