@@ -20,6 +20,8 @@ mod proxy;
 mod replay;
 #[cfg(feature = "seaorm-mysql")]
 mod start_cancel;
+#[cfg(feature = "seaorm-mysql")]
+mod tidb_session_preset;
 mod timeout;
 #[cfg(feature = "seaorm-mysql")]
 mod tx_cancel;

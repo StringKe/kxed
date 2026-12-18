@@ -660,6 +660,32 @@ url = "postgres://app@replica/app"
 
 通过 `.migrate_of::<AnalyticsMigrator>("analytics", lock)` 与 `.seed_of::<VisitSeeder>("analytics")` 即可为具名连接独立维护迁移表与演示数据，CLI 命令加上 `--connection analytics` 即可定向操作该库。
 
+### TiDB 专用连接池会话预设
+
+面向高频短事务的 TiDB 专用具名连接，可按池开启会话预设，在每次建连与重连时自动执行 `SET SESSION transaction_isolation = 'READ-COMMITTED', SESSION tidb_pessimistic_txn_fair_locking = OFF` 并读回校验 `@@version`、`@@SESSION.transaction_isolation` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking`。该能力默认关闭，只作用于显式配置的具名连接，绝不修改任何 `GLOBAL` 变量，也不改变主库及其他未启用连接池的默认行为。
+
+```toml
+# config/database.toml
+url = "mysql://root@127.0.0.1:4000/app"
+
+[connections.admission]
+url = "mysql://root@127.0.0.1:4000/app"
+max_connections = 16
+
+[connections.admission.tidb_session_preset]
+enabled = true
+on_failure = "reject"
+```
+
+校验不符或服务端拒绝该 `SET SESSION` 时，按 `on_failure` 处置：
+
+| `on_failure` | 行为 |
+|---|---|
+| `reject`（默认） | 记录告警并拒绝该连接入池，调用方直接收到建连错误，不放行未校验连接 |
+| `fallback` | 记录告警并将该池降级退回逐笔设置，随后事务照常发送隔离级别与公平锁切换 |
+
+配合 `begin_transaction_with_options(&db, options)`、`CancellableTransaction::begin_with_options(&db, options)` 或 `transaction_for(&db, options, work)` 使用：预设校验通过且本次仅请求 `IsolationLevel::ReadCommitted`（无额外 `access_mode`）时，省去逐笔 `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` 与 `fair_locking` 的 `ON -> OFF -> ON` 共 3 次往返；仍保留逐笔事务登记、取消守卫与异常隔离语义。若池降级到 `fallback`，这些入口自动退回逐笔发送。实现见 [TiDB 会话预设](../src/seaorm/pool/tidb_preset.rs)。
+
 ## 加密列
 
 手机号、证件号等敏感字段使用 `Encrypted<T>`（数据库列类型设为 `TEXT`），基于 `app.key` 进行带列用途绑定的 AEAD 加密（一列的密文复制到另一列无法解密）：
@@ -794,6 +820,8 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | `database.connections.<name>.min_connections` | 沿用 `database.min_connections` | 该具名连接的最小连接数 |
 | `database.connections.<name>.require_writable` | `false` | 该具名连接是否要求可写主节点 |
 | `database.connections.<name>.sqlite_journal_mode` | `null` | 该具名连接的 SQLite 日志模式 |
+| `database.connections.<name>.tidb_session_preset.enabled` | `false` | 是否为该具名 `mysql://` 连接开启 TiDB 会话预设（建连与重连设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`） |
+| `database.connections.<name>.tidb_session_preset.on_failure` | `reject` | TiDB 会话预设设置或读回校验失败时的策略：`reject` 拒绝连接入池，`fallback` 告警并退回逐笔设置 |
 
 ### 数据库错误
 

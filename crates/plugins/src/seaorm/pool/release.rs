@@ -1,10 +1,12 @@
 use super::dialect::PoolDialectHandle;
-use crate::seaorm::config::is_postgres;
+use crate::seaorm::config::{is_postgres, TiDbSessionPresetConfig};
 use sea_orm::ConnectOptions;
 use std::time::Duration;
 
 #[cfg(feature = "seaorm-mysql")]
 use super::dialect::{classify_mysql_dialect, is_tidb_dialect, MYSQL_DIALECT_UNKNOWN};
+#[cfg(feature = "seaorm-mysql")]
+use super::tidb_preset::{apply_and_verify, TidbPresetRuntime};
 
 pub(crate) const MYSQL_SESSION_TIME_ZONE_SQL: &str = "SET SESSION time_zone = '+00:00'";
 pub(crate) const TIDB_RESET_SNAPSHOT_SQL: &str = "SET SESSION tidb_snapshot = ''";
@@ -36,7 +38,13 @@ pub fn bound_release(
     limit: Duration,
     statement_timeout: Option<Duration>,
 ) {
-    let _ = install_with_dialect(options, limit, false, statement_timeout);
+    let _ = install_with_dialect(
+        options,
+        limit,
+        false,
+        statement_timeout,
+        TiDbSessionPresetConfig::default(),
+    );
 }
 
 #[cfg_attr(
@@ -48,8 +56,9 @@ pub(crate) fn install_with_dialect(
     limit: Duration,
     writable: bool,
     statement_timeout: Option<Duration>,
+    tidb_session_preset: TiDbSessionPresetConfig,
 ) -> PoolDialectHandle {
-    let dialect_handle = PoolDialectHandle::new();
+    let dialect_handle = PoolDialectHandle::new(tidb_session_preset);
     if let Some(timeout) = statement_timeout.filter(|_| is_postgres(options.get_url())) {
         options.statement_timeout(timeout);
     }
@@ -71,9 +80,11 @@ pub(crate) fn install_with_dialect(
             ))
         });
         let dialect = dialect_handle.state();
+        let preset = dialect_handle.preset();
         options.map_sqlx_mysql_pool_opts(move |pool| {
             let release_dialect = dialect.clone();
             let connect_dialect = dialect.clone();
+            let connect_preset = preset.clone();
             let session = session.clone();
             pool.after_release(move |connection, meta| {
                 let is_tidb =
@@ -92,7 +103,8 @@ pub(crate) fn install_with_dialect(
             .after_connect(move |connection, _| {
                 let session = session.clone();
                 let dialect = connect_dialect.clone();
-                Box::pin(init_mysql_session(connection, session, dialect))
+                let preset = connect_preset.clone();
+                Box::pin(init_mysql_session(connection, session, dialect, preset))
             })
         });
     }
@@ -189,12 +201,13 @@ async fn release_postgres(
     })
 }
 
-/// MySQL 与 TiDB 建连时统一设置 UTC 会话时区、按需应用 `max_execution_time`，并在连接池首次建连时探测是否为 TiDB（使用独立查询避免触发方言检测代理标记）。
+/// MySQL 与 TiDB 建连时统一设置 UTC 会话时区、按需应用 `max_execution_time`，并在连接池首次建连时探测是否为 TiDB；若命名连接启用了 TiDB 会话预设，则每次建连与重连均设置并读回校验。
 #[cfg(feature = "seaorm-mysql")]
 async fn init_mysql_session(
     connection: &mut sea_orm::sqlx::MySqlConnection,
     statement_timeout: Option<std::sync::Arc<str>>,
     dialect: std::sync::Arc<std::sync::atomic::AtomicU8>,
+    preset: std::sync::Arc<TidbPresetRuntime>,
 ) -> Result<(), sea_orm::SqlxError> {
     use sea_orm::sqlx::Row;
     use std::sync::atomic::Ordering;
@@ -207,7 +220,9 @@ async fn init_mysql_session(
             .execute(&mut *connection)
             .await?;
     }
-    if dialect.load(Ordering::Acquire) == MYSQL_DIALECT_UNKNOWN {
+    if preset.is_enabled() {
+        apply_and_verify(connection, &dialect, &preset).await?;
+    } else if dialect.load(Ordering::Acquire) == MYSQL_DIALECT_UNKNOWN {
         let row = sea_orm::sqlx::raw_sql(MYSQL_DIALECT_PROBE_SQL)
             .fetch_one(&mut *connection)
             .await?;

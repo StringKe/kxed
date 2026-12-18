@@ -7,6 +7,8 @@ pub(crate) mod quarantine;
 pub(crate) mod query_metrics;
 pub(crate) mod relative;
 pub(crate) mod release;
+#[cfg(feature = "seaorm-mysql")]
+pub(crate) mod tidb_preset;
 
 #[cfg(all(test, feature = "seaorm-mysql"))]
 mod fake_mysql_server;
@@ -16,6 +18,8 @@ mod mysql_release_tests;
 mod query_metrics_tests;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod release_tests;
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod tests;
 
 use crate::seaorm::DatabaseConfig;
 use kxed_core::ExposeSecret;
@@ -40,7 +44,7 @@ impl DatabaseConfig {
                     self::query_metrics::install(&mut connection);
                     return Ok(connection);
                 }
-                Err(error) => return Err(error),
+                Err(error) => return Err(dialect.enrich_connect_error(error)),
             }
         }
     }

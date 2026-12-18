@@ -37,6 +37,44 @@ pub async fn begin_transaction(db: &DatabaseConnection) -> Result<DatabaseTransa
     begin_with_isolation(db, None).await
 }
 
+/// 按 `options` 开启单个数据库事务；若 `db` 是已激活并校验通过 TiDB 会话预设（`READ COMMITTED` + `fair_locking = OFF`）的命名连接池，
+/// 且仅请求 `IsolationLevel::ReadCommitted`（无额外 `access_mode`），则省略逐笔 `SET TRANSACTION` 往返；预设降级时自动退回逐笔发送。
+pub async fn begin_transaction_with_options(
+    db: &DatabaseConnection,
+    options: TransactionOptions,
+) -> Result<DatabaseTransaction, AppErr> {
+    #[cfg(feature = "seaorm-mysql")]
+    if sea_orm::ConnectionTrait::get_database_backend(db) == sea_orm::DbBackend::MySql
+        && options.isolation_level == Some(IsolationLevel::ReadCommitted)
+        && options.access_mode.is_none()
+    {
+        if let Some(runtime) = crate::seaorm::pool::dialect::lookup_tidb_preset(db) {
+            if runtime.is_active() {
+                let preset_options = TransactionOptions {
+                    isolation_level: None,
+                    ..options
+                };
+                let txn = db
+                    .begin_with_options(preset_options)
+                    .await
+                    .map_err(|error| {
+                        crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
+                    })?;
+                if runtime.is_active() {
+                    return Ok(txn);
+                }
+                // 本次借连/重连期间池已退回逐笔设置：空事务立即回滚并用完整隔离级别重新开启。
+                let _ = txn.rollback().await;
+                return Ok(db.begin_with_options(options).await?);
+            }
+            return Ok(db.begin_with_options(options).await.map_err(|error| {
+                crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
+            })?);
+        }
+    }
+    Ok(db.begin_with_options(options).await?)
+}
+
 pub(super) async fn begin_with_isolation(
     db: &DatabaseConnection,
     isolation_level: Option<IsolationLevel>,
@@ -46,7 +84,7 @@ pub(super) async fn begin_with_isolation(
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
         ..TransactionOptions::default()
     };
-    Ok(db.begin_with_options(options).await?)
+    begin_transaction_with_options(db, options).await
 }
 
 /// 在单个事务内执行 `work` 并提交；遇到 503 `database_busy`（死锁、序列化冲突、锁等待、SQLite BUSY）时回滚并重放，最多尝试 `attempts` 次（`0` 按 1 次计），耗尽后返回末次错误。非冲突错误回滚后直接返回。

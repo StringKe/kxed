@@ -1,6 +1,9 @@
 //! MySQL / TiDB 连接池级方言缓存：与建连探测共享同一原子状态，供事务登记合并 TiDB 会话读取使用。
 //! 按 `Weak<MySqlConnectOptions>` 弱引用索引，池释放或重设连接选项时自动淘汰旧项，不泄漏内存。
 
+#[cfg(feature = "seaorm-mysql")]
+use super::tidb_preset::TidbPresetRuntime;
+use crate::seaorm::config::TiDbSessionPresetConfig;
 use sea_orm::DatabaseConnection;
 
 #[cfg(feature = "seaorm-mysql")]
@@ -38,18 +41,24 @@ pub(crate) const fn should_combine_tidb_session_read(code: u8) -> bool {
     code == MYSQL_DIALECT_TIDB
 }
 
-/// 建连钩子与事务登记共享的池级方言句柄；未启用 `seaorm-mysql` 时为零大小空实现。
+/// 建连钩子与事务登记共享的池级方言与会话预设句柄；未启用 `seaorm-mysql` 时为零大小空实现。
 #[derive(Clone)]
 pub(crate) struct PoolDialectHandle {
     #[cfg(feature = "seaorm-mysql")]
     state: Arc<AtomicU8>,
+    #[cfg(feature = "seaorm-mysql")]
+    preset: Arc<TidbPresetRuntime>,
 }
 
 impl PoolDialectHandle {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(preset: TiDbSessionPresetConfig) -> Self {
+        #[cfg(not(feature = "seaorm-mysql"))]
+        let _ = preset;
         Self {
             #[cfg(feature = "seaorm-mysql")]
             state: Arc::new(AtomicU8::new(MYSQL_DIALECT_UNKNOWN)),
+            #[cfg(feature = "seaorm-mysql")]
+            preset: Arc::new(TidbPresetRuntime::new(preset)),
         }
     }
 
@@ -58,7 +67,23 @@ impl PoolDialectHandle {
         self.state.clone()
     }
 
-    /// 将连接池与建连钩子共用的方言状态登记到全局弱引用表；非 MySQL 池或 Mock/Proxy 连接安全忽略。
+    #[cfg(feature = "seaorm-mysql")]
+    pub(crate) fn preset(&self) -> Arc<TidbPresetRuntime> {
+        self.preset.clone()
+    }
+
+    pub(crate) fn enrich_connect_error(&self, error: sea_orm::DbErr) -> sea_orm::DbErr {
+        #[cfg(feature = "seaorm-mysql")]
+        {
+            super::tidb_preset::enrich_reject_error(error, &self.preset)
+        }
+        #[cfg(not(feature = "seaorm-mysql"))]
+        {
+            error
+        }
+    }
+
+    /// 将连接池与建连钩子共用的方言及会话预设状态登记到全局弱引用表；非 MySQL 池或 Mock/Proxy 连接安全忽略。
     pub(crate) fn bind(&self, connection: &DatabaseConnection) {
         #[cfg(feature = "seaorm-mysql")]
         if let Some(pool) = mysql_pool_of(connection) {
@@ -70,10 +95,12 @@ impl PoolDialectHandle {
                 .find(|entry| std::ptr::eq(entry.key.as_ptr(), Arc::as_ptr(&opts)))
             {
                 existing.state = self.state.clone();
+                existing.preset = self.preset.clone();
             } else {
                 entries.push(PoolDialectEntry {
                     key: Arc::downgrade(&opts),
                     state: self.state.clone(),
+                    preset: self.preset.clone(),
                 });
             }
         }
@@ -86,6 +113,7 @@ impl PoolDialectHandle {
 struct PoolDialectEntry {
     key: Weak<sea_orm::sqlx::mysql::MySqlConnectOptions>,
     state: Arc<AtomicU8>,
+    preset: Arc<TidbPresetRuntime>,
 }
 
 #[cfg(feature = "seaorm-mysql")]
@@ -120,6 +148,17 @@ pub(crate) fn lookup_mysql(db: &DatabaseConnection) -> u8 {
 }
 
 #[cfg(feature = "seaorm-mysql")]
+pub(crate) fn lookup_tidb_preset(db: &DatabaseConnection) -> Option<Arc<TidbPresetRuntime>> {
+    let pool = mysql_pool_of(db)?;
+    let opts = pool.connect_options();
+    let entries = registry().read().unwrap_or_else(|e| e.into_inner());
+    entries
+        .iter()
+        .find(|entry| std::ptr::eq(entry.key.as_ptr(), Arc::as_ptr(&opts)))
+        .map(|entry| Arc::clone(&entry.preset))
+}
+
+#[cfg(feature = "seaorm-mysql")]
 pub(crate) fn record_mysql(db: &DatabaseConnection, state: u8) {
     let Some(pool) = mysql_pool_of(db) else {
         return;
@@ -136,6 +175,7 @@ pub(crate) fn record_mysql(db: &DatabaseConnection, state: u8) {
         entries.push(PoolDialectEntry {
             key: Arc::downgrade(&opts),
             state: Arc::new(AtomicU8::new(state)),
+            preset: Arc::new(TidbPresetRuntime::disabled()),
         });
     }
 }
@@ -172,6 +212,7 @@ pub(crate) fn record_sql_dialect(db: &DatabaseConnection, dialect: kxed_core::au
         entries.push(PoolDialectEntry {
             key: Arc::downgrade(&opts),
             state: Arc::new(AtomicU8::new(target)),
+            preset: Arc::new(TidbPresetRuntime::disabled()),
         });
     }
 }

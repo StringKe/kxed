@@ -44,7 +44,10 @@ pub use batch::{
     DEFAULT_SLOW_BATCH_THRESHOLD, DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF,
 };
 pub use capability::DatabaseCapability;
-pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};
+pub use config::{
+    DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode,
+    TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy,
+};
 pub use connection::cause::ErrorCause;
 pub use connection::dialect::dialect;
 pub use connection::named::{NamedConnections, DATABASE_CONNECTION_MISSING};
@@ -56,9 +59,9 @@ pub use connection::startup_schema::{
     ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current,
 };
 pub use connection::transaction::{
-    begin_transaction, transaction, transaction_for, CancellableTransaction, RollbackConfirmation,
-    RollbackHandle, TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
-    DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
+    begin_transaction, begin_transaction_with_options, transaction, transaction_for,
+    CancellableTransaction, RollbackConfirmation, RollbackHandle, TimedTransactionError,
+    TimeoutPhase, TransactionTimeoutOptions, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
 };
 pub use connection::AsConnection;
 pub use ctx::AppCtxDatabase;

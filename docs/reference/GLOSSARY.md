@@ -262,6 +262,7 @@
 | TenantUpdateMany | 多租户表批量更新 `Entity::update_many(&ctx, ..)?` 的返回构建器，强制自动附带当前租户 `WHERE` 过滤条件 | [SeaORM 读写规则](../../crates/plugins/docs/SEAORM.md#读写规则) |
 | TiDbMigrationTarget、TiFlashOutcome、ColumnCommentExt、index_exists、drop_index_if_exists、reject_duplicates、ensure_index、ensure_index_with_comment、build_mysql_add_index_ddl、DEFAULT_DUPLICATE_SAMPLE_LIMIT | 选择迁移目标、读取 TiFlash 结果、设置列注释，以及跨方言安全索引探测/删除、建唯一键前查重与带注释重建索引 | [SeaORM plugin](../../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
 | TiDbTableOptions、TiDbTtl、RangePartition、RangeBound | 指定 TiDB 表属性、过期策略和范围分区 | [SeaORM plugin](../../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
+| TiDbSessionPresetConfig、TiDbSessionPresetFailurePolicy | TiDB 专用具名连接池的可选会话预设配置与校验失败处置策略（`Reject` 拒绝连接入池，`Fallback` 告警并退回逐笔设置），建连与重连时设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`，不改库全局变量 | [SeaORM plugin](../../crates/plugins/docs/SEAORM.md#tidb-专用连接池会话预设) |
 | Translatable | SeaORM 泛型多语言 JSON 字段包装类型：`Translatable<T>` 以语言标签为键存为数据库 JSON 列，支持按 BCP 47 标签链式回退读取本地化内容 | [SeaORM 文档](../../crates/plugins/docs/SEAORM.md) |
 | <a id="db-identity"></a>库身份 | 在调用 `.within(&txn)` 同事务写任务或账户前，框架用来核对「当前传入的事务与目标表确实连着同一个物理数据库实例」的底层校验机制 | [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳) |
 

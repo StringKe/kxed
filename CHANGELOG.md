@@ -38,6 +38,10 @@
 - **已识别的 TiDB 连接池减少一次事务登记查询**。`CancellableTransaction` 和 `transaction_for` 复用建连、插件启动或首次登记时识别的方言，一次读取连接 ID、版本和公平锁设置。应用调用方式不变。
   - 仍按当前连接的 `@@version` 判定取消语义。合并查询遇到未知系统变量错误 `1193` 时，在同一事务内回退到基础查询，并缓存该池不支持此变量的结果。其他查询错误直接返回。见[登记与回退](crates/plugins/docs/SEAORM.md#tidb-如何读取事务会话信息)。
 
+- **TiDB 专用命名连接池支持可选会话预设**。在 `database.connections.<name>.tidb_session_preset` 启用后，建连与重连自动设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`（导出 `TiDbSessionPresetConfig`、`TiDbSessionPresetFailurePolicy` 与 `begin_transaction_with_options`）。不修改任何库全局变量，默认关闭，主库与其他未启用连接池保持原状。
+  - 校验失败或服务端拒绝设置时，按 `on_failure` 明确拒绝连接入池（`reject`，默认）或告警并退回逐笔设置（`fallback`）。
+  - 通过 `begin_transaction_with_options`、`CancellableTransaction::begin_with_options` 或 `transaction_for` 请求 `IsolationLevel::ReadCommitted` 时，预设生效池自动省去逐笔 `SET TRANSACTION` 与 `fair_locking` 的 `ON -> OFF -> ON` 往返，仍保留逐笔事务登记、取消守卫与异常隔离。见[TiDB 专用连接池会话预设](crates/plugins/docs/SEAORM.md#tidb-专用连接池会话预设)。
+
 - **TiDB 在途取消的确认条件更严格**。`RollbackConfirmation::Confirmed` 只用于能确认事务已释放锁且不会再取得锁的情况。
   - TiDB 的 `KILL TIDB QUERY` 可能中断跨 Region 悲观锁的清理。先前已取得的同批唯一键锁可能在 TiKV 保留到锁租约到期。即使临时关闭公平锁，`can_confirm_after_cancel()` 在 TiDB 上仍返回 `false`。
   - 取消时先显式回滚、隔离客户端连接，再尝试结束服务端会话。通过 `CLUSTER_PROCESSLIST` 检查，权限受限时回退到 `PROCESSLIST`。确认退出只会把 `Isolated` 中的 `session_terminated` 标为 `true`。

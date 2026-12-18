@@ -1,4 +1,4 @@
-use super::{section_error, DatabaseConfig, SqliteJournalMode};
+use super::{section_error, DatabaseConfig, SqliteJournalMode, TiDbSessionPresetConfig};
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -18,6 +18,8 @@ pub struct NamedConnection {
     pub require_writable: bool,
     #[serde(default)]
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
+    #[serde(default)]
+    pub tidb_session_preset: TiDbSessionPresetConfig,
 }
 
 impl DatabaseConfig {
@@ -33,6 +35,7 @@ impl DatabaseConfig {
                 .unwrap_or(self.min_connections.min(max_connections)),
             require_writable: entry.require_writable,
             sqlite_journal_mode: entry.sqlite_journal_mode,
+            tidb_session_preset: entry.tidb_session_preset,
             connections: BTreeMap::new(),
             read_connection: None,
             ..*self

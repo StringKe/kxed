@@ -1,4 +1,5 @@
 mod named;
+mod session_preset;
 mod sqlite;
 #[cfg(all(
     test,
@@ -11,6 +12,7 @@ mod sqlite;
 mod tests;
 
 pub use named::NamedConnection;
+pub use session_preset::{TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy};
 pub use sqlite::SqliteJournalMode;
 
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
@@ -71,6 +73,9 @@ pub struct DatabaseConfig {
     pub connections: BTreeMap<String, NamedConnection>,
     /// `ctx.read_db()` 取的具名连接，必须是 `connections` 里的名字；不设时 `read_db` 就是主库。
     pub read_connection: Option<String>,
+    /// 仅由 `DatabaseConfig::connection(name)` 填入，主库不接受该配置项。
+    #[serde(skip)]
+    pub(crate) tidb_session_preset: TiDbSessionPresetConfig,
 }
 
 /// 慢语句日志的级别，日志 target 是 `sqlx::query`。
@@ -151,6 +156,11 @@ impl ConfigSection for DatabaseConfig {
         if self.require_writable && !has_primary(self.url.expose_secret()) {
             return Err(section_error(
                 "require_writable requires a postgres or mysql database URL",
+            ));
+        }
+        if self.tidb_session_preset.enabled && !self.url.expose_secret().starts_with("mysql:") {
+            return Err(section_error(
+                "tidb_session_preset requires a mysql database URL",
             ));
         }
         ConfigError::ensure_range(
@@ -291,6 +301,7 @@ impl DatabaseConfig {
             self.release_ping_timeout(),
             self.require_writable,
             self.statement_timeout,
+            self.tidb_session_preset,
         );
         (options, dialect)
     }

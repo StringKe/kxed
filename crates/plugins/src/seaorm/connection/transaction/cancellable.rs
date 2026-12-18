@@ -1,12 +1,12 @@
-use super::begin_with_isolation;
 use super::cancel::cleanup_transaction;
 use super::session::{apply_lock_wait_timeout, prepare_session, SessionHandle, SessionRestore};
 use super::timeout::{RollbackHandle, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT};
+use super::{begin_transaction_with_options, begin_with_isolation};
 use crate::seaorm::connection::AsConnection;
 use kxed_core::AppErr;
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, ExecResult,
-    QueryResult, Statement, TransactionOptions, TransactionTrait,
+    QueryResult, Statement, TransactionOptions,
 };
 use std::fmt;
 use std::future::Future;
@@ -56,7 +56,7 @@ impl CancellableTransaction {
         db: &DatabaseConnection,
         options: TransactionOptions,
     ) -> Result<Self, AppErr> {
-        let txn = db.begin_with_options(options).await?;
+        let txn = begin_transaction_with_options(db, options).await?;
         Self::register(db, txn).await
     }
 

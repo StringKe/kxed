@@ -16,6 +16,8 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     let is_mysql_or_tidb_driver =
         normalized.ends_with("/mysql.rs") || normalized.ends_with("/tidb.rs");
     let allows_pg_snapshot_options = normalized == "crates/plugins/src/rollups/snapshot/mod.rs";
+    let allows_preset_rc_match =
+        normalized == "crates/plugins/src/seaorm/connection/transaction/mod.rs";
     let mut failures = Vec::new();
     for (line_number, code) in prod_code_lines(lines) {
         if contains_raw_set_transaction(code) {
@@ -30,7 +32,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
                 path.display()
             ));
         }
-        if code.contains("IsolationLevel::ReadCommitted") {
+        if !allows_preset_rc_match && code.contains("IsolationLevel::ReadCommitted") {
             failures.push(format!(
                 "{}:{line_number}: forbidden `IsolationLevel::ReadCommitted` in production Rust (use `SELECT ... FOR UPDATE` current read instead)",
                 path.display()
@@ -121,5 +123,19 @@ mod tests {
         assert_eq!(mysql.len(), 1, "{mysql:?}");
         assert_eq!(tidb.len(), 1, "{tidb:?}");
         assert!(pgsql.is_empty(), "{pgsql:?}");
+    }
+
+    #[test]
+    fn allows_preset_rc_match_in_seaorm_transaction_elision_only() {
+        let lines = [
+            "fn check(options: TransactionOptions) -> bool {",
+            "    options.isolation_level == Some(IsolationLevel::ReadCommitted)",
+            "}",
+        ];
+        let allowed = failures(
+            Path::new("crates/plugins/src/seaorm/connection/transaction/mod.rs"),
+            &lines,
+        );
+        assert!(allowed.is_empty(), "{allowed:?}");
     }
 }
