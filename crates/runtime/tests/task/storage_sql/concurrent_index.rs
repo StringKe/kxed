@@ -43,6 +43,16 @@ async fn format_index_valid(database: &sea_orm::DatabaseConnection) -> bool {
     scalar(database, "SELECT COUNT(*) AS value FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_records_other_format' AND i.indisvalid AND i.indisready").await == 1
 }
 
+const FORMAT_INDEX: &str = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_records_other_format'";
+
+async fn wait_for_index_build(database: &sea_orm::DatabaseConnection) {
+    let query = format!("SELECT COUNT(*) AS value {FORMAT_INDEX}");
+    while scalar(database, &query).await == 0 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!format_index_valid(database).await);
+}
+
 async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
     let config = SqlTaskStoreConfig::default()
         .with_url(url.clone())
@@ -63,8 +73,17 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
         .execute_unprepared("LOCK TABLE kxed_task_records IN ROW EXCLUSIVE MODE")
         .await
         .unwrap();
-    let truncated = config.clone().with_startup_timeout(Duration::from_secs(1));
-    assert!(SqlTaskStore::connect(&truncated).await.is_err());
+    let truncated = config.clone().with_startup_timeout(EVENT_LIMIT);
+    let connecting = SqlTaskStore::connect(&truncated);
+    tokio::pin!(connecting);
+    tokio::select! {
+        _ = &mut connecting => panic!("startup ended before the concurrent index build began"),
+        () = wait_for_index_build(&database) => {}
+    }
+    tokio::time::pause();
+    tokio::time::advance(EVENT_LIMIT).await;
+    tokio::time::resume();
+    assert!(matches!(connecting.await, Err(TaskStoreError::Unavailable)));
     tokio::time::sleep(disconnect_window).await;
     assert!(!format_index_valid(&database).await);
     writer.rollback().await.unwrap();
@@ -151,19 +170,11 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
         operator.close().await.unwrap();
         built
     });
-    let index = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_records_other_format'";
-    let started = tokio::time::timeout(EVENT_LIMIT, async {
-        while scalar(&database, &format!("SELECT COUNT(*) AS value {index}")).await == 0 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    });
-    assert!(
-        started.await.is_ok(),
-        "the manual build never created its index"
-    );
-    let oid = format!("SELECT c.oid::bigint AS value {index}");
+    tokio::time::timeout(EVENT_LIMIT, wait_for_index_build(&database))
+        .await
+        .expect("the manual build never created its index");
+    let oid = format!("SELECT c.oid::bigint AS value {FORMAT_INDEX}");
     let manual_index = scalar(&database, &oid).await;
-    assert!(!format_index_valid(&database).await);
 
     let truncated = config.clone().with_startup_timeout(Duration::from_secs(1));
     assert!(matches!(
