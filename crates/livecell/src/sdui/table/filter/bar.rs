@@ -153,6 +153,10 @@ impl TableFilter for TierOverride {
         self.inner.label(ctx)
     }
 
+    fn label_for_key(&self, key: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.inner.label_for_key(key, ctx)
+    }
+
     fn tier(&self) -> FilterTier {
         self.tier
     }

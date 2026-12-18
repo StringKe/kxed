@@ -127,6 +127,24 @@ impl Table {
             .find_map(|col| col.inline_procedure())
     }
 
+    /// 按筛选键或区间基名查找表格筛选栏与高级搜索中对应控件的显示名。
+    pub(crate) fn filter_label_for_key(&self, key: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
+        if let Some(label) = self
+            .toolbar
+            .filters
+            .iter()
+            .find_map(|filter| filter.label_for_key(key, ctx))
+        {
+            return Some(label);
+        }
+        self.toolbar.advanced_search.as_ref().and_then(|search| {
+            search
+                .all_filters()
+                .into_iter()
+                .find_map(|filter| filter.label_for_key(key, ctx))
+        })
+    }
+
     /// 列出所有列及其行内动作与 procedure 绑定。
     pub fn inline_columns(&self) -> Vec<(&str, Option<&str>, Option<&'static str>)> {
         self.columns

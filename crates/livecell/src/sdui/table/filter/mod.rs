@@ -69,6 +69,18 @@ pub trait TableFilter: Send + Sync + 'static {
     /// 面板里这一格的标题。
     fn label(&self, ctx: &ClosureCtx<'_>) -> String;
 
+    /// 按筛选键（或区间基名）返回对应控件的显示名；复合筛选器可递归匹配其子项。
+    fn label_for_key(&self, key: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
+        let matched = self.keys().iter().any(|k| {
+            k == key
+                || k.strip_suffix("_from") == Some(key)
+                || k.strip_suffix("_to") == Some(key)
+                || k.strip_suffix("_min") == Some(key)
+                || k.strip_suffix("_max") == Some(key)
+        });
+        matched.then(|| self.label(ctx))
+    }
+
     /// 筛选器分层；缺省归为基础层。
     fn tier(&self) -> FilterTier {
         FilterTier::Basic

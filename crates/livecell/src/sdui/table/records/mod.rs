@@ -11,6 +11,7 @@ pub(crate) mod tree;
 
 pub(crate) use cursors::CursorToken;
 pub use cursors::PageCursors;
+pub(crate) use error::LocalizedError;
 pub use error::RecordError;
 pub use group::RecordGroup;
 pub use memory::MemoryRecords;

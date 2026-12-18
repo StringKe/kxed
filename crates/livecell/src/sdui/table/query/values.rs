@@ -1,5 +1,6 @@
 //! `TableQuery` 的标量、多选与批量筛选值读取与校验帮助。
 
+use crate::sdui::i18n::{builtin, MessageArg, PageLanguage};
 use crate::sdui::value::cell_text;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -29,6 +30,40 @@ impl FilterValueError {
             kind,
         }
     }
+
+    /// 按页面语言渲染筛选校验失败提示；优先使用筛选控件的显示名，缺省回退到筛选键名。
+    pub fn localized_message(&self, page: &impl PageLanguage, field_label: Option<&str>) -> String {
+        let field = field_label
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+            .unwrap_or(self.key.as_str());
+        match self.kind {
+            FilterValueErrorKind::InvalidNumber => builtin().text_with(
+                page,
+                "sdui-filter-error-invalid-number",
+                &[("field", MessageArg::from(field))],
+            ),
+            FilterValueErrorKind::InvalidDate => builtin().text_with(
+                page,
+                "sdui-filter-error-invalid-date",
+                &[("field", MessageArg::from(field))],
+            ),
+            FilterValueErrorKind::InvalidRange => builtin().text_with(
+                page,
+                "sdui-filter-error-invalid-range",
+                &[("field", MessageArg::from(field))],
+            ),
+            FilterValueErrorKind::TooManyItems { actual, max } => builtin().text_with(
+                page,
+                "sdui-filter-error-too-many-items",
+                &[
+                    ("field", MessageArg::from(field)),
+                    ("max", MessageArg::from(max.to_string())),
+                    ("actual", MessageArg::from(actual.to_string())),
+                ],
+            ),
+        }
+    }
 }
 
 impl fmt::Display for FilterValueError {
@@ -56,10 +91,17 @@ impl fmt::Display for FilterValueError {
 
 impl std::error::Error for FilterValueError {}
 
+impl From<FilterValueError> for crate::sdui::table::RecordError {
+    fn from(error: FilterValueError) -> Self {
+        Self::permanent(error.to_string()).with_filter_error(error)
+    }
+}
+
 #[cfg(feature = "fly")]
 impl From<FilterValueError> for crate::fly::ResourceError {
     fn from(error: FilterValueError) -> Self {
         Self::new(crate::fly::ResourceErrorKind::Invalid, error.to_string())
+            .with_filter_error(error)
     }
 }
 

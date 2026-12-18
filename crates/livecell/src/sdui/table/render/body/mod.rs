@@ -27,7 +27,9 @@ fn render_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             return;
         }
         LoadStatus::Failed(error) => {
-            let message = error.localized_message(&frame.ctx);
+            let message = error.localized_message_with_filter_label(&frame.ctx, |key| {
+                frame.table.filter_label_for_key(key, &frame.ctx)
+            });
             empty::error(frame, &message, error.is_retryable(), sink);
             if records.is_empty() {
                 return;

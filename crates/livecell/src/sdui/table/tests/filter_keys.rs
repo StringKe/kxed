@@ -300,3 +300,200 @@ fn range_and_batch_keys_validate_ranges_timezones_and_item_limits() {
         FilterValueErrorKind::TooManyItems { actual: 4, max: 3 }
     );
 }
+
+#[tokio::test]
+async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_table() {
+    use crate::sdui::i18n::Locale;
+    use crate::sdui::table::records::record_loader;
+    use crate::sdui::table::{
+        AdvancedSearch, BatchKey, BatchTextFilter, CompositeFilter, DateRangeFilter, DateRangeKey,
+        FilterBar, FilterKey, NumberRangeFilter, NumberRangeKey, RecordError, RecordPage, Table,
+        TableQuery, TableState, TextColumn, TextFilter,
+    };
+    use crate::sdui::{ClosureCtx, Language, RenderCtx, SchemaComponentExt};
+
+    const EMP_NOS: BatchKey = BatchKey::new("employee_nos", 500);
+    const MEMBER_IDS: BatchKey = BatchKey::new("member_ids", 2);
+    const CREATED_AT: DateRangeKey = DateRangeKey::new("created_at");
+    const SCORE: NumberRangeKey = NumberRangeKey::new("score");
+    const USER_ID: FilterKey = FilterKey::new("user_id");
+
+    let zh = Language::from(Locale::parse("zh-CN").unwrap());
+    let en = Language::from(Locale::parse("en").unwrap());
+    let hi = Language::from(Locale::parse("hi").unwrap());
+
+    // 1. 四种 FilterValueError 在 zh-CN / en / hi 下的本地化文案与 ResourceError/RecordError 往返
+    let raw_501 = (1..=501)
+        .map(|i| format!("E{i:04}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let too_many = EMP_NOS
+        .read(&TableQuery::new().with_filter("employee_nos", json!(raw_501)))
+        .unwrap_err();
+    assert_eq!(
+        too_many.localized_message(&zh, Some("批量工号")),
+        "批量工号最多 500 个，当前 501 个"
+    );
+    assert_eq!(
+        too_many.localized_message(&en, Some("Employee Nos")),
+        "Employee Nos allows at most 500 items (got 501)"
+    );
+    assert_eq!(
+        too_many.localized_message(&hi, Some("कर्मचारी कोड")),
+        "कर्मचारी कोड में अधिकतम 500 आइटम हो सकते हैं (वर्तमान 501)"
+    );
+
+    let bad_num = TableQuery::new()
+        .with_filter("score_min", json!("abc"))
+        .filter_number_range_i64("score")
+        .unwrap_err();
+    assert_eq!(
+        bad_num.localized_message(&zh, Some("分值")),
+        "分值必须是有效数字"
+    );
+    assert_eq!(
+        bad_num.localized_message(&en, Some("Score")),
+        "Score must be a valid number"
+    );
+    assert_eq!(
+        bad_num.localized_message(&hi, Some("स्कोर")),
+        "स्कोर एक मान्य संख्या होनी चाहिए"
+    );
+
+    let bad_date = TableQuery::new()
+        .with_filter("created_at_from", json!("not-a-date"))
+        .filter_date_range("created_at")
+        .unwrap_err();
+    assert_eq!(
+        bad_date.localized_message(&zh, Some("创建时间")),
+        "创建时间必须是有效日期"
+    );
+    assert_eq!(
+        bad_date.localized_message(&en, Some("Created At")),
+        "Created At must be a valid date"
+    );
+    assert_eq!(
+        bad_date.localized_message(&hi, Some("निर्माण तिथि")),
+        "निर्माण तिथि एक मान्य तिथि होनी चाहिए"
+    );
+
+    let bad_range = TableQuery::new()
+        .with_filter("created_at_from", json!("2026-12-20"))
+        .with_filter("created_at_to", json!("2026-12-10"))
+        .filter_date_range("created_at")
+        .unwrap_err();
+    assert_eq!(
+        bad_range.localized_message(&zh, Some("创建时间")),
+        "创建时间的起始值不能大于结束值"
+    );
+    assert_eq!(
+        bad_range.localized_message(&en, Some("Created At")),
+        "Created At start value cannot exceed end value"
+    );
+    assert_eq!(
+        bad_range.localized_message(&hi, Some("निर्माण तिथि")),
+        "निर्माण तिथि का आरंभ मान अंत मान से बड़ा नहीं हो सकता"
+    );
+
+    #[cfg(feature = "fly")]
+    {
+        let res_err = crate::fly::ResourceError::from(too_many.clone());
+        assert_eq!(
+            res_err.localized_message(&zh),
+            "employee_nos最多 500 个，当前 501 个"
+        );
+        let rec_err = RecordError::from(res_err);
+        assert_eq!(rec_err.filter_error(), Some(&too_many));
+        let back = crate::fly::ResourceError::from(rec_err);
+        assert_eq!(back.filter_error(), Some(&too_many));
+    }
+
+    // 2. 表格实际渲染：AdvancedSearch / CompositeFilter / DateRangeFilter / NumberRangeFilter 均按控件显示名与 page locale 渲染
+    let build_table = |state: &TableState| {
+        let composite = CompositeFilter::make("user_lookup")
+            .radio()
+            .option(TextFilter::for_key(USER_ID).label("会员标识").exact())
+            .option(BatchTextFilter::for_key(MEMBER_IDS).label("批量会员 ID"));
+        let advanced = AdvancedSearch::new()
+            .title("高级搜索")
+            .section("批量定位", |s| {
+                s.full_width(BatchTextFilter::for_key(EMP_NOS).label("批量工号"))
+                    .full_width(composite)
+                    .filter(DateRangeFilter::for_key(CREATED_AT).label("创建时间"))
+                    .filter(NumberRangeFilter::for_key(SCORE).label("分值"))
+            });
+        Table::make(state)
+            .column(TextColumn::make("name").label("名称"))
+            .filter_bar(FilterBar::new().advanced_search(advanced))
+    };
+
+    let render_with_locale = |table: &Table, locale: &str| {
+        let loc = Locale::parse(locale).unwrap();
+        let page = RenderCtx::new("test-page", 0).with_locale(&loc, None);
+        let ctx = ClosureCtx::empty().with_page_language(page);
+        table.render_schema_to_string(&ctx)
+    };
+
+    let source = record_loader(move |q: TableQuery| async move {
+        let _ = EMP_NOS.read(&q).map_err(RecordError::from)?;
+        let _ = MEMBER_IDS.read(&q).map_err(RecordError::from)?;
+        let _ = CREATED_AT.read(&q).map_err(RecordError::from)?;
+        let _ = SCORE.read_i64(&q).map_err(RecordError::from)?;
+        Ok(RecordPage::new(Vec::new()))
+    });
+
+    // 2a. AdvancedSearch 中 BatchTextFilter（批量工号 501 > 500）
+    let mut state = TableState::new("employees", source.clone())
+        .with_defaults(TableQuery::new().with_filter("employee_nos", json!(raw_501)));
+    state.load().await;
+    let table = build_table(&state);
+    let zh_html = render_with_locale(&table, "zh-CN");
+    assert!(
+        zh_html.contains("批量工号最多 500 个，当前 501 个"),
+        "zh html={zh_html}"
+    );
+    assert!(!zh_html.contains("exceeding limit"), "zh html={zh_html}");
+    let en_html = render_with_locale(&table, "en");
+    assert!(
+        en_html.contains("批量工号 allows at most 500 items (got 501)"),
+        "en html={en_html}"
+    );
+    let hi_html = render_with_locale(&table, "hi");
+    assert!(
+        hi_html.contains("批量工号 में अधिकतम 500 आइटम हो सकते हैं (वर्तमान 501)"),
+        "hi html={hi_html}"
+    );
+
+    // 2b. CompositeFilter 内嵌的 BatchTextFilter（批量会员 ID 3 > 2）
+    let mut state_comp = TableState::new("employees", source.clone())
+        .with_defaults(TableQuery::new().with_filter("member_ids", json!("m1,m2,m3")));
+    state_comp.load().await;
+    let comp_html = render_with_locale(&build_table(&state_comp), "zh-CN");
+    assert!(
+        comp_html.contains("批量会员 ID最多 2 个，当前 3 个"),
+        "comp html={comp_html}"
+    );
+
+    // 2c. DateRangeFilter 起止倒置与非法日期
+    let mut state_date = TableState::new("employees", source.clone()).with_defaults(
+        TableQuery::new()
+            .with_filter("created_at_from", json!("2026-12-20"))
+            .with_filter("created_at_to", json!("2026-12-10")),
+    );
+    state_date.load().await;
+    let date_html = render_with_locale(&build_table(&state_date), "zh-CN");
+    assert!(
+        date_html.contains("创建时间的起始值不能大于结束值"),
+        "date html={date_html}"
+    );
+
+    // 2d. NumberRangeFilter 单端非法数字
+    let mut state_num = TableState::new("employees", source)
+        .with_defaults(TableQuery::new().with_filter("score_min", json!("oops")));
+    state_num.load().await;
+    let num_html = render_with_locale(&build_table(&state_num), "zh-CN");
+    assert!(
+        num_html.contains("分值必须是有效数字"),
+        "num html={num_html}"
+    );
+}

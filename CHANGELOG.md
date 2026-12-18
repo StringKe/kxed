@@ -1068,6 +1068,10 @@
 
 #### 表格与后台筛选
 
+- **筛选校验失败（批量超限、非法数字、非法日期、区间倒置）按页面语言与筛选控件显示名本地化渲染（`kxed-livecell`：`sdui`、`fly`）**。
+  - 原先 `FilterValueError` 转成 `ResourceError` / `RecordError` 时直接落为英文 `Display` 文本（如 `filter employee_nos has 501 items, exceeding limit 500`），中文后台表体直接显示英文原文。
+  - 现在在 SDUI 内置目录新增 `sdui-filter-error-too-many-items`、`sdui-filter-error-invalid-number`、`sdui-filter-error-invalid-date` 与 `sdui-filter-error-invalid-range` 四条词条（覆盖 `zh-CN`、`en`、`hi`），并在 `ResourceError` / `RecordError` 间无损保留结构化 `FilterValueError`；表体错误态按筛选键（含区间基名、`AdvancedSearch` 与 `CompositeFilter` 子筛选项）查找控件显示名并按页面语言输出本地化提示。
+
 - **非 URL 筛选快照（`<表>_fref`）过期、切槽位或跨用户时，列表与导出默认 fail-closed（`kxed-livecell`：`sdui`、`fly`）**。
   - 原先只有 Fly 通用导出路由检查 `TableState::has_missing_filter_ref()`，列表翻页或重挂时缺少快照会静默丢失 `BatchTextFilter` 等非 URL 条件并返回未筛选全量数据，列表页导出按钮也会生成不带 `fref` 的导出链接。
   - 现在 `TableState::read_query_string` 与 `TableState::load` 在 `missing_filter_ref` 为真时直接置为永久错误 `sdui-record-error-filter-expired`（清空快照与选择集、跳过数据源取数，并在表体提供重置筛选链接）；`ListPage` 同步跳过页头统计汇总并在导出动作入口拒绝 `fly-export-filter-expired`。用户重置或重新提交筛选后立即清除过期标记并恢复正常查询。

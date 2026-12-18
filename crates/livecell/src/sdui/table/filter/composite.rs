@@ -101,6 +101,12 @@ impl TableFilter for CompositeFilter {
             .map_or_else(|| self.id.clone(), |opt| opt.label(ctx))
     }
 
+    fn label_for_key(&self, key: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.options
+            .iter()
+            .find_map(|opt| opt.label_for_key(key, ctx))
+    }
+
     fn tier(&self) -> FilterTier {
         self.tier
     }

@@ -4,7 +4,8 @@
 
 use super::actions::BulkReport;
 use crate::sdui::i18n::BuiltinMessage;
-use crate::sdui::table::RecordError;
+use crate::sdui::table::records::LocalizedError;
+use crate::sdui::table::{FilterValueError, RecordError};
 use crate::sdui::{
     FieldErrors, Language, LiveError, LiveErrorKind, PageLanguage, RenderOperation, Validator,
     Viewer,
@@ -37,7 +38,7 @@ pub enum ResourceErrorKind {
 pub struct ResourceError {
     kind: ResourceErrorKind,
     message: String,
-    key: Option<BuiltinMessage>,
+    localized: Option<Box<LocalizedError>>,
     field: Option<String>,
     field_errors: FieldErrors,
     bulk: Option<Box<BulkReport>>,
@@ -48,7 +49,7 @@ impl ResourceError {
         Self {
             kind,
             message: message.into(),
-            key: None,
+            localized: None,
             field: None,
             field_errors: FieldErrors::new(),
             bulk: None,
@@ -91,7 +92,12 @@ impl ResourceError {
     /// 带上一份 `Builtin` 目录的条目，页面按 page locale 显示；`message()` 仍是日志与 Display 用的原文。
     /// 与 `RecordError::with_builtin_message` 同名同义。
     pub fn with_builtin_message(mut self, message: BuiltinMessage) -> Self {
-        self.key = Some(message);
+        self.localized = Some(Box::new(LocalizedError::Builtin(message)));
+        self
+    }
+
+    pub(crate) fn with_filter_error(mut self, error: FilterValueError) -> Self {
+        self.localized = Some(Box::new(LocalizedError::Filter(error)));
         self
     }
 
@@ -172,8 +178,16 @@ impl ResourceError {
     }
 
     /// 目录文案的条目，`.key()` 取 key；纯文本失败为 None。
-    pub const fn builtin_message(&self) -> Option<BuiltinMessage> {
-        self.key
+    pub fn builtin_message(&self) -> Option<BuiltinMessage> {
+        self.localized
+            .as_deref()
+            .and_then(LocalizedError::builtin_message)
+    }
+
+    pub fn filter_error(&self) -> Option<&FilterValueError> {
+        self.localized
+            .as_deref()
+            .and_then(LocalizedError::filter_error)
     }
 
     /// 新建页把内置的拒权文案换成「新建」的说法；应用自带的拒权文案与其他错误原样保留。
@@ -189,8 +203,8 @@ impl ResourceError {
     /// 显示文案：目录文案按 `Builtin::text` 的顺序取，应用条目优先；纯文本原样返回 `message`。
     /// `page` 在 render 里是 ctx，在 mount 与事件里是 `MountCtx` 或 `EventCtx`。
     pub fn localized_message(&self, page: &impl PageLanguage) -> String {
-        match self.key {
-            Some(message) => message.text(page),
+        match self.localized.as_deref() {
+            Some(localized) => localized.localized_message(page, |_| None),
             None => self.message.clone(),
         }
     }
@@ -305,10 +319,7 @@ impl From<ResourceError> for RecordError {
             ResourceErrorKind::Denied => Self::forbidden(error.message),
             _ => Self::permanent(error.message),
         };
-        match error.key {
-            Some(message) => record.with_builtin_message(message),
-            None => record,
-        }
+        record.with_localized(error.localized)
     }
 }
 
@@ -323,10 +334,8 @@ impl From<RecordError> for ResourceError {
         } else {
             ResourceErrorKind::Invalid
         };
-        let resource = Self::new(kind, error.message());
-        match error.builtin_message() {
-            Some(message) => resource.with_builtin_message(message),
-            None => resource,
-        }
+        let mut resource = Self::new(kind, error.message());
+        resource.localized = error.into_localized();
+        resource
     }
 }
