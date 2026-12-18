@@ -16,7 +16,7 @@ use std::time::Duration;
 
 const VERY_LONG_INTERVAL: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct AuditEntry {
     actor: String,
     action: String,
@@ -263,4 +263,49 @@ async fn clustered_memory_pipeline_is_refused_unless_acknowledged() {
         .await
         .unwrap();
     running.shutdown().await.unwrap();
+}
+
+#[test]
+fn batch_locality_follows_resolved_backends_in_any_pipeline_order() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    use kxed_core::ConfigLoader;
+    use kxed_plugins::batch_ingest::BatchIngestBackendKind::{Memory, Redis};
+
+    let choices = [None, Some(Memory), Some(Redis)];
+    for (backend, default) in [("memory", Memory), ("redis", Redis), ("valkey", Redis)] {
+        let config = ConfigLoader::testing()
+            .with_override("batch_ingest.backend", backend)
+            .unwrap()
+            .load()
+            .unwrap();
+        let probe = ProcessLocalProbe::new(config, Vec::new());
+        for count in 0..=3 {
+            for code in 0..choices.len().pow(count) {
+                let overrides: Vec<_> = (0..count)
+                    .map(|i| choices[(code / choices.len().pow(i)) % choices.len()])
+                    .collect();
+                let mut plugin = BatchIngestPlugin::new();
+                for (i, kind) in overrides.iter().enumerate() {
+                    let mut spec =
+                        BatchPipelineSpec::new(format!("pipe_{i}"), AuditSink::default())
+                            .with_json_codec();
+                    if let Some(kind) = kind {
+                        spec = spec.with_options(BatchPipelineOptions::new().with_backend(*kind));
+                    }
+                    plugin = plugin.with_pipeline_spec(spec);
+                }
+                let expected = overrides.contains(&Some(Memory))
+                    || (default == Memory && (overrides.is_empty() || overrides.contains(&None)));
+                let usage = plugin.process_local_surfaces(&probe).unwrap();
+                assert_eq!(
+                    usage.len(),
+                    usize::from(expected),
+                    "{backend} {overrides:?}"
+                );
+                if expected {
+                    assert_eq!(usage[0].surface, ProcessLocalSurface::BatchIngest);
+                }
+            }
+        }
+    }
 }

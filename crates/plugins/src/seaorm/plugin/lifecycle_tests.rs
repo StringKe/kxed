@@ -118,3 +118,50 @@ async fn primary_readiness_degrades_and_recovers_without_waiting_for_stalled_nam
         "shutdown should cancel stalled named probe promptly"
     );
 }
+
+#[tokio::test]
+async fn close_budget_covers_release_without_exhausting_the_shutdown_window() {
+    use crate::proptest_support::Rng;
+    use crate::seaorm::close_budget;
+    use kxed_core::plugin::PluginStop;
+    use std::sync::OnceLock;
+
+    struct Capture(Arc<OnceLock<PluginStop>>);
+
+    impl Plugin for Capture {
+        async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
+            assert!(self.0.set(ctx).is_ok());
+            Ok(())
+        }
+    }
+
+    let mut rng = Rng::new(0xdec5_0033);
+    for seconds in [1, 2, 3, 4, 8, 30, 90] {
+        let slot = Arc::new(OnceLock::new());
+        let mut app = PluginHarness::new()
+            .plugin(Capture(slot.clone()))
+            .shutdown_timeout(Duration::from_secs(seconds))
+            .boot()
+            .await
+            .unwrap();
+        app.shutdown().await.unwrap();
+        let stop = slot.get().unwrap();
+        assert!(!stop.remaining().is_zero());
+        for _ in 0..32 {
+            let release = Duration::from_millis(rng.range(0, 5000) as u64);
+            let available = || {
+                let left = stop.remaining();
+                left - (left / 4).min(Duration::from_secs(1))
+            };
+            let upper = available().min(Duration::from_millis(2250));
+            let budget = close_budget(stop, release);
+            let lower = available()
+                .min(release + Duration::from_millis(250))
+                .min(Duration::from_millis(2250));
+            assert!(
+                (lower..=upper).contains(&budget),
+                "{seconds}s {release:?} -> {budget:?} expected {lower:?}..={upper:?}"
+            );
+        }
+    }
+}

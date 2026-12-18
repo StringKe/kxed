@@ -99,3 +99,46 @@ async fn surrender_with_deadline_returns_when_deadline_elapses() {
     .await;
     assert!(started.elapsed() < MAX_ELAPSED);
 }
+
+#[tokio::test]
+async fn cancelled_round_releases_capacity_before_surrender() {
+    use crate::proptest_support::Rng;
+    use std::cell::Cell;
+    use tokio::sync::{Notify, Semaphore};
+
+    let mut rng = Rng::new(0x7a34_c568);
+    for _ in 0..48 {
+        let capacity = rng.range(1, 8);
+        let held = rng.range(1, capacity) as u32;
+        let cancel_after = rng.range(0, 6);
+        let pool = Semaphore::new(capacity);
+        let wake = Arc::new(Notify::new());
+        let cancel = Notify::new();
+        let completed = Cell::new(0);
+        let surrendered = Cell::new(0);
+        super::run_relay_loop(
+            test_policy().poll_interval,
+            Arc::clone(&wake),
+            cancel.notified(),
+            || async {
+                let _lease = pool.acquire_many(held).await.unwrap();
+                if completed.get() == cancel_after {
+                    cancel.notify_one();
+                    std::future::pending::<()>().await;
+                }
+                completed.set(completed.get() + 1);
+                wake.notify_one();
+            },
+            || async {
+                let _all = pool
+                    .try_acquire_many(capacity as u32)
+                    .unwrap_or_else(|err| {
+                        panic!("capacity={capacity} held={held} after={cancel_after}: {err}")
+                    });
+                surrendered.set(surrendered.get() + 1);
+            },
+        )
+        .await;
+        assert_eq!((completed.get(), surrendered.get()), (cancel_after, 1));
+    }
+}

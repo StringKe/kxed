@@ -349,12 +349,14 @@ async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
     assert_eq!(hub.manifests().len(), 1);
     assert_eq!(hub.manifests()[0].app_slug, "gw-isobay");
 
-    // 2. 同一对端 gw-isobay 尝试代注册 gw-hub 或 gw-attr 必须被拒绝且绝不落库。
-    for forged_slug in ["gw-hub", "gw-attr"] {
+    let mut rng = crate::proptest_support::Rng::new(0x8bf4_f3e2);
+    let mut mismatches = vec!["gw-hub".to_owned(), "gw-attr".to_owned()];
+    mismatches.extend((0..12).map(|_| format!("gw-isobay-{}", rng.ident(1, 12))));
+    for forged_slug in mismatches {
         let forged_authz =
             Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
         let forged_spoke =
-            AuthSyncSpoke::new(make_manifest(forged_slug), forged_authz).with_hub_peer("gw-hub");
+            AuthSyncSpoke::new(make_manifest(&forged_slug), forged_authz).with_hub_peer("gw-hub");
         forged_spoke.attach_mesh(isobay_mesh.clone());
         let err = forged_spoke
             .register_manifest_via_mesh()

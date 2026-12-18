@@ -196,3 +196,76 @@ fn proptest_otp_locked_and_expired_preserve_cooldown_state_machine() {
         }
     });
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn otp_conflicting_store_decisions_never_overwrite_the_newer_record() {
+    use crate::auth::otp::{
+        CacheOtpStore, OtpRecord, OtpStore, OtpStoreDecision, OtpStoreMutation,
+    };
+    use crate::cache::Cache;
+    use crate::proptest_support::Rng;
+
+    let mut running = boot_with_cache().await;
+    let cache = running.require_state::<Cache>().unwrap();
+    let store = CacheOtpStore::new(cache.clone(), "test:otp:conflict");
+    let other = CacheOtpStore::new(cache, "test:otp:conflict");
+    let ttl = Duration::from_secs(60);
+    let mut rng = Rng::new(0x8e16_2408);
+    for index in 0..48 {
+        let key = format!("case-{index}-{}", rng.ident(1, 8));
+        let at = kxed_utils::time::now_unix_ms_i64();
+        let original = OtpRecord {
+            purpose: "test".into(),
+            target: key.clone(),
+            code_hash: "0".repeat(64),
+            salt: "1".repeat(32),
+            case_insensitive: false,
+            attempts: rng.range(0, 3) as u32,
+            max_attempts: 5,
+            metadata: None,
+            issued_at_ms: at,
+            expires_at_ms: at + 60_000,
+            cooldown_until_ms: at,
+        };
+        store.save(&key, original.clone(), ttl).await.unwrap();
+        let mut updated = original.clone();
+        updated.metadata = Some(serde_json::json!(rng.ident(2, 24)));
+        let winner = rng.bool().then_some(updated);
+        let delete = rng.bool();
+        let result = store
+            .transact(
+                &key,
+                Box::new(|current| {
+                    assert_eq!(current.as_ref(), Some(&original));
+                    tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(async {
+                            match &winner {
+                                Some(record) => {
+                                    other.save(&key, record.clone(), ttl).await.unwrap()
+                                }
+                                None => other.delete(&key).await.unwrap(),
+                            }
+                        })
+                    });
+                    let mutation = if delete {
+                        OtpStoreMutation::Delete
+                    } else {
+                        let mut record = original.clone();
+                        record.attempts += 1;
+                        OtpStoreMutation::Save { record, ttl }
+                    };
+                    OtpStoreDecision {
+                        mutation,
+                        outcome: Ok(current),
+                    }
+                }),
+            )
+            .await;
+        assert!(
+            matches!(result, Err(OtpError::Busy)),
+            "{key}, delete={delete}"
+        );
+        assert_eq!(store.load(&key).await.unwrap(), winner);
+    }
+    running.shutdown().await.unwrap();
+}

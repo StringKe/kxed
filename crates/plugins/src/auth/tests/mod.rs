@@ -1,3 +1,5 @@
+#[cfg(all(feature = "auth-sql", feature = "seaorm-sqlite"))]
+mod audit_command;
 mod claims;
 mod config;
 mod crypto;

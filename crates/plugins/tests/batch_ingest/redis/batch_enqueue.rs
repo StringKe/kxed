@@ -72,12 +72,19 @@ impl BatchSink<OrderEvent> for GatedOrderSink {
 #[tokio::test]
 async fn enqueue_batch_writes_multiple_records_in_single_atomic_call_without_trimming_on_overflow()
 {
+    for used in 1..=6 {
+        for free in 0..=3 {
+            check_batch_capacity(used, free).await;
+        }
+    }
+}
+
+async fn check_batch_capacity(used: usize, free: usize) {
     let transport = Arc::new(SimulatedRedisStream::default());
     let sink = OrderSink::default();
     let mut cfg = batch_redis_config();
-    cfg.redis_stream_max_len = 5;
+    cfg.redis_stream_max_len = used + free;
     cfg.backpressure = BackpressurePolicy::Reject;
-
     let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
     let pipeline = RedisStreamPipeline::spawn_with_transport(
         cfg,
@@ -87,58 +94,53 @@ async fn enqueue_batch_writes_multiple_records_in_single_atomic_call_without_tri
         AppCtx::new(AppState::default()),
     )
     .unwrap();
-
-    let first_batch: Vec<OrderEvent> = (1..=4)
-        .map(|id| OrderEvent {
-            id,
-            poisoned: false,
-        })
-        .collect();
+    let batch = |start: usize, len: usize| {
+        (start..start + len)
+            .map(|id| OrderEvent {
+                id: id as u64,
+                poisoned: false,
+            })
+            .collect()
+    };
     pipeline
-        .enqueue_batch(first_batch, None, None)
+        .enqueue_batch(batch(1, used), None, None)
         .await
         .unwrap();
+    assert_eq!(transport.stream_len(), used);
     assert_eq!(transport.batch_add_calls(), 1);
-    assert_eq!(transport.single_add_calls(), 0);
-    assert_eq!(transport.stream_len(), 4);
 
-    // 4 + 2 > 5，整批应原子拒绝，不得写入半批或裁掉头部未消费记录。
-    let overflow_batch = vec![
-        OrderEvent {
-            id: 5,
-            poisoned: false,
-        },
-        OrderEvent {
-            id: 6,
-            poisoned: false,
-        },
-    ];
     let err = pipeline
-        .enqueue_batch(overflow_batch, None, None)
+        .enqueue_batch(batch(100, free + 1), None, None)
         .await
         .unwrap_err();
-    assert!(matches!(
-        err,
-        BatchIngestError::Overloaded {
-            buffered_items: 4,
-            ..
-        }
-    ));
+    assert!(
+        matches!(err, BatchIngestError::Overloaded { buffered_items, .. } if buffered_items == used)
+    );
+    assert_eq!(transport.stream_len(), used);
     assert_eq!(transport.batch_add_calls(), 2);
-    assert_eq!(transport.stream_len(), 4);
 
-    let deadline = Instant::now() + EVENT_LIMIT;
-    while transport.acked_count() < 4 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    pipeline
+        .enqueue_batch(batch(used + 1, free), None, None)
+        .await
+        .unwrap();
+    assert_eq!(transport.batch_add_calls(), 2 + usize::from(free != 0));
+    assert_eq!(transport.single_add_calls(), 0);
+    assert_eq!(transport.stream_len(), used + free);
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while transport.acked_count() < used + free {
+            pipeline.flush().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
     pipeline
         .drain_by(Instant::now() + EVENT_LIMIT)
         .await
         .unwrap();
-
+    assert_eq!(transport.acked_count(), used + free);
     let mut flushed = sink.flushed.lock().clone();
     flushed.sort_unstable();
-    assert_eq!(flushed, vec![1, 2, 3, 4]);
+    assert_eq!(flushed, (1..=(used + free) as u64).collect::<Vec<_>>());
 }
 
 #[tokio::test]

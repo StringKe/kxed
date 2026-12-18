@@ -94,3 +94,35 @@ async fn a_credential_resolves_to_the_record_identity_until_it_is_revoked() {
         .await;
     assert_eq!(revoked.unwrap_err().status(), StatusCode::UNAUTHORIZED);
 }
+
+#[test]
+fn stored_identity_keeps_absolute_expiry_across_activity_updates() {
+    use crate::auth::AuthKind;
+    use crate::proptest_support::run_cases;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    run_cases(128, 0x6d88_a976, |rng, seed| {
+        let issued = rng.next_u64() % 4_000_000_000;
+        let lifetime = rng.range(2, 2_592_000) as u64;
+        let mut record =
+            super::store::record('a', &rng.ident(1, 16), issued as i64, lifetime as i64);
+        if rng.bool() {
+            let tenant = rng.ident(1, 12);
+            record.principal = record.principal.with_tenant(&tenant);
+            record.info.tenant = Some(tenant);
+        }
+        let until = UNIX_EPOCH + Duration::from_secs(issued + lifetime);
+        for kind in [AuthKind::Session, AuthKind::Token] {
+            record.info.kind = kind;
+            for now in [issued, issued + 1, issued + lifetime - 1] {
+                record.info.last_seen_at = now as i64;
+                let id = record.identity().unwrap();
+                assert_eq!(id.expires_at(), Some(until), "seed={seed} kind={kind:?}");
+                assert_eq!(id.tenant(), record.info.tenant.as_deref());
+                assert_eq!(id.auth_session(), Some(record.info.id.as_str()));
+                assert!(record.is_active(now as i64));
+            }
+            assert!(!record.is_active((issued + lifetime) as i64));
+        }
+    });
+}

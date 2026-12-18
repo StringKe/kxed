@@ -332,3 +332,104 @@ async fn sqlite_inbox_tx_rollback_on_business_failure_allows_clean_retry() {
     assert_eq!(dup, InboxOutcome::DuplicateSkipped);
     assert_eq!(count_rows(&db, "biz_writes").await, 1);
 }
+
+#[tokio::test]
+async fn inbox_retries_preserve_the_watermark_and_business_rows_per_group() {
+    use super::{DomainEventDispatcher, DomainEventError};
+    use crate::proptest_support::Rng;
+    use std::collections::HashMap;
+
+    let (db, _dir) = sqlite_concurrent_db().await;
+    let store = Arc::new(SqlDomainEventStore::new(db.clone()));
+    let mut subs = SubscriptionRegistry::new();
+    let abort = Arc::new(AtomicBool::new(false));
+    let groups = ["billing", "stock"];
+    for group in groups {
+        let fail = abort.clone();
+        subs.subscribe_versioned_in_tx::<OrderCreated, _, _>(
+            group,
+            |order, env| Some(VersionedKey {
+                entity_key: order.order_id.clone(),
+                schema_version: env.schema_version,
+                source_updated_at_ms: env.source_updated_at_ms,
+                force_override: env.force_override,
+            }),
+            move |tx, order, env| {
+                let stop = fail.load(Ordering::Relaxed);
+                Box::pin(async move {
+                    tx.execute_raw(Statement::from_sql_and_values(
+                        tx.get_database_backend(),
+                        "INSERT INTO biz_writes (event_id, entity_key, amount_cents) VALUES (?, ?, ?)",
+                        [env.event_id.into(), order.order_id.into(), order.amount_cents.into()],
+                    )).await.map_err(|err| AppErr::internal(err.to_string()))?;
+                    if stop { return Err(AppErr::internal("retry after business write")); }
+                    Ok(())
+                })
+            },
+        );
+    }
+    let consumer = DomainEventDispatcher::new(store.clone(), Arc::new(subs));
+    let offline = DomainEventDispatcher::new(store.clone(), Arc::new(SubscriptionRegistry::new()));
+    let mut model = HashMap::new();
+    let mut writes = 0;
+    let mut rng = Rng::new(0x39ff_4947);
+    for index in 0..32 {
+        let key = *rng.choose(&["order-a", "order-b", "order-c"]);
+        let version = (rng.range(1, 3) as u32, rng.range(1, 5) as i64);
+        let force = rng.usize(5) == 0;
+        let mut env = make_order_envelope(
+            &format!("evt-{index}"),
+            key,
+            index,
+            version.0,
+            version.1,
+            force,
+        );
+        for group in groups {
+            env.target_consumer_group = Some(group.to_owned());
+            assert!(matches!(offline.dispatch(env.clone()).await,
+                Err(DomainEventError::ConsumerGroupNotFound { consumer_group, .. }) if consumer_group == group));
+            let old = model.get(&(group, key)).copied();
+            let expected = if !force && old.is_some_and(|prev| version < prev) {
+                InboxOutcome::StaleIgnored
+            } else {
+                abort.store(true, Ordering::Relaxed);
+                assert!(matches!(
+                    consumer.dispatch(env.clone()).await,
+                    Err(DomainEventError::Handler { .. })
+                ));
+                abort.store(false, Ordering::Relaxed);
+                assert_eq!(count_rows(&db, "biz_writes").await, writes);
+                let mark = store.get_watermark(group, key).await.unwrap();
+                assert_eq!(
+                    mark.map(|v| (v.schema_version, v.source_updated_at_ms)),
+                    old
+                );
+                assert!(!store
+                    .has_inbox_event(group, &env.source_service, &env.event_id)
+                    .await
+                    .unwrap());
+                model.insert((group, key), version);
+                writes += 1;
+                InboxOutcome::Processed
+            };
+            assert_eq!(
+                consumer.dispatch(env.clone()).await.unwrap(),
+                [expected],
+                "{env:?}"
+            );
+            for source in [&consumer, &offline] {
+                assert_eq!(
+                    source.dispatch(env.clone()).await.unwrap(),
+                    [InboxOutcome::DuplicateSkipped]
+                );
+            }
+            assert_eq!(count_rows(&db, "biz_writes").await, writes);
+            let mark = store.get_watermark(group, key).await.unwrap().unwrap();
+            assert_eq!(
+                (mark.schema_version, mark.source_updated_at_ms),
+                model[&(group, key)]
+            );
+        }
+    }
+}

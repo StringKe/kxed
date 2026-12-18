@@ -132,52 +132,51 @@ async fn hub_swap_to_empty_store_auto_reregisters_manifest_on_sync_once() {
 #[tokio::test]
 async fn hub_swap_reregistration_is_idempotent_under_concurrent_triggers() {
     let reg = multi_role_registry();
-    let (hub_a, _, _) = empty_sql_hub(&reg).await;
-    let (hub_b, _, auth_b) = empty_sql_hub(&reg).await;
+    let store = Arc::new(MemoryEntityStore::new());
+    let authz = Arc::new(CedarAuthorizer::build(&reg, "", store.clone()).unwrap());
+    let spoke =
+        Arc::new(AuthSyncSpoke::new(manifest_with_roles("gw-game"), authz).with_hub_peer("gw-hub"));
+    let mut rng = crate::proptest_support::Rng::new(0x8389_3869);
+    for generation in 0..8 {
+        let (hub, hub_store, authority) = empty_sql_hub(&reg).await;
+        let register_count = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&register_count);
+        hub.on_manifest_updated(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        let ((hub_mesh, handlers), (spoke_mesh, _)) = test_mesh_loopback_pair("gw-hub", "gw-game");
+        hub.attach_mesh(hub_mesh);
+        AuthSyncHub::install_mesh_handlers(&hub, &handlers);
+        spoke.attach_mesh(spoke_mesh);
+        if generation == 0 {
+            spoke.ensure_manifest_registered_via_mesh().await.unwrap();
+        }
 
-    let spoke_authz =
-        Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
-    let spoke = Arc::new(
-        AuthSyncSpoke::new(manifest_with_roles("gw-game"), spoke_authz).with_hub_peer("gw-hub"),
-    );
+        let mut handles = Vec::new();
+        for _ in 0..rng.range(2, 10) {
+            let s = Arc::clone(&spoke);
+            handles.push(tokio::spawn(async move {
+                s.sync_once_via_mesh().await.unwrap();
+                if generation % 2 == 0 {
+                    s.ensure_manifest_registered_via_mesh().await.unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.await.unwrap();
+        }
 
-    let ((hub_a_mesh, hub_a_reg), (spoke_mesh_a, _)) = test_mesh_loopback_pair("gw-hub", "gw-game");
-    hub_a.attach_mesh(hub_a_mesh);
-    AuthSyncHub::install_mesh_handlers(&hub_a, &hub_a_reg);
-    spoke.attach_mesh(spoke_mesh_a);
-    spoke.ensure_manifest_registered_via_mesh().await.unwrap();
-    spoke.sync_once_via_mesh().await.unwrap();
-
-    // 切换到空 Hub B 并统计注册次数。
-    let register_count = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&register_count);
-    hub_b.on_manifest_updated(move |_| {
-        counter.fetch_add(1, Ordering::SeqCst);
-    });
-    let ((hub_b_mesh, hub_b_reg), (spoke_mesh_b, _)) = test_mesh_loopback_pair("gw-hub", "gw-game");
-    hub_b.attach_mesh(hub_b_mesh);
-    AuthSyncHub::install_mesh_handlers(&hub_b, &hub_b_reg);
-    spoke.attach_mesh(spoke_mesh_b);
-
-    // 8 个并发调用同时发现切换并尝试恢复，只应向 Hub B 注册一次。
-    let mut handles = Vec::new();
-    for _ in 0..8 {
-        let s = Arc::clone(&spoke);
-        handles.push(tokio::spawn(async move {
-            s.sync_once_via_mesh().await.unwrap();
-            let _ = s.ensure_manifest_registered_via_mesh().await.unwrap();
-        }));
+        assert_eq!(register_count.load(Ordering::SeqCst), 1, "hub={generation}");
+        assert_eq!(spoke.registered_authority_id(), Some(authority));
+        assert_eq!(hub.manifests().len(), 1);
+        let expected = hub_store.list_entities_by_type("AppRole").await.unwrap();
+        assert_eq!(expected.len(), 2);
+        let found = store.list_entities_by_type("AppRole").await.unwrap();
+        assert_eq!(found.len(), 2);
+        for role in expected {
+            assert!(found.iter().any(|row| row.uid == role.uid));
+        }
     }
-    for h in handles {
-        h.await.unwrap();
-    }
-
-    assert_eq!(register_count.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        spoke.registered_authority_id().as_deref(),
-        Some(auth_b.as_str())
-    );
-    assert_eq!(hub_b.manifests().len(), 1);
 }
 
 #[tokio::test]

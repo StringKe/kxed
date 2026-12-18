@@ -3,6 +3,7 @@ mod device;
 mod edge_and_plugin;
 mod oauth21;
 mod oidc;
+mod passthrough;
 mod resource;
 mod revocation_and_reauth;
 mod signing_key_b64;

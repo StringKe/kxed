@@ -1,3 +1,4 @@
+mod config;
 mod history_query;
 mod inbox_replay;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]

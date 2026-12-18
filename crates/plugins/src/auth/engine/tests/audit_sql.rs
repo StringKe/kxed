@@ -294,3 +294,54 @@ async fn sql_authz_audit_sink_persists_context_metadata_via_app() {
     let raw: serde_json::Value = serde_json::from_str(&rows[0].changes_json).unwrap();
     assert_eq!(raw["metadata"]["via_app"], serde_json::json!("gw-tg"));
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn audit_limits_select_the_suffix_of_each_interleaved_kind() {
+    use crate::proptest_support::Rng;
+    use crate::seaorm::audit::history::{AuditLogStore, LogLine, SqlAuditLogStore};
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let sink = SqlAuthzAuditSink::new(db.clone());
+    sink.ensure_schema().await.unwrap();
+    let log = SqlAuditLogStore::with_default_tables(db);
+    let kinds = ["authz_change", "authz_decision", "auth"];
+    let actor = Actor::new("AdminUser", "root").unwrap();
+    let mut rng = Rng::new(0x45bf_692a);
+    let mut events = Vec::new();
+    for index in 0..64 {
+        let kind = *rng.choose(&kinds);
+        let id = index.to_string();
+        log.write(LogLine {
+            kind,
+            subject: "record",
+            subject_id: &id,
+            tenant_id: "",
+            action: "view",
+            changes: serde_json::json!({}),
+            actor: &actor,
+        })
+        .await
+        .unwrap();
+        events.push((kind, id));
+    }
+    for kind in kinds {
+        let matching = events
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, id)| id.as_str())
+            .collect::<Vec<_>>();
+        for limit in 0..=matching.len() + 1 {
+            let found = sink.query_by_kind(kind, limit as u64).await.unwrap();
+            let ids = found
+                .iter()
+                .map(|row| row.subject_id.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                ids,
+                matching[matching.len().saturating_sub(limit)..],
+                "{kind}: {limit}"
+            );
+        }
+    }
+}

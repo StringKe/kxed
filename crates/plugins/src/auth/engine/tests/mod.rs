@@ -5,6 +5,7 @@ mod delegation;
 mod entity_store;
 mod entity_store_admin;
 mod entity_store_sql;
+mod filter_nullable;
 mod filter_sqlite;
 mod guardrails;
 mod hotpath_perf;

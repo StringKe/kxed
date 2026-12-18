@@ -130,16 +130,24 @@ async fn new_hub_accepts_old_spoke_single_frame_register_and_serves_json_delta()
     assert!(roles.iter().any(|r| r.uid.id() == "gw-okcall:agent"));
 
     // 3. 伪造其他应用 app_slug 仍必须被拒绝。
+    let mut rng = crate::proptest_support::Rng::new(0x8bf4_f3e2);
     let mut forged = old_manifest;
-    forged.app_slug = "gw-game".to_owned();
-    let err = old_spoke_mesh
-        .peer("gw-hub")
-        .call::<_, OldAckV2>(MESH_METHOD_REGISTER_MANIFEST, &forged)
-        .await
-        .expect_err("forged legacy manifest must be rejected");
-    assert!(
-        err.to_string().contains("mesh_manifest_peer_mismatch"),
-        "unexpected error: {err}"
+    for _ in 0..12 {
+        forged.app_slug = format!("gw-other-{}", rng.ident(1, 14));
+        let err = old_spoke_mesh
+            .peer("gw-hub")
+            .call::<_, OldAckV2>(MESH_METHOD_REGISTER_MANIFEST, &forged)
+            .await
+            .expect_err("mismatched legacy manifest must be rejected");
+        assert!(
+            err.to_string().contains("mesh_manifest_peer_mismatch"),
+            "{err}"
+        );
+    }
+    assert_eq!(hub.load_persisted_manifests().await.unwrap(), persisted);
+    assert_eq!(
+        hub_store.list_entities_by_type("AppRole").await.unwrap(),
+        roles
     );
 
     // 4. 新 Hub 导出的 JSON 快照（含新模板字段）可被旧版 Spoke 无损反序列化，不破坏存量授权。
@@ -239,4 +247,69 @@ async fn new_spoke_falls_back_to_single_frame_call_when_hub_is_old() {
     assert_eq!(ack_v1.revision, 7);
     assert!(ack_v1.authority_id.is_none());
     assert!(spoke_v1.is_manifest_registered());
+}
+
+#[tokio::test]
+async fn stream_errors_do_not_trigger_legacy_manifest_registration() {
+    use crate::auth::sync::RegisterManifestOpen;
+    use crate::proptest_support::Rng;
+    use kxed_core::AppErr;
+
+    let registry = multi_site_registry();
+    let mut rng = Rng::new(0x975f_bede);
+    for index in 0..16 {
+        let slug = format!("gw-{}", rng.ident(2, 12));
+        let revision = rng.range(1, 500) as u64;
+        let legacy = index % 2 == 0;
+        let ((_hub, handlers), (mesh, _)) = test_mesh_loopback_pair("gw-hub", &slug);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        handlers.register_call(
+            MESH_METHOD_REGISTER_MANIFEST,
+            move |caller, req: OldManifest| {
+                seen.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    assert_eq!(req.app_slug, caller.peer_slug);
+                    Ok(OldAckV1 {
+                        accepted: true,
+                        revision,
+                    })
+                }
+            },
+        );
+        if !legacy {
+            let code = format!("registration_{}", rng.ident(1, 12));
+            handlers.register_stream(
+                MESH_METHOD_REGISTER_MANIFEST,
+                move |_, _: RegisterManifestOpen, _| {
+                    let code = code.clone();
+                    async move { Err(AppErr::internal("registration declined").with_code(code)) }
+                },
+            );
+        }
+        let authz = Arc::new(
+            CedarAuthorizer::build(&registry, "", Arc::new(MemoryEntityStore::new())).unwrap(),
+        );
+        let manifest = AppAuthzManifest {
+            app_slug: slug,
+            build_version: "1.0.0".into(),
+            schema_fragment: SchemaFragment::new(None),
+            action_ids: vec![],
+            display_name: None,
+            admin_url: None,
+            role_templates: vec![],
+        };
+        let spoke = AuthSyncSpoke::new(manifest, authz).with_hub_peer("gw-hub");
+        spoke.attach_mesh(mesh);
+        let result = spoke.register_manifest_via_mesh().await;
+        if legacy {
+            assert_eq!(result.unwrap().revision, revision);
+        } else {
+            assert!(result.is_err());
+        }
+        let status = spoke.manifest_status();
+        assert_eq!(status.registered, legacy);
+        assert_eq!(status.consecutive_failures, u32::from(!legacy));
+        assert_eq!(calls.load(Ordering::Relaxed), usize::from(legacy));
+    }
 }

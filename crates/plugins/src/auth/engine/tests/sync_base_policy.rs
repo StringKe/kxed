@@ -132,3 +132,150 @@ async fn a_full_hub_snapshot_keeps_the_spoke_local_policies() {
         "the local policy survives the full snapshot"
     );
 }
+
+#[tokio::test]
+async fn changing_hubs_and_rejected_snapshots_preserve_local_and_authoritative_permissions() {
+    use crate::proptest_support::Rng;
+
+    let (authz, store, spoke) = spoke();
+    let alice = view(&EntityUid::new("AdminUser", "alice").unwrap());
+    let carol = view(&EntityUid::new("AdminUser", "carol").unwrap());
+    let mut rng = Rng::new(0x53e3_89e3);
+    let mut authority = "hub-a";
+    let mut revision = 1;
+    let mut granted = true;
+    let mut initial = full_snapshot("initial");
+    initial.authority_id = Some(authority.to_owned());
+    spoke.apply_delta(&initial).await.unwrap();
+
+    for step in 0..48 {
+        let next = *rng.choose(&["hub-a", "hub-b", "hub-c"]);
+        let incoming = *rng.choose(&[1, revision, revision + 1, revision + 3]);
+        let switched = authority != next;
+        let mut delta = full_snapshot(&format!("role-{step}"));
+        delta.authority_id = Some(next.to_owned());
+        delta.revision = incoming;
+        delta.policies[0].revision = incoming;
+
+        if switched {
+            delta.is_full = false;
+            assert!(spoke.apply_delta(&delta).await.is_err(), "step={step}");
+            delta.is_full = true;
+        }
+        if switched || incoming > revision {
+            let mut broken = delta.clone();
+            broken.policies[0].source = LOCAL_POLICY.to_owned();
+            assert!(spoke.apply_delta(&broken).await.is_err(), "step={step}");
+            assert_eq!(
+                store.authoritative_state().await.unwrap(),
+                (Some(authority.into()), revision)
+            );
+            assert_eq!(authz.inspect(&alice).await.unwrap().is_allowed(), granted);
+            assert!(authz.inspect(&carol).await.unwrap().is_allowed());
+        }
+        let permit = rng.bool();
+        if !permit {
+            delta.policies.clear();
+        }
+        spoke.apply_delta(&delta).await.unwrap();
+        if switched || incoming > revision {
+            (authority, revision, granted) = (next, incoming, permit);
+        }
+        let expected = (Some(authority.to_owned()), revision);
+        assert_eq!(
+            store.authoritative_state().await.unwrap(),
+            expected,
+            "step={step}"
+        );
+        assert_eq!(
+            (authz.authority_id(), authz.revision()),
+            expected,
+            "step={step}"
+        );
+        assert_eq!(
+            authz.inspect(&alice).await.unwrap().is_allowed(),
+            granted,
+            "step={step}"
+        );
+        assert!(
+            authz.inspect(&carol).await.unwrap().is_allowed(),
+            "step={step}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn chunked_snapshots_publish_only_after_the_declared_length_is_received() {
+    use crate::auth::engine::StoreDelta;
+    use crate::auth::sync::{AuthSyncHub, PullDeltaRequest, MESH_METHOD_PULL_DELTA};
+    use crate::mesh::{plugin::test_mesh_loopback_pair, DEFAULT_MAX_FRAME_BYTES};
+    use crate::proptest_support::Rng;
+    use kxed_core::AppErr;
+
+    let mut rng = Rng::new(0xbd3d_cbc2);
+    for index in 0..8 {
+        let (authz, store, spoke) = spoke();
+        let alice = EntityUid::new("AdminUser", "alice").unwrap();
+        let source = Arc::new(MemoryEntityStore::new());
+        let hub = Arc::new(AuthSyncHub::new(Arc::new(
+            CedarAuthorizer::build(&build_record_registry(), "", source.clone()).unwrap(),
+        )));
+        let mut full = full_snapshot("reader");
+        let size = DEFAULT_MAX_FRAME_BYTES * rng.range(1, 3) + rng.range(0, 256);
+        let label = "条目".repeat(size / "条目".len() + 1);
+        full.entities[0] = user(&alice).with_metadata_field("label", label.clone());
+        source.apply_delta(&StoreDelta::from(&full)).await.unwrap();
+        let wire = serde_json::to_vec(&hub.export_delta(0).await.unwrap()).unwrap();
+        assert!(wire.len() > DEFAULT_MAX_FRAME_BYTES);
+
+        let ((_peer, handlers), (mesh, _)) = test_mesh_loopback_pair("hub", "gw-spoke");
+        let offset = rng.range(1, 2048);
+        let expected = if index % 2 == 0 {
+            wire.len() - offset
+        } else {
+            wire.len() + offset
+        };
+        let chunk_size = rng.range(2048, 8192);
+        handlers.register_stream(
+            MESH_METHOD_PULL_DELTA,
+            move |_, _: PullDeltaRequest, stream| {
+                let bytes = wire.clone();
+                async move {
+                    stream
+                        .send(&(expected as u64))
+                        .await
+                        .map_err(|e| AppErr::internal(e.to_string()))?;
+                    for chunk in bytes.chunks(chunk_size) {
+                        stream
+                            .send_bytes(chunk.to_vec())
+                            .await
+                            .map_err(|e| AppErr::internal(e.to_string()))?;
+                    }
+                    stream.close().map_err(|e| AppErr::internal(e.to_string()))
+                }
+            },
+        );
+        spoke.attach_mesh(mesh);
+        let err = spoke.sync_once_via_mesh().await.unwrap_err();
+        assert!(
+            err.to_string().contains(&format!("expected {expected}")),
+            "{err}"
+        );
+        assert_eq!(store.authoritative_revision().await.unwrap(), 0);
+        assert!(store
+            .list_entities_by_type("AdminUser")
+            .await
+            .unwrap()
+            .is_empty());
+
+        let ((hub_mesh, handlers), (mesh, _)) = test_mesh_loopback_pair("hub", "gw-spoke");
+        hub.attach_mesh(hub_mesh);
+        AuthSyncHub::install_mesh_handlers(&hub, &handlers);
+        spoke.attach_mesh(mesh);
+        assert!(spoke.sync_once_via_mesh().await.unwrap());
+        let users = store.list_entities_by_type("AdminUser").await.unwrap();
+        let found = users.iter().find(|row| row.uid == alice).unwrap();
+        assert_eq!(found.metadata_value()["label"], label);
+        assert!(authz.inspect(&view(&alice)).await.unwrap().is_allowed());
+    }
+}
