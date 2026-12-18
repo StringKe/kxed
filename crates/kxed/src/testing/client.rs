@@ -14,7 +14,54 @@ pub struct TestClient {
     headers: HeaderMap,
 }
 
+macro_rules! request_shortcuts {
+    () => {
+        pub fn get(&self, path: &str) -> TestRequest {
+            self.request(Method::GET, path)
+        }
+
+        pub fn post(&self, path: &str) -> TestRequest {
+            self.request(Method::POST, path)
+        }
+
+        pub fn put(&self, path: &str) -> TestRequest {
+            self.request(Method::PUT, path)
+        }
+
+        pub fn patch(&self, path: &str) -> TestRequest {
+            self.request(Method::PATCH, path)
+        }
+
+        pub fn delete(&self, path: &str) -> TestRequest {
+            self.request(Method::DELETE, path)
+        }
+
+        /// 带 `Accept: application/json` 的 GET，校验失败与错误响应因此按 JSON 返回。
+        pub fn get_json(&self, path: &str) -> TestRequest {
+            self.get(path).accept_json()
+        }
+
+        pub fn post_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
+            self.post(path).accept_json().json(body)
+        }
+
+        pub fn put_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
+            self.put(path).accept_json().json(body)
+        }
+
+        pub fn patch_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
+            self.patch(path).accept_json().json(body)
+        }
+
+        pub fn delete_json(&self, path: &str) -> TestRequest {
+            self.delete(path).accept_json()
+        }
+    };
+}
+
 impl TestClient {
+    request_shortcuts!();
+
     pub(super) fn new(client: reqwest::Client, base: String, token: Option<String>) -> Self {
         Self {
             client,
@@ -43,47 +90,6 @@ impl TestClient {
         }
         self.headers.insert(header_name, header_value);
         self
-    }
-
-    pub fn get(&self, path: &str) -> TestRequest {
-        self.request(Method::GET, path)
-    }
-
-    pub fn post(&self, path: &str) -> TestRequest {
-        self.request(Method::POST, path)
-    }
-
-    pub fn put(&self, path: &str) -> TestRequest {
-        self.request(Method::PUT, path)
-    }
-
-    pub fn patch(&self, path: &str) -> TestRequest {
-        self.request(Method::PATCH, path)
-    }
-
-    pub fn delete(&self, path: &str) -> TestRequest {
-        self.request(Method::DELETE, path)
-    }
-
-    /// 带 `Accept: application/json` 的 GET，校验失败与错误响应因此按 JSON 返回。
-    pub fn get_json(&self, path: &str) -> TestRequest {
-        self.get(path).accept_json()
-    }
-
-    pub fn post_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.post(path).accept_json().json(body)
-    }
-
-    pub fn put_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.put(path).accept_json().json(body)
-    }
-
-    pub fn patch_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.patch(path).accept_json().json(body)
-    }
-
-    pub fn delete_json(&self, path: &str) -> TestRequest {
-        self.delete(path).accept_json()
     }
 
     pub fn request(&self, method: Method, path: &str) -> TestRequest {
@@ -185,6 +191,8 @@ impl IntoFuture for TestRequest {
 }
 
 impl TestApp {
+    request_shortcuts!();
+
     /// 自带 cookie 存储的独立客户端：登录响应设置的 session cookie 在后续请求里带上，每个请求补上本应用的同源 `Origin`，注册了 SecurityPlugin 时带 cookie 的写请求因此通过同源检查；两个会话客户端互不共享 cookie。
     pub fn session_client(&self) -> TestClient {
         self.session_client_with(None)

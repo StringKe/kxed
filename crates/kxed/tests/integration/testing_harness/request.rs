@@ -8,6 +8,55 @@ use std::collections::BTreeMap;
 
 type Fields = BTreeMap<String, String>;
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn request_shortcuts_preserve_method_body_and_client_headers() {
+    async fn echo(
+        method: kxed::axum::http::Method,
+        headers: HeaderMap,
+        body: String,
+    ) -> Json<Value> {
+        Json(json!({
+            "method": method.as_str(),
+            "json": headers.get("accept").is_some_and(|v| v == "application/json"),
+            "client": headers.contains_key("x-test-client"),
+            "body": body
+        }))
+    }
+
+    let app = TestApp::start(App::new().routes(|router| {
+        router.any("/echo", echo);
+    }))
+    .await
+    .unwrap();
+    let client = app.client().with_header("x-test-client", "yes");
+    let data = json!({"name":"甲"});
+    macro_rules! check {
+        ($method:literal, $plain:ident, $json:ident $(, $body:expr)?) => {
+            for (marked, plain, json) in [
+                (false, app.$plain("/echo"), app.$json("/echo" $(, $body)?)),
+                (true, client.$plain("/echo"), client.$json("/echo" $(, $body)?)),
+            ] {
+                for (request, wants_json) in [(plain, false), (json, true)] {
+                    let body = if wants_json && matches!($method, "POST" | "PUT" | "PATCH") {
+                        data.to_string()
+                    } else {
+                        String::new()
+                    };
+                    request.await.assert_success().assert_json(json!({
+                        "method": $method, "json": wants_json, "client": marked, "body": body,
+                    }));
+                }
+            }
+        };
+    }
+    check!("GET", get, get_json);
+    check!("POST", post, post_json, &data);
+    check!("PUT", put, put_json, &data);
+    check!("PATCH", patch, patch_json, &data);
+    check!("DELETE", delete, delete_json);
+    app.shutdown().await.unwrap();
+}
+
 async fn login(
     headers: HeaderMap,
     Query(query): Query<Fields>,
