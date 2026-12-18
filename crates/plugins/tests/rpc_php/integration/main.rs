@@ -1,74 +1,11 @@
-//! 用各生成器共用的样例 procedure 生成 PHP 客户端，与 `tests/generated/KxedRpc.php` 逐字节比较；gate 的 `rpc-targets` 再用 `php -l` 检查它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_PHP_BLESS=1 cargo test -p kxed-plugins --features rpc-php --test rpc_php_integration` 重写。
+//! 用各生成器共用的样例 procedure 生成 PHP 客户端，与 `tests/rpc_php/generated/KxedRpc.php` 逐字节比较；gate 的 `rpc-targets` 再用 `php -l` 检查它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_PHP_BLESS=1 cargo test --locked -p kxed-plugins --features rpc-php --test rpc_php_integration` 重写。
 
-#[allow(dead_code)]
-mod procedures {
-    include!("../../../../runtime/tests/procedure/fixtures/procedures.rs");
-}
+#[path = "../../common/rpc_fixture/mod.rs"]
+mod rpc_fixture;
 
 use kxed_plugins::rpc::codegen::php::generate;
-use kxed_runtime::procedure::description::write_or_check;
+use rpc_fixture::description;
 use serde_json::{json, Value};
-use std::path::PathBuf;
-
-fn description() -> Value {
-    let mut doc = kxed_runtime::procedure::document::describe(4, None);
-    retain_fixture_procedures(&mut doc);
-    doc
-}
-
-fn retain_fixture_procedures(doc: &mut Value) {
-    let mut refs = std::collections::BTreeSet::new();
-    if let Some(items) = doc.get_mut("procedures").and_then(Value::as_array_mut) {
-        items.retain(|item| {
-            item.get("name").and_then(Value::as_str).is_some_and(|n| {
-                n.starts_with("orders.")
-                    || matches!(
-                        n,
-                        "create_order" | "internal_sweep" | "session.current" | "upload.begin"
-                    )
-            })
-        });
-        for item in items.iter() {
-            collect_refs(item, &mut refs);
-        }
-    }
-    if let Some(schemas) = doc.get_mut("schemas").and_then(Value::as_object_mut) {
-        loop {
-            let before = refs.len();
-            let current: Vec<String> = refs.iter().cloned().collect();
-            for name in current {
-                if let Some(schema) = schemas.get(&name) {
-                    collect_refs(schema, &mut refs);
-                }
-            }
-            if refs.len() == before {
-                break;
-            }
-        }
-        schemas.retain(|name, _| refs.contains(name));
-    }
-}
-
-fn collect_refs(value: &Value, out: &mut std::collections::BTreeSet<String>) {
-    match value {
-        Value::Object(map) => {
-            if let Some(target) = map.get("$ref").and_then(Value::as_str) {
-                if let Some(name) = target.strip_prefix("#/components/schemas/") {
-                    out.insert(name.to_owned());
-                }
-            }
-            for child in map.values() {
-                collect_refs(child, out);
-            }
-        }
-        Value::Array(items) => {
-            for child in items {
-                collect_refs(child, out);
-            }
-        }
-        _ => {}
-    }
-}
 
 fn source() -> String {
     generate(&description(), Some("Kxed\\Sample"), "KxedRpc").unwrap()
@@ -76,46 +13,16 @@ fn source() -> String {
 
 #[test]
 fn the_generated_client_matches_the_committed_golden_file() {
-    let source = source();
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/rpc_php/generated/KxedRpc.php");
-    if std::env::var_os("KXED_TEST_RPC_PHP_BLESS").is_some() {
-        std::fs::write(&path, &source).unwrap();
-    }
-    let committed = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        committed == source,
-        "{} is stale; rerun with KXED_TEST_RPC_PHP_BLESS=1 and review the diff",
-        path.display()
+    rpc_fixture::assert_golden(
+        &source(),
+        "tests/rpc_php/generated/KxedRpc.php",
+        "KXED_TEST_RPC_PHP_BLESS",
     );
 }
 
 #[test]
 fn check_passes_on_the_generated_file_and_fails_once_it_drifts() {
-    let source = source();
-    let directory = std::env::temp_dir().join(format!("kxed-rpc-php-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let out = directory.join("KxedRpc.php");
-    assert!(!write_or_check(&out, &source, false, "rpc php")
-        .unwrap()
-        .is_failed());
-    assert!(!write_or_check(&out, &source, true, "rpc php")
-        .unwrap()
-        .is_failed());
-    let drifted = source.replace("API_VERSION = 4", "API_VERSION = 3");
-    std::fs::write(&out, &drifted).unwrap();
-    assert!(
-        write_or_check(&out, &source, true, "rpc php")
-            .unwrap()
-            .is_failed(),
-        "a drifted file fails --check"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&out).unwrap(),
-        drifted,
-        "--check never writes"
-    );
-    std::fs::remove_dir_all(&directory).unwrap();
+    rpc_fixture::assert_drift_detected(&source(), "KxedRpc.php", "rpc php");
 }
 
 #[test]
@@ -317,21 +224,16 @@ fn names_that_php_cannot_hold_are_refused() {
 
 #[test]
 fn metadata_exposes_idempotent_and_methods_forward_per_call_headers() {
-    let unit = json!({ "root": { "type": "null" }, "types": {} });
-    let doc = json!({
-        "api_version": 1,
-        "procedures": [
-            { "name": "orders.get", "kind": "query", "stream": false, "idempotent": true, "input": unit, "output": unit },
-            { "name": "orders.create", "kind": "mutation", "stream": false, "idempotent": false, "input": unit, "output": unit },
-            { "name": "orders.put", "kind": "mutation", "stream": false, "idempotent": true, "input": unit, "output": unit },
-        ],
-    });
-    let source = generate(&doc, None, "KxedRpc").unwrap();
+    let source = rpc_fixture::assert_idempotency(
+        |doc| generate(doc, None, "KxedRpc"),
+        |name, kind, stream, flag| {
+            format!(
+                "'{name}' => ['kind' => '{kind}', 'stream' => {stream}, 'idempotent' => {flag}],"
+            )
+        },
+    );
     for expected in [
         "public const PROCEDURES = [",
-        "'orders.get' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],",
-        "'orders.create' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],",
-        "'orders.put' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => true],",
         "foreach ($headers as $headerName => $headerValue)",
         "public function ordersCreate(array $headers = []): void",
         "$this->call('orders.create', null, $headers);",

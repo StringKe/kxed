@@ -1,130 +1,37 @@
-//! 用真实 procedure 与 utoipa 派生的类型生成 kxed-rpc.ts，与 `client/tests/generated/kxed-rpc.ts` 逐字节比较。
+//! 用真实 procedure 与 utoipa 派生的类型生成 kxed-rpc.ts，与 `assets/rpc-ts/client/tests/generated/kxed-rpc.ts` 逐字节比较。
 //! 那份文件同时是 TS 侧的消费者：`vp check` 按 strict 类型检查它，`vp test` 用假传输调用它。
-//! 描述有意变化时用 `KXED_TEST_RPC_TS_BLESS=1 cargo test -p kxed-plugins --features rpc-ts --test rpc_ts_integration` 重写。
+//! 描述有意变化时用 `KXED_TEST_RPC_TS_BLESS=1 cargo test --locked -p kxed-plugins --features rpc-ts --test rpc_ts_integration` 重写。
 
-/// TS、Java、PHP 生成器的 golden 共用同一批样例 procedure。
-#[allow(dead_code)]
-mod procedures {
-    include!("../../../../runtime/tests/procedure/fixtures/procedures.rs");
-}
+#[path = "../../common/rpc_fixture/mod.rs"]
+mod rpc_fixture;
 
 use kxed_plugins::rpc::codegen::ts::{
     generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions,
 };
-use kxed_runtime::procedure::description::write_or_check;
-use serde_json::{json, Value};
-use std::path::PathBuf;
+use rpc_fixture::description;
+use serde_json::json;
 
-fn golden_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/rpc-ts/client/tests/generated/kxed-rpc.ts")
-}
-
-fn description() -> Value {
-    let mut doc = kxed_runtime::procedure::document::describe(4, None);
-    retain_fixture_procedures(&mut doc);
-    doc
-}
-
-fn retain_fixture_procedures(doc: &mut Value) {
-    let mut refs = std::collections::BTreeSet::new();
-    if let Some(items) = doc.get_mut("procedures").and_then(Value::as_array_mut) {
-        items.retain(|item| {
-            item.get("name").and_then(Value::as_str).is_some_and(|n| {
-                n.starts_with("orders.")
-                    || matches!(
-                        n,
-                        "create_order" | "internal_sweep" | "session.current" | "upload.begin"
-                    )
-            })
-        });
-        for item in items.iter() {
-            collect_refs(item, &mut refs);
-        }
-    }
-    if let Some(schemas) = doc.get_mut("schemas").and_then(Value::as_object_mut) {
-        loop {
-            let before = refs.len();
-            let current: Vec<String> = refs.iter().cloned().collect();
-            for name in current {
-                if let Some(schema) = schemas.get(&name) {
-                    collect_refs(schema, &mut refs);
-                }
-            }
-            if refs.len() == before {
-                break;
-            }
-        }
-        schemas.retain(|name, _| refs.contains(name));
-    }
-}
-
-fn collect_refs(value: &Value, out: &mut std::collections::BTreeSet<String>) {
-    match value {
-        Value::Object(map) => {
-            if let Some(target) = map.get("$ref").and_then(Value::as_str) {
-                if let Some(name) = target.strip_prefix("#/components/schemas/") {
-                    out.insert(name.to_owned());
-                }
-            }
-            for child in map.values() {
-                collect_refs(child, out);
-            }
-        }
-        Value::Array(items) => {
-            for child in items {
-                collect_refs(child, out);
-            }
-        }
-        _ => {}
-    }
+fn source() -> String {
+    generate(&description(), None, RpcTarget::Web).unwrap()
 }
 
 #[test]
 fn the_generated_client_matches_the_committed_golden_file() {
-    let source = generate(&description(), None, RpcTarget::Web).unwrap();
-    let path = golden_path();
-    if std::env::var_os("KXED_TEST_RPC_TS_BLESS").is_some() {
-        std::fs::write(&path, &source).unwrap();
-    }
-    let committed = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        committed == source,
-        "{} is stale; rerun with KXED_TEST_RPC_TS_BLESS=1 and review the diff",
-        path.display()
+    rpc_fixture::assert_golden(
+        &source(),
+        "assets/rpc-ts/client/tests/generated/kxed-rpc.ts",
+        "KXED_TEST_RPC_TS_BLESS",
     );
 }
 
 #[test]
 fn check_passes_on_the_golden_file_and_fails_once_it_drifts() {
-    let source = generate(&description(), None, RpcTarget::Web).unwrap();
-    let directory = std::env::temp_dir().join(format!("kxed-rpc-ts-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let out = directory.join("kxed-rpc.ts");
-    assert!(!write_or_check(&out, &source, false, "rpc ts")
-        .unwrap()
-        .is_failed());
-    assert!(!write_or_check(&out, &source, true, "rpc ts")
-        .unwrap()
-        .is_failed());
-    std::fs::write(&out, source.replace("API_VERSION = 4", "API_VERSION = 3")).unwrap();
-    assert!(
-        write_or_check(&out, &source, true, "rpc ts")
-            .unwrap()
-            .is_failed(),
-        "a drifted file fails --check"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&out).unwrap(),
-        source.replace("API_VERSION = 4", "API_VERSION = 3"),
-        "--check never writes"
-    );
-    std::fs::remove_dir_all(&directory).unwrap();
+    rpc_fixture::assert_drift_detected(&source(), "kxed-rpc.ts", "rpc ts");
 }
 
 #[test]
 fn every_utoipa_shape_reaches_the_generated_types() {
-    let source = generate(&description(), None, RpcTarget::Web).unwrap();
+    let source = source();
     for expected in [
         "note?: Note | null",
         "title?: string | null",
@@ -153,7 +60,7 @@ fn every_utoipa_shape_reaches_the_generated_types() {
 
 #[test]
 fn id_with_id_and_list_input_reach_the_generated_types() {
-    let source = generate(&description(), None, RpcTarget::Web).unwrap();
+    let source = source();
     let method = |name: &str| {
         let start = source
             .find(&format!("  {name}(input: "))
@@ -193,7 +100,7 @@ fn the_desktop_target_adds_procedures_that_only_the_desktop_binary_has() {
             "output": { "root": { "type": "string" }, "types": {} },
         }],
     });
-    let web = generate(&description(), None, RpcTarget::Web).unwrap();
+    let web = source();
     assert!(!web.contains("readText"));
     let both = generate(&description(), Some(&desktop), RpcTarget::Desktop).unwrap();
     assert!(both.contains("readText(input: {"), "{both}");
@@ -365,27 +272,13 @@ fn multi_target_codegen_binds_default_transports_and_optional_local_describe() {
 
 #[test]
 fn procedures_metadata_preserves_idempotent_flag() {
-    let unit = json!({ "root": { "type": "null" }, "types": {} });
-    let doc = json!({
-        "api_version": 1,
-        "procedures": [
-            { "name": "orders.get", "kind": "query", "stream": false, "idempotent": true, "input": unit, "output": unit },
-            { "name": "orders.create", "kind": "mutation", "stream": false, "idempotent": false, "input": unit, "output": unit },
-            { "name": "orders.put", "kind": "mutation", "stream": false, "idempotent": true, "input": unit, "output": unit },
-        ],
-    });
-    let source = generate(&doc, None, RpcTarget::Web).unwrap();
-    for expected in [
-        "export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {",
-        "\"orders.get\": { kind: 'query', stream: false, idempotent: true }",
-        "\"orders.create\": { kind: 'mutation', stream: false, idempotent: false }",
-        "\"orders.put\": { kind: 'mutation', stream: false, idempotent: true }",
-    ] {
-        assert!(
-            source.contains(expected),
-            "missing `{expected}` in:\n{source}"
-        );
-    }
+    let source = rpc_fixture::assert_idempotency(
+        |doc| generate(doc, None, RpcTarget::Web),
+        |name, kind, stream, flag| {
+            format!("\"{name}\": {{ kind: '{kind}', stream: {stream}, idempotent: {flag} }}")
+        },
+    );
+    assert!(source.contains("export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {"));
 }
 
 #[test]
