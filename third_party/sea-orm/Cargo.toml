@@ -133,6 +133,8 @@ sqlx-all = [
 sqlx-dep = [
     "sqlx",
     "sqlx-core",
+    # kxed patch: schema-sync 与 SQLx 共用错误类型和 Send 约束，无需指定驱动。
+    "sea-schema?/sqlx-dep",
 ]
 sqlx-mysql = [
     "sqlx-dep",

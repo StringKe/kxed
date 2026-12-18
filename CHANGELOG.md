@@ -1598,6 +1598,8 @@
 
 #### 平台构建和依赖
 
+- **NSH 只启用 SQL 时也能编译**。`kxed-plugins` 仅启用 `nsh-sql` 且不指定数据库驱动时，SeaORM 和迁移模块现在使用一致的 SQL 类型。选择具体数据库的方式不变。
+
 - **批量写入可以独立编译**。`batch-ingest` 已启用本地积压文件需要的 `tokio/fs`，应用无需再补 Tokio 特性。见[批量写入](crates/plugins/docs/BATCH-INGEST.md)。
 
 - **MCP 可以独立编译**。启用 `rpc-mcp` 就会引入并发查询依赖。只为编译 MCP 而开启的 `outbox` 可以移除，见[快速接入](crates/plugins/docs/RPC-MCP.md#快速接入)。

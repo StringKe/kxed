@@ -21,6 +21,7 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "session-sql",
             "session-redis",
             "batch-ingest",
+            "nsh-sql",
             "rpc-mcp",
             "state-machine-postgres",
             "state-machine-mysql",

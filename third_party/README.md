@@ -244,6 +244,8 @@ MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端�
 
 ## sea-orm 2.0.4
 
+当应用同时启用 `sqlx-dep` 与 `schema-sync` 时，清单还会给 `sea-schema` 启用 `sqlx-dep`。否则仅启用 `nsh-sql` 等没有指定驱动的组合时，`sea-schema` 使用模拟错误类型和不要求 `Send` 的接口，与连接适配层的实现不符。这里使用可选依赖转发，不会引入额外驱动。上游能独立通过该组合的编译后可移除这一行。
+
 副本来自 crates.io 发布包 `sea-orm-2.0.4`，只改 manifest 与 arrow 集成相关的源码。`Cargo.toml` 删掉 `[dependencies.chrono]` 段，`default` 去掉 `with-chrono`（`with-chrono` feature 本身保留，只留 sea-query 的对应项），`with-json` 去掉 `chrono?/serde`；同时删掉 `[dependencies.sea-orm-arrow]` 段与 `with-arrow` feature，`docs.rs` 与 `tests-features` 两处 feature 列表一并去掉 `with-arrow`。
 
 **上游缺陷。** `Cargo.toml` 声明的 `chrono` 是必选依赖（feature 只决定是否对外导出类型），即使构建时不启用 `with-chrono`，chrono 也留在 `Cargo.lock` 里；chrono 0.4.45 命中 [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543)，unmaintained 且没有 patched 版本。`sea-orm-arrow` 经由 arrow 系列硬依赖 chrono，同样把握手条目带进根锁。
