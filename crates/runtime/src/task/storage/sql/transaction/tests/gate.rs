@@ -7,6 +7,7 @@ use bytes::Bytes;
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::Query;
 use sea_orm::{ConnectionTrait, TransactionTrait};
+use std::future::Future;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -135,5 +136,53 @@ async fn an_abandoned_cancel_keeps_its_permit_until_its_begin_ends() {
         snapshot.status != crate::task::TaskStatus::Cancelled,
         "a cancel abandoned before its transaction began writes nothing"
     );
+    store.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn result_polling_keeps_the_foreground_permit_available() {
+    for max_connections in [4, 6, 8] {
+        let config = memory().with_max_connections(max_connections);
+        let store = SqlTaskStore::connect(&config).await.unwrap();
+        let gate = store.control_gate.as_ref().unwrap();
+        let mut held = Vec::new();
+        while let Some(permit) = gate.try_background() {
+            held.push(permit);
+        }
+        let id = TaskId::from_bytes([10; 16]);
+        let mut polling = store.settled_among(vec![id]);
+        let mut control = std::pin::pin!(gate.foreground());
+        std::future::poll_fn(|cx| {
+            assert!(polling.as_mut().poll(cx).is_pending());
+            assert!(control.as_mut().poll(cx).is_ready());
+            Poll::Ready(())
+        })
+        .await;
+        assert!(matches!(
+            store.inspect(id).await.unwrap(),
+            crate::task::storage::Inspection::Absent
+        ));
+        drop(held);
+        assert_eq!(polling.await.unwrap(), [id]);
+        store.close().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_single_connection_queues_result_polling_only_at_the_pool() {
+    let store = SqlTaskStore::connect(&memory().with_max_connections(1))
+        .await
+        .unwrap();
+    let permit = store.control_permit().await.unwrap();
+    let id = TaskId::from_bytes([11; 16]);
+    let pending = store.settled_among(vec![id]);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), pending)
+            .await
+            .unwrap()
+            .unwrap(),
+        [id]
+    );
+    drop(permit);
     store.close().await.unwrap();
 }

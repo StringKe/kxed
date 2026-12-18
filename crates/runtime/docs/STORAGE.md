@@ -68,6 +68,8 @@ namespace = "orders"
 
 SQL 用一次主键查询读取记录和数据库时钟。过期查询计入 `kxed_task_result_read_total{outcome="expired"}`。`prune(limit, grace)` 只在 `expires + grace` 后删终态行，[实测留存](../../../benchmark/docs/BENCH.md#21-有界资源)约为 `2 × result_ttl`。
 
+等待结果时，`settled_among` 批量轮询任务状态。SQL 存储把这类轮询计入后台读取，连接池为前台查询预留的许可仍可用于 `inspect`。只有一条连接时，轮询直接在连接池排队。
+
 ### 自定义后端
 
 实现 `TaskStore`、`CronStore`、`GraphStore` 和 `DeadLetterStore`，覆盖 `hold_unexplained`、`clock` 与[领取顺序](#优先级与队列)。对照 [存储测试](../tests/task/storage_contract/) 验证。

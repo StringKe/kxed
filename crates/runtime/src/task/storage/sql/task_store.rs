@@ -45,7 +45,7 @@ impl TaskStore for SqlTaskStore {
         &self,
         ids: Vec<TaskId>,
     ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
-        self.gated(move |store| async move { store.settled_records(ids).await })
+        self.background(move |store| async move { store.settled_records(ids).await })
     }
 
     fn observe_lease(
