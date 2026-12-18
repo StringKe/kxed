@@ -158,3 +158,47 @@ async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
     let _ = client.close(None).await;
     server.shutdown().await.unwrap();
 }
+
+#[test]
+fn connection_request_context_preserves_independent_auth_inputs() {
+    for subject in [None, Some("alice"), Some("bob")] {
+        for principal in [None, Some("operator"), Some("reviewer")] {
+            for (label, context) in [
+                ("derived", None),
+                ("empty", Some(AuthContext::new())),
+                ("tenant", Some(AuthContext::new().with_tenant("oak"))),
+                (
+                    "metadata",
+                    Some(
+                        AuthContext::new()
+                            .with_request_id("caller-id")
+                            .with_metadata("department", "support"),
+                    ),
+                ),
+            ] {
+                let case = format!("{subject:?}/{principal:?}/{label}");
+                let upgrade = RequestContext::cancellable(case.clone(), AppState::default());
+                if let Some(subject) = subject {
+                    let guard = GuardName::new("user").unwrap();
+                    let identity = Identity::new(guard, subject, "session").unwrap();
+                    upgrade.set_identity(Arc::new(identity)).unwrap();
+                }
+                if let Some(principal) = principal {
+                    upgrade
+                        .set_principal(PrincipalUid::new("Employee", principal).unwrap())
+                        .unwrap();
+                }
+                if let Some(context) = context {
+                    upgrade.set_auth_context(context).unwrap();
+                }
+                let connection = connection_request_context(&upgrade);
+                upgrade.cancel();
+                assert_eq!(connection.request_id(), case);
+                assert!(!connection.cancellation().unwrap().is_cancelled(), "{case}");
+                assert_eq!(connection.identity(), upgrade.identity(), "{case}");
+                assert_eq!(connection.principal(), upgrade.principal(), "{case}");
+                assert_eq!(connection.auth_context(), upgrade.auth_context(), "{case}");
+            }
+        }
+    }
+}

@@ -130,3 +130,43 @@ fn seq_and_log_keys_share_identical_cluster_hash_tag_for_any_topic() {
         );
     }
 }
+
+#[test]
+fn snapshot_window_matches_the_retained_input_sequences() {
+    for highest in 1..=5_u64 {
+        for mask in 0..1_u64 << highest {
+            let retained: Vec<_> = (1..=highest)
+                .filter(|seq| mask & (1 << (seq - 1)) != 0)
+                .collect();
+            let entries: Vec<_> = retained.iter().map(|&seq| item(seq, seq)).collect();
+            for after in 0..=highest + 1 {
+                for limit in 0..=highest as usize + 1 {
+                    for epoch in [None, Some("v1"), Some("v2")] {
+                        let valid = epoch != Some("v2") && after <= highest;
+                        let expected: Vec<_> = retained
+                            .iter()
+                            .copied()
+                            .filter(|seq| valid && *seq > after)
+                            .take(limit)
+                            .collect();
+                        let complete = valid && expected.iter().copied().eq(after + 1..=highest);
+                        let replay = replay_from_snapshot(
+                            highest,
+                            Some("v1"),
+                            &entries,
+                            after,
+                            epoch,
+                            limit,
+                        );
+                        let actual: Vec<_> = replay.events.iter().map(|event| event.seq).collect();
+                        assert_eq!(
+                            (actual, replay.lagged),
+                            (expected, !complete),
+                            "highest={highest} retained={retained:?} after={after} limit={limit} epoch={epoch:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
