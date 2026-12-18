@@ -51,7 +51,7 @@ impl SqlTaskStore {
         }
         if !self.driver.aggregates_child_stats() {
             let links = self.links_by_root(connection, roots).await?;
-            let tasks = self.child_tasks(connection, &links).await?;
+            let tasks = self.child_tasks(connection, &links, false).await?;
             return Ok(summarize(&links, &tasks));
         }
         self.aggregate_children(

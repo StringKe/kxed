@@ -41,7 +41,7 @@ impl SqlTaskStore {
             .iter()
             .map(|root| (*root, limits[root].1))
             .collect::<Vec<_>>();
-        let summaries = self.child_frontiers(transaction, &windows).await?;
+        let summaries = self.child_frontiers(transaction, &windows, false).await?;
         for root in &limited {
             let (max_in_flight, reorder_window) = limits[root];
             let summary = summaries.get(root);

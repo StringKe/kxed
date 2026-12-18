@@ -2,7 +2,7 @@ use super::links::{ChildLink, GraphKey, TaskKey};
 use super::summaries::{ChildSummary, ChildTask};
 use super::{SqlTaskStore, TaskStoreError};
 use crate::task::storage::sql::FORMAT;
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbBackend};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -148,7 +148,9 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         windows: &[(GraphKey, u32)],
+        graph_locked: bool,
     ) -> Result<HashMap<GraphKey, Frontier>, TaskStoreError> {
+        let current = graph_locked && connection.get_database_backend() == DbBackend::MySql;
         let mut scans = windows
             .iter()
             .map(|&(root, window)| {
@@ -173,7 +175,7 @@ impl SqlTaskStore {
                 .iter()
                 .map(|(root, scan)| (*root, scan.next, scan.until()))
                 .collect::<Vec<_>>();
-            let page = self.frontier_page(connection, &ranges).await?;
+            let page = self.frontier_page(connection, &ranges, current).await?;
             for (root, _, until) in ranges {
                 let Some(mut scan) = scans.remove(&root) else {
                     continue;
@@ -207,15 +209,16 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         ranges: &[(GraphKey, u32, u32)],
+        current: bool,
     ) -> Result<Page, TaskStoreError> {
-        if self.driver.aggregates_child_stats() {
+        if !current && self.driver.aggregates_child_stats() {
             let summaries = self
                 .aggregate_children(connection, self.child_ranges(ranges))
                 .await?;
             return Ok(Page::Aggregated(summaries));
         }
-        let links = self.links_in_ranges(connection, ranges).await?;
-        let tasks = self.child_tasks(connection, &links).await?;
+        let links = self.links_in_ranges(connection, ranges, current).await?;
+        let tasks = self.child_tasks(connection, &links, current).await?;
         Ok(Page::Rows(links, tasks))
     }
 }

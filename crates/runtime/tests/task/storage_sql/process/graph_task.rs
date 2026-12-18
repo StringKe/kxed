@@ -101,9 +101,17 @@ impl MapReduceTask for ProcessFold {
 }
 
 pub(super) const STAGE_PAUSE: Duration = Duration::from_secs(2);
+pub(super) const WAIT_FOR_JOINER: &str = "wait-for-joiner";
 
 async fn pause(state: &HostState, pause: Pause, id: kxed_runtime::task::TaskId) {
+    let pending = state.log.with_file_name(WAIT_FOR_JOINER);
     append(&state.log, &format!("{}-paused:{id}", pause.label()));
-    tokio::time::sleep(STAGE_PAUSE).await;
+    if pending.exists() {
+        while pending.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    } else {
+        tokio::time::sleep(STAGE_PAUSE).await;
+    }
     append(&state.log, &format!("{}-continued:{id}", pause.label()));
 }

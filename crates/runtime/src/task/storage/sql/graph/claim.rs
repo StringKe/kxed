@@ -100,7 +100,7 @@ impl SqlTaskStore {
             .iter()
             .map(|(key, graph)| (*key, graph.definition.reorder_window))
             .collect::<Vec<_>>();
-        let mut summaries = self.child_frontiers(transaction, &windows).await?;
+        let mut summaries = self.child_frontiers(transaction, &windows, true).await?;
         let mut graphs = HashMap::with_capacity(decoded.len());
         for (key, graph) in decoded {
             let summary = summaries

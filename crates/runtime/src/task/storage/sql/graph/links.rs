@@ -2,7 +2,7 @@ use super::claim::ChildPlacement;
 use super::summaries::ChildTask;
 use super::{SqlTaskStore, TaskStoreError};
 use crate::task::TaskId;
-use sea_orm::sea_query::{Alias, Cond, Expr, ExprTrait, Query};
+use sea_orm::sea_query::{Alias, Cond, Expr, ExprTrait, LockType, Query};
 use sea_orm::{ConnectionTrait, QueryResult};
 use std::collections::HashMap;
 
@@ -66,7 +66,7 @@ impl SqlTaskStore {
                 Expr::tuple([Expr::col("task_id"), Expr::col("task_incarnation")])
                     .in_tuples(tasks.iter().cloned()),
             );
-        self.read_links(connection, condition).await
+        self.read_links(connection, condition, false).await
     }
 
     pub(super) async fn links_by_root<C: ConnectionTrait>(
@@ -80,6 +80,7 @@ impl SqlTaskStore {
         self.read_links(
             connection,
             self.graph_keys(self.graph_children_table(), roots),
+            false,
         )
         .await
     }
@@ -88,11 +89,13 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         ranges: &[(GraphKey, u32, u32)],
+        current: bool,
     ) -> Result<Vec<ChildLink>, TaskStoreError> {
         if ranges.is_empty() {
             return Ok(Vec::new());
         }
-        self.read_links(connection, self.child_ranges(ranges)).await
+        self.read_links(connection, self.child_ranges(ranges), current)
+            .await
     }
 
     /// 每项是一张图的 `[from, until)` ordinal 范围，条件沿 child 主键展开。
@@ -120,9 +123,10 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         condition: Cond,
+        current: bool,
     ) -> Result<Vec<ChildLink>, TaskStoreError> {
         let children = self.graph_children_table();
-        let query = Query::select()
+        let mut query = Query::select()
             .columns(
                 [
                     "root_id",
@@ -137,6 +141,9 @@ impl SqlTaskStore {
             .from(children)
             .cond_where(condition)
             .to_owned();
+        if current {
+            query.lock(LockType::Update);
+        }
         connection
             .query_all(&query)
             .await
@@ -151,11 +158,12 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         links: &[ChildLink],
+        current: bool,
     ) -> Result<HashMap<TaskKey, ChildTask>, TaskStoreError> {
         let dialect = self.driver.dialect();
         let mut tasks = HashMap::with_capacity(links.len());
         for chunk in links.chunks(KEYS_PER_STATEMENT) {
-            let query = Query::select()
+            let mut query = Query::select()
                 .columns(["id", "incarnation", "state", "format_version"])
                 .expr_as(
                     Expr::cust(format!(
@@ -168,6 +176,9 @@ impl SqlTaskStore {
                 .cond_where(self.scope())
                 .and_where(Expr::col("id").is_in(chunk.iter().map(|link| link.task.0.clone())))
                 .to_owned();
+            if current {
+                query.lock(LockType::Update);
+            }
             for row in connection
                 .query_all(&query)
                 .await

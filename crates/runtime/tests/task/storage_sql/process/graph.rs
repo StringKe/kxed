@@ -1,7 +1,7 @@
 use super::super::service_support::{settled, until};
 use super::super::support::DatabaseFixture;
-use super::graph_task::{Pause, ProcessFold, STAGE_PAUSE};
-use super::worker::{ProcessTask, Worker};
+use super::graph_task::{Pause, ProcessFold, STAGE_PAUSE, WAIT_FOR_JOINER};
+use super::worker::{ProcessTask, Worker, HOLD};
 use kxed_runtime::task::{TaskHandle, TaskOutcome, TaskService, TaskSettings};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -154,6 +154,10 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     let fixture = DatabaseFixture::new().await;
     let directory = tempfile::tempdir().unwrap();
     let task = submit(&fixture, Pause::Sealed, 12).await;
+    let waiting = directory.path().join(WAIT_FOR_JOINER);
+    std::fs::write(&waiting, []).unwrap();
+    let hold = directory.path().join(HOLD);
+    std::fs::write(&hold, []).unwrap();
     let first = Worker::start_survivor(&fixture, directory.path(), 1).await;
     until(|| {
         first
@@ -162,7 +166,11 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     })
     .await;
     let second = Worker::start_survivor(&fixture, directory.path(), 2).await;
+    until(|| first.log().contains("started:") && second.log().contains("started:")).await;
+    std::fs::remove_file(hold).unwrap();
     until(|| second.log().contains("finished:")).await;
+    assert!(!first.log().contains("sealed-continued:"));
+    std::fs::remove_file(waiting).unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
@@ -172,6 +180,9 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     };
     assert_eq!(summary.offset, 110);
     assert_eq!(summary.children.len(), 12);
+    for (ordinal, (key, _)) in summary.children.iter().enumerate() {
+        assert_eq!(*key, ordinal.to_string());
+    }
     assert_eq!(
         summary
             .children
@@ -180,8 +191,17 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
             .collect::<HashSet<_>>(),
         HashSet::from([1, 2])
     );
-    assert_eq!(
-        first.log().matches("finished:").count() + second.log().matches("finished:").count(),
-        12
-    );
+    let logs = [first.log(), second.log()];
+    let ids = |prefix: &str| {
+        let ids: Vec<_> = logs
+            .iter()
+            .flat_map(|log| log.lines())
+            .filter_map(|line| line.strip_prefix(prefix))
+            .collect();
+        assert_eq!(ids.len(), 12, "{logs:?}");
+        ids.into_iter().collect::<HashSet<_>>()
+    };
+    let completed = ids("finished:");
+    assert_eq!(completed.len(), 12);
+    assert_eq!(completed, ids("started:"));
 }

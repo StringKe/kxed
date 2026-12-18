@@ -111,7 +111,7 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 - **等待结果**。同进程等待者共享一次 `settled_among` 轮询，每批 64 个 ID。PostgreSQL 和 MySQL 的在途写事务超过 `control_timeout` 后，在后台继续尝试提交，限时 `connect_timeout`。
 - **SQL 领取**。先用无锁 `LIMIT 1` 探测。有候选时将 8 个分支按优先级与到期时刻归并。PostgreSQL 和 MySQL 用 `SKIP LOCKED`，TiDB 用 `NOWAIT`，SQLite 用组提交。
 - **图并发**。核对并发与 `reorder_window` 时只锁 `kxed_task_graphs` 的图行，root 任务行保持可用。翻页预算为 250ms。
-- **图锁顺序**。写图按 `root -> 图行 -> child` 加锁防止死锁。只读进度在 `REPEATABLE READ` 快照下无锁读取。
+- **图锁顺序**。写图按 `root -> 图行 -> child` 加锁防止死锁。只读进度在 `REPEATABLE READ` 快照下无锁读取。MySQL 和 TiDB 在领取阶段取得图行锁后，用 `FOR UPDATE` 重新核对窗口内的关联和子任务租约，防止把锁前的快照与新的子任务数混用。
 - **执行信封**。读写格式 7/6，兼容读取格式 5。进程存活期间，关联取消令牌（linked token）的取消会同步至存储。
 - **存储时钟**。每 `lease_duration / 3` 采样一次，导出 `kxed_task_storage_clock_offset_seconds` 和跳变计数 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。
 

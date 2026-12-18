@@ -102,6 +102,12 @@ async fn worker_entry() {
     }
     settings.concurrency = 2;
     settings.map_per_root_in_flight = 2;
+    if directory.join(super::graph_task::WAIT_FOR_JOINER).exists() {
+        use kxed_runtime::task::{QueueSettings, DEFAULT_TASK_QUEUE};
+        settings
+            .queues
+            .push(QueueSettings::new(DEFAULT_TASK_QUEUE, 1));
+    }
     manager
         .register(TaskPlugin::new(settings).with_storage(Arc::new(store)))
         .unwrap();
