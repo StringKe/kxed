@@ -98,6 +98,8 @@ pub(crate) struct FaultStore {
     /// 置位期间读回的图 child 状态都改写成 `Dead`，模拟存储记录被外部改写。
     dead_graph_children: AtomicBool,
     graph_appends: std::sync::Mutex<Vec<usize>>,
+    /// 单根图已确认的连续前缀长度，回执丢失后的重试也可确认已提交的批次。
+    graph_confirmed_len: AtomicUsize,
     graph_pending_reads: AtomicUsize,
     fail_checkpoints: AtomicUsize,
     lose_first_begin_replies: AtomicBool,
@@ -213,6 +215,7 @@ impl FaultStore {
             graph_reads: std::sync::Mutex::new(Vec::new()),
             dead_graph_children: AtomicBool::new(false),
             graph_appends: std::sync::Mutex::new(Vec::new()),
+            graph_confirmed_len: AtomicUsize::new(0),
             graph_pending_reads: AtomicUsize::new(0),
             fail_checkpoints: AtomicUsize::new(0),
             lose_first_begin_replies: AtomicBool::new(false),

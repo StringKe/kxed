@@ -29,11 +29,22 @@ impl GraphStore for FaultStore {
     ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
         Box::pin(async move {
             let id = batch.root.id;
+            let confirmed = batch
+                .children
+                .last()
+                .map_or(0, |child| child.ordinal as usize + 1);
             self.graph_appends
                 .lock()
                 .unwrap()
                 .push(batch.children.len());
             let outcome = self.inner.append_graph_children(batch).await?;
+            if matches!(
+                outcome,
+                GraphAppendOutcome::Inserted | GraphAppendOutcome::Existing
+            ) {
+                self.graph_confirmed_len
+                    .fetch_max(confirmed, Ordering::Release);
+            }
             let lock = self.lock_graph_after_append.lock().unwrap().take();
             if let Some((database, held)) = lock {
                 let transaction = database.begin().await.unwrap();

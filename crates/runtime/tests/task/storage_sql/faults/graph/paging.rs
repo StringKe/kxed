@@ -7,7 +7,7 @@ use kxed_runtime::task::TaskOutcome;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// 单执行槽串行跑 130 个 child，总耗时随共享库负载线性增长；只在 child 完成数停止增长时判定挂起。
+/// 单执行槽先写入全部 child，再逐个执行。写入和完成都停滞时才判定挂起。
 #[tokio::test]
 async fn map_reports_read_bounded_pages_without_omitting_children() {
     for count in [0_u8, 8, 130] {
@@ -28,13 +28,18 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
             .unwrap();
         let children = host.children.clone();
         let outcome = settle_while_progressing(&[task], Duration::from_secs(10), || {
-            children.finished.load(Ordering::Acquire)
+            store.graph_confirmed_len.load(Ordering::Acquire)
+                + children.finished.load(Ordering::Acquire)
         })
         .await
         .remove(0);
         let TaskOutcome::Succeeded(report) = outcome.as_ref() else {
             panic!("{outcome:?}");
         };
+        assert_eq!(
+            store.graph_confirmed_len.load(Ordering::Acquire),
+            usize::from(count)
+        );
         assert_eq!(
             (report.accepted, report.succeeded, report.attempts),
             (u32::from(count), u32::from(count), u32::from(count))
