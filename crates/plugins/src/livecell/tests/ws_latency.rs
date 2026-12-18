@@ -253,6 +253,26 @@ impl LiveComponent for AuthzHeavyTargetPage {
 /// 且相邻两个 WS 回合各自隔离，不跨回合缓存旧实体。
 #[tokio::test]
 async fn ws_navigate_shares_per_turn_closure_cache_parity_with_post() {
+    Box::pin(navigate_with_slot(Arc::new(ForwardSlot::new()))).await;
+}
+
+#[tokio::test]
+async fn ws_navigate_with_real_command_tasks() {
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(super::cancel::TaskScope)
+        .boot()
+        .await
+        .unwrap();
+    let tasks = running
+        .require_state::<kxed_core::plugin::PluginTasks>()
+        .unwrap();
+    let slot = Arc::new(ForwardSlot::new());
+    slot.install_commands(tasks.as_ref().clone());
+    Box::pin(navigate_with_slot(slot)).await;
+    running.shutdown().await.unwrap();
+}
+
+async fn navigate_with_slot(slot: Arc<ForwardSlot>) {
     const AUTHZ_CHECKS: usize = 40;
     const SIMULATED_DB_RTT: Duration = Duration::from_millis(2);
     let (store, authorizer) = setup_authorizer(SIMULATED_DB_RTT).await;
@@ -305,11 +325,7 @@ async fn ws_navigate_shares_per_turn_closure_cache_parity_with_post() {
         .unwrap();
     let (_open, stop) = watch::channel(false);
     let (socket, browser, inbound) = browser_socket(stop);
-    let session = tokio::spawn(websocket(
-        socket,
-        runtime.clone(),
-        Arc::new(ForwardSlot::new()),
-    ));
+    let session = tokio::spawn(websocket(socket, runtime.clone(), slot));
     let connect = String::from_utf8(connect_message(&ws_page).to_vec()).unwrap();
     inbound.send(Message::Text(connect.into())).unwrap();
     assert_eq!(browser.frame(0).await["event_id"], "connect");

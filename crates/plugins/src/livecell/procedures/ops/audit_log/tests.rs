@@ -1,5 +1,4 @@
 use super::*;
-use kxed_livecell::fly::ops::AuditLogFilter;
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -270,6 +269,7 @@ async fn source_falls_back_to_audit_log_store_and_database_connection() {
     use crate::seaorm::audit::{self, within_actor, Actor};
     use crate::seaorm::sea_orm::Database;
     use crate::seaorm::sea_orm_migration::SchemaManager;
+    use kxed_livecell::fly::ops::AuditLogFilter;
     use serde_json::json;
 
     // 1. 仅注入 AuditLogStore（无显式 AuditLogSource）时自动回退包装。

@@ -22,6 +22,7 @@ pub(crate) mod rebind;
 mod rejection;
 #[cfg(test)]
 mod tests;
+mod turn;
 
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
@@ -263,14 +264,14 @@ async fn connected_loop(
                 event_id.clone_from(&message.event_id);
                 let echo = Echo::new(&page, revision, &event_id);
                 let kind = message.kind;
-                let handled = with_turn_auth_caches(async {
+                let handled = with_turn_auth_caches(turn::scoped_frame(std::pin::pin!(Some(async {
                     access.activity(&socket, runtime.as_ref(), echo).await?;
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
                     appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer)
                         .await
-                })
+                }))))
                 .await?;
                 let ControlFlow::Continue(handled) = handled else {
                     return Ok(());
