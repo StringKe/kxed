@@ -57,6 +57,8 @@ pub(crate) struct LcHeader {
     pub subject: Option<String>,
     pub tenant: Option<String>,
     pub auth_session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sso_session_binding: Option<[u8; 32]>,
     /// 模拟登录的真实操作者；为空时不序列化该字段，解码缺省为 `None`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impersonator: Option<String>,

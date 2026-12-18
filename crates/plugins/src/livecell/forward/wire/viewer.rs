@@ -12,6 +12,7 @@ impl LcHeader {
             subject: viewer.subject().map(str::to_string),
             tenant: viewer.tenant().map(str::to_string),
             auth_session: viewer.auth_session().map(str::to_string),
+            sso_session_binding: viewer.sso_session_binding(),
             impersonator: viewer.impersonator().map(str::to_string),
             principal_type: viewer.principal().and_then(|uid| {
                 let default_type = viewer.guard().unwrap_or("User");
@@ -26,6 +27,8 @@ impl LcHeader {
                 let mut viewer = Viewer::authenticated(subject.clone());
                 if let Some(session) = &self.auth_session {
                     viewer = viewer.with_auth_session(session.clone());
+                } else if let Some(binding) = self.sso_session_binding {
+                    viewer = viewer.with_sso_session_binding(binding);
                 }
                 if let Some(operator) = &self.impersonator {
                     viewer = viewer.with_impersonator(operator.clone());

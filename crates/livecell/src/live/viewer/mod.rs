@@ -13,7 +13,7 @@ pub struct Viewer {
     guard: Option<Arc<str>>,
     subject: Option<Arc<str>>,
     tenant: Option<Arc<str>>,
-    auth_session: Option<Arc<str>>,
+    session: Option<ViewerSession>,
     impersonator: Option<Arc<str>>,
     /// 连接元信息，不参与比对：同一页面换了网络仍属于同一访问者。匿名调用按它限流。
     client_ip: Option<IpAddr>,
@@ -45,7 +45,7 @@ impl PartialEq for Viewer {
                 viewer.guard.clone(),
                 viewer.subject.clone(),
                 viewer.tenant.clone(),
-                viewer.auth_session.clone(),
+                viewer.session.clone(),
                 viewer.impersonator.clone(),
                 viewer.principal(),
             )
@@ -273,15 +273,6 @@ impl Viewer {
         self.tenant.as_deref()
     }
 
-    pub fn with_auth_session(mut self, session: impl Into<Arc<str>>) -> Self {
-        self.auth_session = Some(session.into());
-        self
-    }
-
-    pub fn auth_session(&self) -> Option<&str> {
-        self.auth_session.as_deref()
-    }
-
     /// 模拟登录时真实操作者在同一 guard 下的 subject；页面写入的审计操作者取它，页头据此提示正在以别人的身份操作。
     pub fn with_impersonator(mut self, subject: impl Into<Arc<str>>) -> Self {
         self.impersonator = Some(subject.into());
@@ -334,7 +325,9 @@ impl Viewer {
 mod authz;
 mod debug;
 mod profile;
+mod session;
 #[cfg(test)]
 mod tests;
 
 pub use profile::{ViewerProfile, ViewerTenant};
+pub(crate) use session::ViewerSession;

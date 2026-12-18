@@ -99,6 +99,7 @@
 
 | 状态码与错误码 | 可能原因 | 处理 |
 |---|---|---|
+| 已登录但无法一次性展示密钥 | 票据缺少会话 ID，或当前登录与签发时不同 | 执行写入前用 `SecretRevealStore::can_reveal` 检查。旧票据缺少编号时重新登录，已轮换的密钥按[一次性展示密钥](../../crates/livecell/docs/FLY.md#一次性展示密钥)处理 |
 | 已登录仍返回 403 | 当前身份无权执行操作，或不属于目标租户 | 按[认证示例](07-auth.md)核对用户和资源，Fly 后台用 `fly member show` 查租户成员 |
 | 403 `tenant_required` | 当前登录身份缺少租户标识，或租户 ID 格式不规范 | 在 JWT claim / 登录态写入规范租户 ID。无身份命令用 `TenantId::trusted` |
 | 401 `invalid_login_challenge` | 两步登录 challenge 已超 5 分钟、密码刚改过或多节点 `app.key` 不一致 | 退回第一步重新输密码取新 challenge，统一集群 `app.key` |

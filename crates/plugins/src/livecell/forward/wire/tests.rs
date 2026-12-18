@@ -145,6 +145,19 @@ fn mesh_round_trip_preserves_authenticated_session_without_debug_disclosure() {
 }
 
 #[test]
+fn mesh_round_trip_keeps_only_the_sso_binding() {
+    let viewer = Viewer::authenticated("alice").with_sso_session_id(Some("one-device"));
+    let header = LcHeader::from_viewer([1; 8], LcOp::Connect, &viewer);
+    let encoded = header.encode().unwrap();
+    assert!(!String::from_utf8_lossy(&encoded).contains("one-device"));
+    let restored = LcHeader::decode(&encoded).unwrap();
+    assert!(restored.viewer().auth_session().is_none());
+    assert_eq!(restored.viewer(), viewer);
+    assert_ne!(restored.viewer(), Viewer::authenticated("alice"));
+    assert!(!format!("{restored:?}").contains("sso_session_binding"));
+}
+
+#[test]
 fn mesh_round_trip_carries_the_guard_for_signed_in_and_anonymous_viewers() {
     for viewer in [
         Viewer::authenticated("root")

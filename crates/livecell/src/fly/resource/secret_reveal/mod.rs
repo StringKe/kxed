@@ -8,6 +8,7 @@ mod tests;
 pub(crate) use render::render_secret_reveal;
 pub use render::SecretReveal;
 
+use crate::live::ViewerSession;
 use crate::sdui::Viewer;
 use std::collections::HashMap;
 use std::fmt;
@@ -24,12 +25,12 @@ pub const MAX_PENDING_SECRETS: usize = 1024;
 pub const ACTION_DISMISS_SECRET: &str = "$resource.dismiss_secret";
 
 /// 绑定到当前操作者认证会话的隔离键。
-/// 必须同时具备非空 `subject` 与非空 `auth_session`，拒绝匿名与无会话只读 viewer。
+/// 需要非空主体和已绑定的登录会话。不同设备、不同登录方式之间不能代取。
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct SecretViewerKey {
     guard: Option<Arc<str>>,
     subject: Arc<str>,
-    auth_session: Arc<str>,
+    session: ViewerSession,
     tenant: Option<Arc<str>>,
     impersonator: Option<Arc<str>>,
 }
@@ -37,11 +38,10 @@ struct SecretViewerKey {
 impl SecretViewerKey {
     fn from_viewer(viewer: &Viewer) -> Option<Self> {
         let subject = viewer.subject().filter(|value| !value.is_empty())?;
-        let auth_session = viewer.auth_session().filter(|value| !value.is_empty())?;
         Some(Self {
             guard: viewer.guard().map(Arc::from),
             subject: Arc::from(subject),
-            auth_session: Arc::from(auth_session),
+            session: viewer.reveal_session()?,
             tenant: viewer.tenant().map(Arc::from),
             impersonator: viewer.impersonator().map(Arc::from),
         })
@@ -196,7 +196,12 @@ impl SecretRevealStore {
         self.ttl
     }
 
-    /// 绑定当前操作者会话存入一次性密文；匿名、无 `auth_session` 或空密文直接拒绝并返回 `false`。
+    /// 在创建或轮换密钥前检查当前登录是否支持一次性展示。写入后仍应检查 `put` 的结果。
+    pub fn can_reveal(viewer: &Viewer) -> bool {
+        SecretViewerKey::from_viewer(viewer).is_some()
+    }
+
+    /// 按当前登录存入一次性密文。缺少主体、会话或密文时返回 `false`。
     pub fn put(&self, viewer: &Viewer, secret: OneTimeSecret) -> bool {
         self.put_at(viewer, secret, Instant::now())
     }

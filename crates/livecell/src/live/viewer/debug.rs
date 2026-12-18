@@ -9,10 +9,7 @@ impl std::fmt::Debug for Viewer {
             .field("guard", &self.guard)
             .field("subject", &self.subject)
             .field("tenant", &self.tenant)
-            .field(
-                "auth_session",
-                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
-            )
+            .field("auth_session", &self.auth_session().map(|_| "[REDACTED]"))
             .field("impersonator", &self.impersonator)
             .field("principal", &self.principal)
             .field("roles", &self.roles)

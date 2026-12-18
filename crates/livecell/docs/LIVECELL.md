@@ -534,7 +534,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
 | 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，强制输出完整 page region 以呈现真实状态 |
 
-- **身份绑定复核** `Viewer::auth_session()`、`Viewer::guard()` 与模拟登录审计身份 `Viewer::impersonator()`（见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录) 与 [账户合同](FLY.md#账户与会话)）随版本 6 转发头全链路核对，会话轮换或跨 guard 请求一律拒绝。
+- **身份绑定复核** `Viewer::auth_session()`、`Viewer::guard()` 与模拟登录审计身份 `Viewer::impersonator()`（见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录) 与 [账户合同](FLY.md#账户与会话)）随版本 6 转发头全链路核对，会话轮换或跨 guard 请求一律拒绝。无状态单点登录在转发头的可选字段 `sso_session_binding` 中携带会话摘要。页面身份比对和重挂时的表单版本校验会区分同一账号的不同登录。摘要不替代 `auth_session`，要求查询本地会话的节点仍会执行原有校验。
 - **授权钩子与转义边界** `LiveComponent::authorize_query` 在构造只读查询 future 前异步验权。文本、属性、URL 与 JSON 上下文分别独立转义，未识别的 `ComponentEvent` 的 `target` 字段必须由组件显式拒绝。
 
 ### 列表差量

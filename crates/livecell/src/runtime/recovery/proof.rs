@@ -71,10 +71,8 @@ impl MountRecovery {
             .as_ref()
             .map(|old| old.updates.clone())
             .unwrap_or_default();
-        let signer = keys.map(|keys| Signer {
-            keys,
-            page: page.to_owned(),
-            scope: serde_json::to_vec(&(
+        let signer = keys.map(|keys| {
+            let mut scope = serde_json::to_vec(&(
                 path,
                 query,
                 viewer.guard(),
@@ -83,8 +81,16 @@ impl MountRecovery {
                 viewer.auth_session(),
                 viewer.impersonator(),
             ))
-            .expect("recovery scope always serializes"),
-            origin,
+            .expect("recovery scope always serializes");
+            if let Some(binding) = viewer.sso_session_binding() {
+                scope.extend_from_slice(&binding);
+            }
+            Signer {
+                keys,
+                page: page.to_owned(),
+                scope,
+                origin,
+            }
         });
         Self { updates, signer }
     }
@@ -161,6 +167,23 @@ mod property_tests {
             page: page.to_owned(),
             proof: blake3::Hash::from_hex(proof_hex).ok(),
             updates: Arc::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn recovery_proof_is_bound_to_the_same_sso_login() {
+        let keys = Arc::new(Keys(vec![[7; 32]]));
+        let signer = |id: Option<&str>, origin| {
+            let viewer = Viewer::authenticated("staff").with_sso_session_id(id);
+            MountRecovery::new(Some(keys.clone()), "page", "/staff", None, &viewer, origin)
+                .signer
+                .unwrap()
+        };
+        let version = json!(123);
+        let proof = signer(Some("one"), None).sign("version", &version);
+        for id in [Some("two"), None, Some("one")] {
+            let mut check = signer(id, Some(origin_with("page", &proof)));
+            assert_eq!(check.verify("version", &version), id == Some("one"));
         }
     }
 

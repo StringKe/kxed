@@ -1154,6 +1154,7 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 | --- | --- |
 | 从无状态子站退出 | 子站通过 `kxed.sso.end_session` 将票据交给总台。总台验签后仅撤销对应会话，并通知其他子站。其他设备的会话不受影响 |
 | 未接 Mesh、总台失联或票据缺少会话 ID | 子站清除本地会话和 SSO Cookie，停在提示页并提供总台链接。总台会话可能仍有效，直接访问登录页可能再次自动登录 |
+| 单点登录后在子站签发密钥 | 只有带会话 ID 的已验证票据支持[一次性展示密钥](FLY.md#一次性展示密钥)。旧票据缺少编号时，先回总台重新登录 |
 | 吊销检查无结论，`on_hub_unavailable = "fail_closed"`（默认） | 需要登录的页面和账户页返回 503 `authentication_unavailable`，保留 SSO Cookie，不跳转登录页 |
 | 票据伪造、过期或已吊销 | 需要登录时跳转总台登录页 |
 

@@ -96,6 +96,8 @@ pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
                 Viewer::authenticated(identity.subject()).with_guard(identity.guard().as_str());
             if let Some(session) = identity.auth_session() {
                 viewer = viewer.with_auth_session(session);
+            } else if identity.scheme() == "sso" {
+                viewer = viewer.with_sso_session_id(identity.metadata("sso_session_id"));
             }
             if let Some(operator) = identity.impersonator() {
                 viewer = viewer.with_impersonator(operator.subject());

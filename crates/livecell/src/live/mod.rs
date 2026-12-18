@@ -41,6 +41,8 @@ pub use procedure::{
 pub use query::QueryCtx;
 pub(crate) use streams::StreamSource;
 pub use streams::{LiveStream, StreamItem, StreamSpec};
+#[cfg(feature = "fly")]
+pub(crate) use viewer::ViewerSession;
 pub use viewer::{Viewer, ViewerProfile, ViewerTenant};
 
 pub type ComponentFuture<'a, T = LiveResult> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
