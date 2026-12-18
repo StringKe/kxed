@@ -15,6 +15,37 @@ afterAll(async () => {
   await browser?.close()
 })
 
+// 可搜索单选照 Mantine：触发器就是输入框，打字过滤、回车选中、Esc 收起，浮层里不再有第二个搜索框。
+test('a searchable select filters in its trigger input and selects with Enter', async () => {
+  await within(await open(browser, '/components', LIGHT), async (page) => {
+    const field = page.locator('[data-livecell-field="plan"]')
+    const input = field.locator('.kxed-select-search-input')
+    assert.equal(await input.getAttribute('placeholder'), 'Pro')
+    await input.click()
+    const dropdown = field.locator('.kxed-select-dropdown')
+    await dropdown.waitFor()
+    assert.equal(await dropdown.locator('.kxed-options-search').count(), 0, 'no second search box in the dropdown')
+    assert.equal(await input.evaluate((el) => el === document.activeElement), true, 'focus stays in the trigger input')
+
+    await input.pressSequentially('zz')
+    await field.locator('.kxed-select-empty').waitFor()
+    await input.fill('bas')
+    await field.locator('.kxed-select-empty').waitFor({ state: 'hidden' })
+    const visible = () => dropdown.locator('[role="option"]').evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0).map((item) => item.textContent.trim()))
+    assert.deepEqual(await visible(), ['Basic'])
+
+    await input.press('Enter')
+    await page.waitForFunction(() => document.querySelector('[data-livecell-field="plan"] .kxed-select-search-input')?.placeholder === 'Basic')
+    await dropdown.waitFor({ state: 'hidden' })
+    assert.equal(await input.inputValue(), '', 'the search text clears once the choice is made')
+
+    await input.click()
+    await dropdown.waitFor()
+    await input.press('Escape')
+    await dropdown.waitFor({ state: 'hidden' })
+  })
+})
+
 const label = (page) => page.evaluate((field) => document.querySelector(`${field} [data-livecell-selected-label]`)?.textContent.trim(), FIELD)
 
 test('the clear button of a clearable select sits in the chevron slot and clears the value on the server', async () => {

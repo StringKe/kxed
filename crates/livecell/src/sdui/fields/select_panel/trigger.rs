@@ -147,7 +147,7 @@ pub(super) fn render_trigger(
     });
 }
 
-fn render_clear_button(
+pub(super) fn render_clear_button(
     ctx: &ClosureCtx<'_>,
     target: &str,
     multiple: bool,

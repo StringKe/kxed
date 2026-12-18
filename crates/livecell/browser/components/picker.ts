@@ -109,6 +109,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
           const enterPopup = (panel: HTMLElement) => {
             if (!self.open || panel.getClientRects().length === 0) return
             floating?.update()
+            // 可搜索单选在触发输入框里打字，焦点留在那里。
+            if (root.querySelector('.kxed-select-search-input')) return
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
             if (searchInput) return searchInput.focus({ preventScroll: true })
             if (panel.classList.contains('kxed-select-dropdown')) {
@@ -141,7 +143,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
         for (const item of Array.from(root.querySelectorAll('[data-kxed-active]'))) item.removeAttribute('data-kxed-active')
         const active = document.activeElement
         if (!active || active === document.body || popup?.contains(active)) {
-          root.querySelector<HTMLElement>(TRIGGERS)?.focus()
+          ;(root.querySelector<HTMLElement>('.kxed-select-search-input') ?? root.querySelector<HTMLElement>(TRIGGERS))?.focus()
         }
         finishLeaveIfStalled(popup)
       })

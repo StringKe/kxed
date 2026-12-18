@@ -20,10 +20,13 @@ fn single_select_options_carry_their_label_and_the_trigger_text_is_replaceable()
     let html = strip_kx_anchors(&render(json!({"status": "open"}), status()));
     assert!(html.contains("data-livecell-label=\"Done\""), "{html}");
     assert!(html.contains("data-livecell-label=\"Open\""), "{html}");
-    assert!(
-        html.contains("data-livecell-selected-label=\"status\">Open</span>"),
-        "{html}"
-    );
+    // 触发器就是搜索输入框：已选项标签写在 placeholder 上，输入框的值留给搜索词，浮层里不再有第二个搜索框。
+    let input = trigger_input(&html);
+    assert!(input.contains("role=\"combobox\""), "{input}");
+    assert!(input.contains("placeholder=\"Open\""), "{input}");
+    assert!(input.contains("data-kxed-has-value"), "{input}");
+    assert!(input.contains("x-model=\"search\""), "{input}");
+    assert_eq!(html.matches("x-model=\"search\"").count(), 1, "{html}");
     assert!(
         html.contains("data-livecell-invalid-for=\"status\""),
         "{html}"
@@ -31,16 +34,23 @@ fn single_select_options_carry_their_label_and_the_trigger_text_is_replaceable()
 }
 
 #[test]
-fn an_empty_single_select_keeps_the_placeholder_inside_the_replaceable_label() {
+fn an_empty_single_select_shows_the_placeholder_on_the_trigger_input() {
     let html = strip_kx_anchors(&render(json!({}), status()));
-    let label = html
-        .split("data-livecell-selected-label=\"status\">")
-        .nth(1)
-        .expect("selected label element");
+    let input = trigger_input(&html);
+    assert!(input.contains("placeholder=\"Pick one\""), "{input}");
+    assert!(!input.contains("data-kxed-has-value"), "{input}");
     assert!(
-        label.starts_with("<span class=\"kxed-tree-select-placeholder\">Pick one</span></span>"),
+        html.contains("data-kxed-placeholder=\"Pick one\""),
         "{html}"
     );
+}
+
+fn trigger_input(html: &str) -> &str {
+    let start = html
+        .find("<input class=\"kxed-options-search kxed-select-search-input\"")
+        .unwrap_or_else(|| panic!("trigger input: {html}"));
+    let end = html[start..].find('>').map_or(html.len(), |at| start + at);
+    &html[start..end]
 }
 
 #[test]

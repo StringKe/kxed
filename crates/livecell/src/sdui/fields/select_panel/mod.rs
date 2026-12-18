@@ -1,10 +1,12 @@
 //! Select 的自定义浮层与搜索面板。选项渲染成按钮而不是原生 `<option>`，支持分组、描述、HTML 与本地过滤，提交值由 hidden input 承载。
 
 mod options;
+mod search_trigger;
 pub(crate) mod simple;
 mod trigger;
 
 use self::options::{no_match_expression, render_options};
+use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
 use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
 use super::select::{Select, SelectOption};
@@ -74,10 +76,15 @@ pub(super) fn render_combobox(
     } else {
         "kxedPicker()".to_string()
     };
-    let panel_attrs = AttrBag::new()
+    let mut panel_attrs = AttrBag::new()
         .class(ElementKind::SELECT_PANEL.default_classes())
         .class(ROOT.default_classes())
-        .attr("x-data", picker_data)
+        .attr("x-data", picker_data);
+    if inline_search(&state) {
+        // 触发输入框清空后靠它还原占位，浏览器端读不到别处的占位文字。
+        panel_attrs = panel_attrs.data("kxed-placeholder", &state.placeholder);
+    }
+    let panel_attrs = panel_attrs
         .attr("x-on:keydown.escape", "escape($event)")
         .attr("x-on:click.outside", "open=false");
     let dropdown_attrs = slide_motion(AttrBag::new())
@@ -105,9 +112,13 @@ pub(super) fn render_combobox(
     sink.render(view! {
         <div ..panel_attrs>
             <input ..hidden_control>
-            {Lazy::new(|s| render_trigger(field, ctx, state_ref, s))}
+            @if inline_search(state_ref) {
+                {Lazy::new(|s| render_search_trigger(field, ctx, state_ref, s))}
+            } else {
+                {Lazy::new(|s| render_trigger(field, ctx, state_ref, s))}
+            }
             <div ..dropdown_attrs>
-                @if state_ref.searchable {
+                @if state_ref.searchable && !inline_search(state_ref) {
                     {Lazy::new(|s| render_search_input(field, ctx, state_ref, s))}
                 }
                 <div ..list_attrs>
@@ -167,12 +178,18 @@ fn render_search_input(
     state: &ComboboxState<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    let search = search_attrs(field, ctx, state)
+        .attr("type", "search")
+        .attr("placeholder", field.search_placeholder.get(ctx))
+        .aria("label", &state.search_label);
+    sink.render(view! { <input ..search> });
+}
+
+/// 搜索框的绑定：本地过滤读 Alpine 的 `search`，远程搜索再把词经 livecell model 回传。浮层里的搜索框与可搜索单选的触发输入框共用。
+fn search_attrs(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> AttrBag {
     let mut search = AttrBag::new()
         .class(ElementKind::OPTIONS_SEARCH.default_classes())
-        .attr("type", "search")
         .attr("value", state.search_value)
-        .attr("placeholder", field.search_placeholder.get(ctx))
-        .aria("label", &state.search_label)
         .attr("x-model", "search");
     if state.remote_search {
         let target = field
@@ -188,7 +205,7 @@ fn render_search_input(
                 field.field.debounce.get(ctx).as_millis().to_string(),
             );
     }
-    sink.render(view! { <input ..search> });
+    search
 }
 
 fn render_load_more_button(

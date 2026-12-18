@@ -168,6 +168,15 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
   const labelEl = Array.from(root.querySelectorAll<HTMLElement>('[data-livecell-selected-label], [data-kxed-select-label]')).find((el) => el.closest('.kxed-select-panel') === root) ?? Array.from(root.querySelectorAll<HTMLElement>('.kxed-select-trigger-text')).find((el) => el.closest('.kxed-select-panel') === root)
   if (!labelEl) return
 
+  // 可搜索单选的触发器是输入框：已选项标签写在 placeholder 上，输入框的值留给搜索词。
+  if (labelEl instanceof HTMLInputElement) {
+    const chosen = matchedLabels[0] ?? selectedValues[0]
+    labelEl.placeholder = chosen ?? placeholder
+    if (chosen === undefined) labelEl.removeAttribute('data-kxed-has-value')
+    else labelEl.setAttribute('data-kxed-has-value', '')
+    return
+  }
+
   if (multiple) {
     if (matchedLabels.length > 0) labelEl.textContent = matchedLabels.join(', ')
     else if (selectedValues.length > 0) labelEl.textContent = selectedValues.join(', ')

@@ -70,6 +70,19 @@
   box-shadow: var(--kxed-shadow-md);
 }
 
+/* 可搜索单选：外框画在触发器上，里面的输入框无边框铺满。已选项标签写在 placeholder 上，未聚焦时用正文色，聚焦后变回占位色提示可以直接输入。 */
+.kxed-select-search-trigger { cursor: text; }
+.kxed-select-search-trigger:focus-within { border-color: var(--kxed-ring); }
+.kxed-select-search-trigger > .kxed-select-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.kxed-select-search-input[data-kxed-has-value]:not(:focus)::placeholder { color: var(--kxed-text); opacity: 1; }
+
 /* 选项列表照 Mantine maxDropdownHeight 统一限高，超出在浮层里滚动；勾选列表直接画在浮层上，浮层自己限高。 */
 .kxed-select-dropdown > [role="listbox"],
 .kxed-select-dropdown[role="group"] {
