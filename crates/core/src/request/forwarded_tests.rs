@@ -136,166 +136,102 @@ fn missing_unparsable_or_oversized_headers_yield_none() {
     assert_eq!(client(&split_budget), None);
 }
 
+fn resolve(headers: &HeaderMap, peer: Option<IpAddr>, name: &HeaderName) -> Option<IpAddr> {
+    let trusted =
+        |addr: IpAddr| addr.is_loopback() || matches!(addr, IpAddr::V4(v4) if v4.octets()[0] == 10);
+    resolve_forwarded_client(headers, peer, true, trusted, Some(name))
+}
+
 #[test]
 fn resolve_forwarded_client_prefers_custom_header_and_blocks_invalid_fallback() {
     let cf = HeaderName::from_static("cf-connecting-ip");
-    let trusted = |addr: IpAddr| match addr {
-        IpAddr::V4(v4) => v4.octets()[0] == 10,
-        IpAddr::V6(_) => false,
-    };
+    let peer = ip("10.0.0.1");
     let mut map = HeaderMap::new();
-    map.append(&cf, "203.0.113.42".parse().unwrap());
-    map.append("x-forwarded-for", "198.51.100.9".parse().unwrap());
-
-    assert_eq!(
-        resolve_forwarded_client(
-            &map,
-            Some("10.0.0.1".parse().unwrap()),
-            true,
-            trusted,
-            Some(&cf)
-        ),
-        ip("203.0.113.42")
-    );
-    assert_eq!(
-        resolve_forwarded_client(
-            &map,
-            Some("198.51.100.2".parse().unwrap()),
-            true,
-            trusted,
-            Some(&cf)
-        ),
-        ip("198.51.100.2")
-    );
+    map.insert("x-forwarded-for", "198.51.100.9, 10.0.0.5".parse().unwrap());
+    assert_eq!(resolve(&map, peer, &cf), None);
     assert_eq!(
         resolve_forwarded_client(&map, None, false, |_| false, Some(&cf)),
-        ip("203.0.113.42")
-    );
-    let mut invalid = HeaderMap::new();
-    invalid.append(&cf, "not-an-ip".parse().unwrap());
-    invalid.append("x-forwarded-for", "198.51.100.9".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &invalid,
-            Some("10.0.0.1".parse().unwrap()),
-            true,
-            trusted,
-            Some(&cf)
-        ),
         None
     );
-    let mut duplicate = HeaderMap::new();
-    duplicate.append(&cf, "203.0.113.1".parse().unwrap());
-    duplicate.append(&cf, "203.0.113.2".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &duplicate,
-            Some("10.0.0.1".parse().unwrap()),
-            true,
-            trusted,
-            Some(&cf)
-        ),
-        None
-    );
-    let mut missing = HeaderMap::new();
-    missing.append("x-forwarded-for", "198.51.100.9, 10.0.0.5".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &missing,
-            Some("10.0.0.1".parse().unwrap()),
-            true,
-            trusted,
-            Some(&cf)
-        ),
-        None
-    );
+
+    for (value, expected) in [("203.0.113.42", ip("203.0.113.42")), ("not-an-ip", None)] {
+        map.insert(&cf, value.parse().unwrap());
+        assert_eq!(resolve(&map, peer, &cf), expected, "{value}");
+        assert_eq!(resolve(&map, ip("198.51.100.2"), &cf), ip("198.51.100.2"));
+        assert_eq!(
+            resolve_forwarded_client(&map, None, false, |_| false, Some(&cf)),
+            expected
+        );
+    }
+    map.clear();
+    map.append(&cf, "203.0.113.1".parse().unwrap());
+    map.append(&cf, "203.0.113.2".parse().unwrap());
+    assert_eq!(resolve(&map, peer, &cf), None);
 }
 
 #[test]
 fn resolve_forwarded_client_parses_ip_port_and_ipv6_port_in_custom_header() {
-    let cf_viewer = HeaderName::from_static("cloudfront-viewer-address");
-    let x_real_ip = HeaderName::from_static("x-real-ip");
-    let loopback = |addr: IpAddr| addr.is_loopback();
-
-    // CloudFront(15.158.218.104) -> nginx(127.0.0.1) -> kxed：支持 ip:port 格式，精准还原访客 IP。
-    let mut cf_v4 = HeaderMap::new();
-    cf_v4.append(
+    let cf = HeaderName::from_static("cloudfront-viewer-address");
+    let peer = ip("127.0.0.1");
+    let mut map = HeaderMap::new();
+    map.insert(&cf, "[2001:db8::42]:54321".parse().unwrap());
+    assert_eq!(resolve(&map, peer, &cf), ip("2001:db8::42"));
+    map.remove(&cf);
+    map.insert(
         "x-forwarded-for",
         "87.200.63.144, 15.158.218.104".parse().unwrap(),
     );
-    cf_v4.append(&cf_viewer, "87.200.63.144:54321".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &cf_v4,
-            Some("127.0.0.1".parse().unwrap()),
-            true,
-            loopback,
-            Some(&cf_viewer),
-        ),
-        ip("87.200.63.144")
-    );
-    // 非授信对端伪造 CloudFront-Viewer-Address 与 X-Forwarded-For 时一律忽略，返回真实对端 IP。
-    assert_eq!(
-        resolve_forwarded_client(
-            &cf_v4,
-            Some("198.51.100.88".parse().unwrap()),
-            true,
-            loopback,
-            Some(&cf_viewer),
-        ),
-        ip("198.51.100.88")
-    );
-
-    // IPv6 [ipv6]:port 与 X-Real-IP 均正常解析。
-    let mut cf_v6 = HeaderMap::new();
-    cf_v6.append(&cf_viewer, "[2001:db8::42]:54321".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &cf_v6,
-            Some("127.0.0.1".parse().unwrap()),
-            true,
-            loopback,
-            Some(&cf_viewer),
-        ),
-        ip("2001:db8::42")
-    );
-    let mut real_ip = HeaderMap::new();
-    real_ip.append(
-        "x-forwarded-for",
-        "87.200.63.144, 15.158.218.104".parse().unwrap(),
-    );
-    real_ip.append(&x_real_ip, "87.200.63.144".parse().unwrap());
-    assert_eq!(
-        resolve_forwarded_client(
-            &real_ip,
-            Some("127.0.0.1".parse().unwrap()),
-            true,
-            loopback,
-            Some(&x_real_ip),
-        ),
-        ip("87.200.63.144")
-    );
-
-    // 畸形端口严格拒绝，不回退至 X-Forwarded-For。
-    for bad in [
-        "87.200.63.144:99999",
-        "87.200.63.144:abc",
-        "[2001:db8::42]:",
+    let real = HeaderName::from_static("x-real-ip");
+    map.insert(&real, "87.200.63.144".parse().unwrap());
+    assert_eq!(resolve(&map, peer, &real), ip("87.200.63.144"));
+    map.remove(&real);
+    for (raw, expected) in [
+        ("87.200.63.144:54321", ip("87.200.63.144")),
+        ("[2001:db8::42]:54321", ip("2001:db8::42")),
+        ("87.200.63.144:99999", None),
+        ("87.200.63.144:abc", None),
+        ("[2001:db8::42]:", None),
     ] {
-        let mut malformed = HeaderMap::new();
-        malformed.append("x-forwarded-for", "87.200.63.144".parse().unwrap());
-        malformed.append(&cf_viewer, bad.parse().unwrap());
+        map.insert(&cf, raw.parse().unwrap());
+        assert_eq!(resolve(&map, peer, &cf), expected, "{raw}");
+        assert_eq!(resolve(&map, ip("198.51.100.88"), &cf), ip("198.51.100.88"));
         assert_eq!(
-            resolve_forwarded_client(
-                &malformed,
-                Some("127.0.0.1".parse().unwrap()),
-                true,
-                loopback,
-                Some(&cf_viewer),
-            ),
-            None,
-            "malformed value `{bad}` must not fall back"
+            resolve_forwarded_client(&map, None, false, |_| false, Some(&cf)),
+            expected
         );
+    }
+}
+
+proptest::proptest! {
+    #[test]
+    fn client_address_is_independent_of_port_and_forwarded_chain(
+        v4 in proptest::arbitrary::any::<[u8; 4]>(),
+        v6 in proptest::arbitrary::any::<[u8; 16]>(),
+        port in proptest::arbitrary::any::<u16>(),
+        hop in proptest::option::of(proptest::arbitrary::any::<[u8; 4]>()),
+    ) {
+        let trusted = ip("::ffff:127.0.0.1");
+        let peer = ip("198.51.100.88");
+        let v4 = std::net::Ipv4Addr::from(v4);
+        for addr in [IpAddr::V4(v4), IpAddr::V6(v4.to_ipv6_mapped()), IpAddr::from(v6)] {
+            let expected = Some(addr.to_canonical());
+            for name in ["cloudfront-viewer-address", "x-real-ip", "cf-connecting-ip"] {
+                let name = HeaderName::from_static(name);
+                let mut headers = HeaderMap::new();
+                if let Some(hop) = hop {
+                    let chain = format!("{}, 127.0.0.1", std::net::Ipv4Addr::from(hop));
+                    headers.insert("x-forwarded-for", chain.parse().unwrap());
+                }
+                for value in [addr.to_string(), SocketAddr::new(addr, port).to_string()] {
+                    headers.insert(&name, value.parse().unwrap());
+                    proptest::prop_assert_eq!(resolve(&headers, trusted, &name), expected);
+                    proptest::prop_assert_eq!(resolve(&headers, peer, &name), peer);
+                    proptest::prop_assert_eq!(resolve(&headers, None, &name), None);
+                }
+                headers.append(&name, "203.0.113.2".parse().unwrap());
+                proptest::prop_assert_eq!(resolve(&headers, trusted, &name), None);
+            }
+        }
     }
 }
 
