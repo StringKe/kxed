@@ -23,10 +23,9 @@ flowchart LR
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["batch-ingest", "batch-ingest-redis"] }
 async-trait = "0.1"
-tokio = { version = "1", features = ["fs"] }
 ```
 
-当前源码的 JSONL 实现会随 `batch-ingest` 一同编译，使用了 `tokio::fs`。即使运行时只选内存或 Redis，也要保留上面的 `fs` 特性。用[本地源码](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)启动时，检查 `cargo tree --locked -e features -i tokio` 中能否找到它。
+使用[本地源码](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)时，`batch-ingest` 会为 JSONL 存储启用 `tokio/fs`。使用已发布的旧版时，如果编译器找不到 `tokio::fs`，在应用的 Tokio 依赖中启用 `fs`。
 
 下面注册 `audit` 管道。示例省略业务表定义，`AuditSink::flush` 只展示签名，接入时要在批量写入成功后再返回 `Ok(())`。只用内存或本地 JSONL 可以去掉 `batch-ingest-redis`。
 

@@ -1588,6 +1588,8 @@
 
 #### 平台构建和依赖
 
+- **批量写入可以独立编译**。`batch-ingest` 已启用本地积压文件需要的 `tokio/fs`，应用无需再补 Tokio 特性。见[批量写入](crates/plugins/docs/BATCH-INGEST.md)。
+
 - **MCP 可以独立编译**。启用 `rpc-mcp` 就会引入并发查询依赖。只为编译 MCP 而开启的 `outbox` 可以移除，见[快速接入](crates/plugins/docs/RPC-MCP.md#快速接入)。
 
 - **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。

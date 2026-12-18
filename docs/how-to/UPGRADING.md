@@ -36,7 +36,7 @@ cargo check --locked
 
 | 现象 | 处理 |
 | --- | --- |
-| 只开 `batch-ingest` 就找不到 `tokio::fs` | 按[批量写入](../../crates/plugins/docs/BATCH-INGEST.md)为应用加上 `tokio = { version = "1", features = ["fs"] }`。即使只用内存管道，也会编译 JSONL 存储 |
+| 旧版本只开 `batch-ingest` 就找不到 `tokio::fs` | 旧版本要在应用中启用 `tokio/fs`。当前源码由[批量写入](../../crates/plugins/docs/BATCH-INGEST.md)插件启用该特性 |
 | 主工作区能编译，`clients/` 报锁文件需要更新 | 客户端使用独立的清单和锁文件。按[客户端检查步骤](../../clients/README.md#核对两个工作区的锁文件)在副本中重新解析并比较，保留原锁以便回退 |
 
 ## 旧特性如何迁移

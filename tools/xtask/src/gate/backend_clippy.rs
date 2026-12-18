@@ -20,6 +20,7 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "auth-sqlite",
             "session-sql",
             "session-redis",
+            "batch-ingest",
             "rpc-mcp",
             "state-machine-postgres",
             "state-machine-mysql",

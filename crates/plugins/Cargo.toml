@@ -104,6 +104,7 @@ batch-ingest = [
     "dep:tokio",
     "dep:tokio-util",
     "dep:tracing",
+    "tokio/fs",
 ]
 batch-ingest-redis = ["batch-ingest", "redis", "dep:fred", "fred/i-streams"]
 

@@ -114,10 +114,11 @@ fn select_backends_covers_all_combinations_and_shards_cleanly() {
     let all = select_backends(None).unwrap();
     let total: usize = all.iter().map(|(_, _, features)| features.len()).sum();
     assert_eq!(all.len(), 4);
-    assert_eq!(total, 31);
-    assert!(select_backends(Some("kxed-plugins")).unwrap()[0]
-        .2
-        .contains(&"rpc-mcp"));
+    assert_eq!(total, 32);
+    let plugins = select_backends(Some("kxed-plugins")).unwrap()[0].2;
+    for feature in ["rpc-mcp", "batch-ingest"] {
+        assert!(plugins.contains(&feature), "{feature}");
+    }
     assert_eq!(select_backends(Some("   ")).unwrap().len(), 4);
 
     let mut sharded_total = 0usize;

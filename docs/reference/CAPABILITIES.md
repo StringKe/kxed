@@ -61,7 +61,7 @@
 | 缓存数据、复用响应或按键互斥 | `cache`、`cache-http`、`cache-redis`、`cache-sql` | [缓存](../../crates/plugins/docs/CACHE.md) 区分进程内和共享状态。响应缓存键要覆盖租户和身份差异 |
 | 检索并同步索引 | `search`、`search-elasticsearch`、`search-opensearch`、`search-meilisearch`、`search-typesense` | [查询](../../crates/plugins/docs/SEARCH.md) 与[索引同步](../../crates/plugins/docs/SEARCH-SYNC.md) 分开配置 |
 | 查聚合结果或持续预计算 | `analytics`、`analytics-clickhouse`、`analytics-lake`、`rollups` | [分析查询](../../crates/plugins/docs/ANALYTICS.md) 按需执行，[预聚合](../../crates/plugins/docs/ROLLUPS.md) 按时间窗口更新 |
-| 分批写入和补历史数据 | `batch-ingest`、`batch-ingest-redis` | [批量写入](../../crates/plugins/docs/BATCH-INGEST.md)区分排队与落库回执。当前源码最小依赖还需启用 Tokio 的 `fs` |
+| 分批写入和补历史数据 | `batch-ingest`、`batch-ingest-redis` | [批量写入](../../crates/plugins/docs/BATCH-INGEST.md)区分排队与落库回执。用本地 JSONL 恢复积压时，单独启用 `batch-ingest` 即可 |
 | 写文件、断点续传或导出表格 | `object-store`、`object-store-tus`、`spreadsheet`、`spreadsheet-xlsx` | [对象存储](../../crates/plugins/docs/OBJECT-STORE.md) 可接本地或 S3。[电子表格](../../crates/plugins/docs/SPREADSHEET.md) 按格式启用 XLSX |
 
 ## 业务状态和消息投递
