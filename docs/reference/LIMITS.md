@@ -66,7 +66,7 @@
 | 跨节点查询 Topic 在线成员 | 全进程跨节点并发查询最多 64 个 | 占 Fabric `ask` 槽位的 1/16，剩余名额不足 `min(对端节点数, 8)` 时立即回 503 `Busy`；`crates/runtime/src/presence/runtime/members.rs` |
 | Presence 房间成员实时跟踪 | 单实例 16384 条 `(topic, 连接)`，单条元数据上限 512B | 单次最多读 1024 名成员；变更队列上限 16384 条，溢出时丢弃积压并全量重同步对应 topic（见 [成员跟踪](../../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）；`crates/runtime/src/presence/tracking.rs` |
 | Event 内存订阅者队列 | 每个订阅函数 256 项且 1MiB；全进程总计 64MiB | 队列满时丢弃事件并累加 `kxed_event_drop_total`；`crates/runtime/src/event/fanout/mod.rs` |
-| 流式 Procedure 与权限复查 | 流缓冲 16 项（`STREAM_BUFFER`）；Livecell 页收件箱 32 项 | 缓冲满时生产端背压等待；同一会话多条流合并为每秒最多 1 次认证库查询，每 15s 复查一次角色权限与 `Policy`；`crates/runtime/src/procedure/output.rs`、`crates/runtime/src/procedure/recheck.rs` |
+| 流式 Procedure 与权限复查 | 流缓冲 16 项（`STREAM_BUFFER`），Livecell 页收件箱 32 项 | 缓冲满时生产端背压等待。同一会话多条流合并为每秒最多 1 次认证库查询。每 15 秒复查角色权限与 `Policy`，仅同一应用、身份、Procedure 和记录的流共享复查。已完成的结果最迟在下个复查点失效。[缓冲](../../crates/runtime/src/procedure/output.rs)与[复查](../../crates/runtime/src/procedure/recheck.rs) |
 | 长连接登录态定期复查 | 带身份 `Socket`、SSE 与 Livecell 连接每秒最多复查 1 次 | 空闲连接按会话哈希错峰查询（N 个活跃会话约每秒 N 次查询）；原生 `Ws` 按业务调用频次与 [AUTH 撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动) 复查；`crates/core/src/stream_guard/credential.rs` |
 
 ### 1.5 Task、Cron 与持久调度

@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, Weak};
 use tokio::time::{Instant, MissedTickBehavior};
 
 /// 授权复查的间隔是身份复查的这么多倍：`grants` 每次调用 `GuardAccess`，`Found` 是一次按主键的读取。
@@ -19,8 +19,116 @@ pub const AUTHZ_RECHECK_EVERY: u32 = 15;
 
 type Verdict = Shared<BoxFuture<'static, Result<(), AppErr>>>;
 
-/// 正在进行或刚完成的复查，键是 (会话、procedure、记录)。同一时刻到点的多条流等同一个结果。
-static RECENT: LazyLock<Mutex<HashMap<String, (Instant, Verdict)>>> = LazyLock::new(Mutex::default);
+#[derive(PartialEq, Eq)]
+struct Key {
+    who: Option<Arc<Identity>>,
+    name: &'static str,
+    record: Option<Value>,
+}
+
+impl Hash for Key {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+        self.record.hash(state);
+        if let Some(who) = &self.who {
+            who.guard().as_str().hash(state);
+            who.subject().hash(state);
+            who.tenant().hash(state);
+            who.auth_session().hash(state);
+            who.credential_id().hash(state);
+        }
+    }
+}
+
+#[derive(Default)]
+struct ChecksByApp(Mutex<HashMap<Arc<Key>, Weak<Group>>>);
+
+struct Group {
+    owner: Arc<ChecksByApp>,
+    key: Arc<Key>,
+    first: Instant,
+    recent: Mutex<Option<(Instant, Verdict)>>,
+}
+
+impl Group {
+    fn join(check: &Recheck) -> Arc<Self> {
+        let state = check.ctx.app_state();
+        let owner = state
+            .get::<ChecksByApp>()
+            .or_else(|| {
+                state
+                    .insert("kxed", ChecksByApp::default())
+                    .ok()
+                    .or_else(|| state.get())
+            })
+            .unwrap_or_default();
+        let key = Key {
+            who: check.who.clone(),
+            name: check.registration.descriptor.name,
+            record: check.key.clone(),
+        };
+        let mut entries = owner
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(group) = entries.get(&key).and_then(Weak::upgrade) {
+            return group;
+        }
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        let phase = (hasher.finish() % u64::from(AUTHZ_RECHECK_EVERY)) as u32 + 1;
+        let group = Arc::new(Self {
+            owner: owner.clone(),
+            key: Arc::new(key),
+            first: Instant::now() + REVALIDATE_INTERVAL * phase,
+            recent: Mutex::default(),
+        });
+        entries.insert(group.key.clone(), Arc::downgrade(&group));
+        group
+    }
+
+    fn next_tick(&self, now: Instant) -> Instant {
+        if now < self.first {
+            return self.first;
+        }
+        let period = REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY;
+        let offset = (now - self.first).as_nanos() % period.as_nanos();
+        now + (period - std::time::Duration::from_nanos(offset as u64))
+    }
+
+    fn verdict(&self, check: &Recheck) -> Verdict {
+        let mut recent = self
+            .recent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = Instant::now();
+        if let Some((expires, verdict)) = recent.as_ref() {
+            if verdict.peek().is_none() || now < *expires {
+                return verdict.clone();
+            }
+        }
+        let verdict = check.clone().run().boxed().shared();
+        let expires = self.next_tick(now).min(now + REVALIDATE_INTERVAL);
+        *recent = Some((expires, verdict.clone()));
+        verdict
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        let mut entries = self
+            .owner
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if entries
+            .get(&self.key)
+            .is_some_and(|current| std::ptr::eq(current.as_ptr(), self))
+        {
+            entries.remove(&self.key);
+        }
+    }
+}
 
 /// 一次复查需要的全部输入：调用方身份、绑定记录的 `id` 与登记项。
 #[derive(Clone)]
@@ -52,67 +160,6 @@ impl Recheck {
             Err(AppErr::not_found())
         }
     }
-
-    /// 同一会话同一记录的复查共用一次取数：已有进行中或不足一个身份间隔的结果就等它，否则发起新的。
-    async fn shared(&self) -> Result<(), AppErr> {
-        let key = self.slot();
-        let verdict = {
-            let mut recent = RECENT
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let now = Instant::now();
-            recent.retain(|_, (at, verdict)| {
-                verdict.peek().is_none() || now.saturating_duration_since(*at) < REVALIDATE_INTERVAL
-            });
-            match recent.get(&key) {
-                Some((_, verdict)) => verdict.clone(),
-                None => {
-                    let verdict = self.clone().run().boxed().shared();
-                    recent.insert(key, (now, verdict.clone()));
-                    verdict
-                }
-            }
-        };
-        verdict.await
-    }
-
-    /// 会话由认证会话标识，没有时由 guard、subject 与租户标识；记录由 procedure 名与主键标识。
-    fn slot(&self) -> String {
-        let who = self.who.as_deref().map_or_else(String::new, |who| {
-            format!(
-                "{}:{}:{}:{}:{}:{}:{}",
-                who.guard().as_str().len(),
-                who.guard(),
-                who.subject().len(),
-                who.subject(),
-                who.tenant().unwrap_or(""),
-                who.auth_session().unwrap_or(""),
-                who.credential_id().unwrap_or(""),
-            )
-        });
-        let key = self.key.as_ref().map(Value::to_string).unwrap_or_default();
-        format!("{who}|{}|{key}", self.registration.descriptor.name)
-    }
-
-    /// 相位只取决于会话与记录：同一会话同一记录的流在同一时刻到点，错开的是不同会话与不同记录。
-    fn phase(&self) -> u32 {
-        let mut hasher = DefaultHasher::new();
-        self.slot().hash(&mut hasher);
-        (hasher.finish() % u64::from(AUTHZ_RECHECK_EVERY)) as u32
-    }
-}
-
-/// 第一次复查落在 `(0, AUTHZ_RECHECK_EVERY]` 个间隔内，且与同一会话同一记录的其他流对齐到同一个绝对时刻。
-fn first_tick(phase: u32) -> Instant {
-    static ANCHOR: OnceLock<Instant> = OnceLock::new();
-    let period = REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY;
-    let now = Instant::now();
-    let anchor = *ANCHOR.get_or_init(|| now);
-    let into_period = now.saturating_duration_since(anchor).as_nanos() % period.as_nanos();
-    let target = (REVALIDATE_INTERVAL * phase).as_nanos();
-    let wait = (target + period.as_nanos() - into_period) % period.as_nanos();
-    let wait = if wait == 0 { period.as_nanos() } else { wait };
-    now + std::time::Duration::from_nanos(wait as u64)
 }
 
 pub(super) fn rechecked<T: Send + 'static>(
@@ -120,24 +167,25 @@ pub(super) fn rechecked<T: Send + 'static>(
     recheck: Recheck,
 ) -> BoxStream<'static, Result<T, AppErr>> {
     let period = REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY;
-    let mut ticks = tokio::time::interval_at(first_tick(recheck.phase()), period);
+    let group = Group::join(&recheck);
+    let mut ticks = tokio::time::interval_at(group.next_tick(Instant::now()), period);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let state = (stream, ticks, recheck, 0_u32, false);
-    futures_util::stream::unfold(state, |(mut stream, mut ticks, recheck, mut unavailable, ended)| async move {
+    let state = (stream, ticks, recheck, group, 0_u32, false);
+    futures_util::stream::unfold(state, |(mut stream, mut ticks, recheck, group, mut unavailable, ended)| async move {
         if ended {
             return None;
         }
         loop {
             tokio::select! {
                 biased;
-                _ = ticks.tick() => match recheck.shared().await {
+                _ = ticks.tick() => match group.verdict(&recheck).await {
                     Ok(()) => unavailable = 0,
                     Err(error) if error.status() == StatusCode::SERVICE_UNAVAILABLE && unavailable + 1 < UNAVAILABLE_GRACE_CHECKS => unavailable += 1,
-                    Err(error) => return Some((Err(error), (stream, ticks, recheck, unavailable, true))),
+                    Err(error) => return Some((Err(error), (stream, ticks, recheck, group, unavailable, true))),
                 },
                 item = stream.next() => {
                     let item = item?;
-                    return Some((item, (stream, ticks, recheck, unavailable, false)));
+                    return Some((item, (stream, ticks, recheck, group, unavailable, false)));
                 }
             }
         }

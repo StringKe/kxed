@@ -6,6 +6,7 @@ use crate::procedure::{
     STREAM_BUFFER,
 };
 use futures_util::stream::{BoxStream, StreamExt};
+use futures_util::FutureExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
@@ -162,27 +163,20 @@ async fn streams_of_one_session_on_one_procedure_share_one_recheck() {
         streams.push(open(&ctx, "test.doc_ticks", Value::Null).await);
     }
     let opened = reads("mia");
-    let watching = tokio::spawn(async move {
-        let mut streams = streams;
-        let mut pending: Vec<_> = streams.iter_mut().map(StreamExt::next).collect();
-        futures_util::future::join_all(pending.drain(..)).await
-    });
-    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    one_period(&mut streams).await;
     assert_eq!(
         reads("mia") - opened,
         1,
         "four streams, one session, one record: one read"
     );
-    watching.abort();
+    drop(streams);
 
     let other = self::ctx("nat");
-    let mut left = open(&other, "test.doc_ticks", Value::Null).await;
-    let mut right = open(&other, "test.doc_watch", json!({ "id": 5 })).await;
+    let left = open(&other, "test.doc_ticks", Value::Null).await;
+    let right = open(&other, "test.doc_watch", json!({ "id": 5 })).await;
     let before = reads("nat");
-    let both = tokio::spawn(async move { tokio::join!(left.next(), right.next()) });
-    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    one_period(&mut [left, right]).await;
     assert_eq!(reads("nat") - before, 2, "two procedures are two reads");
-    both.abort();
 }
 
 /// 同一会话对同一条记录开多条绑定流：一个复查周期里按主键取数与 `grants` 各只一次；另一条记录各自取数。
@@ -198,12 +192,7 @@ async fn streams_of_one_session_on_one_bound_record_read_the_record_once_per_rec
     streams.push(open(&ctx, "test.doc_watch", json!({ "id": 10 })).await);
     let (nine, ten, granted) = (doc(9), doc(10), grants());
     assert_eq!((nine, ten), (4, 1), "each open binds its record once");
-    let watching = tokio::spawn(async move {
-        let mut streams = streams;
-        let mut pending: Vec<_> = streams.iter_mut().map(StreamExt::next).collect();
-        futures_util::future::join_all(pending.drain(..)).await
-    });
-    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    one_period(&mut streams).await;
     assert_eq!(
         doc(9) - nine,
         1,
@@ -211,7 +200,7 @@ async fn streams_of_one_session_on_one_bound_record_read_the_record_once_per_rec
     );
     assert_eq!(doc(10) - ten, 1, "record 10 is read on its own");
     assert_eq!(grants() - granted, 2, "one grants read per record");
-    watching.abort();
+    drop(streams);
 }
 
 /// 消费端不读时生产端停在通道容量处；权限在流期间被撤销，mutation 流照样把已开始的导入交付完。
@@ -230,4 +219,124 @@ async fn a_streaming_mutation_waits_for_its_reader_and_is_not_rechecked() {
     let rest: Vec<_> = stream.collect().await;
     assert_eq!(rest.len() + 1, IMPORTED as usize);
     assert!(rest.iter().all(Result::is_ok));
+}
+
+async fn one_period(streams: &mut [BoxStream<'static, Result<Value, AppErr>>]) {
+    tokio::time::advance(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY).await;
+    for stream in streams {
+        assert!(stream.next().now_or_never().is_none());
+        assert!(stream.next().now_or_never().is_none());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn recheck_count_follows_distinct_apps_and_records_not_connection_count() {
+    for apps in 1..=4 {
+        for records in 1..=4 {
+            let mut streams = Vec::new();
+            for copies in 1..=apps {
+                let ctx = ctx("matrix");
+                for id in 100..100 + records {
+                    for _ in 0..copies {
+                        streams.push(open(&ctx, "test.doc_watch", json!({ "id": id })).await);
+                    }
+                }
+            }
+            let reads = || GRANT_READS.lock().unwrap()["matrix"];
+            for _ in 0..2 {
+                let before = reads();
+                one_period(&mut streams).await;
+                assert_eq!(
+                    reads() - before,
+                    apps * records,
+                    "{apps} apps, {records} records"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_reader_cannot_carry_a_previous_check_across_the_next_deadline() {
+    let ctx = ctx("late");
+    let mut stream = open(&ctx, "test.doc_ticks", Value::Null).await;
+    let reads = || GRANT_READS.lock().unwrap()["late"];
+    let opened = reads();
+    for _ in 0..AUTHZ_RECHECK_EVERY {
+        tokio::time::advance(REVALIDATE_INTERVAL).await;
+        assert!(stream.next().now_or_never().is_none());
+        if reads() > opened {
+            break;
+        }
+    }
+    assert_eq!(reads(), opened + 1);
+    let period = REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY;
+    tokio::time::advance(period * 2 - REVALIDATE_INTERVAL / 2).await;
+    assert!(stream.next().now_or_never().is_none());
+    assert_eq!(reads(), opened + 2);
+    let revoked = tokio::time::Instant::now();
+    REVOKED.lock().unwrap().insert("late");
+    let closed = stream.next().await.unwrap().unwrap_err();
+    assert_eq!(closed.code(), Some("forbidden"));
+    assert!(
+        revoked.elapsed() <= period,
+        "closed after {:?}",
+        revoked.elapsed()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn staggered_streams_release_the_group_when_its_last_reader_leaves() {
+    let ctx = ctx("staggered");
+    let identity = ctx.identity().unwrap();
+    let baseline = Arc::strong_count(&identity);
+    let reads = || GRANT_READS.lock().unwrap()["staggered"];
+    for gap in 0..=AUTHZ_RECHECK_EVERY {
+        let first = open(&ctx, "test.doc_ticks", Value::Null).await;
+        tokio::time::advance(REVALIDATE_INTERVAL * gap).await;
+        let second = open(&ctx, "test.doc_ticks", Value::Null).await;
+        let mut pair = [first, second];
+        one_period(&mut pair).await;
+        let start = reads();
+        for _ in 0..AUTHZ_RECHECK_EVERY {
+            tokio::time::advance(REVALIDATE_INTERVAL).await;
+            for stream in &mut pair {
+                assert!(stream.next().now_or_never().is_none());
+            }
+        }
+        assert_eq!(reads() - start, 1, "gap={gap}");
+        let [first, second] = pair;
+        drop(first);
+        let start = reads();
+        one_period(&mut [second]).await;
+        assert_eq!(reads() - start, 1);
+        assert_eq!(Arc::strong_count(&identity), baseline, "gap={gap}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+#[ignore = "manual release benchmark for simultaneous bound subscription checks"]
+async fn bench_bound_subscription_rechecks() {
+    for n in [16, 128, 1024, 4096, 8192, 16_384, 32_768, 65_536] {
+        let ctx = ctx("measure");
+        let mut streams = Vec::with_capacity(n);
+        for id in 1000..1000 + n {
+            streams.push(open(&ctx, "test.doc_watch", json!({ "id": id })).await);
+        }
+        let mut timings = [0; 5];
+        for ns in &mut timings {
+            tokio::time::advance(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY).await;
+            let before = GRANT_READS.lock().unwrap()["measure"];
+            let started = std::time::Instant::now();
+            for stream in &mut streams {
+                assert!(tokio::task::unconstrained(stream.next())
+                    .now_or_never()
+                    .is_none());
+            }
+            *ns = started.elapsed().as_nanos() / n as u128;
+            assert_eq!(GRANT_READS.lock().unwrap()["measure"] - before, n);
+        }
+        timings.sort_unstable();
+        println!("RECHECK n={n} per_op_ns={}", timings[2]);
+    }
 }
