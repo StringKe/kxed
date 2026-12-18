@@ -178,19 +178,10 @@ impl SmtpChannelMessage {
         self
     }
 
-    pub fn reply_to(mut self, address: impl Into<String>) -> Self {
-        self.reply_to = Some(address.into());
-        self
-    }
-
-    pub fn text(mut self, body: impl Into<String>) -> Self {
-        self.text = Some(body.into());
-        self
-    }
-
-    pub fn html(mut self, body: impl Into<String>) -> Self {
-        self.html = Some(body.into());
-        self
+    value_builders! {
+        reply_to(address: impl Into<String>) => reply_to = Some(address.into());
+        text(body: impl Into<String>) => text = Some(body.into());
+        html(body: impl Into<String>) => html = Some(body.into());
     }
 
     pub fn template(mut self, name: impl Into<String>, context: Value) -> Self {

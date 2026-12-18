@@ -89,19 +89,10 @@ impl<R: ResourceContract> CreatePage<R> {
         self
     }
 
-    pub fn submit_label(mut self, label: impl Into<Text>) -> Self {
-        self.submit_label = label.into();
-        self
-    }
-
-    pub fn cancel_label(mut self, label: impl Into<Text>) -> Self {
-        self.cancel_label = label.into();
-        self
-    }
-
-    pub fn after_create(mut self, after: AfterCreate) -> Self {
-        self.after_create = after;
-        self
+    value_builders! {
+        submit_label(label: impl Into<Text>) => submit_label = label.into();
+        cancel_label(label: impl Into<Text>) => cancel_label = label.into();
+        after_create(after: AfterCreate) => after_create = after;
     }
 
     pub fn resource(&self) -> &R {

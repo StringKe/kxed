@@ -104,40 +104,19 @@ impl Pagination {
         self
     }
 
-    /// 显示首页与末页按钮。
-    pub fn with_edges(mut self) -> Self {
-        self.edges = true;
-        self
-    }
-
-    /// 隐藏上一页与下一页按钮。
-    pub fn without_controls(mut self) -> Self {
-        self.controls = false;
-        self
-    }
-
-    /// 简洁模式：只有上一页、「当前页 / 总页数」与下一页，不显示页码序列与条数下拉。
-    pub fn simple(mut self) -> Self {
-        self.simple = true;
-        self
-    }
-
-    /// 显示总数文案，缺省形如「11-20 of 95」，经 `PaginationTexts::total` 替换。
-    pub fn with_total_count(mut self) -> Self {
-        self.total_count = true;
-        self
-    }
-
-    /// 状态声明了可选条数时缺省显示条数下拉，这里把它关掉。
-    pub fn without_size_changer(mut self) -> Self {
-        self.size_changer = false;
-        self
-    }
-
-    /// 只有一页时整个组件不渲染。
-    pub fn hidden_on_single_page(mut self) -> Self {
-        self.hidden_on_single_page = true;
-        self
+    value_builders! {
+        /// 显示首页与末页按钮。
+        with_edges() => edges = true;
+        /// 隐藏上一页与下一页按钮。
+        without_controls() => controls = false;
+        /// 简洁模式：只有上一页、「当前页 / 总页数」与下一页，不显示页码序列与条数下拉。
+        simple() => simple = true;
+        /// 显示总数文案，缺省形如「11-20 of 95」，经 `PaginationTexts::total` 替换。
+        with_total_count() => total_count = true;
+        /// 状态声明了可选条数时缺省显示条数下拉，这里把它关掉。
+        without_size_changer() => size_changer = false;
+        /// 只有一页时整个组件不渲染。
+        hidden_on_single_page() => hidden_on_single_page = true;
     }
 
     /// 页码、每页条数下拉与跳页输入同取这一档；表格分页条固定取 `Size::Sm`。

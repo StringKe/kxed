@@ -86,32 +86,19 @@ impl OAuthAuditEvent {
         }
     }
 
-    /// 附加客户端标识。
-    #[must_use]
-    pub fn with_client_id(mut self, client_id: impl Into<String>) -> Self {
-        self.client_id = Some(client_id.into());
-        self
-    }
-
-    /// 附加主体标识。
-    #[must_use]
-    pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
-        self.subject = Some(subject.into());
-        self
-    }
-
-    /// 附加会话标识。
-    #[must_use]
-    pub fn with_sid(mut self, sid: impl Into<String>) -> Self {
-        self.sid = Some(sid.into());
-        self
-    }
-
-    /// 附加脱敏说明文本。
-    #[must_use]
-    pub fn with_detail(mut self, text: impl Into<String>) -> Self {
-        self.summary = Some(text.into());
-        self
+    value_builders! {
+        /// 附加客户端标识。
+        #[must_use]
+        with_client_id(client_id: impl Into<String>) => client_id = Some(client_id.into());
+        /// 附加主体标识。
+        #[must_use]
+        with_subject(subject: impl Into<String>) => subject = Some(subject.into());
+        /// 附加会话标识。
+        #[must_use]
+        with_sid(sid: impl Into<String>) => sid = Some(sid.into());
+        /// 附加脱敏说明文本。
+        #[must_use]
+        with_detail(text: impl Into<String>) => summary = Some(text.into());
     }
 
     /// 附加结构化扩展字段。

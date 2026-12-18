@@ -68,47 +68,18 @@ impl AccountInput {
         }
     }
 
-    pub fn input_type(mut self, value: impl Into<String>) -> Self {
-        self.kind = value.into();
-        self
-    }
-
-    pub fn placeholder(mut self, value: impl Into<String>) -> Self {
-        self.placeholder = Some(value.into());
-        self
-    }
-
-    pub fn autocomplete(mut self, value: impl Into<String>) -> Self {
-        self.autocomplete = value.into();
-        self
-    }
-
-    pub fn inputmode(mut self, value: impl Into<String>) -> Self {
-        self.inputmode = Some(value.into());
-        self
-    }
-
-    /// 显式声明是否对 1Password 等密码管理器隐藏此输入项（输出 `data-1p-ignore="true"`）。
-    /// 未显式调用时，非密码框且 `autocomplete="off"` 的普通输入默认自动忽略。
-    pub fn with_ignore_password_manager(mut self, ignore: bool) -> Self {
-        self.ignore_password_manager = Some(ignore);
-        self
-    }
-
-    pub fn required(mut self) -> Self {
-        self.required = true;
-        self
-    }
-
-    pub fn autofocus(mut self) -> Self {
-        self.autofocus = true;
-        self
-    }
-
-    /// 密码输入显示可访问的显隐切换按钮。
-    pub fn revealable(mut self) -> Self {
-        self.revealable = true;
-        self
+    value_builders! {
+        input_type(value: impl Into<String>) => kind = value.into();
+        placeholder(value: impl Into<String>) => placeholder = Some(value.into());
+        autocomplete(value: impl Into<String>) => autocomplete = value.into();
+        inputmode(value: impl Into<String>) => inputmode = Some(value.into());
+        /// 显式声明是否对 1Password 等密码管理器隐藏此输入项（输出 `data-1p-ignore="true"`）。
+        /// 未显式调用时，非密码框且 `autocomplete="off"` 的普通输入默认自动忽略。
+        with_ignore_password_manager(ignore: bool) => ignore_password_manager = Some(ignore);
+        required() => required = true;
+        autofocus() => autofocus = true;
+        /// 密码输入显示可访问的显隐切换按钮。
+        revealable() => revealable = true;
     }
 
     /// 自定义显隐切换按钮的「显示 / 隐藏」文案。
@@ -118,22 +89,13 @@ impl AccountInput {
         self
     }
 
-    /// 输入框下方的辅助说明，并经 `aria-describedby` 关联给读屏。
-    pub fn helper(mut self, text: impl Into<String>) -> Self {
-        self.helper = Some(text.into());
-        self
-    }
-
-    /// 校验错误就近显示在输入框下方，并经 aria-describedby 关联给读屏。
-    pub fn error(mut self, message: impl Into<String>) -> Self {
-        self.error = Some(message.into());
-        self
-    }
-
-    /// 显式设置初始值（含密码框，用于本地开发登录页自动预填；未调用时密码框默认不输出 `value` 属性）。
-    pub fn prefilled_value(mut self, value: impl Into<String>) -> Self {
-        self.value = value.into();
-        self
+    value_builders! {
+        /// 输入框下方的辅助说明，并经 `aria-describedby` 关联给读屏。
+        helper(text: impl Into<String>) => helper = Some(text.into());
+        /// 校验错误就近显示在输入框下方，并经 aria-describedby 关联给读屏。
+        error(message: impl Into<String>) => error = Some(message.into());
+        /// 显式设置初始值（含密码框，用于本地开发登录页自动预填；未调用时密码框默认不输出 `value` 属性）。
+        prefilled_value(value: impl Into<String>) => value = value.into();
     }
 
     fn kind(mut self, value: &'static str) -> Self {

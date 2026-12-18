@@ -71,20 +71,11 @@ impl Dashboard {
         }
     }
 
-    pub fn push_transport(mut self, transport: crate::PushTransport) -> Self {
-        self.push_transport = Some(transport);
-        self
-    }
-
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.id = Some(id.into());
-        self
-    }
-
-    /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格，页头保留。
-    pub fn state(mut self, state: ViewState) -> Self {
-        self.state = state;
-        self
+    value_builders! {
+        push_transport(transport: crate::PushTransport) => push_transport = Some(transport);
+        id(id: impl Into<String>) => id = Some(id.into());
+        /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格，页头保留。
+        state(state: ViewState) => state = state;
     }
 
     pub fn set_state(&mut self, state: ViewState) {

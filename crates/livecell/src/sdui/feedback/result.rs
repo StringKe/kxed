@@ -106,28 +106,15 @@ impl ResultView {
         }
     }
 
-    /// 在副文本下方显示当前 `Viewer` 携带的请求编号并带复制键，用户报障时能给出可追查的编号；`Viewer` 没有编号时不显示。
-    pub fn request_id(mut self) -> Self {
-        self.request_id = true;
-        self
-    }
-
-    /// 显式指定状态码徽标（例如 `429`、`503`、`504`），同时展示单色浏览器插画与状态码胶囊。
-    pub fn status_code(mut self, code: impl Into<String>) -> Self {
-        self.status_code = Some(code.into());
-        self
-    }
-
-    /// 整页结论模式：写入 `data-full-page="true"`，使 429/503 等非 403/404/500 状态同样垂直居中。
-    pub fn full_page(mut self) -> Self {
-        self.full_page = true;
-        self
-    }
-
-    /// 结论就是整页唯一内容、外层不出页面标题时，标题写成 `h1`，读屏与大纲才有页面标题。
-    pub fn page_heading(mut self) -> Self {
-        self.page_heading = true;
-        self
+    value_builders! {
+        /// 在副文本下方显示当前 `Viewer` 携带的请求编号并带复制键，用户报障时能给出可追查的编号；`Viewer` 没有编号时不显示。
+        request_id() => request_id = true;
+        /// 显式指定状态码徽标（例如 `429`、`503`、`504`），同时展示单色浏览器插画与状态码胶囊。
+        status_code(code: impl Into<String>) => status_code = Some(code.into());
+        /// 整页结论模式：写入 `data-full-page="true"`，使 429/503 等非 403/404/500 状态同样垂直居中。
+        full_page() => full_page = true;
+        /// 结论就是整页唯一内容、外层不出页面标题时，标题写成 `h1`，读屏与大纲才有页面标题。
+        page_heading() => page_heading = true;
     }
 
     pub fn success() -> Self {

@@ -191,22 +191,13 @@ impl List {
         self
     }
 
-    /// 列表外框与项之间的分隔线。卡片网格本身带边框，不受它影响。
-    pub fn bordered(mut self) -> Self {
-        self.bordered = true;
-        self
-    }
-
-    /// 列表项留白，与表格同一套三档，缺省 `Middle`（上下 12）。
-    pub fn density(mut self, density: TableDensity) -> Self {
-        self.density = density;
-        self
-    }
-
-    /// 整组替换界面文案。
-    pub fn texts(mut self, texts: ListTexts) -> Self {
-        self.texts = texts;
-        self
+    value_builders! {
+        /// 列表外框与项之间的分隔线。卡片网格本身带边框，不受它影响。
+        bordered() => bordered = true;
+        /// 列表项留白，与表格同一套三档，缺省 `Middle`（上下 12）。
+        density(density: TableDensity) => density = density;
+        /// 整组替换界面文案。
+        texts(texts: ListTexts) => texts = texts;
     }
 
     /// 空状态里的引导操作，例如「新建」。

@@ -1,6 +1,34 @@
 #![doc = include_str!("../README.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(any(
+    feature = "auth",
+    feature = "cache-http",
+    feature = "client-meta-device",
+    feature = "http-client",
+    feature = "i18n",
+    feature = "mail",
+    feature = "object-store",
+    feature = "redis",
+    feature = "rpc-jsonrpc",
+    feature = "rpc-mcp",
+    feature = "rpc-ts",
+    feature = "seaorm",
+    feature = "state-machine",
+    feature = "web-ssr"
+))]
+macro_rules! value_builders {
+    ($($(#[$attr:meta])* $name:ident($($arg:ident: $ty:ty)?) => $field:ident = $value:expr;)+) => {
+        $(
+            $(#[$attr])*
+            pub fn $name(mut self $(, $arg: $ty)?) -> Self {
+                self.$field = $value;
+                self
+            }
+        )+
+    };
+}
+
 #[cfg(any(feature = "auth", feature = "session"))]
 mod announce;
 #[cfg(any(feature = "auth-oauth", feature = "notify-webpush"))]

@@ -173,34 +173,17 @@ impl WebPushMessage {
         self
     }
 
-    #[must_use]
-    pub fn content_type(mut self, content_type: impl Into<String>) -> Self {
-        self.content_type = Some(content_type.into());
-        self
-    }
-
-    #[must_use]
-    pub fn credential_key(mut self, key: impl Into<String>) -> Self {
-        self.credential_key = Some(key.into());
-        self
-    }
-
-    #[must_use]
-    pub fn ttl(mut self, ttl: u32) -> Self {
-        self.ttl = Some(ttl);
-        self
-    }
-
-    #[must_use]
-    pub fn topic(mut self, topic: impl Into<String>) -> Self {
-        self.topic = Some(topic.into());
-        self
-    }
-
-    #[must_use]
-    pub fn urgency(mut self, urgency: WebPushUrgency) -> Self {
-        self.urgency = Some(urgency);
-        self
+    value_builders! {
+        #[must_use]
+        content_type(content_type: impl Into<String>) => content_type = Some(content_type.into());
+        #[must_use]
+        credential_key(key: impl Into<String>) => credential_key = Some(key.into());
+        #[must_use]
+        ttl(ttl: u32) => ttl = Some(ttl);
+        #[must_use]
+        topic(topic: impl Into<String>) => topic = Some(topic.into());
+        #[must_use]
+        urgency(urgency: WebPushUrgency) => urgency = Some(urgency);
     }
 
     /// 编码为 `serde_json::Value`，供 `Notification::to_channel` 直接返回。

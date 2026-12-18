@@ -42,32 +42,19 @@ impl JsonRpcStrictSingleOptions {
         self
     }
 
-    /// 设置字符串 `id` 的最大字节上限（默认 `Some(128)`；`None` 表示不限，设为 `Some(0)` 会在配置校验失败）。
-    #[must_use]
-    pub fn with_max_id_bytes(mut self, limit: Option<usize>) -> Self {
-        self.max_id_bytes = limit;
-        self
-    }
-
-    /// 开关是否拒绝顶层未知字段（仅允许 `jsonrpc`/`method`/`params`/`id`，默认 `true`）。
-    #[must_use]
-    pub fn with_reject_unknown_fields(mut self, reject: bool) -> Self {
-        self.reject_unknown_fields = reject;
-        self
-    }
-
-    /// 开关是否拒绝 JSON 对象中的重复字段（顶层与嵌套对象均生效，默认 `true`）。
-    #[must_use]
-    pub fn with_reject_duplicate_fields(mut self, reject: bool) -> Self {
-        self.reject_duplicate_fields = reject;
-        self
-    }
-
-    /// 开关是否在读取和解析请求体 JSON 之前先执行鉴权（默认 `false`）。
-    #[must_use]
-    pub fn with_auth_before_parse(mut self, enabled: bool) -> Self {
-        self.auth_before_parse = enabled;
-        self
+    value_builders! {
+        /// 设置字符串 `id` 的最大字节上限（默认 `Some(128)`；`None` 表示不限，设为 `Some(0)` 会在配置校验失败）。
+        #[must_use]
+        with_max_id_bytes(limit: Option<usize>) => max_id_bytes = limit;
+        /// 开关是否拒绝顶层未知字段（仅允许 `jsonrpc`/`method`/`params`/`id`，默认 `true`）。
+        #[must_use]
+        with_reject_unknown_fields(reject: bool) => reject_unknown_fields = reject;
+        /// 开关是否拒绝 JSON 对象中的重复字段（顶层与嵌套对象均生效，默认 `true`）。
+        #[must_use]
+        with_reject_duplicate_fields(reject: bool) => reject_duplicate_fields = reject;
+        /// 开关是否在读取和解析请求体 JSON 之前先执行鉴权（默认 `false`）。
+        #[must_use]
+        with_auth_before_parse(enabled: bool) => auth_before_parse = enabled;
     }
 
     pub fn is_non_empty_string_id_required(&self) -> bool {

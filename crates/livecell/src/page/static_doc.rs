@@ -42,49 +42,16 @@ impl<'a> StaticDocumentOptions<'a> {
         }
     }
 
-    pub fn with_lang(mut self, lang: &'a str) -> Self {
-        self.lang = lang;
-        self
-    }
-
-    pub fn with_dir(mut self, dir: &'a str) -> Self {
-        self.dir = Some(dir);
-        self
-    }
-
-    pub fn with_body_class(mut self, class: &'a str) -> Self {
-        self.body_class = Some(class);
-        self
-    }
-
-    pub fn with_body_style(mut self, style: &'a str) -> Self {
-        self.body_style = Some(style);
-        self
-    }
-
-    pub fn with_scripts(mut self, include_scripts: bool) -> Self {
-        self.include_scripts = include_scripts;
-        self
-    }
-
-    pub fn with_inline_core_styles(mut self, inline: bool) -> Self {
-        self.inline_core_styles = inline;
-        self
-    }
-
-    pub fn with_extra_styles(mut self, styles: &'a [Style]) -> Self {
-        self.extra_styles = styles;
-        self
-    }
-
-    pub fn with_extra_head(mut self, head: &'a [HeadTag]) -> Self {
-        self.extra_head = head;
-        self
-    }
-
-    pub fn with_hook_meta(mut self, meta: &'a DocumentHookMeta) -> Self {
-        self.hook_meta = Some(meta);
-        self
+    value_builders! {
+        with_lang(lang: &'a str) => lang = lang;
+        with_dir(dir: &'a str) => dir = Some(dir);
+        with_body_class(class: &'a str) => body_class = Some(class);
+        with_body_style(style: &'a str) => body_style = Some(style);
+        with_scripts(include_scripts: bool) => include_scripts = include_scripts;
+        with_inline_core_styles(inline: bool) => inline_core_styles = inline;
+        with_extra_styles(styles: &'a [Style]) => extra_styles = styles;
+        with_extra_head(head: &'a [HeadTag]) => extra_head = head;
+        with_hook_meta(meta: &'a DocumentHookMeta) => hook_meta = Some(meta);
     }
 }
 

@@ -73,31 +73,14 @@ impl SemiCircleProgress {
         self
     }
 
-    pub fn label_position(mut self, position: SemiCircleLabelPosition) -> Self {
-        self.label_position = position;
-        self
-    }
-
-    pub fn orientation(mut self, orientation: SemiCircleOrientation) -> Self {
-        self.orientation = orientation;
-        self
-    }
-
-    /// 从右端开始填充。
-    pub fn right_to_left(mut self) -> Self {
-        self.right_to_left = true;
-        self
-    }
-
-    pub fn fill_color(mut self, color: Color) -> Self {
-        self.fill = color;
-        self
-    }
-
-    /// 未填充段的颜色，缺省是主题的 subtle 色。
-    pub fn empty_color(mut self, color: Color) -> Self {
-        self.empty = Some(color);
-        self
+    value_builders! {
+        label_position(position: SemiCircleLabelPosition) => label_position = position;
+        orientation(orientation: SemiCircleOrientation) => orientation = orientation;
+        /// 从右端开始填充。
+        right_to_left() => right_to_left = true;
+        fill_color(color: Color) => fill = color;
+        /// 未填充段的颜色，缺省是主题的 subtle 色。
+        empty_color(color: Color) => empty = Some(color);
     }
 
     /// 线宽，viewBox 宽度 100 下的单位，夹在 `1..=25`。

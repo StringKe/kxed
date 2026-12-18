@@ -41,22 +41,13 @@ impl InboundMailLimits {
         Self::default()
     }
 
-    #[must_use]
-    pub fn with_max_message_bytes(mut self, limit: usize) -> Self {
-        self.max_message_bytes = limit;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_attachment_bytes(mut self, limit: usize) -> Self {
-        self.max_attachment_bytes = limit;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_attachments(mut self, limit: usize) -> Self {
-        self.max_attachments = limit;
-        self
+    value_builders! {
+        #[must_use]
+        with_max_message_bytes(limit: usize) => max_message_bytes = limit;
+        #[must_use]
+        with_max_attachment_bytes(limit: usize) => max_attachment_bytes = limit;
+        #[must_use]
+        with_max_attachments(limit: usize) => max_attachments = limit;
     }
 }
 

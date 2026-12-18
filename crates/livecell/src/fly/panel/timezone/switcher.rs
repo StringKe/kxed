@@ -149,19 +149,10 @@ impl TimezoneSwitcher {
         self
     }
 
-    pub fn without_clock(mut self) -> Self {
-        self.show_clock = false;
-        self
-    }
-
-    pub fn with_clock(mut self, show: bool) -> Self {
-        self.show_clock = show;
-        self
-    }
-
-    pub fn store(mut self, store: Arc<impl TimezoneStore>) -> Self {
-        self.store = store;
-        self
+    value_builders! {
+        without_clock() => show_clock = false;
+        with_clock(show: bool) => show_clock = show;
+        store(store: Arc<impl TimezoneStore>) => store = store;
     }
 
     pub fn current_cookie_name(&self) -> &str {

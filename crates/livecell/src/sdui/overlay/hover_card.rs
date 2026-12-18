@@ -78,21 +78,12 @@ impl HoverCard {
         self
     }
 
-    pub fn placement(mut self, placement: OverlayPlacement) -> Self {
-        self.placement = placement;
-        self
-    }
-
-    /// 指针进入后延迟多久展开，避免指针划过时卡片闪现；覆盖 `--kxed-delay-hover-open`。
-    pub fn open_delay(mut self, delay: Duration) -> Self {
-        self.open_delay = Some(delay);
-        self
-    }
-
-    /// 指针离开后延迟多久收起，给指针从目标移到卡片上的时间；覆盖 `--kxed-delay-hover-close`。
-    pub fn close_delay(mut self, delay: Duration) -> Self {
-        self.close_delay = Some(delay);
-        self
+    value_builders! {
+        placement(placement: OverlayPlacement) => placement = placement;
+        /// 指针进入后延迟多久展开，避免指针划过时卡片闪现；覆盖 `--kxed-delay-hover-open`。
+        open_delay(delay: Duration) => open_delay = Some(delay);
+        /// 指针离开后延迟多久收起，给指针从目标移到卡片上的时间；覆盖 `--kxed-delay-hover-close`。
+        close_delay(delay: Duration) => close_delay = Some(delay);
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

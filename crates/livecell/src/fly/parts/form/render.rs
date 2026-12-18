@@ -30,32 +30,19 @@ impl FlyFormRender {
         self
     }
 
-    /// 传入完整定制的主提交按钮；动作目标仍由 `FlyForm::submit_action` 自动绑定。
-    #[must_use]
-    pub fn submit_button(mut self, button: Button) -> Self {
-        self.submit_button = Some(button);
-        self
-    }
-
-    /// 隐藏提交按钮，供只读权限态或纯展示表单使用。
-    #[must_use]
-    pub fn without_submit(mut self) -> Self {
-        self.read_only = true;
-        self
-    }
-
-    /// 按权限布尔值切换只读态：`true` 时隐藏主提交按钮。
-    #[must_use]
-    pub fn with_read_only(mut self, read_only: bool) -> Self {
-        self.read_only = read_only;
-        self
-    }
-
-    /// 可选取消链接；默认不展示，避免设置页与独立工具页出现无意义的「取消回列表」。
-    #[must_use]
-    pub fn cancel(mut self, link: Link) -> Self {
-        self.cancel = Some(link);
-        self
+    value_builders! {
+        /// 传入完整定制的主提交按钮；动作目标仍由 `FlyForm::submit_action` 自动绑定。
+        #[must_use]
+        submit_button(button: Button) => submit_button = Some(button);
+        /// 隐藏提交按钮，供只读权限态或纯展示表单使用。
+        #[must_use]
+        without_submit() => read_only = true;
+        /// 按权限布尔值切换只读态：`true` 时隐藏主提交按钮。
+        #[must_use]
+        with_read_only(read_only: bool) => read_only = read_only;
+        /// 可选取消链接；默认不展示，避免设置页与独立工具页出现无意义的「取消回列表」。
+        #[must_use]
+        cancel(link: Link) => cancel = Some(link);
     }
 
     /// 在底部操作区追加自定义按钮或控件。

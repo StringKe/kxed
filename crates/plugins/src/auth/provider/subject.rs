@@ -40,46 +40,25 @@ impl AuthenticatedSubject {
         }
     }
 
-    /// 绑定宿主会话 ID（用于精准单会话 Back-Channel Logout）。
-    #[must_use]
-    pub fn with_sid(mut self, sid: impl Into<String>) -> Self {
-        self.sid = Some(sid.into());
-        self
-    }
-
-    /// 设置 OIDC `acr`（Authentication Context Class Reference）。
-    #[must_use]
-    pub fn with_acr(mut self, acr: impl Into<String>) -> Self {
-        self.acr = Some(acr.into());
-        self
-    }
-
-    /// 设置 OIDC `amr`（Authentication Methods References，如 `["pwd", "mfa"]`）。
-    #[must_use]
-    pub fn with_amr(mut self, amr: Vec<String>) -> Self {
-        self.amr = amr;
-        self
-    }
-
-    /// 绑定租户标识（将作为 `tid` 声明签入令牌）。
-    #[must_use]
-    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
-        self.tenant = Some(tenant.into());
-        self
-    }
-
-    /// 标记当前账户处于强制改密或未完成必选 MFA 等须重认证状态。
-    #[must_use]
-    pub fn with_requires_reauth(mut self, requires_reauth: bool) -> Self {
-        self.requires_reauth = requires_reauth;
-        self
-    }
-
-    /// 标记本次授权请求刚经登录页完成显式重新认证（一次性满足当前 `prompt=login` 或 `max_age=0`）。
-    #[must_use]
-    pub fn with_reauthenticated(mut self, reauthenticated: bool) -> Self {
-        self.reauthenticated = reauthenticated;
-        self
+    value_builders! {
+        /// 绑定宿主会话 ID（用于精准单会话 Back-Channel Logout）。
+        #[must_use]
+        with_sid(sid: impl Into<String>) => sid = Some(sid.into());
+        /// 设置 OIDC `acr`（Authentication Context Class Reference）。
+        #[must_use]
+        with_acr(acr: impl Into<String>) => acr = Some(acr.into());
+        /// 设置 OIDC `amr`（Authentication Methods References，如 `["pwd", "mfa"]`）。
+        #[must_use]
+        with_amr(amr: Vec<String>) => amr = amr;
+        /// 绑定租户标识（将作为 `tid` 声明签入令牌）。
+        #[must_use]
+        with_tenant(tenant: impl Into<String>) => tenant = Some(tenant.into());
+        /// 标记当前账户处于强制改密或未完成必选 MFA 等须重认证状态。
+        #[must_use]
+        with_requires_reauth(requires_reauth: bool) => requires_reauth = requires_reauth;
+        /// 标记本次授权请求刚经登录页完成显式重新认证（一次性满足当前 `prompt=login` 或 `max_age=0`）。
+        #[must_use]
+        with_reauthenticated(reauthenticated: bool) => reauthenticated = reauthenticated;
     }
 }
 

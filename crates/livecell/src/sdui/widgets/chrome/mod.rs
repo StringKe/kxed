@@ -46,19 +46,10 @@ impl WidgetChrome {
         }
     }
 
-    pub fn push_transport(mut self, transport: crate::PushTransport) -> Self {
-        self.push_transport = Some(transport);
-        self
-    }
-
-    pub fn widget_id(mut self, id: impl Into<String>) -> Self {
-        self.id = Some(id.into());
-        self
-    }
-
-    pub fn widget_kind(mut self, kind: &'static str) -> Self {
-        self.kind = Some(kind);
-        self
+    value_builders! {
+        push_transport(transport: crate::PushTransport) => push_transport = Some(transport);
+        widget_id(id: impl Into<String>) => id = Some(id.into());
+        widget_kind(kind: &'static str) => kind = Some(kind);
     }
 
     closure_builders! {

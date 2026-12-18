@@ -83,28 +83,15 @@ impl ClientHints {
             && self.model.is_none()
     }
 
-    #[must_use]
-    pub fn with_brands(mut self, brands: Vec<BrandVersion>) -> Self {
-        self.brands = brands;
-        self
-    }
-
-    #[must_use]
-    pub fn with_full_version_list(mut self, list: Vec<BrandVersion>) -> Self {
-        self.full_version_list = list;
-        self
-    }
-
-    #[must_use]
-    pub fn with_mobile(mut self, mobile: bool) -> Self {
-        self.mobile = Some(mobile);
-        self
-    }
-
-    #[must_use]
-    pub fn with_platform(mut self, platform: impl Into<String>) -> Self {
-        self.platform = Some(platform.into());
-        self
+    value_builders! {
+        #[must_use]
+        with_brands(brands: Vec<BrandVersion>) => brands = brands;
+        #[must_use]
+        with_full_version_list(list: Vec<BrandVersion>) => full_version_list = list;
+        #[must_use]
+        with_mobile(mobile: bool) => mobile = Some(mobile);
+        #[must_use]
+        with_platform(platform: impl Into<String>) => platform = Some(platform.into());
     }
 
     #[must_use]

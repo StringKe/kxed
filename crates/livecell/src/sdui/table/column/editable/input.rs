@@ -138,19 +138,10 @@ impl NumberInputColumn {
         }
     }
 
-    pub fn min(mut self, min: f64) -> Self {
-        self.min = Some(min);
-        self
-    }
-
-    pub fn max(mut self, max: f64) -> Self {
-        self.max = Some(max);
-        self
-    }
-
-    pub fn step(mut self, step: f64) -> Self {
-        self.step = Some(step);
-        self
+    value_builders! {
+        min(min: f64) => min = Some(min);
+        max(max: f64) => max = Some(max);
+        step(step: f64) => step = Some(step);
     }
 
     pub fn integer(mut self) -> Self {

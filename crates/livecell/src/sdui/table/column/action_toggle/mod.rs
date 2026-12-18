@@ -69,24 +69,11 @@ impl ActionToggleColumn {
         self
     }
 
-    pub fn on_value(mut self, value: impl Into<Value>) -> Self {
-        self.on_value = Some(value.into());
-        self
-    }
-
-    pub fn on_action(mut self, name: impl Into<String>) -> Self {
-        self.on_action = Some(name.into());
-        self
-    }
-
-    pub fn off_action(mut self, name: impl Into<String>) -> Self {
-        self.off_action = Some(name.into());
-        self
-    }
-
-    pub fn action(mut self, name: impl Into<String>) -> Self {
-        self.single_action = Some(name.into());
-        self
+    value_builders! {
+        on_value(value: impl Into<Value>) => on_value = Some(value.into());
+        on_action(name: impl Into<String>) => on_action = Some(name.into());
+        off_action(name: impl Into<String>) => off_action = Some(name.into());
+        action(name: impl Into<String>) => single_action = Some(name.into());
     }
 
     pub fn on_label(mut self, label: impl IntoClosure<String>) -> Self {

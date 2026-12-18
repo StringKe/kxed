@@ -40,19 +40,10 @@ impl OAuthAuthorizationOptions {
         self
     }
 
-    pub fn with_state_lifetime(mut self, lifetime: Duration) -> Self {
-        self.state_lifetime = Some(lifetime);
-        self
-    }
-
-    pub fn with_nonce(mut self, enabled: bool) -> Self {
-        self.include_nonce = Some(enabled);
-        self
-    }
-
-    pub fn with_redirect_uri(mut self, uri: impl Into<String>) -> Self {
-        self.redirect_uri = Some(uri.into());
-        self
+    value_builders! {
+        with_state_lifetime(lifetime: Duration) => state_lifetime = Some(lifetime);
+        with_nonce(enabled: bool) => include_nonce = Some(enabled);
+        with_redirect_uri(uri: impl Into<String>) => redirect_uri = Some(uri.into());
     }
 }
 

@@ -57,21 +57,12 @@ impl<R: ResourceContract> ListPage<R> {
         self
     }
 
-    pub fn record_target(mut self, target: RecordTarget) -> Self {
-        self.record_target = target;
-        self
-    }
-
-    /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
-    pub fn account_url(mut self, url: impl Into<String>) -> Self {
-        self.account_url = Some(url.into());
-        self
-    }
-
-    /// 去掉默认的行内删除动作。
-    pub fn without_row_delete(mut self) -> Self {
-        self.row_delete = false;
-        self
+    value_builders! {
+        record_target(target: RecordTarget) => record_target = target;
+        /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
+        account_url(url: impl Into<String>) => account_url = Some(url.into());
+        /// 去掉默认的行内删除动作。
+        without_row_delete() => row_delete = false;
     }
 
     /// 页面主体：终局失败换成结果页并给出回上一级的出路，其余交给表格。

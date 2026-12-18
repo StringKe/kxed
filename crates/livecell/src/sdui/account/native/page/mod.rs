@@ -187,19 +187,10 @@ impl AccountPage {
         self
     }
 
-    pub fn class(mut self, class: impl Into<String>) -> Self {
-        self.class = class.into();
-        self
-    }
-
-    pub fn lang(mut self, lang: impl Into<String>) -> Self {
-        self.lang = lang.into();
-        self
-    }
-
-    pub fn dir(mut self, dir: impl Into<String>) -> Self {
-        self.dir = Some(dir.into());
-        self
+    value_builders! {
+        class(class: impl Into<String>) => class = class.into();
+        lang(lang: impl Into<String>) => lang = lang.into();
+        dir(dir: impl Into<String>) => dir = Some(dir.into());
     }
 
     /// 渲染为独立静态 HTML 文档（无 `Layout` 时使用默认 `Layout::new()` 并内联核心样式，保证无 `LivecellPlugin` 场景也可正常渲染）。

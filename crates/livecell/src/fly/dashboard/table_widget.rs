@@ -106,17 +106,10 @@ impl TableWidget {
         self.columns.push(column);
         self
     }
-    pub fn density(mut self, density: TableDensity) -> Self {
-        self.density = Some(density);
-        self
-    }
-    pub fn striped(mut self) -> Self {
-        self.striped = true;
-        self
-    }
-    pub fn empty_message(mut self, message: impl Into<String>) -> Self {
-        self.empty_message = message.into();
-        self
+    value_builders! {
+        density(density: TableDensity) => density = Some(density);
+        striped() => striped = true;
+        empty_message(message: impl Into<String>) => empty_message = message.into();
     }
 
     pub fn rows(mut self, rows: impl IntoIterator<Item = Value>) -> Self {

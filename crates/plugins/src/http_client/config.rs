@@ -104,24 +104,11 @@ impl Default for HttpClientConfig {
 }
 
 impl HttpClientConfig {
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
-
-    pub fn with_connect_timeout(mut self, connect_timeout: Duration) -> Self {
-        self.connect_timeout = connect_timeout;
-        self
-    }
-
-    pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
-        self.user_agent = user_agent.into();
-        self
-    }
-
-    pub fn with_max_in_flight(mut self, max_in_flight: usize) -> Self {
-        self.max_in_flight = max_in_flight;
-        self
+    value_builders! {
+        with_timeout(timeout: Duration) => timeout = timeout;
+        with_connect_timeout(connect_timeout: Duration) => connect_timeout = connect_timeout;
+        with_user_agent(user_agent: impl Into<String>) => user_agent = user_agent.into();
+        with_max_in_flight(max_in_flight: usize) => max_in_flight = max_in_flight;
     }
 
     pub fn with_max_in_flight_response_bytes(

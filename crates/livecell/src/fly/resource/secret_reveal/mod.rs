@@ -87,29 +87,12 @@ impl OneTimeSecret {
         }
     }
 
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn warning(mut self, warning: impl Into<String>) -> Self {
-        self.warning = Some(warning.into());
-        self
-    }
-
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    pub fn copy_label(mut self, label: impl Into<String>) -> Self {
-        self.copy_label = Some(label.into());
-        self
-    }
-
-    pub fn dismiss_label(mut self, label: impl Into<String>) -> Self {
-        self.dismiss_label = Some(label.into());
-        self
+    value_builders! {
+        title(title: impl Into<String>) => title = Some(title.into());
+        warning(warning: impl Into<String>) => warning = Some(warning.into());
+        label(label: impl Into<String>) => label = Some(label.into());
+        copy_label(label: impl Into<String>) => copy_label = Some(label.into());
+        dismiss_label(label: impl Into<String>) => dismiss_label = Some(label.into());
     }
 
     /// 显式读取明文，仅供渲染回显卡片与一次性复制使用。

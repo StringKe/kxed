@@ -114,28 +114,15 @@ impl Default for PruneOptions {
 }
 
 impl PruneOptions {
-    #[must_use]
-    pub fn with_batch_size(mut self, batch_size: u64) -> Self {
-        self.batch_size = batch_size;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_batches(mut self, max_batches: u64) -> Self {
-        self.max_batches = Some(max_batches);
-        self
-    }
-
-    #[must_use]
-    pub fn with_pause(mut self, pause: Duration) -> Self {
-        self.pause_between_batches = pause;
-        self
-    }
-
-    #[must_use]
-    pub fn with_guard(mut self, guard: Option<BackfillGuardConfig>) -> Self {
-        self.guard = guard;
-        self
+    value_builders! {
+        #[must_use]
+        with_batch_size(batch_size: u64) => batch_size = batch_size;
+        #[must_use]
+        with_max_batches(max_batches: u64) => max_batches = Some(max_batches);
+        #[must_use]
+        with_pause(pause: Duration) => pause_between_batches = pause;
+        #[must_use]
+        with_guard(guard: Option<BackfillGuardConfig>) => guard = guard;
     }
 }
 

@@ -110,21 +110,12 @@ impl Anchor {
         self.direction(AnchorDirection::Horizontal)
     }
 
-    pub fn variant(mut self, variant: AnchorVariant) -> Self {
-        self.variant = variant;
-        self
-    }
-
-    /// 顶部固定栏的高度（px）。点击滚动时目标停在它下方，滚动高亮以同一条线判定。
-    pub fn offset(mut self, pixels: u32) -> Self {
-        self.offset = pixels;
-        self
-    }
-
-    /// 目录随页面滚动时贴在视口顶部 `offset` 处。
-    pub fn sticky(mut self) -> Self {
-        self.sticky = true;
-        self
+    value_builders! {
+        variant(variant: AnchorVariant) => variant = variant;
+        /// 顶部固定栏的高度（px）。点击滚动时目标停在它下方，滚动高亮以同一条线判定。
+        offset(pixels: u32) => offset = pixels;
+        /// 目录随页面滚动时贴在视口顶部 `offset` 处。
+        sticky() => sticky = true;
     }
 
     /// 没有任何合法链接时整个导航不渲染，页面上不会出现空的目录区。

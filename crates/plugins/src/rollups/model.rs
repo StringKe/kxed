@@ -187,25 +187,16 @@ where
         })
     }
 
-    /// 设置 MySQL/TiDB 游标扫描可选索引提示（如 `idx_updated_at`）。
-    #[must_use]
-    pub fn with_index_hint(mut self, index: impl Into<String>) -> Self {
-        self.index_hint = Some(index.into());
-        self
-    }
-
-    /// 设置游标回看窗口（同步写推荐 2m，异步队列写推荐 10m）。
-    #[must_use]
-    pub fn with_lookback(mut self, lookback: Duration) -> Self {
-        self.lookback = lookback;
-        self
-    }
-
-    /// 设置延迟成熟时长（例如事件发生后满 7 天才成熟，期间无新写入）。
-    #[must_use]
-    pub fn with_delayed_by(mut self, delayed_by: Duration) -> Self {
-        self.delayed_by = delayed_by;
-        self
+    value_builders! {
+        /// 设置 MySQL/TiDB 游标扫描可选索引提示（如 `idx_updated_at`）。
+        #[must_use]
+        with_index_hint(index: impl Into<String>) => index_hint = Some(index.into());
+        /// 设置游标回看窗口（同步写推荐 2m，异步队列写推荐 10m）。
+        #[must_use]
+        with_lookback(lookback: Duration) => lookback = lookback;
+        /// 设置延迟成熟时长（例如事件发生后满 7 天才成熟，期间无新写入）。
+        #[must_use]
+        with_delayed_by(delayed_by: Duration) => delayed_by = delayed_by;
     }
 
     /// 登记修改后会影响分片归属的落桶列，供 `WriteGuard` 检查同事务打标。

@@ -65,24 +65,11 @@ impl TimezoneSwitch {
         }
     }
 
-    pub fn clock_text(mut self, text: impl Into<String>) -> Self {
-        self.clock_text = Some(text.into());
-        self
-    }
-
-    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
-        self.aria_label = Some(label.into());
-        self
-    }
-
-    pub fn action(mut self, action: impl Into<String>) -> Self {
-        self.action = action.into();
-        self
-    }
-
-    pub fn cookie_name(mut self, name: impl Into<String>) -> Self {
-        self.cookie_name = name.into();
-        self
+    value_builders! {
+        clock_text(text: impl Into<String>) => clock_text = Some(text.into());
+        aria_label(label: impl Into<String>) => aria_label = Some(label.into());
+        action(action: impl Into<String>) => action = action.into();
+        cookie_name(name: impl Into<String>) => cookie_name = name.into();
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

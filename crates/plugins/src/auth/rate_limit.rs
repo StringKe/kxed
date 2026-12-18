@@ -52,39 +52,22 @@ impl AuthRateQuotas {
         Self::default()
     }
 
-    /// 覆写同一来源跨全部标识的准入配额。
-    #[must_use]
-    pub fn with_source(mut self, quota: RateQuota) -> Self {
-        self.source = quota;
-        self
-    }
-
-    /// 覆写同一来源对同一标识的失败配额。
-    #[must_use]
-    pub fn with_identifier_from_source(mut self, quota: RateQuota) -> Self {
-        self.identifier_from_source = quota;
-        self
-    }
-
-    /// 覆写全部来源对同一标识的汇总配额。
-    #[must_use]
-    pub fn with_identifier(mut self, quota: RateQuota) -> Self {
-        self.identifier = quota;
-        self
-    }
-
-    /// 覆写同一来源对未知标识的共用配额。
-    #[must_use]
-    pub fn with_unknown_identifier(mut self, quota: RateQuota) -> Self {
-        self.unknown_identifier = quota;
-        self
-    }
-
-    /// 覆写标识全局配额触顶后，每个来源每窗口获得的单次放行配额。
-    #[must_use]
-    pub fn with_saturated_pass(mut self, quota: RateQuota) -> Self {
-        self.saturated_pass = quota;
-        self
+    value_builders! {
+        /// 覆写同一来源跨全部标识的准入配额。
+        #[must_use]
+        with_source(quota: RateQuota) => source = quota;
+        /// 覆写同一来源对同一标识的失败配额。
+        #[must_use]
+        with_identifier_from_source(quota: RateQuota) => identifier_from_source = quota;
+        /// 覆写全部来源对同一标识的汇总配额。
+        #[must_use]
+        with_identifier(quota: RateQuota) => identifier = quota;
+        /// 覆写同一来源对未知标识的共用配额。
+        #[must_use]
+        with_unknown_identifier(quota: RateQuota) => unknown_identifier = quota;
+        /// 覆写标识全局配额触顶后，每个来源每窗口获得的单次放行配额。
+        #[must_use]
+        with_saturated_pass(quota: RateQuota) => saturated_pass = quota;
     }
 
     /// 读取来源维配额。

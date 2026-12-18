@@ -43,22 +43,13 @@ impl LoginForm {
         remember_label(label: String);
     }
 
-    /// 去掉「记住我」，用于不提供长期登录的产品；登录 handler 也就不传 `LoginOptions::remember`。
-    pub fn without_remember(mut self) -> Self {
-        self.remember = false;
-        self
-    }
-
-    /// 给密码框加明文切换按钮（默认已开启）。
-    pub fn revealable(mut self) -> Self {
-        self.revealable = true;
-        self
-    }
-
-    /// 隐藏密码框的明文切换按钮。
-    pub fn without_revealable(mut self) -> Self {
-        self.revealable = false;
-        self
+    value_builders! {
+        /// 去掉「记住我」，用于不提供长期登录的产品；登录 handler 也就不传 `LoginOptions::remember`。
+        without_remember() => remember = false;
+        /// 给密码框加明文切换按钮（默认已开启）。
+        revealable() => revealable = true;
+        /// 隐藏密码框的明文切换按钮。
+        without_revealable() => revealable = false;
     }
 
     /// 追加用户名的校验规则，例如长度上限或字符集。

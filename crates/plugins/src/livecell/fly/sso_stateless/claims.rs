@@ -58,29 +58,12 @@ impl StatelessSsoClaims {
         }
     }
 
-    pub fn with_abs_exp(mut self, abs_exp: i64) -> Self {
-        self.abs_exp = Some(abs_exp);
-        self
-    }
-
-    pub fn with_renewed_at(mut self, renewed_at: i64) -> Self {
-        self.renewed_at = Some(renewed_at);
-        self
-    }
-
-    pub fn with_email(mut self, email: impl Into<String>) -> Self {
-        self.email = Some(email.into());
-        self
-    }
-
-    pub fn with_name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
-    }
-
-    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
-        self.tenant = Some(tenant.into());
-        self
+    value_builders! {
+        with_abs_exp(abs_exp: i64) => abs_exp = Some(abs_exp);
+        with_renewed_at(renewed_at: i64) => renewed_at = Some(renewed_at);
+        with_email(email: impl Into<String>) => email = Some(email.into());
+        with_name(name: impl Into<String>) => name = Some(name.into());
+        with_tenant(tenant: impl Into<String>) => tenant = Some(tenant.into());
     }
 
     pub fn with_roles(mut self, roles: impl IntoIterator<Item = impl Into<String>>) -> Self {

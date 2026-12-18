@@ -34,26 +34,13 @@ impl ResourcePage {
         }
     }
 
-    /// 嵌在页签面板里时标题由页签承担，页头只留动作，页面上不会出现第二个 H1。
-    #[must_use]
-    pub fn embedded(mut self) -> Self {
-        self.embedded = true;
-        self
-    }
-
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn heading(mut self, heading: impl Into<String>) -> Self {
-        self.heading = heading.into();
-        self
-    }
-
-    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
-        self.subheading = Some(subheading.into());
-        self
+    value_builders! {
+        /// 嵌在页签面板里时标题由页签承担，页头只留动作，页面上不会出现第二个 H1。
+        #[must_use]
+        embedded() => embedded = true;
+        title(title: impl Into<String>) => title = Some(title.into());
+        heading(heading: impl Into<String>) => heading = heading.into();
+        subheading(subheading: impl Into<String>) => subheading = Some(subheading.into());
     }
 
     /// 标题右侧的状态标记，放状态 Badge 一类的内容，副标题仍是标题下方的纯文字说明。

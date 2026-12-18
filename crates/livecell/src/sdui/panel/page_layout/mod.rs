@@ -81,24 +81,11 @@ impl PageLayout {
         self
     }
 
-    pub fn without_header(mut self) -> Self {
-        self.header = false;
-        self
-    }
-
-    pub fn without_fixed_header(mut self) -> Self {
-        self.fixed_header = false;
-        self
-    }
-
-    pub fn theme_switch(mut self, switch: ThemeSwitch) -> Self {
-        self.theme_switch = Some(switch);
-        self
-    }
-
-    pub fn without_theme_switch(mut self) -> Self {
-        self.theme_switch = None;
-        self
+    value_builders! {
+        without_header() => header = false;
+        without_fixed_header() => fixed_header = false;
+        theme_switch(switch: ThemeSwitch) => theme_switch = Some(switch);
+        without_theme_switch() => theme_switch = None;
     }
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {

@@ -100,25 +100,16 @@ impl JsonRpcClient {
         self
     }
 
-    /// 覆写单次调用的重定向策略（内部服务直连推荐 `RedirectPolicy::None`）。
-    #[must_use]
-    pub fn with_redirect(mut self, policy: RedirectPolicy) -> Self {
-        self.redirect = Some(policy);
-        self
-    }
-
-    /// 显式忽略系统代理环境变量直连目标地址（默认 `false`）。
-    #[must_use]
-    pub fn with_no_proxy(mut self, enabled: bool) -> Self {
-        self.no_proxy = enabled;
-        self
-    }
-
-    /// 覆写底层传输协议级重试策略（默认沿用 `HttpClient` 既有行为；需要严格禁止 HTTP/2 拒流重发时设为 [`ProtocolRetryPolicy::Never`]）。
-    #[must_use]
-    pub fn with_protocol_retry(mut self, policy: ProtocolRetryPolicy) -> Self {
-        self.protocol_retry = policy;
-        self
+    value_builders! {
+        /// 覆写单次调用的重定向策略（内部服务直连推荐 `RedirectPolicy::None`）。
+        #[must_use]
+        with_redirect(policy: RedirectPolicy) => redirect = Some(policy);
+        /// 显式忽略系统代理环境变量直连目标地址（默认 `false`）。
+        #[must_use]
+        with_no_proxy(enabled: bool) => no_proxy = enabled;
+        /// 覆写底层传输协议级重试策略（默认沿用 `HttpClient` 既有行为；需要严格禁止 HTTP/2 拒流重发时设为 [`ProtocolRetryPolicy::Never`]）。
+        #[must_use]
+        with_protocol_retry(policy: ProtocolRetryPolicy) => protocol_retry = policy;
     }
 
     /// 内部服务直连预设：忽略系统代理、禁止重定向并关闭底层 `reqwest` 协议级重试（`ProtocolRetryPolicy::Never`），同时保留既有框架安全与期限检查。

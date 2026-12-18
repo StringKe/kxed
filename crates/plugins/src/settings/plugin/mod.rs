@@ -63,25 +63,16 @@ impl SettingsPlugin {
         Ok(self.with_audit_tables(AuditTables::with_prefix(prefix)?))
     }
 
-    /// 注入自定义 [`SettingsStore`] 实现，替代默认 [`SqlSettingsStore`]。
-    #[must_use]
-    pub fn with_settings_store(mut self, store: Arc<dyn SettingsStore>) -> Self {
-        self.settings_store = Some(store);
-        self
-    }
-
-    /// 注入自定义 [`FeatureFlagStore`] 实现，替代默认 [`SqlFeatureFlagStore`]。
-    #[must_use]
-    pub fn with_feature_store(mut self, store: Arc<dyn FeatureFlagStore>) -> Self {
-        self.feature_store = Some(store);
-        self
-    }
-
-    /// 指定自定义 [`SettingsTables`] 表名配置（默认 `kxed_settings`、`kxed_features`、`kxed_features_write_lock`）。
-    #[must_use]
-    pub fn with_tables(mut self, tables: SettingsTables) -> Self {
-        self.tables = tables;
-        self
+    value_builders! {
+        /// 注入自定义 [`SettingsStore`] 实现，替代默认 [`SqlSettingsStore`]。
+        #[must_use]
+        with_settings_store(store: Arc<dyn SettingsStore>) => settings_store = Some(store);
+        /// 注入自定义 [`FeatureFlagStore`] 实现，替代默认 [`SqlFeatureFlagStore`]。
+        #[must_use]
+        with_feature_store(store: Arc<dyn FeatureFlagStore>) => feature_store = Some(store);
+        /// 指定自定义 [`SettingsTables`] 表名配置（默认 `kxed_settings`、`kxed_features`、`kxed_features_write_lock`）。
+        #[must_use]
+        with_tables(tables: SettingsTables) => tables = tables;
     }
 
     /// 按统一前缀配置 3 张设置/特性开关表名（如 `"app"` -> `app_settings`、`app_features`、`app_features_write_lock`）。

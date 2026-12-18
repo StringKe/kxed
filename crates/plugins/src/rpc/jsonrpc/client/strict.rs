@@ -33,32 +33,19 @@ impl JsonRpcStrictResponseOptions {
         }
     }
 
-    /// 是否要求成功响应必须为 HTTP 200 OK（默认 `true`；201/202/204 等非 200 2xx 均被拒绝）。
-    #[must_use]
-    pub fn with_require_http_200(mut self, required: bool) -> Self {
-        self.require_http_200 = required;
-        self
-    }
-
-    /// 是否拒绝响应顶层或 `error` 对象中的未知字段（默认 `true`）。
-    #[must_use]
-    pub fn with_reject_unknown_fields(mut self, reject: bool) -> Self {
-        self.reject_unknown_fields = reject;
-        self
-    }
-
-    /// 是否递归拒绝响应 JSON 中任意对象层级的重复字段（默认 `true`）。
-    #[must_use]
-    pub fn with_reject_duplicate_fields(mut self, reject: bool) -> Self {
-        self.reject_duplicate_fields = reject;
-        self
-    }
-
-    /// 是否严格核对 `error` 对象字段集合与非 2xx JSON-RPC 错误 envelope 的 `id`（默认 `true`）。
-    #[must_use]
-    pub fn with_strict_error_envelope(mut self, strict: bool) -> Self {
-        self.strict_error_envelope = strict;
-        self
+    value_builders! {
+        /// 是否要求成功响应必须为 HTTP 200 OK（默认 `true`；201/202/204 等非 200 2xx 均被拒绝）。
+        #[must_use]
+        with_require_http_200(required: bool) => require_http_200 = required;
+        /// 是否拒绝响应顶层或 `error` 对象中的未知字段（默认 `true`）。
+        #[must_use]
+        with_reject_unknown_fields(reject: bool) => reject_unknown_fields = reject;
+        /// 是否递归拒绝响应 JSON 中任意对象层级的重复字段（默认 `true`）。
+        #[must_use]
+        with_reject_duplicate_fields(reject: bool) => reject_duplicate_fields = reject;
+        /// 是否严格核对 `error` 对象字段集合与非 2xx JSON-RPC 错误 envelope 的 `id`（默认 `true`）。
+        #[must_use]
+        with_strict_error_envelope(strict: bool) => strict_error_envelope = strict;
     }
 
     pub fn is_http_200_required(&self) -> bool {

@@ -97,30 +97,13 @@ impl JsonView {
         self
     }
 
-    pub fn expand_depth(mut self, depth: usize) -> Self {
-        self.expand_depth = depth;
-        self
-    }
-
-    pub fn without_copy_paths(mut self) -> Self {
-        self.copy_paths = false;
-        self
-    }
-
-    /// 整棵树的可访问名称，同页有多个查看器时用它区分。
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    pub fn copy_label(mut self, label: impl Into<String>) -> Self {
-        self.copy_label = Some(label.into());
-        self
-    }
-
-    pub fn truncated_label(mut self, label: impl Into<String>) -> Self {
-        self.truncated_label = Some(label.into());
-        self
+    value_builders! {
+        expand_depth(depth: usize) => expand_depth = depth;
+        without_copy_paths() => copy_paths = false;
+        /// 整棵树的可访问名称，同页有多个查看器时用它区分。
+        label(label: impl Into<String>) => label = Some(label.into());
+        copy_label(label: impl Into<String>) => copy_label = Some(label.into());
+        truncated_label(label: impl Into<String>) => truncated_label = Some(label.into());
     }
 }
 

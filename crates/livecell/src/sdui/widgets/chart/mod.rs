@@ -243,19 +243,10 @@ impl ChartWidget {
         self
     }
 
-    pub fn inverse_y(mut self) -> Self {
-        self.inverse_y = true;
-        self
-    }
-
-    pub fn intensity_color(mut self) -> Self {
-        self.intensity_color = true;
-        self
-    }
-
-    pub fn option_patch(mut self, patch: Value) -> Self {
-        self.option_patch = Some(patch);
-        self
+    value_builders! {
+        inverse_y() => inverse_y = true;
+        intensity_color() => intensity_color = true;
+        option_patch(patch: Value) => option_patch = Some(patch);
     }
 
     pub fn height(mut self, height: impl Into<String>) -> Self {

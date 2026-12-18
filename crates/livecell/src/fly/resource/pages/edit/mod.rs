@@ -105,20 +105,11 @@ impl<R: ResourceContract> EditPage<R> {
         self
     }
 
-    pub fn submit_label(mut self, label: impl Into<Text>) -> Self {
-        self.submit_label = label.into();
-        self
-    }
-
-    pub fn cancel_label(mut self, label: impl Into<Text>) -> Self {
-        self.cancel_label = label.into();
-        self
-    }
-
-    /// 去掉页头的删除动作。
-    pub fn without_delete(mut self) -> Self {
-        self.deletable = false;
-        self
+    value_builders! {
+        submit_label(label: impl Into<Text>) => submit_label = label.into();
+        cancel_label(label: impl Into<Text>) => cancel_label = label.into();
+        /// 去掉页头的删除动作。
+        without_delete() => deletable = false;
     }
 
     pub fn resource(&self) -> &R {

@@ -142,40 +142,19 @@ impl IdempotencyConfig {
         self
     }
 
-    /// 是否强制要求客户端携带 `Idempotency-Key` 头；为 `true` 时缺失返回 400 `cache_idempotency_key_required`。
-    pub fn with_require_key(mut self, required: bool) -> Self {
-        self.require_key = required;
-        self
-    }
-
-    /// 限制指纹计算缓冲的最大请求体字节数，超限返回 413。
-    pub fn with_max_request_bytes(mut self, bytes: usize) -> Self {
-        self.max_request_bytes = bytes;
-        self
-    }
-
-    /// 限制允许缓存重放的最大响应体字节数，超限不缓存并释放占坑。
-    pub fn with_max_response_bytes(mut self, bytes: usize) -> Self {
-        self.max_response_bytes = bytes;
-        self
-    }
-
-    /// 是否缓存 5xx 响应；默认 `false`（释放占坑允许同键重试）。
-    pub fn with_cache_5xx(mut self, enabled: bool) -> Self {
-        self.cache_5xx = enabled;
-        self
-    }
-
-    /// 存储不可用时是否降级放行；默认 `false`（fail-closed 返回 503，避免写操作双花）。
-    pub fn with_fail_open(mut self, fail_open: bool) -> Self {
-        self.fail_open = fail_open;
-        self
-    }
-
-    /// 是否在响应中附加 `Idempotency-Replayed: true|false` 头（默认开启）。
-    pub fn with_replay_header(mut self, enabled: bool) -> Self {
-        self.replay_header = enabled;
-        self
+    value_builders! {
+        /// 是否强制要求客户端携带 `Idempotency-Key` 头；为 `true` 时缺失返回 400 `cache_idempotency_key_required`。
+        with_require_key(required: bool) => require_key = required;
+        /// 限制指纹计算缓冲的最大请求体字节数，超限返回 413。
+        with_max_request_bytes(bytes: usize) => max_request_bytes = bytes;
+        /// 限制允许缓存重放的最大响应体字节数，超限不缓存并释放占坑。
+        with_max_response_bytes(bytes: usize) => max_response_bytes = bytes;
+        /// 是否缓存 5xx 响应；默认 `false`（释放占坑允许同键重试）。
+        with_cache_5xx(enabled: bool) => cache_5xx = enabled;
+        /// 存储不可用时是否降级放行；默认 `false`（fail-closed 返回 503，避免写操作双花）。
+        with_fail_open(fail_open: bool) => fail_open = fail_open;
+        /// 是否在响应中附加 `Idempotency-Replayed: true|false` 头（默认开启）。
+        with_replay_header(enabled: bool) => replay_header = enabled;
     }
 
     /// 自定义需要幂等保护的 HTTP 方法集合。

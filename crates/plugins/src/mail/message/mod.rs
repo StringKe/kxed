@@ -160,22 +160,13 @@ impl MailMessage {
         self
     }
 
-    #[must_use]
-    pub fn subject(mut self, subject: impl Into<String>) -> Self {
-        self.subject = subject.into();
-        self
-    }
-
-    #[must_use]
-    pub fn text(mut self, body: impl Into<String>) -> Self {
-        self.text = Some(body.into());
-        self
-    }
-
-    #[must_use]
-    pub fn html(mut self, body: impl Into<String>) -> Self {
-        self.html = Some(body.into());
-        self
+    value_builders! {
+        #[must_use]
+        subject(subject: impl Into<String>) => subject = subject.into();
+        #[must_use]
+        text(body: impl Into<String>) => text = Some(body.into());
+        #[must_use]
+        html(body: impl Into<String>) => html = Some(body.into());
     }
 
     /// 通过 `TemplatesPlugin` 在发送时渲染 HTML 模板作为 HTML 正文；可同时设置 `.text(...)` 提供纯文本回退。

@@ -83,30 +83,13 @@ impl FilterBar {
         self
     }
 
-    pub fn with_visible_count(mut self, count: usize) -> Self {
-        self.visible_count = count;
-        self
-    }
-
-    pub fn with_columns(mut self, columns: u8) -> Self {
-        self.columns = Some(columns);
-        self
-    }
-
-    pub fn with_active_chips(mut self, active: bool) -> Self {
-        self.active_chips = active;
-        self
-    }
-
-    /// 挂接业务高级搜索表单（操作区渲染「高级搜索」入口，点击弹出居中宽表单弹窗）。
-    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
-        self.advanced_search = Some(search);
-        self
-    }
-
-    pub fn texts(mut self, texts: FilterTexts) -> Self {
-        self.texts = Some(texts);
-        self
+    value_builders! {
+        with_visible_count(count: usize) => visible_count = count;
+        with_columns(columns: u8) => columns = Some(columns);
+        with_active_chips(active: bool) => active_chips = active;
+        /// 挂接业务高级搜索表单（操作区渲染「高级搜索」入口，点击弹出居中宽表单弹窗）。
+        advanced_search(search: AdvancedSearch) => advanced_search = Some(search);
+        texts(texts: FilterTexts) => texts = Some(texts);
     }
 
     pub fn capabilities(&self) -> TableCapabilities {

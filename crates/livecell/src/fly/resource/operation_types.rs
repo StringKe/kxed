@@ -94,24 +94,11 @@ impl<I> OperationRequest<I> {
         }
     }
 
-    pub fn idempotency_key(mut self, key: impl Into<String>) -> Self {
-        self.idempotency_key = Some(key.into());
-        self
-    }
-
-    pub fn confirmed(mut self) -> Self {
-        self.confirmed = true;
-        self
-    }
-
-    pub fn confirm_token(mut self, token: impl Into<String>) -> Self {
-        self.confirm_token = Some(token.into());
-        self
-    }
-
-    pub fn modal_key(mut self, key: impl Into<String>) -> Self {
-        self.modal_key = Some(key.into());
-        self
+    value_builders! {
+        idempotency_key(key: impl Into<String>) => idempotency_key = Some(key.into());
+        confirmed() => confirmed = true;
+        confirm_token(token: impl Into<String>) => confirm_token = Some(token.into());
+        modal_key(key: impl Into<String>) => modal_key = Some(key.into());
     }
 }
 

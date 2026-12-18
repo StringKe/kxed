@@ -60,52 +60,23 @@ impl TusConfig {
         Self::default()
     }
 
-    #[must_use]
-    pub fn with_max_size(mut self, bytes: u64) -> Self {
-        self.max_size = bytes;
-        self
-    }
-
-    #[must_use]
-    pub fn with_part_size(mut self, bytes: u64) -> Self {
-        self.part_size = bytes;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_patch_bytes(mut self, bytes: u64) -> Self {
-        self.max_patch_bytes = bytes;
-        self
-    }
-
-    #[must_use]
-    pub fn with_session_lifetime(mut self, lifetime: Duration) -> Self {
-        self.session_lifetime = lifetime;
-        self
-    }
-
-    #[must_use]
-    pub fn with_staging_prefix(mut self, prefix: impl Into<String>) -> Self {
-        self.staging_prefix = prefix.into();
-        self
-    }
-
-    #[must_use]
-    pub fn with_mount_path(mut self, path: impl Into<String>) -> Self {
-        self.mount_path = path.into();
-        self
-    }
-
-    #[must_use]
-    pub fn with_lock_lease(mut self, lease: Duration) -> Self {
-        self.lock_lease = lease;
-        self
-    }
-
-    #[must_use]
-    pub fn with_lock_wait(mut self, wait: Duration) -> Self {
-        self.lock_wait = wait;
-        self
+    value_builders! {
+        #[must_use]
+        with_max_size(bytes: u64) => max_size = bytes;
+        #[must_use]
+        with_part_size(bytes: u64) => part_size = bytes;
+        #[must_use]
+        with_max_patch_bytes(bytes: u64) => max_patch_bytes = bytes;
+        #[must_use]
+        with_session_lifetime(lifetime: Duration) => session_lifetime = lifetime;
+        #[must_use]
+        with_staging_prefix(prefix: impl Into<String>) => staging_prefix = prefix.into();
+        #[must_use]
+        with_mount_path(path: impl Into<String>) => mount_path = path.into();
+        #[must_use]
+        with_lock_lease(lease: Duration) => lock_lease = lease;
+        #[must_use]
+        with_lock_wait(wait: Duration) => lock_wait = wait;
     }
 
     /// 校验生产配置约束：S3 与 R2 均要求除末片外每片不少于 5 MiB。

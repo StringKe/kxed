@@ -77,32 +77,15 @@ impl ElasticsearchOptions {
         Self::default()
     }
 
-    pub fn with_auth(mut self, auth: ClusterAuth) -> Self {
-        self.auth = Some(auth);
-        self
-    }
-
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
-
-    /// 物理索引名 = 前缀 + 逻辑索引名，用于多个应用或测试共用一个集群。
-    pub fn with_index_prefix(mut self, prefix: impl Into<String>) -> Self {
-        self.index_prefix = prefix.into();
-        self
-    }
-
-    pub fn with_refresh(mut self, refresh: Refresh) -> Self {
-        self.refresh = refresh;
-        self
-    }
-
-    /// 可搜索字段的 analyzer，默认 `standard`（中文按单字切分）。
-    /// `ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。
-    pub fn with_analyzer(mut self, analyzer: impl Into<String>) -> Self {
-        self.analyzer = analyzer.into();
-        self
+    value_builders! {
+        with_auth(auth: ClusterAuth) => auth = Some(auth);
+        with_timeout(timeout: Duration) => timeout = timeout;
+        /// 物理索引名 = 前缀 + 逻辑索引名，用于多个应用或测试共用一个集群。
+        with_index_prefix(prefix: impl Into<String>) => index_prefix = prefix.into();
+        with_refresh(refresh: Refresh) => refresh = refresh;
+        /// 可搜索字段的 analyzer，默认 `standard`（中文按单字切分）。
+        /// `ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。
+        with_analyzer(analyzer: impl Into<String>) => analyzer = analyzer.into();
     }
 
     pub fn with_search_analyzer(mut self, analyzer: impl Into<String>) -> Self {

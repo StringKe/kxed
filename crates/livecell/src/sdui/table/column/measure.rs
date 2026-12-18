@@ -30,22 +30,13 @@ impl ProgressColumn {
         }
     }
 
-    /// 接在默认读数后面的单位，例如取值是百分比时写 `"%"`；设了 `value_label` 时读数以它为准，不追加单位。
-    pub fn value_suffix(mut self, suffix: impl Into<String>) -> Self {
-        self.value_suffix = suffix.into();
-        self
-    }
-
-    /// 进度条满格对应的取值，默认 100。
-    pub fn maximum(mut self, maximum: f64) -> Self {
-        self.maximum = maximum;
-        self
-    }
-
-    /// 进度条空格对应的取值，默认 0。
-    pub fn minimum(mut self, minimum: f64) -> Self {
-        self.minimum = minimum;
-        self
+    value_builders! {
+        /// 接在默认读数后面的单位，例如取值是百分比时写 `"%"`；设了 `value_label` 时读数以它为准，不追加单位。
+        value_suffix(suffix: impl Into<String>) => value_suffix = suffix.into();
+        /// 进度条满格对应的取值，默认 100。
+        maximum(maximum: f64) => maximum = maximum;
+        /// 进度条空格对应的取值，默认 0。
+        minimum(minimum: f64) => minimum = minimum;
     }
 
     /// 进度条的读数文字，同时是 `aria-valuetext`。默认取列的展示文本。

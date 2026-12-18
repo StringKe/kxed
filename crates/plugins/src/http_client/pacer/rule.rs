@@ -133,28 +133,15 @@ impl Default for AimdConfig {
 }
 
 impl AimdConfig {
-    #[must_use]
-    pub fn with_min_scale(mut self, min_scale: f64) -> Self {
-        self.min_scale = min_scale;
-        self
-    }
-
-    #[must_use]
-    pub fn with_decrease_factor(mut self, decrease_factor: f64) -> Self {
-        self.decrease_factor = decrease_factor;
-        self
-    }
-
-    #[must_use]
-    pub fn with_increase_step(mut self, increase_step: f64) -> Self {
-        self.increase_step = increase_step;
-        self
-    }
-
-    #[must_use]
-    pub fn with_recover_interval(mut self, recover_interval: Duration) -> Self {
-        self.recover_interval = recover_interval;
-        self
+    value_builders! {
+        #[must_use]
+        with_min_scale(min_scale: f64) => min_scale = min_scale;
+        #[must_use]
+        with_decrease_factor(decrease_factor: f64) => decrease_factor = decrease_factor;
+        #[must_use]
+        with_increase_step(increase_step: f64) => increase_step = increase_step;
+        #[must_use]
+        with_recover_interval(recover_interval: Duration) => recover_interval = recover_interval;
     }
 
     pub(super) fn sanitized(self) -> Self {

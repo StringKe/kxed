@@ -67,20 +67,11 @@ impl TreeState {
         self
     }
 
-    pub fn multiple(mut self) -> Self {
-        self.multiple = true;
-        self
-    }
-
-    /// 关掉选择后点击文案不产生任何状态变化，勾选仍可用。
-    pub fn without_selection(mut self) -> Self {
-        self.selectable = false;
-        self
-    }
-
-    pub fn checkable(mut self) -> Self {
-        self.checkable = true;
-        self
+    value_builders! {
+        multiple() => multiple = true;
+        /// 关掉选择后点击文案不产生任何状态变化，勾选仍可用。
+        without_selection() => selectable = false;
+        checkable() => checkable = true;
     }
 
     /// 父子勾选互不关联，也不出现半选。隐含 `checkable`。

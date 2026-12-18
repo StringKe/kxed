@@ -116,19 +116,10 @@ impl RenderHookRegistration {
         })
     }
 
-    pub fn scope(mut self, scope: HookScope) -> Self {
-        self.scope = scope;
-        self
-    }
-
-    pub fn weight(mut self, weight: i32) -> Self {
-        self.weight = weight;
-        self
-    }
-
-    pub fn id(mut self, id: impl Into<Cow<'static, str>>) -> Self {
-        self.id = Some(id.into());
-        self
+    value_builders! {
+        scope(scope: HookScope) => scope = scope;
+        weight(weight: i32) => weight = weight;
+        id(id: impl Into<Cow<'static, str>>) => id = Some(id.into());
     }
 
     pub fn when<F>(mut self, predicate: F) -> Self

@@ -39,39 +39,14 @@ impl DocumentHookMeta {
         }
     }
 
-    pub fn with_viewer(mut self, viewer: Viewer) -> Self {
-        self.viewer = Some(viewer);
-        self
-    }
-
-    pub fn with_locale(mut self, locale: Locale) -> Self {
-        self.locale = Some(locale);
-        self
-    }
-
-    pub fn with_catalog(mut self, catalog: Arc<Catalog>) -> Self {
-        self.catalog = Some(catalog);
-        self
-    }
-
-    pub fn with_panel(mut self, panel_id: impl Into<String>) -> Self {
-        self.panel_id = Some(panel_id.into());
-        self
-    }
-
-    pub fn with_layout(mut self, layout: HookLayoutKind) -> Self {
-        self.layout = layout;
-        self
-    }
-
-    pub fn with_status_code(mut self, code: u16) -> Self {
-        self.status_code = Some(code);
-        self
-    }
-
-    pub fn with_account_page(mut self, kind: HookAccountPageKind) -> Self {
-        self.account_page_kind = Some(kind);
-        self
+    value_builders! {
+        with_viewer(viewer: Viewer) => viewer = Some(viewer);
+        with_locale(locale: Locale) => locale = Some(locale);
+        with_catalog(catalog: Arc<Catalog>) => catalog = Some(catalog);
+        with_panel(panel_id: impl Into<String>) => panel_id = Some(panel_id.into());
+        with_layout(layout: HookLayoutKind) => layout = layout;
+        with_status_code(code: u16) => status_code = Some(code);
+        with_account_page(kind: HookAccountPageKind) => account_page_kind = Some(kind);
     }
 }
 

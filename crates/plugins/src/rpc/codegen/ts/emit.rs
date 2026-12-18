@@ -20,19 +20,10 @@ impl RpcTsOptions {
         Self::default()
     }
 
-    pub fn with_target(mut self, target: RpcTarget) -> Self {
-        self.target = target;
-        self
-    }
-
-    pub fn with_int64(mut self, int64: RpcInt64Mode) -> Self {
-        self.int64 = int64;
-        self
-    }
-
-    pub fn with_nsh_signals(mut self, enabled: bool) -> Self {
-        self.nsh_signals = enabled;
-        self
+    value_builders! {
+        with_target(target: RpcTarget) => target = target;
+        with_int64(int64: RpcInt64Mode) => int64 = int64;
+        with_nsh_signals(enabled: bool) => nsh_signals = enabled;
     }
 }
 

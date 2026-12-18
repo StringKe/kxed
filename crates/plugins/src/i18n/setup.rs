@@ -30,23 +30,14 @@ impl LanguageSetup {
         }
     }
 
-    #[must_use]
-    pub fn with_cookie_name(mut self, name: impl Into<String>) -> Self {
-        self.cookie_name = name.into();
-        self
-    }
-
-    #[must_use]
-    pub fn with_negotiation(mut self, negotiation: LocaleNegotiation) -> Self {
-        self.negotiation = negotiation;
-        self
-    }
-
-    /// 绑定按站点词库域索引的分层词库表（由 `I18nPlugin` 在启动时注入）。
-    #[must_use]
-    pub fn with_site_catalogs(mut self, catalogs: BTreeMap<String, Arc<Catalog>>) -> Self {
-        self.site_catalogs = catalogs;
-        self
+    value_builders! {
+        #[must_use]
+        with_cookie_name(name: impl Into<String>) => cookie_name = name.into();
+        #[must_use]
+        with_negotiation(negotiation: LocaleNegotiation) => negotiation = negotiation;
+        /// 绑定按站点词库域索引的分层词库表（由 `I18nPlugin` 在启动时注入）。
+        #[must_use]
+        with_site_catalogs(catalogs: BTreeMap<String, Arc<Catalog>>) => site_catalogs = catalogs;
     }
 
     /// 绑定按路径前缀排序的独立路由多语言规则表（最长前缀优先）。

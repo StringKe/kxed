@@ -58,23 +58,14 @@ impl WebPushConfig {
         }
     }
 
-    #[must_use]
-    pub fn with_vapid_expiration(mut self, expiration: Duration) -> Self {
-        self.vapid_expiration = expiration;
-        self
-    }
-
-    #[must_use]
-    pub fn with_default_ttl(mut self, ttl: u32) -> Self {
-        self.default_ttl = ttl;
-        self
-    }
-
-    /// 放宽订阅 endpoint 协议为允许 `http://`，仅供本地测试替身使用。
-    #[must_use]
-    pub fn with_allow_insecure_http(mut self, allow: bool) -> Self {
-        self.allow_insecure_http = allow;
-        self
+    value_builders! {
+        #[must_use]
+        with_vapid_expiration(expiration: Duration) => vapid_expiration = expiration;
+        #[must_use]
+        with_default_ttl(ttl: u32) => default_ttl = ttl;
+        /// 放宽订阅 endpoint 协议为允许 `http://`，仅供本地测试替身使用。
+        #[must_use]
+        with_allow_insecure_http(allow: bool) => allow_insecure_http = allow;
     }
 
     /// 校验主题、有效期与 VAPID 私钥材料。

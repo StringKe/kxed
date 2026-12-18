@@ -36,46 +36,21 @@ impl Default for SlotLeaseOptions {
 }
 
 impl SlotLeaseOptions {
-    #[must_use]
-    pub fn with_lease_duration(mut self, duration: Duration) -> Self {
-        self.lease_duration = duration;
-        self
-    }
-
-    #[must_use]
-    pub fn with_renew_interval(mut self, interval: Duration) -> Self {
-        self.renew_interval = interval;
-        self
-    }
-
-    #[must_use]
-    pub fn with_local_deadline(mut self, deadline: Duration) -> Self {
-        self.local_deadline = deadline;
-        self
-    }
-
-    #[must_use]
-    pub fn with_node_ttl(mut self, ttl: Duration) -> Self {
-        self.node_ttl = ttl;
-        self
-    }
-
-    #[must_use]
-    pub fn with_takeover_ttl(mut self, ttl: Duration) -> Self {
-        self.takeover_ttl = ttl;
-        self
-    }
-
-    #[must_use]
-    pub fn with_rebalance_pause(mut self, pause: Duration) -> Self {
-        self.rebalance_pause = pause;
-        self
-    }
-
-    #[must_use]
-    pub fn with_key_prefix(mut self, prefix: impl Into<String>) -> Self {
-        self.key_prefix = prefix.into();
-        self
+    value_builders! {
+        #[must_use]
+        with_lease_duration(duration: Duration) => lease_duration = duration;
+        #[must_use]
+        with_renew_interval(interval: Duration) => renew_interval = interval;
+        #[must_use]
+        with_local_deadline(deadline: Duration) => local_deadline = deadline;
+        #[must_use]
+        with_node_ttl(ttl: Duration) => node_ttl = ttl;
+        #[must_use]
+        with_takeover_ttl(ttl: Duration) => takeover_ttl = ttl;
+        #[must_use]
+        with_rebalance_pause(pause: Duration) => rebalance_pause = pause;
+        #[must_use]
+        with_key_prefix(prefix: impl Into<String>) => key_prefix = prefix.into();
     }
 
     pub fn validate(&self) -> Result<(), SlotLeaseError> {

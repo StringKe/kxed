@@ -72,25 +72,16 @@ impl OAuthProviderPlugin {
         }
     }
 
-    /// 注入自定义持久化存储实现（覆写 `oauth_provider.backend` 配置）。
-    #[must_use]
-    pub fn with_store(mut self, store: Arc<dyn OAuthProviderStore>) -> Self {
-        self.store = Some(store);
-        self
-    }
-
-    /// 编程式注入签名密钥集（优先级高于配置中的 `signing_key` / `previous_signing_keys`）。
-    #[must_use]
-    pub fn with_signing_keys(mut self, keys: SigningKeySet) -> Self {
-        self.signing_keys = Some(keys);
-        self
-    }
-
-    /// 注入自定义审计事件接收器。
-    #[must_use]
-    pub fn with_audit_sink(mut self, sink: Arc<dyn OAuthAuditSink>) -> Self {
-        self.audit = Some(sink);
-        self
+    value_builders! {
+        /// 注入自定义持久化存储实现（覆写 `oauth_provider.backend` 配置）。
+        #[must_use]
+        with_store(store: Arc<dyn OAuthProviderStore>) => store = Some(store);
+        /// 编程式注入签名密钥集（优先级高于配置中的 `signing_key` / `previous_signing_keys`）。
+        #[must_use]
+        with_signing_keys(keys: SigningKeySet) => signing_keys = Some(keys);
+        /// 注入自定义审计事件接收器。
+        #[must_use]
+        with_audit_sink(sink: Arc<dyn OAuthAuditSink>) => audit = Some(sink);
     }
 
     /// 注入自定义 OAuth 交互页面渲染器。

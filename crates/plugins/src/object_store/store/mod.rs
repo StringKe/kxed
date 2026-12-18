@@ -115,23 +115,14 @@ impl ObjectStoreClient {
         }
     }
 
-    #[must_use]
-    pub fn with_signer(mut self, signer: Arc<dyn Signer>) -> Self {
-        self.signer = Some(signer);
-        self
-    }
-
-    /// 挂接底层分片上传接口，供自建后端或测试替身透传低阶 multipart 能力。
-    #[must_use]
-    pub fn with_multipart_store(mut self, multipart: Arc<dyn MultipartStore>) -> Self {
-        self.multipart = Some(multipart);
-        self
-    }
-
-    #[must_use]
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
+    value_builders! {
+        #[must_use]
+        with_signer(signer: Arc<dyn Signer>) => signer = Some(signer);
+        /// 挂接底层分片上传接口，供自建后端或测试替身透传低阶 multipart 能力。
+        #[must_use]
+        with_multipart_store(multipart: Arc<dyn MultipartStore>) => multipart = Some(multipart);
+        #[must_use]
+        with_timeout(timeout: Duration) => timeout = timeout;
     }
 
     /// 只在 plugin 发布句柄之前调用：换额度会让此后的克隆与已有克隆各占一份。

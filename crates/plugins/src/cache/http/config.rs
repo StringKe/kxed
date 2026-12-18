@@ -62,22 +62,13 @@ impl ResponseCacheConfig {
         }
     }
 
-    /// 设置缓存有效期。
-    pub fn ttl(mut self, ttl: Duration) -> Self {
-        self.ttl = ttl;
-        self
-    }
-
-    /// 设置缓存命名空间，用于隔离不同站点或路由组的代次键与缓存键。
-    pub fn namespace(mut self, namespace: impl Into<String>) -> Self {
-        self.namespace = namespace.into();
-        self
-    }
-
-    /// 设置允许写入缓存的最大响应体字节数，超限响应不入缓存并直接透传。
-    pub fn max_body_bytes(mut self, bytes: usize) -> Self {
-        self.max_body_bytes = bytes;
-        self
+    value_builders! {
+        /// 设置缓存有效期。
+        ttl(ttl: Duration) => ttl = ttl;
+        /// 设置缓存命名空间，用于隔离不同站点或路由组的代次键与缓存键。
+        namespace(namespace: impl Into<String>) => namespace = namespace.into();
+        /// 设置允许写入缓存的最大响应体字节数，超限响应不入缓存并直接透传。
+        max_body_bytes(bytes: usize) => max_body_bytes = bytes;
     }
 
     /// 设置允许缓存的 HTTP 状态码列表，默认仅 `[200 OK]`。

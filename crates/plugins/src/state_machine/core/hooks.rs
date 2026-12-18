@@ -71,34 +71,17 @@ impl<C> FireOptions<C> {
         }
     }
 
-    /// 设置幂等键。
-    pub fn with_key(mut self, key: impl Into<String>) -> Self {
-        self.idempotency_key = Some(key.into());
-        self
-    }
-
-    /// 设置操作者标识。
-    pub fn with_actor(mut self, actor: impl Into<String>) -> Self {
-        self.actor = Some(actor.into());
-        self
-    }
-
-    /// 设置审计元数据。
-    pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
-        self.metadata = metadata;
-        self
-    }
-
-    /// 随本次转移一并更新持久化上下文数据。
-    pub fn with_next_data(mut self, data: C) -> Self {
-        self.next_data = Some(data);
-        self
-    }
-
-    /// 显式指定乐观锁期望版本号。
-    pub fn with_expected_version(mut self, version: u64) -> Self {
-        self.expected_version = Some(version);
-        self
+    value_builders! {
+        /// 设置幂等键。
+        with_key(key: impl Into<String>) => idempotency_key = Some(key.into());
+        /// 设置操作者标识。
+        with_actor(actor: impl Into<String>) => actor = Some(actor.into());
+        /// 设置审计元数据。
+        with_metadata(metadata: serde_json::Value) => metadata = metadata;
+        /// 随本次转移一并更新持久化上下文数据。
+        with_next_data(data: C) => next_data = Some(data);
+        /// 显式指定乐观锁期望版本号。
+        with_expected_version(version: u64) => expected_version = Some(version);
     }
 }
 

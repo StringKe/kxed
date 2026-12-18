@@ -54,22 +54,13 @@ impl WebSsrPlugin {
         Self::default()
     }
 
-    #[must_use]
-    pub fn with_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.dir = Some(dir.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_origin(mut self, origin: impl Into<String>) -> Self {
-        self.origin = Some(origin.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_mount_path(mut self, mount_path: impl Into<String>) -> Self {
-        self.mount_path = Some(mount_path.into());
-        self
+    value_builders! {
+        #[must_use]
+        with_dir(dir: impl Into<PathBuf>) => dir = Some(dir.into());
+        #[must_use]
+        with_origin(origin: impl Into<String>) => origin = Some(origin.into());
+        #[must_use]
+        with_mount_path(mount_path: impl Into<String>) => mount_path = Some(mount_path.into());
     }
 
     #[must_use]

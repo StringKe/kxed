@@ -98,25 +98,16 @@ impl JsonRpcRouter {
         self.explicit_max_body_bytes.then_some(self.max_body_bytes)
     }
 
-    /// 开关批量数组请求支持（默认 `true`）；设为 `false` 时数组请求直接返回 `-32600 Invalid Request`。
-    #[must_use]
-    pub fn with_batch_enabled(mut self, enabled: bool) -> Self {
-        self.batch_enabled = enabled;
-        self
-    }
-
-    /// 开关无 `id` 的 Notification 请求支持（默认 `true`）；设为 `false` 时拒绝无 `id` 请求并返回 `-32600`。
-    #[must_use]
-    pub fn with_notifications_enabled(mut self, enabled: bool) -> Self {
-        self.notifications_enabled = enabled;
-        self
-    }
-
-    /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
-    #[must_use]
-    pub fn with_require_object_params(mut self, required: bool) -> Self {
-        self.require_object_params = required;
-        self
+    value_builders! {
+        /// 开关批量数组请求支持（默认 `true`）；设为 `false` 时数组请求直接返回 `-32600 Invalid Request`。
+        #[must_use]
+        with_batch_enabled(enabled: bool) => batch_enabled = enabled;
+        /// 开关无 `id` 的 Notification 请求支持（默认 `true`）；设为 `false` 时拒绝无 `id` 请求并返回 `-32600`。
+        #[must_use]
+        with_notifications_enabled(enabled: bool) => notifications_enabled = enabled;
+        /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
+        #[must_use]
+        with_require_object_params(required: bool) => require_object_params = required;
     }
 
     /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段与先鉴权后解析约束。

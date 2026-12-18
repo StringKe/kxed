@@ -62,29 +62,12 @@ impl OAuthProviderConfig {
         self
     }
 
-    pub fn with_authorize_url(mut self, url: impl Into<String>) -> Self {
-        self.authorize_url = Some(url.into());
-        self
-    }
-
-    pub fn with_token_url(mut self, url: impl Into<String>) -> Self {
-        self.token_url = Some(url.into());
-        self
-    }
-
-    pub fn with_userinfo_url(mut self, url: impl Into<String>) -> Self {
-        self.userinfo_url = Some(url.into());
-        self
-    }
-
-    pub fn with_jwks_uri(mut self, url: impl Into<String>) -> Self {
-        self.jwks_uri = Some(url.into());
-        self
-    }
-
-    pub fn with_issuer(mut self, issuer: impl Into<String>) -> Self {
-        self.issuer = Some(issuer.into());
-        self
+    value_builders! {
+        with_authorize_url(url: impl Into<String>) => authorize_url = Some(url.into());
+        with_token_url(url: impl Into<String>) => token_url = Some(url.into());
+        with_userinfo_url(url: impl Into<String>) => userinfo_url = Some(url.into());
+        with_jwks_uri(url: impl Into<String>) => jwks_uri = Some(url.into());
+        with_issuer(issuer: impl Into<String>) => issuer = Some(issuer.into());
     }
 
     pub fn with_additional_issuer(mut self, issuer: impl Into<String>) -> Self {
@@ -236,23 +219,10 @@ impl OAuthClientConfig {
         self
     }
 
-    pub fn with_discovery_ttl(mut self, ttl: Duration) -> Self {
-        self.discovery_ttl = ttl;
-        self
-    }
-
-    pub fn with_clock_skew(mut self, skew: Duration) -> Self {
-        self.clock_skew = skew;
-        self
-    }
-
-    pub fn with_allow_private_targets(mut self, allow: bool) -> Self {
-        self.allow_private_targets = allow;
-        self
-    }
-
-    pub fn with_allow_insecure_http(mut self, allow: bool) -> Self {
-        self.allow_insecure_http = allow;
-        self
+    value_builders! {
+        with_discovery_ttl(ttl: Duration) => discovery_ttl = ttl;
+        with_clock_skew(skew: Duration) => clock_skew = skew;
+        with_allow_private_targets(allow: bool) => allow_private_targets = allow;
+        with_allow_insecure_http(allow: bool) => allow_insecure_http = allow;
     }
 }

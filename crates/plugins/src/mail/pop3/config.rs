@@ -142,53 +142,24 @@ impl Pop3AccountConfig {
         }
     }
 
-    #[must_use]
-    pub fn with_auth(mut self, auth: MailAuth) -> Self {
-        self.auth = auth;
-        self
-    }
-
-    #[must_use]
-    pub fn with_tls_mode(mut self, tls_mode: MailTlsMode) -> Self {
-        self.tls_mode = tls_mode;
-        self
-    }
-
-    #[must_use]
-    pub fn with_allow_insecure_plaintext(mut self, allow: bool) -> Self {
-        self.allow_insecure_plaintext = allow;
-        self
-    }
-
-    #[must_use]
-    pub fn with_connect_timeout(mut self, timeout: Duration) -> Self {
-        self.connect_timeout = timeout;
-        self
-    }
-
-    #[must_use]
-    pub fn with_operation_timeout(mut self, timeout: Duration) -> Self {
-        self.operation_timeout = timeout;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_message_bytes(mut self, max_bytes: usize) -> Self {
-        self.max_message_bytes = max_bytes;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_fetch_batch(mut self, max_batch: usize) -> Self {
-        self.max_fetch_batch = max_batch;
-        self
-    }
-
-    /// 注入自定义 `rustls::ClientConfig`（如私有 CA 根证书或本机测试证书）。
-    #[must_use]
-    pub fn with_tls_config(mut self, tls_config: Arc<ClientConfig>) -> Self {
-        self.tls_config = Some(tls_config);
-        self
+    value_builders! {
+        #[must_use]
+        with_auth(auth: MailAuth) => auth = auth;
+        #[must_use]
+        with_tls_mode(tls_mode: MailTlsMode) => tls_mode = tls_mode;
+        #[must_use]
+        with_allow_insecure_plaintext(allow: bool) => allow_insecure_plaintext = allow;
+        #[must_use]
+        with_connect_timeout(timeout: Duration) => connect_timeout = timeout;
+        #[must_use]
+        with_operation_timeout(timeout: Duration) => operation_timeout = timeout;
+        #[must_use]
+        with_max_message_bytes(max_bytes: usize) => max_message_bytes = max_bytes;
+        #[must_use]
+        with_max_fetch_batch(max_batch: usize) => max_fetch_batch = max_batch;
+        /// 注入自定义 `rustls::ClientConfig`（如私有 CA 根证书或本机测试证书）。
+        #[must_use]
+        with_tls_config(tls_config: Arc<ClientConfig>) => tls_config = Some(tls_config);
     }
 
     /// 校验主机、端口、TLS 护栏、认证凭据、超时与拉取上限。

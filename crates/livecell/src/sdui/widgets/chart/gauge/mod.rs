@@ -135,19 +135,10 @@ impl GaugeChart {
         self
     }
 
-    pub fn color(mut self, color: Color) -> Self {
-        self.color = color;
-        self
-    }
-
-    pub fn sweep(mut self, sweep: GaugeSweep) -> Self {
-        self.sweep = sweep;
-        self
-    }
-
-    pub fn indicator(mut self, indicator: GaugeIndicator) -> Self {
-        self.indicator = indicator;
-        self
+    value_builders! {
+        color(color: Color) => color = color;
+        sweep(sweep: GaugeSweep) => sweep = sweep;
+        indicator(indicator: GaugeIndicator) => indicator = indicator;
     }
 
     pub fn height(mut self, height: impl Into<String>) -> Self {

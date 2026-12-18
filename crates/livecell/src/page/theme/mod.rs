@@ -140,22 +140,13 @@ impl PanelTheme {
         Self::default()
     }
 
-    /// 设置品牌主色，按 Mantine 的变体规则派生 `--kxed-primary`、`--kxed-primary-hover`、`--kxed-primary-fg`、`--kxed-primary-light*`、`--kxed-primary-text` 与 `--kxed-primary-outline-hover`；焦点环 `--kxed-ring` 读 `--kxed-primary`，随之变化。
-    pub fn primary(mut self, color: impl Into<PrimaryColor>) -> Self {
-        self.primary = Some(color.into());
-        self
-    }
-
-    /// 设置全局基础圆角 `--kxed-radius`。
-    pub fn radius(mut self, radius: Radius) -> Self {
-        self.radius = Some(radius);
-        self
-    }
-
-    /// 设置本地无偏好时的默认配色模式（`ThemeMode::Dark` / `ThemeMode::Light` / `ThemeMode::System`），并注入首屏同步 `theme_script` 防止闪烁。
-    pub fn default_mode(mut self, mode: impl Into<ThemePreference>) -> Self {
-        self.default_mode = Some(mode.into());
-        self
+    value_builders! {
+        /// 设置品牌主色，按 Mantine 的变体规则派生 `--kxed-primary`、`--kxed-primary-hover`、`--kxed-primary-fg`、`--kxed-primary-light*`、`--kxed-primary-text` 与 `--kxed-primary-outline-hover`；焦点环 `--kxed-ring` 读 `--kxed-primary`，随之变化。
+        primary(color: impl Into<PrimaryColor>) => primary = Some(color.into());
+        /// 设置全局基础圆角 `--kxed-radius`。
+        radius(radius: Radius) => radius = Some(radius);
+        /// 设置本地无偏好时的默认配色模式（`ThemeMode::Dark` / `ThemeMode::Light` / `ThemeMode::System`），并注入首屏同步 `theme_script` 防止闪烁。
+        default_mode(mode: impl Into<ThemePreference>) => default_mode = Some(mode.into());
     }
 
     /// 覆写任意 `--kxed-*` 或自定义 CSS 变量；非法变量名或含注入字符的值会被安全忽略。

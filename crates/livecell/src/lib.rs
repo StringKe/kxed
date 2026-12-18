@@ -1,6 +1,18 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+macro_rules! value_builders {
+    ($($(#[$attr:meta])* $name:ident($($arg:ident: $ty:ty)?) => $field:ident = $value:expr;)+) => {
+        $(
+            $(#[$attr])*
+            pub fn $name(mut self $(, $arg: $ty)?) -> Self {
+                self.$field = $value;
+                self
+            }
+        )+
+    };
+}
+
 mod address;
 mod asset;
 mod document;

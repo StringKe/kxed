@@ -64,46 +64,21 @@ impl ResourceProcedures {
         Self::default()
     }
 
-    /// 权限清单 query：input 是 `{ id }`，输出调用者能做的操作名数组（`list`、`view`、`create`、`update`、`delete`、`restore`）。
-    /// 给了它，`access` 只调这一个 query，不再按各操作槽位的 `admit` 派生；需要运行时角色或额外条件时用它。
-    pub fn access(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.access = Some(procedure.into());
-        self
-    }
-
-    /// 列表 query：input 是 `ListInput`，输出 `Collection`。
-    pub fn list(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.list = Some(procedure.into());
-        self
-    }
-
-    /// 按 `id` 取一条记录，输出反序列化成 `ResourceContract::Record`。
-    pub fn find(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.find = Some(procedure.into());
-        self
-    }
-
-    /// input 是表单的脱水结果，输出是新记录的 id 或带 `id` 字段的记录。
-    pub fn create(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.create = Some(procedure.into());
-        self
-    }
-
-    /// input 是表单的脱水结果加上 `id`。
-    pub fn update(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.update = Some(procedure.into());
-        self
-    }
-
-    /// 行内单字段补丁更新：input 是被改字段（及可选乐观锁版本）加上 `id`。
-    pub fn patch(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.patch = Some(procedure.into());
-        self
-    }
-
-    pub fn delete(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.delete = Some(procedure.into());
-        self
+    value_builders! {
+        /// 权限清单 query：input 是 `{ id }`，输出调用者能做的操作名数组（`list`、`view`、`create`、`update`、`delete`、`restore`）。
+        /// 给了它，`access` 只调这一个 query，不再按各操作槽位的 `admit` 派生；需要运行时角色或额外条件时用它。
+        access(procedure: impl Into<&'static str>) => access = Some(procedure.into());
+        /// 列表 query：input 是 `ListInput`，输出 `Collection`。
+        list(procedure: impl Into<&'static str>) => list = Some(procedure.into());
+        /// 按 `id` 取一条记录，输出反序列化成 `ResourceContract::Record`。
+        find(procedure: impl Into<&'static str>) => find = Some(procedure.into());
+        /// input 是表单的脱水结果，输出是新记录的 id 或带 `id` 字段的记录。
+        create(procedure: impl Into<&'static str>) => create = Some(procedure.into());
+        /// input 是表单的脱水结果加上 `id`。
+        update(procedure: impl Into<&'static str>) => update = Some(procedure.into());
+        /// 行内单字段补丁更新：input 是被改字段（及可选乐观锁版本）加上 `id`。
+        patch(procedure: impl Into<&'static str>) => patch = Some(procedure.into());
+        delete(procedure: impl Into<&'static str>) => delete = Some(procedure.into());
     }
 
     /// 回收站：`list` 收到带 `trashed: true` 的 `ListInput`，可以与列表槽是同一个 query；`restore` 按 `id` 恢复。
@@ -117,22 +92,13 @@ impl ResourceProcedures {
         self
     }
 
-    /// 拖拽重排：input 是 `{ ids: [...] }`，表示排序后的本页主键列表。
-    pub fn reorder(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.reorder = Some(procedure.into());
-        self
-    }
-
-    /// 顶栏搜索：input 是只带 `search` 与 `per_page` 的 `ListInput`。
-    pub fn search(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.search = Some(procedure.into());
-        self
-    }
-
-    /// 自定义动作：一个 procedure 处理这个 Resource 的全部动作，input 是 `{ action, id }` 或 `{ action, ids, data }`。
-    pub fn actions(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.actions = Some(procedure.into());
-        self
+    value_builders! {
+        /// 拖拽重排：input 是 `{ ids: [...] }`，表示排序后的本页主键列表。
+        reorder(procedure: impl Into<&'static str>) => reorder = Some(procedure.into());
+        /// 顶栏搜索：input 是只带 `search` 与 `per_page` 的 `ListInput`。
+        search(procedure: impl Into<&'static str>) => search = Some(procedure.into());
+        /// 自定义动作：一个 procedure 处理这个 Resource 的全部动作，input 是 `{ action, id }` 或 `{ action, ids, data }`。
+        actions(procedure: impl Into<&'static str>) => actions = Some(procedure.into());
     }
 
     /// 为指定列绑定行内编辑专用 procedure；后声明的同名列覆盖前者。

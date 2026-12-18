@@ -19,40 +19,19 @@ impl OtpIssueOptions {
         Self::default()
     }
 
-    /// 覆盖本次验证码有效期（允许 `1ms..=24h`）。
-    pub fn with_ttl(mut self, ttl: Duration) -> Self {
-        self.ttl = Some(ttl);
-        self
-    }
-
-    /// 覆盖本次重发冷却时长（`0s` 表示关闭冷却，允许 `0s..=24h`）。
-    pub fn with_cooldown(mut self, cooldown: Duration) -> Self {
-        self.cooldown = Some(cooldown);
-        self
-    }
-
-    /// 覆盖本次允许的最大失败校验次数（允许 `1..=100`）。
-    pub fn with_max_attempts(mut self, max_attempts: u32) -> Self {
-        self.max_attempts = Some(max_attempts);
-        self
-    }
-
-    /// 覆盖本次验证码编码格式。
-    pub fn with_format(mut self, format: OtpFormat) -> Self {
-        self.format = Some(format);
-        self
-    }
-
-    /// 控制是否启用 ASCII 大小写不敏感匹配；对 [`OtpFormat::UrlToken`] 强制忽略。
-    pub fn with_case_insensitive(mut self, enabled: bool) -> Self {
-        self.case_insensitive = enabled;
-        self
-    }
-
-    /// 附带业务透传元数据（序列化后不超过 [`MAX_METADATA_BYTES`](crate::auth::otp::MAX_METADATA_BYTES)）。
-    pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
-        self.metadata = Some(metadata);
-        self
+    value_builders! {
+        /// 覆盖本次验证码有效期（允许 `1ms..=24h`）。
+        with_ttl(ttl: Duration) => ttl = Some(ttl);
+        /// 覆盖本次重发冷却时长（`0s` 表示关闭冷却，允许 `0s..=24h`）。
+        with_cooldown(cooldown: Duration) => cooldown = Some(cooldown);
+        /// 覆盖本次允许的最大失败校验次数（允许 `1..=100`）。
+        with_max_attempts(max_attempts: u32) => max_attempts = Some(max_attempts);
+        /// 覆盖本次验证码编码格式。
+        with_format(format: OtpFormat) => format = Some(format);
+        /// 控制是否启用 ASCII 大小写不敏感匹配；对 [`OtpFormat::UrlToken`] 强制忽略。
+        with_case_insensitive(enabled: bool) => case_insensitive = enabled;
+        /// 附带业务透传元数据（序列化后不超过 [`MAX_METADATA_BYTES`](crate::auth::otp::MAX_METADATA_BYTES)）。
+        with_metadata(metadata: serde_json::Value) => metadata = Some(metadata);
     }
 }
 

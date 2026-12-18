@@ -60,46 +60,21 @@ impl MailAccountConfig {
         }
     }
 
-    #[must_use]
-    pub fn with_auth(mut self, auth: MailAuth) -> Self {
-        self.auth = auth;
-        self
-    }
-
-    #[must_use]
-    pub fn with_from(mut self, from: MailAddress) -> Self {
-        self.from = Some(from);
-        self
-    }
-
-    #[must_use]
-    pub fn with_tls_mode(mut self, tls_mode: MailTlsMode) -> Self {
-        self.tls_mode = tls_mode;
-        self
-    }
-
-    #[must_use]
-    pub fn with_allow_insecure_plaintext(mut self, allow: bool) -> Self {
-        self.allow_insecure_plaintext = allow;
-        self
-    }
-
-    #[must_use]
-    pub fn with_connect_timeout(mut self, timeout: Duration) -> Self {
-        self.connect_timeout = timeout;
-        self
-    }
-
-    #[must_use]
-    pub fn with_send_timeout(mut self, timeout: Duration) -> Self {
-        self.send_timeout = timeout;
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_recipients(mut self, max_recipients: usize) -> Self {
-        self.max_recipients = max_recipients;
-        self
+    value_builders! {
+        #[must_use]
+        with_auth(auth: MailAuth) => auth = auth;
+        #[must_use]
+        with_from(from: MailAddress) => from = Some(from);
+        #[must_use]
+        with_tls_mode(tls_mode: MailTlsMode) => tls_mode = tls_mode;
+        #[must_use]
+        with_allow_insecure_plaintext(allow: bool) => allow_insecure_plaintext = allow;
+        #[must_use]
+        with_connect_timeout(timeout: Duration) => connect_timeout = timeout;
+        #[must_use]
+        with_send_timeout(timeout: Duration) => send_timeout = timeout;
+        #[must_use]
+        with_max_recipients(max_recipients: usize) => max_recipients = max_recipients;
     }
 
     #[must_use]

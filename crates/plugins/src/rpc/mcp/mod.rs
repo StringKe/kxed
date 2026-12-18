@@ -61,32 +61,19 @@ impl McpGovernanceConfig {
         }
     }
 
-    /// 设置 `search_tools` 未传 `limit` 时的默认返回条数。
-    #[must_use]
-    pub fn with_default_search_limit(mut self, limit: usize) -> Self {
-        self.default_search_limit = limit;
-        self
-    }
-
-    /// 设置 `search_tools` 允许返回的最大条数上限。
-    #[must_use]
-    pub fn with_max_search_limit(mut self, limit: usize) -> Self {
-        self.max_search_limit = limit;
-        self
-    }
-
-    /// 设置 `execute_tools` 单次允许执行的最大批量调用数。
-    #[must_use]
-    pub fn with_max_execute_calls(mut self, limit: usize) -> Self {
-        self.max_execute_calls = limit;
-        self
-    }
-
-    /// 设置是否对 `risk = "high"` 且支持演练的工具在检索结果中输出 `dry_run_recommended` 提示。
-    #[must_use]
-    pub fn with_advise_dry_run_on_high_risk(mut self, advise: bool) -> Self {
-        self.advise_dry_run_on_high_risk = advise;
-        self
+    value_builders! {
+        /// 设置 `search_tools` 未传 `limit` 时的默认返回条数。
+        #[must_use]
+        with_default_search_limit(limit: usize) => default_search_limit = limit;
+        /// 设置 `search_tools` 允许返回的最大条数上限。
+        #[must_use]
+        with_max_search_limit(limit: usize) => max_search_limit = limit;
+        /// 设置 `execute_tools` 单次允许执行的最大批量调用数。
+        #[must_use]
+        with_max_execute_calls(limit: usize) => max_execute_calls = limit;
+        /// 设置是否对 `risk = "high"` 且支持演练的工具在检索结果中输出 `dry_run_recommended` 提示。
+        #[must_use]
+        with_advise_dry_run_on_high_risk(advise: bool) => advise_dry_run_on_high_risk = advise;
     }
 
     pub fn default_search_limit(&self) -> usize {

@@ -91,19 +91,10 @@ impl Default for S3Config {
 
 /// 不读配置直接构造 [`ObjectStoreClient::s3`](crate::object_store::ObjectStoreClient::s3) 的参数；构造出的值未经 `validate`。
 impl S3Config {
-    pub fn with_bucket(mut self, bucket: impl Into<String>) -> Self {
-        self.bucket = bucket.into();
-        self
-    }
-
-    pub fn with_region(mut self, region: impl Into<String>) -> Self {
-        self.region = region.into();
-        self
-    }
-
-    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
-        self.endpoint = endpoint.into();
-        self
+    value_builders! {
+        with_bucket(bucket: impl Into<String>) => bucket = bucket.into();
+        with_region(region: impl Into<String>) => region = region.into();
+        with_endpoint(endpoint: impl Into<String>) => endpoint = endpoint.into();
     }
 
     pub fn with_access_key_id(mut self, access_key_id: impl Into<SecretString>) -> Self {

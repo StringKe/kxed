@@ -69,22 +69,13 @@ impl FcmMessage {
         self.target.as_token()
     }
 
-    #[must_use]
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    #[must_use]
-    pub fn body(mut self, body: impl Into<String>) -> Self {
-        self.body = Some(body.into());
-        self
-    }
-
-    #[must_use]
-    pub fn image(mut self, image: impl Into<String>) -> Self {
-        self.image = Some(image.into());
-        self
+    value_builders! {
+        #[must_use]
+        title(title: impl Into<String>) => title = Some(title.into());
+        #[must_use]
+        body(body: impl Into<String>) => body = Some(body.into());
+        #[must_use]
+        image(image: impl Into<String>) => image = Some(image.into());
     }
 
     #[must_use]
@@ -93,34 +84,17 @@ impl FcmMessage {
         self
     }
 
-    #[must_use]
-    pub fn data(mut self, data: BTreeMap<String, String>) -> Self {
-        self.data = data;
-        self
-    }
-
-    #[must_use]
-    pub fn android(mut self, config: Value) -> Self {
-        self.android = Some(config);
-        self
-    }
-
-    #[must_use]
-    pub fn apns(mut self, config: Value) -> Self {
-        self.apns = Some(config);
-        self
-    }
-
-    #[must_use]
-    pub fn webpush(mut self, config: Value) -> Self {
-        self.webpush = Some(config);
-        self
-    }
-
-    #[must_use]
-    pub fn fcm_options(mut self, options: Value) -> Self {
-        self.fcm_options = Some(options);
-        self
+    value_builders! {
+        #[must_use]
+        data(data: BTreeMap<String, String>) => data = data;
+        #[must_use]
+        android(config: Value) => android = Some(config);
+        #[must_use]
+        apns(config: Value) => apns = Some(config);
+        #[must_use]
+        webpush(config: Value) => webpush = Some(config);
+        #[must_use]
+        fcm_options(options: Value) => fcm_options = Some(options);
     }
 
     #[must_use]

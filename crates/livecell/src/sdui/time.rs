@@ -116,19 +116,10 @@ impl TimeDisplay {
         self
     }
 
-    pub fn custom_text(mut self, text: impl Into<String>) -> Self {
-        self.custom_text = Some(text.into());
-        self
-    }
-
-    pub fn calendar_date(mut self) -> Self {
-        self.calendar_date = true;
-        self
-    }
-
-    pub fn with_business_tz_annotation(mut self) -> Self {
-        self.calendar_business_tz = true;
-        self
+    value_builders! {
+        custom_text(text: impl Into<String>) => custom_text = Some(text.into());
+        calendar_date() => calendar_date = true;
+        with_business_tz_annotation() => calendar_business_tz = true;
     }
 
     pub(crate) fn render_with_localized(&self, sink: &mut RenderSink<'_>) -> bool {

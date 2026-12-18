@@ -103,21 +103,12 @@ impl<R: ResourceContract> ViewPage<R> {
         self
     }
 
-    pub fn edit_label(mut self, label: impl Into<Text>) -> Self {
-        self.edit_label = label.into();
-        self
-    }
-
-    /// 去掉页头的编辑链接。
-    pub fn without_edit(mut self) -> Self {
-        self.editable = false;
-        self
-    }
-
-    /// 去掉页头的删除动作，删除事件也一并拒绝。
-    pub fn without_delete(mut self) -> Self {
-        self.deletable = false;
-        self
+    value_builders! {
+        edit_label(label: impl Into<Text>) => edit_label = label.into();
+        /// 去掉页头的编辑链接。
+        without_edit() => editable = false;
+        /// 去掉页头的删除动作，删除事件也一并拒绝。
+        without_delete() => deletable = false;
     }
 
     pub fn resource(&self) -> &R {

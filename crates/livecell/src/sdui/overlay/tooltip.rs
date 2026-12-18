@@ -121,27 +121,14 @@ impl Tooltip {
         self
     }
 
-    pub fn placement(mut self, placement: OverlayPlacement) -> Self {
-        self.placement = placement;
-        self
-    }
-
-    /// 目标根元素本身不可聚焦（图标、文本）时给它补 `tabindex="0"`，键盘用户才能触发说明。
-    pub fn focusable(mut self) -> Self {
-        self.focusable = true;
-        self
-    }
-
-    /// 覆盖 `--kxed-delay-hover-open`。
-    pub fn open_delay(mut self, delay: Duration) -> Self {
-        self.open_delay = Some(delay);
-        self
-    }
-
-    /// 覆盖 `--kxed-delay-hover-close`。
-    pub fn close_delay(mut self, delay: Duration) -> Self {
-        self.close_delay = Some(delay);
-        self
+    value_builders! {
+        placement(placement: OverlayPlacement) => placement = placement;
+        /// 目标根元素本身不可聚焦（图标、文本）时给它补 `tabindex="0"`，键盘用户才能触发说明。
+        focusable() => focusable = true;
+        /// 覆盖 `--kxed-delay-hover-open`。
+        open_delay(delay: Duration) => open_delay = Some(delay);
+        /// 覆盖 `--kxed-delay-hover-close`。
+        close_delay(delay: Duration) => close_delay = Some(delay);
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
