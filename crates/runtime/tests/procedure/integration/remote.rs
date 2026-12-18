@@ -140,13 +140,59 @@ async fn a_forwarded_stream_keeps_its_frames() {
             .await
             .expect("the stream finishes");
     assert_eq!(status.as_u16(), 200, "{body}");
-    let kinds: Vec<String> = sse_frames(&body)
-        .into_iter()
-        .map(|(kind, _)| kind)
-        .collect();
-    assert_eq!(kinds, ["item", "item", "item", "done"]);
+    let frames = sse_frames(&body);
+    assert_eq!(frames.len(), 4);
+    for (n, (kind, data)) in frames[..3].iter().enumerate() {
+        assert_eq!(kind, "item");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(data).unwrap(),
+            serde_json::json!({"kind": "item", "payload": {"n": n}}),
+            "{body}"
+        );
+    }
+    assert_eq!(frames[3].0, "done");
+    assert!(!body.lines().any(|line| line.starts_with("id:")), "{body}");
     near.shutdown().await.unwrap();
     far.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_successor() {
+    let remote = Router::new().route(
+        "/_rpc/test.ticks",
+        axum::routing::post(|| async {
+            let stream = concat!(
+                "event: item\r\nid: room_1:42\r\n",
+                "data: {\"kind\":\"item\",\"payload\":{\"n\":42},\"epoch\":\"room_1\",\"seq\":42}\r\n\r\n",
+                "event: item\ndata: {\"kind\":\"item\"}\n\n",
+                "event: done\ndata: {\"kind\":\"done\"}\n\n"
+            );
+            ([("content-type", "text/event-stream")], stream)
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+    let mut near = local(&address).await;
+    signed_in(&near, "ann");
+    let page = as_user(near.http().unwrap(), near.app_state(), "ann");
+    let (_, _, body) = tokio::time::timeout(EVENT_LIMIT, post(&page, "test.ticks", &[], "null"))
+        .await
+        .expect("the malformed frame ends the stream");
+    let frames = sse_frames(&body);
+    assert_eq!(frames.len(), 2, "{body}");
+    assert_eq!(frames[0].0, "item");
+    let first = serde_json::from_str::<serde_json::Value>(&frames[0].1).unwrap();
+    assert_eq!(first["payload"], serde_json::json!({"n": 42}));
+    assert_eq!(first["seq"], 42);
+    assert_eq!(first["epoch"], "room_1");
+    assert!(body.lines().any(|line| line == "id: room_1:42"), "{body}");
+    assert_eq!(frames[1].0, "error");
+    let last = serde_json::from_str::<serde_json::Value>(&frames[1].1).unwrap();
+    assert_eq!(last["payload"]["status"], 502);
+    assert_eq!(last["payload"]["error"], "rpc_remote_mismatch");
+    near.shutdown().await.unwrap();
+    server.abort();
 }
 
 #[tokio::test]

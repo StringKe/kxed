@@ -2,7 +2,7 @@
 // 这里不声明内部类型名：生成物把全部源码拼进一个模块，模块顶层的类型名都会和用户 schema 的类型名冲突。
 import { isRpcError, RpcError } from './errors'
 import type { ErrorBody } from './errors'
-import { DISCONNECTED, isReconnectable, WS_CONNECT_TIMEOUT } from './shared'
+import { DISCONNECTED, invalidStreamCursor, isReconnectable, parseStreamCursor, WS_CONNECT_TIMEOUT } from './shared'
 import type { Frame, ProcedureKind, Reconnect, Transport, WsUnsequencedStreamPolicy } from './shared'
 
 export const DISPOSED = 'rpc_disposed'
@@ -129,16 +129,25 @@ export const Inbox = class implements AsyncIterator<Frame> {
 }
 
 /** 上行帧里的调用元数据：与 HTTP 的同名头一一对应。 */
-export function wsMeta(headers: Record<string, string> | undefined): Record<string, unknown> {
+export function wsMeta(headers: Record<string, string> | undefined, resumeFrom?: number, resumeEpoch?: string): Record<string, unknown> {
   const frame: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(headers ?? {})) {
     const header = name.toLowerCase()
     if (header === 'idempotency-key') frame.idempotency_key = value
     else if (header === 'x-password-confirmation') frame.confirmation = value
-    else if (header === 'x-kxed-api') {
+    else if (header === 'last-event-id' && resumeFrom === undefined && value) {
+      const cursor = parseStreamCursor(value)
+      if (!cursor || invalidStreamCursor(cursor.seq, cursor.epoch)) throw new RpcError(400, { error: 'invalid_last_event_id', message: 'invalid Last-Event-ID' })
+      resumeFrom = cursor.seq
+      resumeEpoch = cursor.epoch
+    } else if (header === 'x-kxed-api') {
       const version = Number(value)
       if (Number.isInteger(version)) frame.api_version = version
     }
+  }
+  if (resumeFrom !== undefined) {
+    frame.resume_from = resumeFrom
+    frame.resume_epoch = resumeEpoch
   }
   return frame
 }

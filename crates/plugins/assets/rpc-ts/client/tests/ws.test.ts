@@ -3,58 +3,7 @@ import { test } from 'vite-plus/test'
 import { createRpcClient, isRpcError, type Transport } from '../src/runtime.ts'
 import { autoTransport, DISPOSED, wsTransport, type WsCloseEvent } from '../src/ws.ts'
 
-type Sent = Record<string, unknown>
-
-/** 只实现传输用到的成员；事件由用例手动触发，用来控制收发时序。 */
-class FakeSocket {
-  onopen: (() => void) | null = null
-  onerror: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: ((event: { code: number; reason?: string; wasClean?: boolean }) => void) | null = null
-  readonly sent: Sent[] = []
-  closed: { code: number; reason?: string } | null = null
-
-  constructor(
-    readonly url: string,
-    readonly protocols: string[],
-  ) {}
-
-  send(data: string) {
-    this.sent.push(JSON.parse(data) as Sent)
-  }
-
-  open() {
-    this.onopen?.()
-  }
-
-  receive(frame: Sent) {
-    this.onmessage?.({ data: JSON.stringify(frame) })
-  }
-
-  fail() {
-    this.onerror?.()
-    this.onclose?.({ code: 1006 })
-  }
-
-  close(code = 1000, reason?: string) {
-    this.closed = { code, reason }
-    this.onclose?.({ code, reason, wasClean: code === 1000 })
-  }
-}
-
-function sockets() {
-  const opened: FakeSocket[] = []
-  const socket = (url: string, protocols: string[]) => {
-    const ws = new FakeSocket(url, protocols)
-    opened.push(ws)
-    return ws as unknown as WebSocket
-  }
-  return { opened, socket }
-}
-
-async function tick() {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-}
+import { sockets, tick } from './socket.ts'
 
 test('a call sends one frame with the header meta and resolves the item', async () => {
   const { opened, socket } = sockets()
@@ -167,24 +116,41 @@ test('a bearer token travels as a subprotocol', async () => {
   assert.deepEqual(opened[0].protocols, ['kxed-rpc', 'bearer.t0'])
 })
 
-test('autoTransport falls back to HTTP when the WebSocket cannot open', async () => {
-  const { opened, socket } = sockets()
-  const calls: string[] = []
-  const http: Transport = {
-    async call(name) {
-      calls.push(name)
-      return 'http'
-    },
-    async stream() {
-      throw new Error('unused')
-    },
+test('autoTransport falls back only when the first handshake fails', async () => {
+  for (const phase of ['constructor', 'handshake', 'terminal', 'sent']) {
+    const { opened, socket } = sockets()
+    const ws = wsTransport('ws://test/_rpc/ws', {
+      socket: (url, protocols) => {
+        if (phase === 'constructor') throw new TypeError('WebSocket unavailable')
+        return socket(url, protocols)
+      },
+    })
+    const calls: string[] = []
+    const http: Transport = {
+      async call(name) {
+        calls.push(name)
+        return 'http'
+      },
+      async stream() {
+        throw new Error('unused')
+      },
+    }
+    const pending = autoTransport(ws, http).call('orders.create', {}, {})
+    if (phase === 'constructor' || phase === 'handshake') {
+      if (phase === 'handshake') opened[0].fail()
+      assert.equal(await pending, 'http')
+      assert.deepEqual(calls, ['orders.create'])
+    } else {
+      if (phase === 'sent') {
+        opened[0].open()
+        await tick()
+        assert.equal(opened[0].sent.length, 1)
+      }
+      opened[0].close(phase === 'sent' ? 1006 : 4002)
+      await assert.rejects(pending, (error: unknown) => isRpcError(error, phase === 'sent' ? 'rpc_disconnected' : 'session_replaced'))
+      assert.deepEqual(calls, [])
+    }
   }
-  const transport = autoTransport(wsTransport('ws://test/_rpc/ws', { socket }), http)
-  const pending = transport.call('orders.create', {}, {})
-  await tick()
-  opened[0].fail()
-  assert.equal(await pending, 'http')
-  assert.deepEqual(calls, ['orders.create'])
 })
 
 test('wsTransport omits input field for undefined and sends explicit null for null', async () => {
@@ -206,31 +172,36 @@ test('wsTransport omits input field for undefined and sends explicit null for nu
   assert.equal(await explicitNull, null)
 })
 
-for (const [code, reason, expected] of [
-  [4002, 'session_replaced', 'session_replaced'],
-  [4001, 'unauthorized', 'unauthorized'],
-  [1008, 'policy_violation', 'policy_violation'],
+for (const [code, expected, status] of [
+  [4002, 'session_replaced', 409],
+  [4001, 'unauthorized', 401],
+  [1008, 'policy_violation', 403],
 ] as const) {
-  test(`terminal close code ${code} (${expected}) stops reconnecting for subscriptions and closes the transport`, async () => {
-    const { opened, socket } = sockets()
-    const transport = wsTransport('ws://test/_rpc/ws', { socket })
-    const rpc = createRpcClient<any>({ transport, reconnect: { baseMs: 1, maxMs: 2 } }, { 'orders.feed': { kind: 'subscription', stream: true }, 'orders.ping': { kind: 'query', stream: false } })
-    const seen: unknown[] = []
-    const consuming = (async () => {
-      for await (const item of rpc.orders.feed({})) seen.push(item)
-    })()
-    await tick()
-    opened[0].open()
-    await tick()
-    opened[0].receive({ corr: 1, kind: 'item', payload: 'a', seq: 1 })
-    await tick()
-    opened[0].close(code, reason)
-    await assert.rejects(consuming, (error: unknown) => isRpcError(error, expected))
-    await tick()
-    assert.deepEqual(seen, ['a'])
-    assert.equal(opened.length, 1, 'must not reconnect after terminal close')
-    await assert.rejects(rpc.orders.ping({}), (error: unknown) => isRpcError(error, expected))
-    assert.equal(opened.length, 1, 'subsequent calls must not open a new socket after terminal close')
+  test(`terminal close ${code} rejects every call and never reconnects`, async () => {
+    for (const count of [-1, 0, 1, 5]) {
+      const { opened, socket } = sockets()
+      const transport = wsTransport('ws://test/_rpc/ws', { socket })
+      const rpc = createRpcClient<any>({ transport, reconnect: { baseMs: 1, maxMs: 2 } }, { 'orders.feed': { kind: 'subscription', stream: true }, 'orders.ping': { kind: 'query', stream: false } })
+      const seen: unknown[] = []
+      const consuming = (async () => {
+        for await (const item of rpc.orders.feed({})) seen.push(item)
+      })()
+      const fatal = (error: unknown) => isRpcError(error, expected) && error.status === status
+      const pending = Promise.all([assert.rejects(consuming, fatal), assert.rejects(rpc.orders.ping({}), fatal)])
+      await tick()
+      const items = Array.from({ length: count }, (_, i) => String.fromCharCode(97 + i))
+      if (count >= 0) {
+        opened[0].open()
+        await tick()
+        const corr = opened[0].sent.find((f) => f.name === 'orders.feed')!.corr
+        items.forEach((payload, i) => opened[0].receive({ corr, kind: 'item', payload, seq: i + 1 }))
+      }
+      opened[0].close(code, count === 1 ? expected : undefined)
+      await pending
+      assert.deepEqual(seen, items)
+      await assert.rejects(rpc.orders.ping({}), fatal)
+      assert.equal(opened.length, 1)
+    }
   })
 }
 

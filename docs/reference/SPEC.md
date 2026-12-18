@@ -657,7 +657,7 @@ HTTP 流式响应使用 `text/event-stream` 并带 `X-Kxed-Kind` 头。建立流
 
 | 情况 | 行为 |
 | --- | --- |
-| 断点续订 | `delivery = "reliable"` 为每帧分配递增的 `seq`，SSE 同时写入 `id:`。重连时传 `resume_from` 或 `Last-Event-ID`，`ReliablePushPlugin` 先补发再推送实时数据 |
+| 断点续订 | `delivery = "reliable"` 为发布事件分配递增的 `seq`。有主题代际 `epoch` 时，SSE 的 `id` 与续订头 `Last-Event-ID` 都用 `<epoch>:<seq>`，WebSocket 续订带 `resume_epoch` 和 `resume_from`。未提供代际时只传序号。`ReliablePushPlugin` 先补发再推送实时数据 |
 | 落后超过保留上限 | 流以 503 `topic_lagged` 结束。客户端重新拉取快照 |
 | 客户端断开 | 三种流共用相同的缓冲上限（`STREAM_BUFFER` 为 16）。query 和 subscription 立即停止，mutation 在两次 `yield` 之间停止 |
 | 身份复查 | `GuardedStream` 每秒检查一次。身份失效返回 401 `authentication_expired`，连续 3 次读存储失败返回 503 `authentication_unavailable`，停机返回 503 `unavailable` |
@@ -670,7 +670,7 @@ HTTP 流式响应使用 `text/event-stream` 并带 `X-Kxed-Kind` 头。建立流
 | Cookie 会话写请求跨站且 `Origin` 不在 CORS 白名单（跨源 SPA 请用 Bearer 令牌） | 403 | `rpc_cross_site_denied` |
 | Cookie 请求漏传 `Content-Type`，或请求的 `Content-Type` 不是 `application/json` | 415 | `unsupported_media_type` |
 | `Idempotency-Key` 为空或含不可见非 ASCII 字符 | 400 | `task_invalid_idempotency_key` |
-| 可靠 SSE 订阅的 `Last-Event-ID` 不是有效的非负整数序号 | 400 | `invalid_last_event_id` |
+| 可靠 SSE 订阅的 `Last-Event-ID` 格式错误。序号须为非负整数，可选的代际只能含 1 至 64 个英文字母、数字、连字符或下划线 | 400 | `invalid_last_event_id` |
 | 客户端显式版本低于服务端 `rpc.min_api_version` | 426 | `rpc_upgrade_required` |
 | `/_rpc/ws` 上行帧类型未知或 JSON 结构损坏 | 400 | `rpc_invalid_frame` |
 
@@ -693,7 +693,7 @@ local  = ["fs.", "device."]          # 配了 remote 时仍留在本机执行的
 1. 命中 `rpc.local` 前缀或标有 `internal` 的接口在本机执行。
 2. 其余请求由 `RpcRouter` 转发至远端，携带它保管的 Bearer 令牌和 `X-Kxed-Api`。本地 WebView 的 Cookie 不会作为远端身份。
 
-桌面应用可以在 IPC 桥接层复用 `RpcRouter`。
+桌面应用可以在 IPC 桥接层复用 `RpcRouter`。转发 SSE 响应时，`RpcRouter` 收齐一帧再解码 UTF-8。普通流不添加序号，可靠事件保留上游给出的 `seq` 与 `epoch`。元素缺少 `payload` 或编码损坏时，流以 `rpc_remote_mismatch` 结束。显式 JSON `null` 是合法元素。
 
 | 异常情形 | 框架处置结果 |
 |---|---|

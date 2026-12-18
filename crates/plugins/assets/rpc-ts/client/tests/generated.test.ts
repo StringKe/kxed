@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { createRpc, hybridTransport, PROCEDURES, type Change, type CreateOrder, type FrameStream, type orders_Order, type Transport } from './generated/kxed-rpc.ts'
+import { createRpc, fetchTransport, hybridTransport, PROCEDURES, type Change, type CreateOrder, type FrameStream, type orders_Order, type Transport } from './generated/kxed-rpc.ts'
+import { fast, server, sse } from './http.ts'
 
 const order: orders_Order = { id: 7, sku: 'A-1', status: { status: 'shipped', carrier: 'SF' }, note: null }
 
@@ -44,6 +45,18 @@ test('a generated subscription is an AsyncIterable of its element type', async (
   const seen: number[] = []
   for await (const change of rpc.orders.feed({ shop_id: 1 })) seen.push(change.order.id)
   assert.deepEqual(seen, [7])
+})
+
+test('the generated subscription keeps the topic epoch and the API version when reconnecting', async () => {
+  const { sent, fetch } = server([() => sse([{ kind: 'item', payload: { order } satisfies Change, seq: 7, epoch: 'orders-v2' }], { cut: true }), () => sse([{ kind: 'done' }])])
+  const rpc = createRpc({ transport: fetchTransport('', { fetch }), reconnect: fast })
+  const seen: number[] = []
+  for await (const change of rpc.orders.feed({ shop_id: 1 })) seen.push(change.order.id)
+  assert.deepEqual(seen, [7])
+  assert.equal(sent.length, 2)
+  const headers = new Headers(sent[1].init.headers)
+  assert.equal(headers.get('last-event-id'), 'orders-v2:7')
+  assert.equal(headers.get('x-kxed-api'), '4')
 })
 
 test('generated client works with embedded hybridTransport and PROCEDURES metadata', async () => {

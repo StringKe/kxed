@@ -23,6 +23,9 @@ pub struct Said {
 pub struct RoomInput {
     #[garde(length(chars, min = 1, max = 16))]
     pub id: String,
+    #[serde(default)]
+    #[garde(skip)]
+    pub ready: bool,
 }
 
 #[mutation(name = "rp_it.say", public)]
@@ -56,8 +59,33 @@ async fn say_in(ctx: &AppCtx, input: SayIn) -> Result<(), AppErr> {
     name = "rp_it.room", topic = "rp.{id}", emits = Said,
     delivery = "reliable", public, get = "/api/rp/rooms/{id}/events"
 )]
-async fn room(_ctx: &AppCtx, _input: RoomInput) -> Result<Streamed<Said>, AppErr> {
-    Ok(Streamed::new(futures_util::stream::pending()))
+async fn room(_ctx: &AppCtx, input: RoomInput) -> Result<Streamed<Said>, AppErr> {
+    let first = input.ready.then(|| {
+        Ok(Said {
+            text: "ready".into(),
+        })
+    });
+    Ok(Streamed::new(
+        futures_util::stream::iter(first).chain(futures_util::stream::pending()),
+    ))
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+#[ignore = "需要带原生 WebSocket 的 Node.js"]
+async fn bundled_client_resumes_reliable_streams() {
+    let running = App::new()
+        .config(config())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .unwrap();
+    let result = std::process::Command::new("node")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .arg("tests/reliable_push/client.mjs")
+        .arg(format!("http://{}", running.http_addr()))
+        .status();
+    running.shutdown().await.unwrap();
+    assert!(result.unwrap().success());
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]

@@ -250,33 +250,28 @@ export async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'done' }
 }
 
-/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；行尾接受 `\n`、`\r\n` 与 `\r`；读到一半断开报 `rpc_disconnected`。 */
+export function parseStreamCursor(raw: string): { seq: number; epoch?: string } | undefined {
+  const match = raw.trim().match(/^(?:([a-zA-Z0-9_-]{1,64}):)?(\d+)$/)
+  return match ? { seq: Number(match[2]), epoch: match[1] } : undefined
+}
+
+export function invalidStreamCursor(seq?: number, epoch?: unknown): RpcError | undefined {
+  if (seq !== undefined && (!Number.isSafeInteger(seq) || seq < 0)) return new RpcError(400, { error: 'rpc_invalid_frame', message: 'invalid stream sequence' })
+  if (epoch !== undefined && (seq === undefined || typeof epoch !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(epoch))) return new RpcError(400, { error: 'rpc_invalid_frame', message: 'invalid stream epoch' })
+}
+
+/** SSE 的行尾接受 <LF>、<CRLF> 与 <CR>，事件类型以 data 中的 kind 为准。 */
 export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
   if (!response.body) throw disconnected('the stream has no body')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  const endings = /\r\n?|\n/g
+  let pending = ''
+  let skipLf = false
+  let id: ReturnType<typeof parseStreamCursor>
+  const data: string[] = []
   try {
     for (;;) {
-      let split = buffer.indexOf('\n\n')
-      while (split >= 0) {
-        let id: { seq: number; epoch?: string } | undefined
-        const dataLines: string[] = []
-        for (const line of buffer.slice(0, split).split('\n')) {
-          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
-          else if (line.startsWith('id:')) id = parseEventId(line.slice(3).trim()) ?? id
-        }
-        buffer = buffer.slice(split + 2)
-        if (dataLines.length > 0) {
-          const frame = JSON.parse(dataLines.join('\n')) as Frame
-          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) {
-            frame.seq = id.seq
-            if (id.epoch !== undefined) frame.epoch = id.epoch
-          }
-          yield frame
-        }
-        split = buffer.indexOf('\n\n')
-      }
       let chunk: Awaited<ReturnType<typeof reader.read>>
       try {
         chunk = await reader.read()
@@ -284,21 +279,38 @@ export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
         throw disconnected(error)
       }
       if (chunk.done) return
-      // 行尾统一成 `\n`；块末尾单独的 `\r` 留到下一块，它可能是被切开的 `\r\n`。
-      buffer = (buffer + decoder.decode(chunk.value, { stream: true })).replace(/\r\n|\r(?=[\s\S])/g, '\n')
+      const text = decoder.decode(chunk.value, { stream: true })
+      if (!text) continue
+      let start = skipLf && text.startsWith('\n') ? 1 : 0
+      skipLf = text.endsWith('\r')
+      endings.lastIndex = start
+      let end: RegExpExecArray | null
+      while ((end = endings.exec(text))) {
+        const line = pending + text.slice(start, end.index)
+        pending = ''
+        start = endings.lastIndex
+        if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+        else if (line.startsWith('id:')) id = parseStreamCursor(line.slice(3))
+        else if (line === '') {
+          if (data.length) {
+            const frame = JSON.parse(data.join('\n')) as Frame
+            if (frame.kind === 'item') {
+              if (id && frame.seq === undefined) frame.seq = id.seq
+              if (id?.epoch && frame.seq === id.seq && frame.epoch === undefined) frame.epoch = id.epoch
+              const invalid = invalidStreamCursor(frame.seq, frame.epoch)
+              if (invalid) throw invalid
+            }
+            yield frame
+            data.length = 0
+          }
+          id = undefined
+        }
+      }
+      pending += text.slice(start)
     }
   } finally {
     await reader.cancel().catch(() => undefined)
   }
-}
-
-/** SSE `id:` 是 `<seq>` 或 `<epoch>:<seq>`。 */
-function parseEventId(raw: string): { seq: number; epoch?: string } | undefined {
-  const colon = raw.lastIndexOf(':')
-  const digits = raw.slice(colon + 1)
-  const seq = Number(digits)
-  if (digits === '' || !Number.isSafeInteger(seq) || seq < 0) return undefined
-  return colon > 0 ? { seq, epoch: raw.slice(0, colon) } : { seq }
 }
 
 export function frameQueue() {
@@ -1604,16 +1616,25 @@ export const Inbox = class implements AsyncIterator<Frame> {
 }
 
 /** 上行帧里的调用元数据：与 HTTP 的同名头一一对应。 */
-export function wsMeta(headers: Record<string, string> | undefined): Record<string, unknown> {
+export function wsMeta(headers: Record<string, string> | undefined, resumeFrom?: number, resumeEpoch?: string): Record<string, unknown> {
   const frame: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(headers ?? {})) {
     const header = name.toLowerCase()
     if (header === 'idempotency-key') frame.idempotency_key = value
     else if (header === 'x-password-confirmation') frame.confirmation = value
-    else if (header === 'x-kxed-api') {
+    else if (header === 'last-event-id' && resumeFrom === undefined && value) {
+      const cursor = parseStreamCursor(value)
+      if (!cursor || invalidStreamCursor(cursor.seq, cursor.epoch)) throw new RpcError(400, { error: 'invalid_last_event_id', message: 'invalid Last-Event-ID' })
+      resumeFrom = cursor.seq
+      resumeEpoch = cursor.epoch
+    } else if (header === 'x-kxed-api') {
       const version = Number(value)
       if (Number.isInteger(version)) frame.api_version = version
     }
+  }
+  if (resumeFrom !== undefined) {
+    frame.resume_from = resumeFrom
+    frame.resume_epoch = resumeEpoch
   }
   return frame
 }
@@ -1820,8 +1841,10 @@ export async function* runWsSubscription(runner: {
           if (next.done) return
           const frame = next.value
           if (frame.kind === 'item') {
-            if (typeof frame.seq === 'number') lastSeq = frame.seq
-            if (frame.epoch !== undefined) lastEpoch = frame.epoch
+            if (typeof frame.seq === 'number') {
+              lastSeq = frame.seq
+              lastEpoch = frame.epoch
+            }
             delivered = true
             failures = 0
             if (!active) {
@@ -1891,6 +1914,8 @@ export async function* runWsSubscription(runner: {
 // procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，支持握手超时、单流首帧超时、首条数据总预算、无 seq 流显式策略与 dispose 零发送守卫。
 
 
+const established = new WeakSet<Transport>()
+
 /** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连；终局关闭码或 `dispose()` 停止重连。 */
 export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransport {
   let ready: Promise<WebSocket> | undefined
@@ -1949,6 +1974,8 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       return
     }
     if (message.kind === 'item') {
+      const invalid = invalidStreamCursor(message.seq, message.epoch)
+      if (invalid) return inbox.fail(invalid)
       inbox.push({ kind: 'item', payload: message.payload, seq: message.seq, ...(typeof message.epoch === 'string' ? { epoch: message.epoch } : {}) })
       return
     }
@@ -1971,7 +1998,14 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       rejectOpening = (error) => {
         if (!opened) reject(error)
       }
-      const ws = (options.socket ?? ((u, p) => new WebSocket(u, p)))(url, protocols)
+      let ws: WebSocket
+      try {
+        ws = options.socket ? options.socket(url, protocols) : new WebSocket(url, protocols)
+      } catch (error) {
+        rejectOpening = undefined
+        reject(isRpcError(error) ? error : connectFailedError(String(error)))
+        return
+      }
       activeSocket = ws
       if (typeof options.connectTimeoutMs === 'number' && options.connectTimeoutMs > 0) {
         const ms = options.connectTimeoutMs
@@ -1995,6 +2029,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       ws.onopen = () => {
         if (disposed || activeSocket !== ws) return
         opened = true
+        established.add(transport)
         clearConnectTimer()
         rejectOpening = undefined
         resolve(ws)
@@ -2100,11 +2135,9 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...wsMeta(call.headers) }
+      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...wsMeta(call.headers, resumeFrom, resumeEpoch) }
       if (onKind) frame.ack_open = true
       if (input !== undefined) frame.input = input
-      if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
-      if (typeof resumeFrom === 'number' && resumeEpoch !== undefined) frame.resume_epoch = resumeEpoch
       if (!sendFrame(ws, frame)) {
         pending.delete(id)
         budget?.clear()
@@ -2120,12 +2153,12 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     } catch (error) {
       pending.delete(id)
       budget?.clear()
-      inbox.fail(disconnected(error))
+      inbox.fail(isRpcError(error) ? error : disconnected(error))
     }
     return inbox
   }
 
-  return {
+  const transport: WsTransport = {
     async call(name, input, call) {
       let value: unknown = undefined
       for await (const frame of await start(name, input, call)) {
@@ -2200,6 +2233,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       notifyClose({ code: 1000, reason: closeReason, wasClean: true, error, disposed: true })
     },
   }
+  return transport
 }
 
 /** 优先使用 WebSocket，建连失败或握手超时时回落到 HTTP；WebSocket 首次建连成功后固定使用 WebSocket，已建立的连接不受影响。调用帧发出后的断连原样抛出，不改走 HTTP 重发。 */
@@ -2212,7 +2246,7 @@ export function autoTransport(ws: Transport, http: Transport): Transport {
       state = 'ws'
       return result
     } catch (error) {
-      if (state === 'ws' || !isConnectFailure(error)) throw error
+      if (state === 'ws' || established.has(ws) || !isConnectFailure(error)) throw error
       state = 'http'
       return send(http)
     }
@@ -2268,6 +2302,8 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
+          kind ??= opened.kind
+          if (kind === 'mutation' && frame.seq !== undefined) throw new RpcError(400, { error: 'rpc_invalid_frame', message: 'a mutation stream cannot carry a resume cursor' })
           if (typeof frame.seq === 'number') cursor = frame.epoch ? `${frame.epoch}:${frame.seq}` : String(frame.seq)
           yield frame.payload
           continue

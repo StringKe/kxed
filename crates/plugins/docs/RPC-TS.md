@@ -141,6 +141,12 @@ for await (const change of feed) apply(change)
 
 所有续传和重订共用 `reconnect` 的指数退避，默认从 500 毫秒起、10 秒封顶，收到数据后清零。WebSocket 订阅首次建连失败一律抛出，`onRecoverableError: 'resubscribe'` 不会吞掉它。重订等待期间传输被 `dispose()` 或终局关闭时，订阅抛出对应错误。
 
+### 可靠订阅如何续传
+
+收到代际 `e`、序号 `42` 的事件后，SSE 重连发送 `Last-Event-ID: e:42`，WebSocket 重连发送 `resume_epoch: "e"` 和 `resume_from: 42`。没有代际时只传序号。客户端收到 `topic_lagged` 会丢弃旧游标并重新订阅。需要恢复完整状态时，还应按[可靠推送手册](RELIABLE-PUSH.md#断线后恢复订阅)读取快照。
+
+客户端只接受从 0 到 `Number.MAX_SAFE_INTEGER` 的整数序号。超出范围时抛出 `rpc_invalid_frame`，避免按舍入后的序号跳过事件。WebSocket 一旦建连成功，即使首个调用还没收到回执，也不会通过 HTTP 重发。已知是变更流时，带续订序号的异常帧会终止调用并报告 `rpc_invalid_frame`。
+
 ### 没有序号的流如何恢复
 
 已经收到 `seq` 的订阅在 `rpc_disconnected` 后使用最后一个序号作为 `resume_from`。可靠订阅的数据带主题 `epoch`，续传时一并带回：WebSocket 发 `resume_epoch`，HTTP 的 `Last-Event-ID` 写成 `<epoch>:<seq>`。没有序号时，重新订阅可能收到重复数据或错过断线期间的变化。需要连续记录时，应使用服务端支持补发的可靠订阅。mutation 和没有过程描述的调用不按无序号策略重订，超时也不当作正常结束。

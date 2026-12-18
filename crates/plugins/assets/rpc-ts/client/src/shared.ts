@@ -201,33 +201,28 @@ export async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'done' }
 }
 
-/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；行尾接受 `\n`、`\r\n` 与 `\r`；读到一半断开报 `rpc_disconnected`。 */
+export function parseStreamCursor(raw: string): { seq: number; epoch?: string } | undefined {
+  const match = raw.trim().match(/^(?:([a-zA-Z0-9_-]{1,64}):)?(\d+)$/)
+  return match ? { seq: Number(match[2]), epoch: match[1] } : undefined
+}
+
+export function invalidStreamCursor(seq?: number, epoch?: unknown): RpcError | undefined {
+  if (seq !== undefined && (!Number.isSafeInteger(seq) || seq < 0)) return new RpcError(400, { error: 'rpc_invalid_frame', message: 'invalid stream sequence' })
+  if (epoch !== undefined && (seq === undefined || typeof epoch !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(epoch))) return new RpcError(400, { error: 'rpc_invalid_frame', message: 'invalid stream epoch' })
+}
+
+/** SSE 的行尾接受 <LF>、<CRLF> 与 <CR>，事件类型以 data 中的 kind 为准。 */
 export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
   if (!response.body) throw disconnected('the stream has no body')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  const endings = /\r\n?|\n/g
+  let pending = ''
+  let skipLf = false
+  let id: ReturnType<typeof parseStreamCursor>
+  const data: string[] = []
   try {
     for (;;) {
-      let split = buffer.indexOf('\n\n')
-      while (split >= 0) {
-        let id: { seq: number; epoch?: string } | undefined
-        const dataLines: string[] = []
-        for (const line of buffer.slice(0, split).split('\n')) {
-          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
-          else if (line.startsWith('id:')) id = parseEventId(line.slice(3).trim()) ?? id
-        }
-        buffer = buffer.slice(split + 2)
-        if (dataLines.length > 0) {
-          const frame = JSON.parse(dataLines.join('\n')) as Frame
-          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) {
-            frame.seq = id.seq
-            if (id.epoch !== undefined) frame.epoch = id.epoch
-          }
-          yield frame
-        }
-        split = buffer.indexOf('\n\n')
-      }
       let chunk: Awaited<ReturnType<typeof reader.read>>
       try {
         chunk = await reader.read()
@@ -235,21 +230,38 @@ export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
         throw disconnected(error)
       }
       if (chunk.done) return
-      // 行尾统一成 `\n`；块末尾单独的 `\r` 留到下一块，它可能是被切开的 `\r\n`。
-      buffer = (buffer + decoder.decode(chunk.value, { stream: true })).replace(/\r\n|\r(?=[\s\S])/g, '\n')
+      const text = decoder.decode(chunk.value, { stream: true })
+      if (!text) continue
+      let start = skipLf && text.startsWith('\n') ? 1 : 0
+      skipLf = text.endsWith('\r')
+      endings.lastIndex = start
+      let end: RegExpExecArray | null
+      while ((end = endings.exec(text))) {
+        const line = pending + text.slice(start, end.index)
+        pending = ''
+        start = endings.lastIndex
+        if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+        else if (line.startsWith('id:')) id = parseStreamCursor(line.slice(3))
+        else if (line === '') {
+          if (data.length) {
+            const frame = JSON.parse(data.join('\n')) as Frame
+            if (frame.kind === 'item') {
+              if (id && frame.seq === undefined) frame.seq = id.seq
+              if (id?.epoch && frame.seq === id.seq && frame.epoch === undefined) frame.epoch = id.epoch
+              const invalid = invalidStreamCursor(frame.seq, frame.epoch)
+              if (invalid) throw invalid
+            }
+            yield frame
+            data.length = 0
+          }
+          id = undefined
+        }
+      }
+      pending += text.slice(start)
     }
   } finally {
     await reader.cancel().catch(() => undefined)
   }
-}
-
-/** SSE `id:` 是 `<seq>` 或 `<epoch>:<seq>`。 */
-function parseEventId(raw: string): { seq: number; epoch?: string } | undefined {
-  const colon = raw.lastIndexOf(':')
-  const digits = raw.slice(colon + 1)
-  const seq = Number(digits)
-  if (digits === '' || !Number.isSafeInteger(seq) || seq < 0) return undefined
-  return colon > 0 ? { seq, epoch: raw.slice(0, colon) } : { seq }
 }
 
 export function frameQueue() {

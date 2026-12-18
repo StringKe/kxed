@@ -3,52 +3,7 @@ import { test } from 'vite-plus/test'
 import { createRpcClient, isRpcError } from '../src/runtime.ts'
 import { WS_FIRST_ITEM_TIMEOUT, WS_STREAM_CLOSED, wsTransport, type WsCloseEvent, type WsSubscriptionStateEvent } from '../src/ws.ts'
 
-type Sent = Record<string, unknown>
-
-class FakeSocket {
-  onopen: (() => void) | null = null
-  onerror: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: ((event: { code: number; reason?: string; wasClean?: boolean }) => void) | null = null
-  readonly sent: Sent[] = []
-  closed: { code: number; reason?: string } | null = null
-
-  constructor(
-    readonly url: string,
-    readonly protocols: string[],
-  ) {}
-
-  send(data: string) {
-    this.sent.push(JSON.parse(data) as Sent)
-  }
-
-  open() {
-    this.onopen?.()
-  }
-
-  receive(frame: Sent) {
-    this.onmessage?.({ data: JSON.stringify(frame) })
-  }
-
-  close(code = 1000, reason?: string) {
-    this.closed = { code, reason }
-    this.onclose?.({ code, reason, wasClean: code === 1000 })
-  }
-}
-
-function sockets() {
-  const opened: FakeSocket[] = []
-  const socket = (url: string, protocols: string[]) => {
-    const ws = new FakeSocket(url, protocols)
-    opened.push(ws)
-    return ws as unknown as WebSocket
-  }
-  return { opened, socket }
-}
-
-async function tick(ms = 0) {
-  await new Promise((resolve) => setTimeout(resolve, ms))
-}
+import { sockets, tick } from './socket.ts'
 
 test('slow handshake plus slow first item exceeds total budget while peer subscription and mutation stay intact', async () => {
   const { opened, socket } = sockets()

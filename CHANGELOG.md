@@ -1429,6 +1429,8 @@
   - 原生插件抛出的错误，Capacitor 不解析 `message` 里的 JSON，认不出时一律报成断连错误，rpc-ts 则报 status 0 的 `rpc_failed`。
   - 现在 `toRpcError` 与 rpc-ts 一致：认不出的错误返回 status 0 的 `rpc_failed`，不再冒充断连。靠断连错误码判断原生错误的调用方要改查 `status === 0`。
 
+- **订阅重连时保留可靠事件的代际和序号**。SSE 代理先收齐完整帧再解码，不再为普通流添加游标。TypeScript 客户端在 SSE 和 WebSocket 重连时都带上已收到的游标，遇到 `topic_lagged` 会清除旧游标，见[续传说明](crates/plugins/docs/RPC-TS.md#可靠订阅如何续传)。
+
 - **全选和清除选择后正确显示已选行**。普通表格和树表按服务端本次确认的结果更新复选框。上一次选择的迟到回执不会覆盖新勾选，未确认的其他表单内容仍会保留。
 
 - **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。

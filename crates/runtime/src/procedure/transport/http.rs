@@ -258,18 +258,20 @@ fn unsupported_media() -> AppErr {
     .with_code("unsupported_media_type")
 }
 
+pub(super) fn valid_epoch(epoch: &str) -> bool {
+    (1..=64).contains(&epoch.len())
+        && epoch
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 fn resume_from_headers(headers: &HeaderMap) -> Result<Option<(Option<String>, u64)>, AppErr> {
     let Some(value) = headers.get(LAST_EVENT_ID_HEADER) else {
         return Ok(None);
     };
     let raw = value.to_str().map_err(|_| invalid_last_event_id())?.trim();
     if let Some((epoch, seq_raw)) = raw.split_once(':') {
-        if epoch.is_empty()
-            || epoch.len() > 64
-            || !epoch
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-        {
+        if !valid_epoch(epoch) {
             return Err(invalid_last_event_id());
         }
         let seq = seq_raw

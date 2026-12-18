@@ -1,6 +1,7 @@
 //! 转发到远程 `/_rpc` 的一次调用：值调用读 JSON，流式调用把 `item`、`error`、`done` 帧还原成元素流。
 
 use super::RpcRouter;
+use crate::procedure::transport::http::valid_epoch;
 use crate::procedure::API_HEADER;
 use crate::procedure::{WireItem, WireOutput, CONFIRMATION_HEADER};
 use axum::http::StatusCode;
@@ -96,57 +97,30 @@ fn offline(error: reqwest::Error) -> AppErr {
 
 type Bytes = BoxStream<'static, reqwest::Result<bytes::Bytes>>;
 
-struct Reader {
-    body: Bytes,
-    buffer: String,
-    finished: bool,
-    seq: u64,
-}
-
 fn frames(body: Bytes) -> BoxStream<'static, Result<WireItem, AppErr>> {
-    let reader = Reader {
-        body,
-        buffer: String::new(),
-        finished: false,
-        seq: 0,
-    };
-    stream::unfold(reader, |mut reader| async move {
+    let reader = (body, bytes::BytesMut::new());
+    stream::unfold(Some(reader), |reader| async move {
+        let (mut body, mut buffer) = reader?;
+        let mut scanned = 0;
         loop {
-            if reader.finished {
-                return None;
-            }
-            if let Some(end) = reader.buffer.find("\n\n") {
-                let block: String = reader.buffer.drain(..end + 2).collect();
+            if let Some(end) = (scanned..buffer.len()).find(|&i| {
+                buffer[i] == b'\n'
+                    && (buffer[..i].ends_with(b"\n") || buffer[..i].ends_with(b"\n\r"))
+            }) {
+                let block = buffer.split_to(end + 1);
+                scanned = 0;
                 match frame(&block) {
-                    Frame::Item(value) => {
-                        reader.seq += 1;
-                        return Some((
-                            Ok(WireItem {
-                                value,
-                                seq: reader.seq,
-                                epoch: None,
-                            }),
-                            reader,
-                        ));
-                    }
-                    Frame::Error(error) => {
-                        reader.finished = true;
-                        return Some((Err(error), reader));
-                    }
+                    Frame::Item(item) => return Some((Ok(item), Some((body, buffer)))),
+                    Frame::Error(error) => return Some((Err(error), None)),
                     Frame::Done => return None,
                     Frame::Skip => continue,
                 }
             }
-            match reader.body.next().await {
-                Some(Ok(chunk)) => reader.buffer.push_str(&String::from_utf8_lossy(&chunk)),
-                Some(Err(error)) => {
-                    reader.finished = true;
-                    return Some((Err(offline(error)), reader));
-                }
-                None => {
-                    reader.finished = true;
-                    return Some((Err(cut_off()), reader));
-                }
+            scanned = buffer.len();
+            match body.next().await {
+                Some(Ok(chunk)) => buffer.extend_from_slice(&chunk),
+                Some(Err(error)) => return Some((Err(offline(error)), None)),
+                None => return Some((Err(cut_off()), None)),
             }
         }
     })
@@ -154,40 +128,74 @@ fn frames(body: Bytes) -> BoxStream<'static, Result<WireItem, AppErr>> {
 }
 
 enum Frame {
-    Item(Value),
+    Item(WireItem),
     Error(AppErr),
     Done,
     Skip,
 }
 
-/// 注释帧与 keep-alive 没有 `event:` 行，跳过。
-fn frame(block: &str) -> Frame {
+#[derive(serde::Deserialize)]
+struct Payload {
+    payload: Value,
+    #[serde(default)]
+    seq: u64,
+    epoch: Option<String>,
+}
+
+fn frame(block: &[u8]) -> Frame {
+    let invalid = || {
+        Frame::Error(crate::procedure::placement::shape_mismatch(
+            "invalid stream frame",
+        ))
+    };
+    let Ok(block) = std::str::from_utf8(block) else {
+        return invalid();
+    };
     let mut event = None;
-    let mut data = String::new();
+    let mut data = std::borrow::Cow::Borrowed("");
     for line in block.lines() {
         if let Some(name) = line.strip_prefix("event:") {
             event = Some(name.trim());
         } else if let Some(payload) = line.strip_prefix("data:") {
-            data.push_str(payload.trim_start());
+            let value = payload.strip_prefix(' ').unwrap_or(payload);
+            if data.is_empty() {
+                data = std::borrow::Cow::Borrowed(value);
+            } else {
+                data.to_mut().push('\n');
+                data.to_mut().push_str(value);
+            }
         }
     }
-    let payload = || {
-        serde_json::from_str::<Value>(&data)
-            .ok()
-            .and_then(|mut frame| frame.get_mut("payload").map(Value::take))
-    };
     match event {
-        Some("item") => Frame::Item(payload().unwrap_or(Value::Null)),
-        Some("error") => {
-            let body = payload().unwrap_or(Value::Null);
-            Frame::Error(AppErr::from_body(status_of(&body), &body))
-        }
-        Some("done") => Frame::Done,
-        _ => Frame::Skip,
+        Some("done") => return Frame::Done,
+        Some("item" | "error") if !data.trim_start().starts_with('{') => return invalid(),
+        Some("item" | "error") => {}
+        _ => return Frame::Skip,
     }
+    let Ok(Payload {
+        payload,
+        seq,
+        epoch,
+    }) = serde_json::from_str(&data)
+    else {
+        return invalid();
+    };
+    if event == Some("error") {
+        return Frame::Error(AppErr::from_body(status_of(&payload), &payload));
+    }
+    if epoch
+        .as_deref()
+        .is_some_and(|e| seq == 0 || !valid_epoch(e))
+    {
+        return invalid();
+    }
+    Frame::Item(WireItem {
+        value: payload,
+        seq,
+        epoch,
+    })
 }
 
-/// 帧里的错误体不带状态码，按 code 还原调用方会分支的几类。
 fn status_of(body: &Value) -> StatusCode {
     match body
         .get("error")
@@ -223,44 +231,85 @@ mod tests {
     use axum::http::HeaderMap;
     use axum::routing::{get as axum_get, post as axum_post};
     use axum::{Json, Router};
-    use parking_lot::Mutex;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn every_chunk_width_preserves_utf8_order_cursors_and_terminal_frames() {
+        const ITEMS: &str = concat!(
+            ": ping\n\nevent: item\ndata: {\"kind\":\"item\",\"payload\":\"中🍵\"}\n\n",
+            "event: item\r\ndata: {\"kind\":\"item\",\"payload\":null,\r\n",
+            "data: \"seq\":42,\"epoch\":\"e\"}\r\n\r\n"
+        );
+        for end in ["event: done\ndata: {\"kind\":\"done\"}\n\n", ""] {
+            let wire = format!("{ITEMS}{end}");
+            for width in 1..=wire.len() {
+                let chunks = bytes::Bytes::copy_from_slice(wire.as_bytes());
+                let parts = (0..chunks.len())
+                    .step_by(width)
+                    .map(move |i| Ok(chunks.slice(i..(i + width).min(chunks.len()))));
+                let mut stream = frames(stream::iter(parts).boxed());
+                let first = stream.next().await.unwrap().unwrap();
+                assert_eq!(first.value, "中🍵", "width={width}");
+                assert_eq!((first.seq, first.epoch), (0, None));
+                let next = stream.next().await.unwrap().unwrap();
+                assert_eq!(next.value, Value::Null);
+                assert_eq!((next.seq, next.epoch.as_deref()), (42, Some("e")));
+                if end.is_empty() {
+                    let error = stream.next().await.unwrap().unwrap_err();
+                    assert_eq!(error.detail("reason"), Some("offline"));
+                }
+                assert!(stream.next().await.is_none());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_items_and_remote_errors_terminate_without_a_synthetic_item() {
+        for (frame, status) in [
+            ("event: item\ndata: [1,42,\"e\"]", 502),
+            ("event: error\ndata: [1,42,\"e\"]", 502),
+            ("event: item\ndata: {}", 502),
+            ("event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"bad\\nid\"}", 502),
+            ("event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"\"}", 502),
+            ("event: item\ndata: {\"payload\":1,\"epoch\":\"missing_seq\"}", 502),
+            (&format!("event: item\ndata: {{\"payload\":1,\"seq\":7,\"epoch\":\"{}\"}}", "a".repeat(65)), 502),
+            ("event: item\ndata: {", 502),
+            ("event: error\ndata: {\"payload\":{\"error\":\"validation_failed\",\"status\":422,\"message\":\"无效\"}}", 422),
+        ] {
+            let input = format!("{frame}\n\nevent: item\ndata: {{\"payload\":1}}\n\n");
+            let mut stream = frames(stream::iter([Ok(input.into())]).boxed());
+            let error = stream.next().await.unwrap().unwrap_err();
+            assert_eq!(error.status(), status);
+            if status == 502 {
+                assert_eq!(error.code(), Some("rpc_remote_mismatch"));
+            }
+            if status == 422 {
+                assert_eq!(error.to_string(), "无效");
+            }
+            assert!(stream.next().await.is_none());
+        }
+    }
 
     #[tokio::test]
     async fn rpc_remote_propagates_x_request_id_on_post_and_get() {
-        let seen = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
-        let seen_post = Arc::clone(&seen);
-        let seen_get = Arc::clone(&seen);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let respond = |response: Value| {
+            let seen = seen.clone();
+            move |headers: HeaderMap| {
+                seen.lock()
+                    .unwrap()
+                    .push(headers.get("x-request-id").cloned());
+                std::future::ready(Json(response.clone()))
+            }
+        };
         let app = Router::new()
             .route(
                 "/_rpc/orders.ping",
-                axum_post(move |headers: HeaderMap| {
-                    let seen = Arc::clone(&seen_post);
-                    async move {
-                        seen.lock().push(
-                            headers
-                                .get("x-request-id")
-                                .and_then(|v| v.to_str().ok())
-                                .map(str::to_owned),
-                        );
-                        Json(serde_json::json!({ "ok": true }))
-                    }
-                }),
+                axum_post(respond(serde_json::json!({"ok": true}))),
             )
             .route(
                 "/_rpc/health",
-                axum_get(move |headers: HeaderMap| {
-                    let seen = Arc::clone(&seen_get);
-                    async move {
-                        seen.lock().push(
-                            headers
-                                .get("x-request-id")
-                                .and_then(|v| v.to_str().ok())
-                                .map(str::to_owned),
-                        );
-                        Json(serde_json::json!({ "status": "ok" }))
-                    }
-                }),
+                axum_get(respond(serde_json::json!({"status": "ok"}))),
             );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -290,10 +339,10 @@ mod tests {
 
         server.abort();
         assert_eq!(
-            seen.lock().as_slice(),
+            seen.lock().unwrap().as_slice(),
             &[
-                Some("req-rpc-remote-99".to_owned()),
-                Some("req-rpc-remote-99".to_owned()),
+                Some("req-rpc-remote-99".parse().unwrap()),
+                Some("req-rpc-remote-99".parse().unwrap()),
             ]
         );
     }

@@ -68,6 +68,8 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
+          kind ??= opened.kind
+          if (kind === 'mutation' && frame.seq !== undefined) throw new RpcError(400, { error: 'rpc_invalid_frame', message: 'a mutation stream cannot carry a resume cursor' })
           if (typeof frame.seq === 'number') cursor = frame.epoch ? `${frame.epoch}:${frame.seq}` : String(frame.seq)
           yield frame.payload
           continue

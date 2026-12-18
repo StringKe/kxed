@@ -66,8 +66,10 @@ export async function* runWsSubscription(runner: {
           if (next.done) return
           const frame = next.value
           if (frame.kind === 'item') {
-            if (typeof frame.seq === 'number') lastSeq = frame.seq
-            if (frame.epoch !== undefined) lastEpoch = frame.epoch
+            if (typeof frame.seq === 'number') {
+              lastSeq = frame.seq
+              lastEpoch = frame.epoch
+            }
             delivered = true
             failures = 0
             if (!active) {
