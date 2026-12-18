@@ -53,11 +53,15 @@ async fn an_empty_result_keeps_the_header_columns_of_a_populated_list() {
     };
     let populated = mount(&seeded(), "/notes", None).await;
     let empty = mount(&Notes::with_rows(0), "/notes", None).await;
-    let searched = mount(&seeded(), "/notes", Some("notes_s_title=zzz")).await;
     let count = header_cells(&populated).len();
     assert!(count >= 2, "{populated}");
     assert_eq!(header_cells(&empty).len(), count, "{empty}");
-    assert_eq!(header_cells(&searched).len(), count, "{searched}");
+    for len in [1, 4, 16, 64] {
+        let query = format!("notes_s_title={}", "z".repeat(len));
+        let searched = mount(&seeded(), "/notes", Some(&query)).await;
+        assert_eq!(header_cells(&searched).len(), count, "{searched}");
+        assert!(searched.contains("Clear filters"));
+    }
     assert!(
         header_cells(&empty)
             .iter()

@@ -92,59 +92,51 @@ async fn import_merges_blank_form_defaults_and_lets_explicit_columns_override() 
         formats: &formats,
     };
 
-    // 省略 `currency` 与 `note` 列：两列均继承 `blank_form()` 默认值；因默认 `currency = "USD"`，条件必填 `tax_id`/`region` 必须填写。
-    let omitted_csv = b"title,code,tax_id,region\nWidget,W-1,TAX-1,US-EAST\n";
-    let html = import::run(&resource, &page, Some("items.csv"), omitted_csv)
-        .await
-        .unwrap_or_else(|failure| {
-            panic!("import failed ({}): {}", failure.status, failure.document)
-        });
-    assert!(html.contains("1 Item imported"), "{html}");
-
-    // 省略条件必填 `tax_id`/`region` 时，因 `blank_form()` 默认 `currency = "USD"` 触发校验拒绝，与模板必填一致。
-    let missing_conditional_csv = b"title,code\nMissing,M-1\n";
-    let rejected = import::run(
-        &resource,
-        &page,
-        Some("missing.csv"),
-        missing_conditional_csv,
-    )
-    .await
-    .unwrap_or_else(|failure| panic!("import failed ({}): {}", failure.status, failure.document));
-    assert!(rejected.contains("1 row was not imported"), "{rejected}");
-
-    // 显式提供 `currency = EUR` 与 `vat_id` 并省略 `note`：`currency` 覆盖默认值，`note` 仍继承默认值。
-    let override_csv = b"title,code,currency,vat_id\nGadget,G-2,EUR,EU-99\n";
-    let html = import::run(&resource, &page, Some("override.csv"), override_csv)
-        .await
-        .unwrap_or_else(|failure| {
-            panic!("import failed ({}): {}", failure.status, failure.document)
-        });
-    assert!(html.contains("1 Item imported"), "{html}");
-
-    let created = resource.created.lock().unwrap().clone();
-    assert_eq!(created.len(), 2, "{created:?}");
-    assert_eq!(
-        created[0],
-        json!({
-            "title": "Widget",
-            "code": "W-1",
-            "currency": "USD",
-            "tax_id": "TAX-1",
-            "region": "US-EAST",
-            "note": "default-note",
-        })
-    );
-    assert_eq!(
-        created[1],
-        json!({
-            "title": "Gadget",
-            "code": "G-2",
-            "currency": "EUR",
-            "vat_id": "EU-99",
-            "note": "default-note",
-        })
-    );
+    for currency in [None, Some("USD"), Some("EUR")] {
+        for mask in 0..16 {
+            let mut columns = vec![("title", "Widget"), ("code", "W-1")];
+            if let Some(value) = currency {
+                columns.push(("currency", value));
+            }
+            for (bit, field) in [
+                ("tax_id", "TAX-1"),
+                ("region", "US-EAST"),
+                ("vat_id", "EU-99"),
+                ("note", "custom"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if mask & (1 << bit) != 0 {
+                    columns.push(field);
+                }
+            }
+            let mut expected = json!({"currency":"USD","note":"default-note"});
+            let (headers, values): (Vec<_>, Vec<_>) = columns.iter().copied().unzip();
+            for (key, value) in columns {
+                expected[key] = json!(value);
+            }
+            let valid = if currency == Some("EUR") {
+                mask & 4 != 0
+            } else {
+                mask & 3 == 3
+            };
+            let csv = format!("{}\n{}\n", headers.join(","), values.join(","));
+            let html = import::run(&resource, &page, Some("items.csv"), csv.as_bytes())
+                .await
+                .unwrap_or_else(|failure| {
+                    panic!("import failed ({}): {}", failure.status, failure.document)
+                });
+            let created = std::mem::take(&mut *resource.created.lock().unwrap());
+            if valid {
+                assert!(html.contains("1 Item imported"), "{csv}");
+                assert_eq!(created, [expected], "{csv}");
+            } else {
+                assert!(html.contains("1 row was not imported"), "{csv}");
+                assert!(created.is_empty(), "{csv}");
+            }
+        }
+    }
 }
 
 struct CaptureTemplateFormat {
@@ -295,22 +287,29 @@ async fn csv_export_preserves_chinese_column_labels_and_falls_back_when_empty() 
     let csv = String::from_utf8(bytes).expect("utf8 csv");
     assert_eq!(csv, "\u{feff}商品名称,单价\n咖啡,32\n");
 
-    let (header, _) = CsvExportFormat
-        .begin(
-            "items",
-            &[
-                ExportColumn {
-                    name: "title".to_owned(),
-                    label: "商品名称".to_owned(),
-                },
-                ExportColumn {
-                    name: "sku".to_owned(),
-                    label: "   ".to_owned(),
-                },
-            ],
-        )
-        .expect("begin csv");
-    assert_eq!(String::from_utf8(header).unwrap(), "\u{feff}商品名称,sku\n");
+    for label in ["商品名称", "Unit cost", "单价", "価格"] {
+        for blank in ["", "   ", "\t", "\u{3000}"] {
+            let (header, _) = CsvExportFormat
+                .begin(
+                    "items",
+                    &[
+                        ExportColumn {
+                            name: "title".to_owned(),
+                            label: label.to_owned(),
+                        },
+                        ExportColumn {
+                            name: "sku".to_owned(),
+                            label: blank.to_owned(),
+                        },
+                    ],
+                )
+                .expect("begin csv");
+            assert_eq!(
+                String::from_utf8(header).unwrap(),
+                format!("\u{feff}{label},sku\n")
+            );
+        }
+    }
 }
 
 #[test]
@@ -327,28 +326,32 @@ fn transfer_single_and_framed_documents_include_dir_favicon_title_suffix_and_met
         layout: Some(layout),
         tags: std::sync::Arc::from([]),
     };
-    let ar = Language::new(Locale::parse("ar").unwrap(), None);
-    let single_html = super::document::page(
-        &ar,
-        "Import",
-        None,
-        &head,
-        vec![super::document::RenderedBlock::text("body")],
-    );
-    assert!(
-        single_html.contains("<html dir=\"rtl\" lang=\"ar\">"),
-        "{single_html}"
-    );
-    assert!(
-        single_html.contains("<title>Import · Acme Ops</title>"),
-        "{single_html}"
-    );
-    assert!(
-        single_html.contains("href=\"/assets/brand.svg\"") && single_html.contains("rel=\"icon\""),
-        "{single_html}"
-    );
-    assert!(
-        single_html.contains("name=\"x-app-env\"") && single_html.contains("content=\"staging\""),
-        "{single_html}"
-    );
+    for (locale, dir) in [("ar", "rtl"), ("en", "ltr"), ("zh-CN", "ltr")] {
+        let language = Language::new(Locale::parse(locale).unwrap(), None);
+        let single_html = super::document::page(
+            &language,
+            "Import",
+            None,
+            &head,
+            vec![super::document::RenderedBlock::text("body")],
+        );
+        assert!(
+            single_html.contains(&format!("<html dir=\"{dir}\" lang=\"{locale}\">")),
+            "{single_html}"
+        );
+        assert!(
+            single_html.contains("<title>Import · Acme Ops</title>"),
+            "{single_html}"
+        );
+        assert!(
+            single_html.contains("href=\"/assets/brand.svg\"")
+                && single_html.contains("rel=\"icon\""),
+            "{single_html}"
+        );
+        assert!(
+            single_html.contains("name=\"x-app-env\"")
+                && single_html.contains("content=\"staging\""),
+            "{single_html}"
+        );
+    }
 }

@@ -48,14 +48,20 @@ async fn a_denied_list_renders_the_forbidden_result_instead_of_an_empty_table() 
 #[tokio::test]
 async fn a_denied_create_page_says_create_not_view_or_change() {
     let notes = Notes::seed();
-    notes.set_access(ResourceAccess::none());
-    let html = mount(&notes, "/notes/create", None).await;
-    assert!(html.contains("data-status=\"403\""), "{html}");
-    assert!(
-        html.contains("permission to create these records"),
-        "{html}"
-    );
-    assert!(!html.contains("view or change"), "{html}");
+    for access in [
+        ResourceAccess::none(),
+        ResourceAccess::none().allow(ResourceOperation::List),
+        ResourceAccess::none().allow(ResourceOperation::View),
+    ] {
+        notes.set_access(access);
+        let html = mount(&notes, "/notes/create", None).await;
+        assert!(html.contains("data-status=\"403\""), "{html}");
+        assert!(
+            html.contains("permission to create these records"),
+            "{html}"
+        );
+        assert!(!html.contains("view or change"), "{html}");
+    }
 }
 
 #[tokio::test]
@@ -334,11 +340,17 @@ async fn header_delete_always_folds_behind_the_other_actions() {
 /// 页头按记录裁决可见性后不再用页面上下文重算：读记录字段的 `visible` 放行的 `in_more_menu` 动作留在「More」里。
 #[tokio::test]
 async fn header_more_menu_keeps_actions_made_visible_by_the_record() {
-    let notes = Notes::seed();
-    notes.allow_action("retire", Some(1), true);
-    let view = header(&mount(&notes, "/notes/1", None).await);
-    let (_, folded) = split_more(&view);
-    assert!(!markers(folded, "retire").is_empty(), "{view}");
+    for (id, allowed) in [(1, true), (1, false), (2, true), (2, false)] {
+        let notes = Notes::seed();
+        notes.allow_action("retire", Some(id), allowed);
+        let view = header(&mount(&notes, &format!("/notes/{id}"), None).await);
+        let visible = id == 1 && allowed;
+        assert_eq!(!markers(&view, "retire").is_empty(), visible, "{view}");
+        if visible {
+            let (_, folded) = split_more(&view);
+            assert!(!markers(folded, "retire").is_empty(), "{view}");
+        }
+    }
 }
 
 #[tokio::test]

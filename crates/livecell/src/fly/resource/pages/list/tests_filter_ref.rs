@@ -8,7 +8,7 @@ use crate::fly::resource::{
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{
     AdvancedSearch, BatchTextFilter, FilterBar, MemoryRecords, RecordPage, RecordSource, Table,
-    TableQuery, TableState, FILTER_RESET,
+    TableQuery, TableState, FILTER_RESET, FILTER_SUBMIT,
 };
 use crate::sdui::{LivecellRuntime, Stat, TextColumn, Viewer};
 use serde_json::{json, Value};
@@ -82,6 +82,20 @@ impl ResourceContract for BatchMembers {
 
 #[tokio::test]
 async fn list_page_blocks_unfiltered_load_widgets_and_export_when_filter_ref_missing() {
+    for subject in ["alice", "bob"] {
+        for token in [
+            "missing",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "%20missing%20",
+        ] {
+            for (page, recover) in [(1, FILTER_SUBMIT), (2, FILTER_RESET), (7, FILTER_SUBMIT)] {
+                expired_snapshot(subject, token, page, recover).await;
+            }
+        }
+    }
+}
+
+async fn expired_snapshot(subject: &str, token: &str, number: u32, recover: &str) {
     let list_calls = Arc::new(AtomicUsize::new(0));
     let widget_calls = Arc::new(AtomicUsize::new(0));
     let resource = BatchMembers {
@@ -108,10 +122,10 @@ async fn list_page_blocks_unfiltered_load_widgets_and_export_when_filter_ref_mis
         })
         .expect("register list route");
 
-    let viewer = Viewer::authenticated("alice");
+    let viewer = Viewer::authenticated(subject);
     let mut page = runtime
         .test(
-            "/members?members_fref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&members_page=2",
+            &format!("/members?members_fref={token}&members_page={number}"),
             viewer,
         )
         .await
@@ -123,22 +137,20 @@ async fn list_page_blocks_unfiltered_load_widgets_and_export_when_filter_ref_mis
     page.assert_dont_see("u_001");
     page.assert_dont_see("u_002");
 
-    // 点击列表导出动作也必须拦截，不得重定向到无 fref 的全表导出地址。
-    page.call("$resource.action.export", [])
-        .await
-        .expect("export action rejected with notice");
-    let has_redirect = page
+    page.call("$resource.action.export", []).await.unwrap();
+    assert!(!page
         .effects()
         .iter()
-        .any(|e| matches!(e, crate::sdui::Effect::Redirect { .. }));
-    assert!(!has_redirect, "must not redirect to unfiltered export");
-
-    // 点击筛选栏「重置」后，恢复正常拉取列表与页头汇总，并清掉地址栏里的失效 fref。
-    page.call("$table.members.$filters", [json!(FILTER_RESET)])
+        .any(|e| matches!(e, crate::sdui::Effect::Redirect { .. })));
+    assert_eq!(list_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(widget_calls.load(Ordering::SeqCst), 0);
+    page.call("$table.members.$filters", [json!(recover)])
         .await
-        .expect("reset expired filters");
+        .unwrap();
     assert!(list_calls.load(Ordering::SeqCst) >= 1);
     assert!(widget_calls.load(Ordering::SeqCst) >= 1);
     page.assert_see("u_001");
     page.assert_see("u_002");
+    page.call("$resource.action.export", []).await.unwrap();
+    assert!(page.effects().iter().any(|e| matches!(e, crate::sdui::Effect::Redirect { url } if url.starts_with("/members/export") && !url.contains("members_fref"))));
 }

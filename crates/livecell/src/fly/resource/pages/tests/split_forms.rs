@@ -188,24 +188,25 @@ fn chinese_headings_space_only_before_latin_or_digit_names() {
     let named = |key: &str, arg: &str, value: &str| {
         crate::fly::i18n::text(&zh, key, &[(arg, value.into())])
     };
-    assert_eq!(
-        named("fly-create-heading", "resource", "API 令牌"),
-        "新建 API 令牌"
-    );
-    assert_eq!(named("fly-create-heading", "resource", "订单"), "新建订单");
-    assert_eq!(named("fly-edit-heading", "record", "OKCall"), "编辑 OKCall");
-    assert_eq!(
-        named("fly-edit-heading", "record", "2026 年报"),
-        "编辑 2026 年报"
-    );
-    assert_eq!(named("fly-edit-heading", "record", "张三"), "编辑张三");
+    for (key, arg, prefix) in [
+        ("fly-create-heading", "resource", "新建"),
+        ("fly-edit-heading", "record", "编辑"),
+        ("fly-import-heading", "resource", "导入"),
+    ] {
+        for initial in ('a'..='z').chain('A'..='Z').chain('0'..='9') {
+            let value = format!("{initial} 令牌");
+            assert_eq!(named(key, arg, &value), format!("{prefix} {value}"));
+        }
+        for value in ["API 令牌", "OKCall", "2026 年报"] {
+            assert_eq!(named(key, arg, value), format!("{prefix} {value}"));
+        }
+        for value in ["订单", "张三", "（临时）", "令牌 A"] {
+            assert_eq!(named(key, arg, value), format!("{prefix}{value}"));
+        }
+    }
     assert_eq!(
         named("fly-view-heading", "resource", "OKCall"),
         "OKCall 详情"
-    );
-    assert_eq!(
-        named("fly-import-heading", "resource", "API 令牌"),
-        "导入 API 令牌"
     );
     let en = Language::new(Locale::parse("en").unwrap(), None);
     let english =

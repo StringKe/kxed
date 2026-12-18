@@ -164,14 +164,21 @@ async fn panel_text_filters_show_the_applied_value() {
     let state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
     let capabilities = AuditLogResource::table(&state).capabilities();
     let mut state = state.declare(capabilities);
-    state.read_query_string(Some("audit_logs_f_actor_id=257"));
-    state.load().await;
-    let html = AuditLogResource::table(&state).render_schema_to_string(&ClosureCtx::empty());
-    let input = html
-        .split("<input")
-        .find(|tag| tag.contains("name=\"$table.audit_logs.f_actor_id\""))
-        .expect("actor filter input");
-    assert!(input.contains("value=\"257\""), "{input}");
+    for key in ["actor_id", "subject_id", "entity"] {
+        for value in ["257", "0", "000017", "alex-李", "ref_2301"] {
+            state.read_query_string(Some(&format!("audit_logs_f_{key}={value}")));
+            state.load().await;
+            let html =
+                AuditLogResource::table(&state).render_schema_to_string(&ClosureCtx::empty());
+            let input = html
+                .split("<input")
+                .skip(1)
+                .filter_map(|rest| rest.split('>').next())
+                .find(|tag| tag.contains(&format!("name=\"$table.audit_logs.f_{key}\"")))
+                .unwrap_or_else(|| panic!("missing {key} filter"));
+            assert!(input.contains(&format!("value=\"{value}\"")), "{input}");
+        }
+    }
 }
 
 /// 对象筛选按表格上的写法也能命中：内置展示名在任一语言下、登记的展示名（忽略大小写），原文始终保留。

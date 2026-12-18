@@ -172,7 +172,7 @@ async fn dashboard_global_filters_refresh_all_widgets_including_table_widget() {
     assert!(page.html().contains("acme:2026-01-01..2026-01-31"));
 }
 
-struct AsyncFilterDashboard;
+struct AsyncFilterDashboard(usize);
 
 impl DashboardContract for AsyncFilterDashboard {
     fn localized_label(_page: &impl PageLanguage) -> String {
@@ -180,10 +180,20 @@ impl DashboardContract for AsyncFilterDashboard {
     }
 
     fn filters_schema(&self) -> Option<Schema> {
+        let count = self.0;
         Some(Schema::new().component(
-            crate::sdui::Select::make("$dashboard_filters.target").options_async(|_| async {
-                Ok(vec![crate::sdui::SelectOption::new("t1", "Target One")])
-            }),
+            crate::sdui::Select::make("$dashboard_filters.target").options_async(
+                move |_| async move {
+                    Ok((0..count)
+                        .map(|i| {
+                            crate::sdui::SelectOption::new(
+                                format!("t{i}"),
+                                format!("Target {i:02}"),
+                            )
+                        })
+                        .collect::<Vec<_>>())
+                },
+            ),
         ))
     }
 
@@ -194,15 +204,43 @@ impl DashboardContract for AsyncFilterDashboard {
 
 #[tokio::test]
 async fn dashboard_filter_select_options_async_are_loaded_on_mount() {
-    let runtime = LivecellRuntime::default();
-    Panel::new("admin", "/admin", Arc::new(Open(AtomicBool::new(true))))
-        .dashboard("/report", || AsyncFilterDashboard)
-        .register(&runtime)
-        .expect("register report dashboard");
-    let mut page = runtime
-        .test("/admin/report", Viewer::authenticated("alice"))
-        .await
-        .expect("mount report");
-    let html = settled(&mut page).await;
-    assert!(html.contains("Target One"), "{html}");
+    for count in [1, 2, 5] {
+        let runtime = LivecellRuntime::default();
+        Panel::new("admin", "/admin", Arc::new(Open(AtomicBool::new(true))))
+            .dashboard("/report", move || AsyncFilterDashboard(count))
+            .register(&runtime)
+            .expect("register report dashboard");
+        let mut page = runtime
+            .test("/admin/report", Viewer::authenticated("alice"))
+            .await
+            .expect("mount report");
+        let html = settled(&mut page).await;
+        for i in 0..count {
+            assert!(
+                html.contains(&format!("Target {i:02}")),
+                "missing option {i} of {count}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dashboard_filter_bar_supplies_widget_styles_without_a_widget() {
+    use crate::sdui::{RenderCtx, RenderSsrExt, ViewAsset};
+    let ctx = RenderCtx::new("report", 0);
+    for count in [0, 1, 3] {
+        let mut schema = Schema::new();
+        for i in 0..count {
+            schema = schema.component(TextInput::make(format!("$dashboard_filters.field_{i}")));
+        }
+        let bar = crate::fly::dashboard::filters::render_bar(
+            &schema,
+            &Default::default(),
+            &DashboardFilters::new(),
+            &ctx,
+        );
+        let (html, assets) = bar.render_with_assets();
+        assert!(html.contains("data-kxed-dashboard-filters=\"true\""));
+        assert!(assets.items().iter().any(|asset| matches!(asset,ViewAsset::StyleSheet { href,.. } if href.ends_with("widget.css"))), "fields: {count}");
+    }
 }

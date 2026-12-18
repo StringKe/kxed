@@ -182,16 +182,22 @@ async fn failed_rename(error: ResourceError) -> (bool, bool) {
 
 #[tokio::test]
 async fn a_failed_modal_action_shows_its_error_once_inside_the_modal() {
-    let shown = failed_rename(ResourceError::conflict("Cannot change these notes")).await;
-    assert_eq!(shown, (true, false));
-    let shown = failed_rename(ResourceError::validation("title", "Title is taken")).await;
-    assert_eq!(shown, (true, false));
+    for message in ["Cannot change these notes", "Title is taken", "同名备注"] {
+        for error in [
+            ResourceError::conflict(message),
+            ResourceError::validation("title", message),
+        ] {
+            assert_eq!(failed_rename(error).await, (true, false), "{message}");
+        }
+    }
 }
 
 #[tokio::test]
 async fn a_failed_modal_action_still_notifies_when_its_field_is_not_in_the_modal() {
-    let (_, toasted) = failed_rename(ResourceError::validation("slug", "Slug is taken")).await;
-    assert!(toasted);
+    for field in ["slug", "not_in_schema", "slug.other"] {
+        let (_, toasted) = failed_rename(ResourceError::validation(field, "Slug is taken")).await;
+        assert!(toasted, "{field}");
+    }
 }
 
 #[tokio::test]

@@ -83,6 +83,10 @@ async fn action_badges_use_one_color_scheme_in_the_list() {
         };
         let badge = format!(r#"kxed-color-{color}" data-variant="light">{label}<"#);
         assert!(html.contains(&badge), "{action}: {html}");
+        assert!(
+            !html.contains(&format!(r#"data-kxed-tooltip-text="{action}""#)),
+            "{action}: {html}"
+        );
     }
 }
 

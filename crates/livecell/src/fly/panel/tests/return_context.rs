@@ -52,18 +52,27 @@ async fn the_list_segment_of_the_breadcrumb_keeps_the_list_query() {
 
 #[tokio::test]
 async fn an_edit_opened_from_the_detail_links_the_detail_between_list_and_edit() {
-    const LIST: &str = "return_to=%2Fadmin%2Fnotes%3Fnotes_sort%3Dtitle%26notes_dir%3Ddesc";
-    let html = crate::fly::strip_kx_anchors(&edit_page(Some(&format!("from=view&{LIST}"))).await);
-    let trail = breadcrumb(&html);
-    let list = trail
-        .find("href=\"/admin/notes?notes_sort=title&amp;notes_dir=desc\"")
-        .expect("list segment");
-    let detail = trail
-        .find(&format!("href=\"/admin/notes/1?{LIST}\""))
-        .expect("detail segment");
-    assert!(list < detail, "{trail}");
-    assert!(trail[detail..].contains(">First note</a>"), "{trail}");
-    assert!(!trail.contains("Note details"), "{trail}");
+    for key in ["title", "id"] {
+        for direction in ["asc", "desc"] {
+            let query = format!(
+                "return_to=%2Fadmin%2Fnotes%3Fnotes_sort%3D{key}%26notes_dir%3D{direction}"
+            );
+            let html =
+                crate::fly::strip_kx_anchors(&edit_page(Some(&format!("from=view&{query}"))).await);
+            let trail = breadcrumb(&html);
+            let list = trail
+                .find(&format!(
+                    "href=\"/admin/notes?notes_sort={key}&amp;notes_dir={direction}\""
+                ))
+                .expect("list segment");
+            let detail = trail
+                .find(&format!("href=\"/admin/notes/1?{query}\""))
+                .expect("detail segment");
+            assert!(list < detail, "{trail}");
+            assert!(trail[detail..].contains(">First note</a>"), "{trail}");
+            assert!(!trail.contains("Note details"), "{trail}");
+        }
+    }
 }
 
 #[tokio::test]

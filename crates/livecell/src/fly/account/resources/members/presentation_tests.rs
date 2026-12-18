@@ -18,6 +18,27 @@ impl MemberRoleOptions for TestRoles {
     ];
 }
 
+#[test]
+fn configured_roles_only_accept_declared_names_while_default_roles_stay_open() {
+    use super::super::{MembersResource, MembersWithRoles};
+    use crate::fly::ResourceErrorKind;
+
+    for role in ["admin", "member", "editor", "guest", "observer"] {
+        for input in [role.to_owned(), format!(" {role} ")] {
+            let data = json!({"role":input});
+            assert_eq!(MembersResource::parse_role(&data).unwrap(), role);
+            let parsed = MembersWithRoles::<TestRoles>::parse_role(&data);
+            if matches!(role, "admin" | "member" | "editor") {
+                assert_eq!(parsed.unwrap(), role);
+            } else {
+                let error = parsed.unwrap_err();
+                assert_eq!(error.kind(), ResourceErrorKind::Invalid);
+                assert_eq!(error.field(), Some("role"));
+            }
+        }
+    }
+}
+
 struct MemberSelectBindings;
 
 impl RowActionBindings for MemberSelectBindings {
@@ -116,6 +137,31 @@ fn members_actions_configure_column_only_select_and_popconfirm_remove() {
                 );
                 assert_ne!(notice, generic, "{tag} {}", action.name());
             }
+        }
+    }
+}
+
+#[tokio::test]
+async fn member_names_allow_wrapping_without_losing_the_current_user_marker() {
+    for (locale, marker) in [("en", " (you)"), ("zh-CN", "（你）"), ("hi", " (आप)")] {
+        let language = Language::parse(locale).unwrap();
+        let page_lang = RenderCtx::new("p", 0).with_locale(language.locale(), language.catalog());
+        let ctx = ClosureCtx::empty().with_page_language(page_lang);
+        for you in [false, true] {
+            let username = "member".repeat(12);
+            let row =
+                json!({"id":"1","username":username,"role":"admin","disabled":false,"you":you});
+            let mut state = TableState::new("members", MemoryRecords::new([row]));
+            state.load().await;
+            let html = strip_kx_anchors(&table::<()>(&state).render_schema_to_string(&ctx));
+            let cell = html
+                .split("<td")
+                .skip(1)
+                .filter_map(|s| s.split("</td>").next())
+                .find(|cell| cell.contains(&username))
+                .expect("username cell");
+            assert!(cell.contains("white-space:normal"), "{cell}");
+            assert_eq!(cell.contains(&format!("{username}{marker}")), you, "{cell}");
         }
     }
 }

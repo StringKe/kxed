@@ -4,42 +4,46 @@ use crate::sdui::{Color, Variant};
 
 #[test]
 fn page_moves_danger_actions_into_more_menu_when_overflowing() {
-    let mut state = ActionState::new(vec![
-        ResourceAction::new("disable", ActionScope::Record)
-            .configure(|a| a.label("Disable").color(Color::Danger)),
-        ResourceAction::new("reset_password", ActionScope::Record)
-            .configure(|a| a.label("Reset password")),
-        ResourceAction::new("revoke", ActionScope::Record)
-            .configure(|a| a.label("Revoke").color(Color::Danger)),
-        ResourceAction::new("delete_user", ActionScope::Record)
-            .configure(|a| a.label("Delete").color(Color::Danger)),
-    ]);
-    for name in ["disable", "reset_password", "revoke", "delete_user"] {
-        state
-            .allowed
-            .entry(name.to_owned())
-            .or_default()
-            .insert(Some("1".to_owned()));
+    for shift in 0..4 {
+        let mut actions = [
+            ResourceAction::new("disable", ActionScope::Record)
+                .configure(|a| a.label("Disable").color(Color::Danger)),
+            ResourceAction::new("reset_password", ActionScope::Record)
+                .configure(|a| a.label("Reset password")),
+            ResourceAction::new("revoke", ActionScope::Record)
+                .configure(|a| a.label("Revoke").color(Color::Danger)),
+            ResourceAction::new("delete_user", ActionScope::Record)
+                .configure(|a| a.label("Delete").color(Color::Danger)),
+        ];
+        actions.rotate_left(shift);
+        let mut state = ActionState::new(actions.into());
+        for name in ["disable", "reset_password", "revoke", "delete_user"] {
+            state
+                .allowed
+                .entry(name.to_owned())
+                .or_default()
+                .insert(Some("1".to_owned()));
+        }
+        let record = Value::Null;
+        let page = state.page(
+            ResourcePage::make("User"),
+            Some(("1", &record)),
+            PageHeader::default(),
+        );
+        use kxed_view::RenderSsrExt;
+        let html = page
+            .render(crate::sdui::RenderCtx::new("test", 0), "")
+            .render_to_string();
+        let panel_idx = html
+            .find("id=\"kxed-menu-resource-page-header\"")
+            .expect("overflow menu");
+        let (inline, folded) = html.split_at(panel_idx);
+        assert!(inline.contains("Reset password"), "{inline}");
+        for label in ["Disable", "Revoke", "Delete"] {
+            assert!(!inline.contains(label), "{inline}");
+            assert!(folded.contains(label), "{folded}");
+        }
     }
-    let record = Value::Null;
-    let page = state.page(
-        ResourcePage::make("User"),
-        Some(("1", &record)),
-        PageHeader::default(),
-    );
-    use kxed_view::RenderSsrExt;
-    let html = page
-        .render(crate::sdui::RenderCtx::new("test", 0), "")
-        .render_to_string();
-    let panel_idx = html
-        .find("id=\"kxed-menu-resource-page-header\"")
-        .expect("overflow menu");
-    let (inline, folded) = html.split_at(panel_idx);
-    assert!(inline.contains("Reset password"), "{inline}");
-    assert!(!inline.contains("Disable"), "{inline}");
-    assert!(folded.contains("Disable"), "{folded}");
-    assert!(folded.contains("Revoke"), "{folded}");
-    assert!(folded.contains("Delete"), "{folded}");
 }
 
 /// 页头资源动作没写变体时取页头位置默认 default，只写了危险色的改取 outline 留住红色，显式写的变体照画。

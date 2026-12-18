@@ -149,15 +149,18 @@ async fn export_csv(resource: SiteVisits, query: &str) -> Result<String, Resourc
 
 #[tokio::test]
 async fn an_export_stays_inside_the_active_tab_and_fails_when_tabs_cannot_load() {
-    let csv = export_csv(SiteVisits { tabs_fail: false }, "visits_tab=b")
-        .await
-        .expect("export tab b");
-    assert_eq!(csv, "\u{feff}Site\nb\n");
+    for (tab, rows) in [("a", "a\na\n"), ("b", "b\n")] {
+        let query = format!("visits_tab={tab}");
+        let csv = export_csv(SiteVisits { tabs_fail: false }, &query)
+            .await
+            .expect("export selected tab");
+        assert_eq!(csv, format!("\u{feff}Site\n{rows}"));
 
-    let error = export_csv(SiteVisits { tabs_fail: true }, "visits_tab=b")
-        .await
-        .expect_err("an export without its tabs must not fall back to every site");
-    assert_eq!(error.message(), "sites are unavailable");
+        let error = export_csv(SiteVisits { tabs_fail: true }, &query)
+            .await
+            .expect_err("an export without its tabs must not fall back to every site");
+        assert_eq!(error.message(), "sites are unavailable");
+    }
 }
 
 #[tokio::test]

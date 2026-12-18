@@ -123,6 +123,44 @@ fn runtime() -> (LivecellRuntime, Arc<Slots>) {
 }
 
 #[tokio::test]
+async fn panel_shell_resolves_navigation_as_the_visitor_and_releases_the_scope() {
+    use crate::fly::{collect_shells, FrameVisit, Panel, PanelAccess};
+
+    struct Navigation;
+    impl PanelAccess for Navigation {
+        async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, String> {
+            let current = crate::current_procedures().expect("panel navigation needs procedures");
+            assert_eq!(current.procedures().viewer().subject(), viewer.subject());
+            Ok(true)
+        }
+    }
+
+    let (runtime, _) = runtime();
+    let (registered, shells) = collect_shells(|| {
+        Panel::new("admin", "/admin", Arc::new(Navigation))
+            .page("/work", "Work", || ListPage::make(Gadgets))
+            .register(&runtime)
+    });
+    registered.unwrap();
+    let shell = shells.first().unwrap();
+    for visitor in ["ann", "bob"] {
+        for active_path in [None, Some("/admin/work".to_owned())] {
+            let frame = (shell.framer)(FrameVisit {
+                viewer: Viewer::authenticated(visitor),
+                active_path,
+                params: Default::default(),
+                language: Default::default(),
+                return_to: "/admin/work".to_owned(),
+            })
+            .await
+            .unwrap();
+            assert!(frame.is_some());
+            assert!(crate::current_procedures().is_none());
+        }
+    }
+}
+
+#[tokio::test]
 async fn the_list_reads_its_procedure_as_the_page_viewer_and_derives_delete_from_admit() {
     let (runtime, slots) = runtime();
     let mounted = runtime

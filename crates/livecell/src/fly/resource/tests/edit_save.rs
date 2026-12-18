@@ -143,28 +143,35 @@ impl ResourceContract for NormalizedOrders {
 
 #[tokio::test]
 async fn edit_save_clears_field_store_refills_normalized_values_and_keeps_focus_when_unchanged() {
-    let orders = NormalizedOrders::new();
-    let runtime = orders.runtime();
-    let mut page = runtime
-        .test("/normalized-orders/1/edit", Viewer::anonymous())
-        .await
-        .unwrap();
-    page.assert_see("data-livecell-key=\"resource-form-0\"");
+    for (input, stored) in [
+        ("  trimmed live  ", "TRIMMED LIVE"),
+        ("mixedCase", "MIXEDCASE"),
+        ("  订单 a", "订单 A"),
+        ("straße", "STRASSE"),
+    ] {
+        let orders = NormalizedOrders::new();
+        let runtime = orders.runtime();
+        let mut page = runtime
+            .test("/normalized-orders/1/edit", Viewer::anonymous())
+            .await
+            .unwrap();
+        page.assert_see("data-livecell-key=\"resource-form-0\"");
 
-    // 脱水归一（trim + uppercase）后，表单 key 递增且页面回显归一值与服务端计算列。
-    page.set("field:title", "  trimmed live  ");
-    page.call(ACTION_SAVE, []).await.unwrap();
-    page.assert_see("value=\"TRIMMED LIVE\"")
-        .assert_dont_see("  trimmed live  ")
-        .assert_see("value=\"v1\"")
-        .assert_see("data-livecell-key=\"resource-form-1\"");
+        // 脱水归一（trim + uppercase）后，表单 key 递增且页面回显归一值与服务端计算列。
+        page.set("field:title", input);
+        page.call(ACTION_SAVE, []).await.unwrap();
+        page.assert_see(&format!("value=\"{stored}\""))
+            .assert_dont_see(input)
+            .assert_see("value=\"v1\"")
+            .assert_see("data-livecell-key=\"resource-form-1\"");
 
-    // 连续保存未触发归一变化时保留 form_key，避免普通输入丢失焦点。
-    page.set("field:title", "STEADY");
-    page.call(ACTION_SAVE, []).await.unwrap();
-    page.assert_see("value=\"STEADY\"")
-        .assert_see("value=\"v2\"")
-        .assert_see("data-livecell-key=\"resource-form-1\"");
+        // 连续保存未触发归一变化时保留 form_key，避免普通输入丢失焦点。
+        page.set("field:title", "STEADY");
+        page.call(ACTION_SAVE, []).await.unwrap();
+        page.assert_see("value=\"STEADY\"")
+            .assert_see("value=\"v2\"")
+            .assert_see("data-livecell-key=\"resource-form-1\"");
+    }
 }
 
 #[tokio::test]

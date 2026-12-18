@@ -170,60 +170,68 @@ impl ResourceContract for ConditionalMetaResource {
 
 #[tokio::test]
 async fn create_page_preserves_conditional_section_and_dollar_metadata_gated_fields_on_save() {
-    let resource = ConditionalMetaResource::default();
-    let runtime = LivecellRuntime::default();
-    let r = resource.clone();
-    runtime
-        .page("/campaigns", move || ListPage::make(r.clone()))
-        .unwrap();
-    let r = resource.clone();
-    runtime
-        .page("/campaigns/create", move || CreatePage::make(r.clone()))
-        .unwrap();
+    for extra in [
+        json!({}),
+        json!(null),
+        json!(false),
+        json!({"ch_1":{"kind":"direct"}}),
+        json!(["ignored"]),
+    ] {
+        let resource = ConditionalMetaResource::default();
+        let runtime = LivecellRuntime::default();
+        let r = resource.clone();
+        runtime
+            .page("/campaigns", move || ListPage::make(r.clone()))
+            .unwrap();
+        let r = resource.clone();
+        runtime
+            .page("/campaigns/create", move || CreatePage::make(r.clone()))
+            .unwrap();
 
-    let mut page = runtime
-        .test("/campaigns/create", Viewer::anonymous())
-        .await
-        .expect("mount conditional create");
+        let mut page = runtime
+            .test("/campaigns/create", Viewer::anonymous())
+            .await
+            .expect("mount conditional create");
 
-    // 切到 private_relay 并选中 igaming 渠道后，未填必填 inviter_code 应触发校验失败。
-    let rejected = page
-        .set("field:path", "private_relay")
-        .set("field:private_chat_id", "-1001")
-        .set("field:channel_id", "ch_1")
-        .submit(ACTION_SAVE)
-        .await
-        .expect("submit missing inviter_code");
-    assert_eq!(rejected.error, None);
-    assert!(
-        resource.created.lock().unwrap().is_empty(),
-        "required field gated by $channel_meta must still validate"
-    );
+        // 切到 private_relay 并选中 igaming 渠道后，未填必填 inviter_code 应触发校验失败。
+        let rejected = page
+            .set("field:path", "private_relay")
+            .set("field:private_chat_id", "-1001")
+            .set("field:channel_id", "ch_1")
+            .submit(ACTION_SAVE)
+            .await
+            .expect("submit missing inviter_code");
+        assert_eq!(rejected.error, None);
+        assert!(
+            resource.created.lock().unwrap().is_empty(),
+            "required field gated by $channel_meta must still validate"
+        );
 
-    // 补填 inviter_code 与 invite_domain，即使客户端试图篡改 $channel_meta 也必须以服务端元数据为准。
-    let saved = page
-        .set("field:$channel_meta", json!({}))
-        .set("field:inviter_code", "777765015")
-        .set("field:invite_domain", "www.ha777.me")
-        .submit(ACTION_SAVE)
-        .await
-        .expect("save conditional create");
-    assert_eq!(saved.error, None);
+        // 补填 inviter_code 与 invite_domain，即使客户端试图篡改 $channel_meta 也必须以服务端元数据为准。
+        let saved = page
+            .set("field:$channel_meta", extra)
+            .set("field:inviter_code", "777765015")
+            .set("field:invite_domain", "www.ha777.me")
+            .submit(ACTION_SAVE)
+            .await
+            .expect("save conditional create");
+        assert_eq!(saved.error, None);
 
-    let created = resource.created.lock().unwrap();
-    assert_eq!(created.len(), 1);
-    let submitted = &created[0];
-    assert_eq!(submitted["path"], "private_relay");
-    assert_eq!(submitted["private_chat_id"], "-1001");
-    assert_eq!(submitted["channel_id"], "ch_1");
-    assert_eq!(submitted["inviter_code"], "777765015");
-    assert_eq!(submitted["invite_domain"], "www.ha777.me");
-    assert!(
-        submitted.get("$channel_meta").is_none(),
-        "server $ metadata must not leak into submitted data: {submitted}"
-    );
-    assert!(
-        submitted.get("$async_options").is_none(),
-        "$async_options must not leak into submitted data: {submitted}"
-    );
+        let created = resource.created.lock().unwrap();
+        assert_eq!(created.len(), 1);
+        let submitted = &created[0];
+        assert_eq!(submitted["path"], "private_relay");
+        assert_eq!(submitted["private_chat_id"], "-1001");
+        assert_eq!(submitted["channel_id"], "ch_1");
+        assert_eq!(submitted["inviter_code"], "777765015");
+        assert_eq!(submitted["invite_domain"], "www.ha777.me");
+        assert!(
+            submitted.get("$channel_meta").is_none(),
+            "server $ metadata must not leak into submitted data: {submitted}"
+        );
+        assert!(
+            submitted.get("$async_options").is_none(),
+            "$async_options must not leak into submitted data: {submitted}"
+        );
+    }
 }

@@ -120,47 +120,41 @@ async fn names_of(
 async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
     let (_db, store, v) = setup_store().await;
 
+    for key in ["isEnabled", "optionalFlag"] {
+        for value in [true, false] {
+            let typed = TableQuery::new().with_filter(key, json!(value));
+            let expected = names_of(&store, &v, &typed).await;
+            let count = match (key, value) {
+                ("isEnabled", true) => 4,
+                ("optionalFlag", false) => 2,
+                _ => 3,
+            };
+            assert_eq!(expected.len(), count);
+            let word = value.to_string();
+            for mask in 0..(1 << word.len()) {
+                let cased: String = word
+                    .chars()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        if mask & (1 << i) == 0 {
+                            c
+                        } else {
+                            c.to_ascii_uppercase()
+                        }
+                    })
+                    .collect();
+                for spelling in [cased.clone(), format!(" {cased} ")] {
+                    let text = TableQuery::new().with_filter(key, json!(spelling));
+                    assert_eq!(
+                        names_of(&store, &v, &text).await,
+                        expected,
+                        "{key} {spelling}"
+                    );
+                }
+            }
+        }
+    }
     let count_cases = [
-        (
-            "bool_str_true",
-            TableQuery::new().with_filter("isEnabled", json!("true")),
-            4,
-        ),
-        (
-            "bool_str_false",
-            TableQuery::new().with_filter("isEnabled", json!("false")),
-            3,
-        ),
-        (
-            "bool_str_trimmed_ci",
-            TableQuery::new().with_filter("isEnabled", json!(" True ")),
-            4,
-        ),
-        (
-            "bool_str_upper_false",
-            TableQuery::new().with_filter("isEnabled", json!("FALSE")),
-            3,
-        ),
-        (
-            "bool_native_true",
-            TableQuery::new().with_filter("isEnabled", json!(true)),
-            4,
-        ),
-        (
-            "bool_native_false",
-            TableQuery::new().with_filter("isEnabled", json!(false)),
-            3,
-        ),
-        (
-            "opt_bool_true",
-            TableQuery::new().with_filter("optionalFlag", json!("true")),
-            3,
-        ),
-        (
-            "opt_bool_false",
-            TableQuery::new().with_filter("optionalFlag", json!("false")),
-            2,
-        ),
         (
             "opt_bool_null",
             TableQuery::new().with_filter("optionalFlag", json!([null])),

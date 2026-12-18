@@ -6,6 +6,76 @@ use crate::fly::account::{
 };
 use sea_orm::DatabaseConnection;
 
+#[cfg(feature = "fly-sqlite")]
+#[tokio::test]
+async fn membership_notifications_match_committed_changes_and_remaining_roles() {
+    use crate::fly::account::{MembershipChange, MembershipSyncHook};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Changes(Mutex<Vec<MembershipChange>>);
+    impl MembershipSyncHook for Changes {
+        fn on_change<'a>(&'a self, change: MembershipChange) -> crate::ComponentFuture<'a, ()> {
+            self.0.lock().unwrap().push(change);
+            Box::pin(async {})
+        }
+    }
+
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let fixture = fixture(&db).await;
+    let user_id = fixture.bob;
+    let changes = Arc::new(Changes::default());
+    let accounts = fixture.accounts.with_membership_hook(changes.clone());
+    for (before, after) in [("member", "editor"), ("editor", "member")] {
+        let tenant = "globex";
+        for added in [true, false] {
+            assert_eq!(
+                accounts
+                    .add_member_in_tenant(user_id, tenant, before)
+                    .await
+                    .unwrap(),
+                added
+            );
+        }
+        accounts
+            .update_member_in_tenant(user_id, tenant, after)
+            .await
+            .unwrap();
+        accounts
+            .remove_member_in_tenant(user_id, tenant)
+            .await
+            .unwrap();
+        assert_eq!(
+            accounts.find_role_in_tenant(user_id, tenant).await.unwrap(),
+            None
+        );
+        let events = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(
+            events,
+            [
+                MembershipChange::Added {
+                    user_id,
+                    tenant_id: tenant.into(),
+                    role: before.into()
+                },
+                MembershipChange::Updated {
+                    user_id,
+                    tenant_id: tenant.into(),
+                    previous_role: before.into(),
+                    role: after.into(),
+                    previous_role_still_held: before == "member"
+                },
+                MembershipChange::Removed {
+                    user_id,
+                    tenant_id: tenant.into(),
+                    previous_role: after.into(),
+                    previous_role_still_held: after == "member"
+                },
+            ]
+        );
+    }
+}
+
 /// 带上限的成员租户按 id 顺序截取，搜索按 id 或名称不区分大小写筛选；`find_member_tenant` 核对成员资格，管理面同名的 `find_tenant(id)` 只看租户是否存在。
 pub(super) async fn capped_memberships(db: &DatabaseConnection) {
     let fixture = fixture(db).await;

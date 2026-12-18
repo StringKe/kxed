@@ -194,3 +194,38 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
     );
     assert!(!blank_html.contains("kxed-fly-pat-form"), "{blank_html}");
 }
+
+#[test]
+fn selected_abilities_match_the_nonempty_subsets_of_the_catalog() {
+    use crate::fly::account::tokens::validate_issue_request;
+    let codes = ["orders.read", "orders.edit", "users.read", "users.edit"];
+    for size in 0..=codes.len() {
+        let allowed: Vec<_> = codes[..size]
+            .iter()
+            .map(|&code| AbilityOption::new(code, code, ""))
+            .collect();
+        for mask in 0..(1 << codes.len()) {
+            let abilities = codes
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, &code)| code.to_owned())
+                .collect();
+            let request = IssueApiTokenRequest {
+                name: "Report".into(),
+                abilities,
+                expires_in_days: 1,
+            };
+            let expected = if (size == 0 && mask == 0) || (1..(1 << size)).contains(&mask) {
+                Ok(())
+            } else {
+                Err(ApiTokenError::InvalidAbilities)
+            };
+            assert_eq!(
+                validate_issue_request(&request, &allowed, 30),
+                expected,
+                "{size} {mask}"
+            );
+        }
+    }
+}

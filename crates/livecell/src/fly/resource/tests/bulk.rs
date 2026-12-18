@@ -125,50 +125,55 @@ async fn bulk_form_validation_allows_resubmit_without_reselection() {
 
 #[tokio::test]
 async fn bulk_partial_failure_reloads_the_list_and_requires_reselection() {
-    let notes = Notes::seed();
-    for id in [1, 2] {
-        notes.allow_action("rename_selected", Some(id), true);
+    for (removed, deleted, survivor_id, survivor) in [
+        (1, "First note", "2", "Second note"),
+        (2, "Second note", "1", "First note"),
+    ] {
+        let notes = Notes::seed();
+        for id in [1, 2] {
+            notes.allow_action("rename_selected", Some(id), true);
+        }
+        notes.remove_before_bulk_failure(removed);
+        let runtime = runtime_for(&notes);
+        runtime.set_recovery_enabled(true);
+        let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+        page.assert_see("First note").assert_see("Second note");
+        page.set(SELECTED, json!(["1", "2"]));
+        title(&mut page, "Attempt");
+        let failed = page.submit(BULK).await.unwrap();
+        assert!(failed.error.is_none());
+        assert!(morphed(failed, "Later note conflicts"));
+        assert_eq!(notes.titles(), [survivor]);
+        page.assert_dont_see(deleted)
+            .assert_see(survivor)
+            .assert_dont_see("role=\"toolbar\"")
+            .assert_see("\"selected\":[]");
+
+        let replay = page.submit(BULK).await.unwrap();
+        assert!(morphed(replay, "Select the records again to retry."));
+        assert_eq!(notes.titles(), [survivor]);
+        page.set(SELECTED, json!([survivor_id]));
+        title(&mut page, "Reselected");
+        page.submit(BULK).await.unwrap();
+        assert_eq!(notes.titles(), ["Reselected"]);
+        page.assert_see("Reselected")
+            .assert_dont_see(survivor)
+            .assert_see("\"selected\":[]");
+
+        let (_, store) = page.html().split_once(" data-livecell-store ").unwrap();
+        let (_, store) = store.split_once('>').unwrap();
+        let (store, _) = store.split_once("</script>").unwrap();
+        let snapshot: serde_json::Value = serde_json::from_str(store).unwrap();
+        page.set(SELECTED, snapshot["$table"]["notes"]["selected"].clone());
+        let replacement = runtime_for(&notes);
+        replacement.set_recovery_enabled(true);
+        let mut restored = page.remount_on(&replacement, "/notes").await.unwrap();
+        restored.assert_dont_see("role=\"toolbar\"");
+        title(&mut restored, "Should not run");
+        let replay = restored.submit(BULK).await.unwrap();
+        assert!(morphed(replay, "Select the records again to retry."));
+        assert_eq!(notes.titles(), ["Reselected"]);
     }
-    notes.remove_before_bulk_failure(1);
-    let runtime = runtime_for(&notes);
-    runtime.set_recovery_enabled(true);
-    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
-    page.assert_see("First note").assert_see("Second note");
-    page.set(SELECTED, json!(["1", "2"]));
-    title(&mut page, "Attempt");
-    let failed = page.submit(BULK).await.unwrap();
-    assert!(failed.error.is_none());
-    assert!(morphed(failed, "Later note conflicts"));
-    assert_eq!(notes.titles(), ["Second note"]);
-    page.assert_dont_see("First note")
-        .assert_see("Second note")
-        .assert_dont_see("role=\"toolbar\"")
-        .assert_see("\"selected\":[]");
-
-    let replay = page.submit(BULK).await.unwrap();
-    assert!(morphed(replay, "Select the records again to retry."));
-    assert_eq!(notes.titles(), ["Second note"]);
-    page.set(SELECTED, json!(["2"]));
-    title(&mut page, "Reselected");
-    page.submit(BULK).await.unwrap();
-    assert_eq!(notes.titles(), ["Reselected"]);
-    page.assert_see("Reselected")
-        .assert_dont_see("Second note")
-        .assert_see("\"selected\":[]");
-
-    let (_, store) = page.html().split_once(" data-livecell-store ").unwrap();
-    let (_, store) = store.split_once('>').unwrap();
-    let (store, _) = store.split_once("</script>").unwrap();
-    let snapshot: serde_json::Value = serde_json::from_str(store).unwrap();
-    page.set(SELECTED, snapshot["$table"]["notes"]["selected"].clone());
-    let replacement = runtime_for(&notes);
-    replacement.set_recovery_enabled(true);
-    let mut restored = page.remount_on(&replacement, "/notes").await.unwrap();
-    restored.assert_dont_see("role=\"toolbar\"");
-    title(&mut restored, "Should not run");
-    let replay = restored.submit(BULK).await.unwrap();
-    assert!(morphed(replay, "Select the records again to retry."));
-    assert_eq!(notes.titles(), ["Reselected"]);
 }
 
 /// 选择列由声明过的 Bulk 动作决定，结果为空时也保留，空表与有数据时各列位置一致。
@@ -181,10 +186,10 @@ async fn an_empty_result_keeps_the_select_column_of_bulk_tables() {
     let runtime = runtime_for(&notes);
     let populated = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
     populated.assert_see("kxed-table-select-all");
-    let empty = runtime
-        .test("/notes?notes_s_title=zzz", Viewer::anonymous())
-        .await
-        .unwrap();
-    empty.assert_see("data-state=\"empty\"");
-    empty.assert_see("kxed-table-select-all");
+    for length in [1, 3, 8, 32] {
+        let search = format!("/notes?notes_s_title={}", "z".repeat(length));
+        let empty = runtime.test(&search, Viewer::anonymous()).await.unwrap();
+        empty.assert_see("data-state=\"empty\"");
+        empty.assert_see("kxed-table-select-all");
+    }
 }

@@ -390,6 +390,13 @@ async fn the_header_summary_sees_the_active_tab_filter() {
             )
         })
         .expect("register review list route");
+    for tab in ["pending", "approved", "rejected"] {
+        let page = runtime
+            .test(&format!("/reviews?tab={tab}"), Viewer::anonymous())
+            .await
+            .unwrap();
+        page.assert_see(&format!("scope=\"{tab}\""));
+    }
     let mut page = runtime
         .test("/reviews?tab=pending", Viewer::anonymous())
         .await
