@@ -1569,6 +1569,8 @@
 
 #### 平台构建和依赖
 
+- **MCP 可以独立编译**。启用 `rpc-mcp` 就会引入并发查询依赖。只为编译 MCP 而开启的 `outbox` 可以移除，见[快速接入](crates/plugins/docs/RPC-MCP.md#快速接入)。
+
 - **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。
 
 - **业务库和任务库可分别选择 SQLite**。`seaorm-sqlite` 提供业务数据访问，持久任务使用 SQLite 时另选 `task-sqlite`。只启用任务 Redis 后端的项目也能独立编译。依赖清单见[存储和计算](docs/reference/CAPABILITIES.md#存储和计算)。

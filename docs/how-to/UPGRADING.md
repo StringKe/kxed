@@ -37,7 +37,6 @@ cargo check --locked
 | 现象 | 处理 |
 | --- | --- |
 | 只开 `batch-ingest` 就找不到 `tokio::fs` | 按[批量写入](../../crates/plugins/docs/BATCH-INGEST.md)为应用加上 `tokio = { version = "1", features = ["fs"] }`。即使只用内存管道，也会编译 JSONL 存储 |
-| 只开 `rpc-mcp` 时，`kxed-plugins` 找不到 `futures_util` | 按[MCP 示例](../../crates/plugins/docs/RPC-MCP.md)同时开启 `outbox`，让插件包引入该依赖。只用 MCP 的应用无需注册投递队列 |
 | 主工作区能编译，`clients/` 报锁文件需要更新 | 客户端使用独立的清单和锁文件。按[客户端检查步骤](../../clients/README.md#核对两个工作区的锁文件)在副本中重新解析并比较，保留原锁以便回退 |
 
 ## 旧特性如何迁移

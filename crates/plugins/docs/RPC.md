@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `rpc::grpc` | `rpc-grpc` 和 `http2` | `GrpcProceduresPlugin` 将对外过程映射为单次响应或服务端流 | [gRPC](RPC-GRPC.md) |
 | `rpc::jsonrpc` | `rpc-jsonrpc` | `JsonRpcPlugin` 使用应用路由，`JsonRpcRouter` 可独立监听。出站 `JsonRpcClient` 另需 `http-client` | [JSON-RPC](RPC-JSONRPC.md) |
-| `rpc::mcp` | `rpc-mcp`，当前源码示例另开 `outbox` 补齐依赖 | `McpPlugin` 提供默认工具列表、治理模式或受限只读查询 | [MCP](RPC-MCP.md) |
+| `rpc::mcp` | `rpc-mcp` | `McpPlugin` 提供默认工具列表、治理模式或受限只读查询 | [MCP](RPC-MCP.md) |
 
 默认对外过程和允许匿名调用的过程是两个概念。需要登录的接口要配置[身份认证](AUTH.md)并测试无凭据时的反应。MCP 的受限模式另有显式登记内部只读查询的入口。
 

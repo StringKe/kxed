@@ -10,11 +10,11 @@
 
 ## 快速接入
 
-下例使用[当前源码和本地补丁](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。仅开启 `rpc-mcp` 时，治理和受限查询模块会因找不到 `futures_util` 而编译失败。这里加上 `outbox`，让 `kxed-plugins` 同时启用该依赖。示例只注册 MCP 服务，无需配置投递队列。
+按[独立项目接入说明](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)配置本地补丁。默认模式和治理模式只需启用 `rpc-mcp`。
 
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["rpc-mcp", "outbox"] }
+kxed = { path = "../kxed/crates/kxed", features = ["rpc-mcp"] }
 ```
 
 函数注释用作工具说明，输入类型生成 `inputSchema`。下例公开 `orders.status`，要求 `order_id` 至少为 1。
@@ -187,7 +187,7 @@ async fn main() -> kxed::Result<()> {
 
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["auth", "rpc-mcp", "outbox"] }
+kxed = { path = "../kxed/crates/kxed", features = ["auth", "rpc-mcp"] }
 ```
 
 此模式与治理模式互斥。`initialize` 和 `ping` 仅用于握手，`tools/list` 与 `tools/call` 必须携带 Bearer PAT。Cookie 不参与认证。

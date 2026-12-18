@@ -48,7 +48,7 @@ Cargo 开启该包的全部特性，检查库和二进制目标，按需编译�
 | 范围 | 命令 | 依次执行 |
 | --- | --- | --- |
 | 快速检查 | `cargo xtask ci-fast --group gates` | `fmt`、`xtask-test`、`code-shape`、`manifest-check`、`docs-check`、`procedure-integration` |
-| Clippy | `cargo xtask ci-fast --group lint` | `clippy` 全特性、`clippy-default` 默认特性、`clippy-backends` 四个包的 [30 种单后端组合](src/gate/backend_clippy.rs) |
+| Clippy | `cargo xtask ci-fast --group lint` | `clippy` 全特性、`clippy-default` 默认特性、`clippy-backends` 按包[单独启用各项特性](src/gate/backend_clippy.rs) |
 
 `ci-fast`、`gate` 和 `release` 都支持 `--list`、`--only <step>` 与 `--from <step>`。失败后沿用原命令和步骤名。例如 `cargo xtask ci-fast --from docs-check`。只定位一项用 `--only`。`gate --list` 缩进显示并行组内的子步骤。指定子步骤时，`--only` 只跑该项，`--from` 则从所在组开头续跑。
 

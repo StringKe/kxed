@@ -32,7 +32,7 @@
 | 挂载已有 gRPC 服务或导出 Procedure | `grpc`、`rpc-grpc` | 前者挂载 tonic 服务并编入 HTTP/2。后者把 Procedure 映射为 [gRPC](../../crates/plugins/docs/RPC-GRPC.md)，需同时编入 `http2`。两者都要在[运行配置](../guide/25-tls-grpc.md)中开启 HTTP/2 |
 | 把 Procedure 调用转到远端 | `procedure-client` | [本机和远程放置](SPEC.md#43-放置本机执行与转发远程)。远端地址和凭据由应用提供 |
 | 发布接口描述，生成调用代码 | `openapi`、`rpc-ts`、`rpc-java`、`rpc-php` | [OpenAPI](../../crates/plugins/docs/OPENAPI.md) 与 [TypeScript](../../crates/plugins/docs/RPC-TS.md)、[Java](../../crates/plugins/docs/RPC-JAVA.md)、[PHP](../../crates/plugins/docs/RPC-PHP.md) 生成入口 |
-| 为工具调用开放方法 | `rpc-jsonrpc`、`rpc-mcp` | [JSON-RPC](../../crates/plugins/docs/RPC-JSONRPC.md) 可用独立端口，出站客户端加 `http-client`。[MCP](../../crates/plugins/docs/RPC-MCP.md#快速接入) 单独配置允许访问的操作，当前源码示例额外开启 `outbox` 以引入编译依赖 |
+| 为工具调用开放方法 | `rpc-jsonrpc`、`rpc-mcp` | [JSON-RPC](../../crates/plugins/docs/RPC-JSONRPC.md) 可用独立端口，出站客户端加 `http-client`。[MCP](../../crates/plugins/docs/RPC-MCP.md#快速接入) 单独配置允许访问的操作 |
 | 主动请求外部服务 | `http-client` | [HTTP 客户端](../../crates/plugins/docs/HTTP-CLIENT.md) 可分别限制重定向、重试、请求速率和目标并发 |
 | 让不同应用彼此调用 | `mesh` | [Mesh](../../crates/plugins/docs/MESH.md) 配置对端、方法权限与流。单应用副本间调度由[框架内部](../../crates/runtime/docs/FABRIC.md)处理 |
 

@@ -110,11 +110,14 @@ fn every_member_with_two_or_more_sql_backends_is_linted_per_backend() {
 }
 
 #[test]
-fn select_backends_covers_all_thirty_combinations_and_shards_cleanly() {
+fn select_backends_covers_all_combinations_and_shards_cleanly() {
     let all = select_backends(None).unwrap();
     let total: usize = all.iter().map(|(_, _, features)| features.len()).sum();
     assert_eq!(all.len(), 4);
-    assert_eq!(total, 30);
+    assert_eq!(total, 31);
+    assert!(select_backends(Some("kxed-plugins")).unwrap()[0]
+        .2
+        .contains(&"rpc-mcp"));
     assert_eq!(select_backends(Some("   ")).unwrap().len(), 4);
 
     let mut sharded_total = 0usize;
@@ -125,7 +128,7 @@ fn select_backends_covers_all_thirty_combinations_and_shards_cleanly() {
         assert_eq!(shard[0].2, *expected_features);
         sharded_total += shard[0].2.len();
     }
-    assert_eq!(sharded_total, 30);
+    assert_eq!(sharded_total, total);
 
     let pair = select_backends(Some("kxed-runtime, kxed-livecell")).unwrap();
     let names: Vec<&str> = pair.iter().map(|(_, pkg, _)| *pkg).collect();

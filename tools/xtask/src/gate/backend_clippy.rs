@@ -20,6 +20,7 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "auth-sqlite",
             "session-sql",
             "session-redis",
+            "rpc-mcp",
             "state-machine-postgres",
             "state-machine-mysql",
             "state-machine-sqlite",
@@ -72,7 +73,7 @@ pub(super) fn args(package: &str, feature: &str) -> Vec<String> {
     .to_vec()
 }
 
-/// 按包名筛选要运行的单后端组合；未设置或空字符串时返回全部 4 个包的 30 个组合。
+/// 按包名筛选要独立编译的特性，未设置或空字符串时返回全部组合。
 pub(super) fn select_backends(
     filter: Option<&str>,
 ) -> Result<Vec<(&'static str, &'static str, &'static [&'static str])>> {

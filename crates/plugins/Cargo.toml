@@ -619,6 +619,7 @@ rpc-jsonrpc = [
 rpc-mcp = [
     "dep:axum",
     "dep:const-hex",
+    "dep:futures-util",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:serde",
