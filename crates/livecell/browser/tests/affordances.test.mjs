@@ -369,46 +369,6 @@ test('dismiss-target removes the closest matching container without inline scrip
   assert.deepEqual(failures, [])
 })
 
-test('table scroll container syncs data-kxed-scroll-end based on horizontal overflow, scroll position and resize', async () => {
-  const body = `
-    <div id="fit-scroll" class="kxed-table-scroll" style="width:400px;overflow-x:auto">
-      <table style="width:300px"><tbody><tr><td>fit</td></tr></tbody></table>
-    </div>
-    <div id="wide-scroll" class="kxed-table-scroll" style="width:240px;overflow-x:auto">
-      <table style="width:600px"><tbody><tr><td>wide</td></tr></tbody></table>
-    </div>`
-  const failures = await within(body, async (page) => {
-    assert.deepEqual(
-      await page.evaluate(() => ({
-        fit: document.getElementById('fit-scroll')?.dataset.kxedScrollEnd ?? null,
-        wide: document.getElementById('wide-scroll')?.dataset.kxedScrollEnd ?? null,
-      })),
-      { fit: null, wide: 'true' },
-    )
-
-    // Scrolling all the way to the right clears data-kxed-scroll-end
-    await page.evaluate(() => {
-      const el = document.getElementById('wide-scroll')
-      el.scrollLeft = el.scrollWidth
-    })
-    await page.waitForFunction(() => document.getElementById('wide-scroll')?.dataset.kxedScrollEnd === undefined)
-
-    // Scrolling back left restores data-kxed-scroll-end
-    await page.evaluate(() => {
-      const el = document.getElementById('wide-scroll')
-      el.scrollLeft = 0
-    })
-    await page.waitForFunction(() => document.getElementById('wide-scroll')?.dataset.kxedScrollEnd === 'true')
-
-    // Resizing container wide enough to fit table clears data-kxed-scroll-end via ResizeObserver
-    await page.evaluate(() => {
-      document.getElementById('wide-scroll').style.width = '700px'
-    })
-    await page.waitForFunction(() => document.getElementById('wide-scroll')?.dataset.kxedScrollEnd === undefined)
-  })
-  assert.deepEqual(failures, [])
-})
-
 test('focusing a control under the sticky end column scrolls it clear, and focusing inside the pinned cell does not scroll', async () => {
   const body = `
     <div id="pin-scroll" class="kxed-table-scroll" style="width:300px;overflow-x:auto">

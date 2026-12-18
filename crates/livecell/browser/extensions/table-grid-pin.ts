@@ -10,34 +10,6 @@ function isVisibleCell(cell: HTMLElement): boolean {
   return cell.getClientRects().length > 0 && window.getComputedStyle(cell).display !== 'none'
 }
 
-function readScrollShadows(scroll: HTMLElement): { hasStart: boolean; hasEnd: boolean } | null {
-  // 已由 Alpine kxedScrollShadow() 管理的容器不重复写入，避免双写冲突。
-  if (scroll.hasAttribute('x-bind:data-shadow-start') || scroll.hasAttribute('x-bind:data-shadow-end')) return null
-  const left = Math.abs(scroll.scrollLeft)
-  return {
-    hasStart: left > 1.5,
-    hasEnd: left + scroll.clientWidth < scroll.scrollWidth - 2,
-  }
-}
-
-function writeScrollShadows(scroll: HTMLElement, state: { hasStart: boolean; hasEnd: boolean }) {
-  if (state.hasStart) {
-    if (scroll.getAttribute('data-shadow-start') !== 'true') scroll.setAttribute('data-shadow-start', 'true')
-  } else if (scroll.hasAttribute('data-shadow-start')) {
-    scroll.removeAttribute('data-shadow-start')
-  }
-  if (state.hasEnd) {
-    if (scroll.getAttribute('data-shadow-end') !== 'true') scroll.setAttribute('data-shadow-end', 'true')
-  } else if (scroll.hasAttribute('data-shadow-end')) {
-    scroll.removeAttribute('data-shadow-end')
-  }
-}
-
-export function syncScrollShadows(scroll: HTMLElement) {
-  const state = readScrollShadows(scroll)
-  if (state) writeScrollShadows(scroll, state)
-}
-
 function readStickyHeadOffset(table: HTMLTableElement): string | null {
   const headRows = table.tHead?.rows
   if (!headRows || headRows.length < 2) return null
@@ -52,17 +24,12 @@ function writeStickyHeadOffset(table: HTMLTableElement, value: string | null) {
 }
 
 export function preparePinnedColumns(table: HTMLTableElement): (() => void) | null {
-  const scroll = table.closest<HTMLElement>('.kxed-table-scroll')
-  // 先读后写：滚动阴影、双行表头高度与固定列宽度全部在读阶段完成，写阶段可由调用方延后至微任务与其它 ResizeObserver 批量提交。
-  const scrollShadowState = scroll ? readScrollShadows(scroll) : null
+  // 先读后写：双行表头高度与固定列宽度全部在读阶段完成，写阶段可由调用方延后至微任务与其它 ResizeObserver 批量提交。
   const stickyHeadValue = readStickyHeadOffset(table)
   const hasPins = tablesWithPinOffset.has(table) || typeof table.querySelector !== 'function' || Boolean(table.querySelector('[data-pin]'))
   if (!hasPins) {
-    if (!scrollShadowState && !stickyHeadValue) return null
-    return () => {
-      if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
-      writeStickyHeadOffset(table, stickyHeadValue)
-    }
+    if (!stickyHeadValue) return null
+    return () => writeStickyHeadOffset(table, stickyHeadValue)
   }
   const sections = [...(table.tHead ? [table.tHead] : []), ...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
   const colWidths = new Map<number, number>()
@@ -87,7 +54,6 @@ export function preparePinnedColumns(table: HTMLTableElement): (() => void) | nu
   }
   const hadPins = tablesWithPinOffset.has(table)
   return () => {
-    if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
     writeStickyHeadOffset(table, stickyHeadValue)
     if (colPins.size === 0 && !hadPins) return
     const startCols = Array.from(colPins.entries())

@@ -3,9 +3,9 @@ import { isRtl } from '../dom/direction'
 import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
-import { preparePinnedColumns, syncPinnedColumns, syncScrollShadows } from './table-grid-pin'
+import { preparePinnedColumns, syncPinnedColumns } from './table-grid-pin'
 
-export { syncPinnedColumns, syncScrollShadows }
+export { syncPinnedColumns }
 
 const FOCUSED_ATTR = 'data-kxed-cell-focused'
 const COPIED_FLASH_ATTR = 'data-kxed-cell-copied'
@@ -81,9 +81,7 @@ export const tableGridPlugin: KxedPlugin = {
   setup(kxed) {
     const observed = new Set<Element>()
     let suppressClickHandle: Element | null = null
-    let scrollRaf = 0
     let pinRaf = 0
-    const pendingScrolls = new Set<HTMLElement>()
     const pendingPinTables = new Set<HTMLTableElement>()
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
@@ -304,25 +302,11 @@ export const tableGridPlugin: KxedPlugin = {
       }
     }
 
-    const onScroll = (event: Event) => {
-      if (!(event.target instanceof HTMLElement) || !event.target.classList.contains('kxed-table-scroll')) return
-      pendingScrolls.add(event.target)
-      if (scrollRaf) return
-      scrollRaf = window.requestAnimationFrame(() => {
-        scrollRaf = 0
-        for (const el of pendingScrolls) {
-          if (el.isConnected) syncScrollShadows(el)
-        }
-        pendingScrolls.clear()
-      })
-    }
-
     refreshScope(document)
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('dblclick', onDblClick)
     document.addEventListener('click', onClick, true)
     document.addEventListener('change', onChange)
-    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('keydown', onKeydown)
     const disposers = [
       kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document, true)),
@@ -332,7 +316,6 @@ export const tableGridPlugin: KxedPlugin = {
     ]
 
     return () => {
-      if (scrollRaf) window.cancelAnimationFrame(scrollRaf)
       if (pinRaf) window.cancelAnimationFrame(pinRaf)
       pendingPinTables.clear()
       resizeObserver?.disconnect()
@@ -341,7 +324,6 @@ export const tableGridPlugin: KxedPlugin = {
       document.removeEventListener('dblclick', onDblClick)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('change', onChange)
-      document.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('keydown', onKeydown)
       for (const dispose of disposers) dispose()
       setFocusedCell(null)

@@ -769,6 +769,10 @@
   - 表格空单元格、详情条目、`EmptyValue`、`KeyValues` 空值、`NumberFormatter` 与 `format_number` 的非有限数、审计日志列表与详情的空值都改用破折号「—」，与负号区分开。
   - 显式 `.placeholder(..)` 的不受影响。
 
+- **表格横向滚动阴影只由一处写入（`kxed-livecell`：`sdui::table`）**。
+  - 固定列的边缘阴影统一读滚动区上的 `data-shadow-start` 与 `data-shadow-end`，由 `kxedScrollShadow()` 按溢出和滚动位置维护。外观不变。
+  - 删除 `data-kxed-scroll-end`。自定义样式读它的，改读 `data-shadow-end`；没有固定列的表格不再写任何阴影属性。
+
 - **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。
   - `FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
 

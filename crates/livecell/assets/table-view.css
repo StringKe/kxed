@@ -75,15 +75,15 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   }
 }
 
-/* 固定列统一由 data-pin 与 fixed-* 驱动：仅在对应方向存在横向溢出（data-shadow-start/end）时显示单层边缘阴影。 */
+/* 固定列统一由 data-pin 与 fixed-* 驱动，data-shadow-start/end 只由 kxedScrollShadow() 写入：对应方向有被盖住的内容时才显示边缘阴影。末端另加一层外阴影，起始侧只有 ::after 内阴影。 */
 :is(.kxed-table-fixed-start, .kxed-table-fixed-end, .kxed-table [data-pin="start"], .kxed-table [data-pin="end"]) { position: sticky; z-index: var(--kxed-z-sticky); background: var(--kxed-surface); }
 .kxed-table [data-pin="start"] { inset-inline-start: var(--kxed-pin-offset, 0px); }
 .kxed-table [data-pin="end"] { inset-inline-end: var(--kxed-pin-offset, 0px); }
-.kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
+.kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
   --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
   box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
 }
-[dir="rtl"] .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) { box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow); }
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) { box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow); }
 .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]),
 .kxed-table[data-sticky-head] > .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) { z-index: calc(var(--kxed-z-sticky) + 3); background: var(--kxed-table-head-bg); }
 
@@ -107,9 +107,9 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { inset-inline-end: calc(-1 * var(--kxed-space-3)); }
 :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { inset-inline-start: calc(-1 * var(--kxed-space-3)); }
 .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
-.kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+.kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
 [dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
-[dir="rtl"] .kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
 
 /* 刷新遮罩：保留上一页数据，只盖一层半透明面。服务端在取数中渲染时写 aria-busy，浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。遮罩常驻且透明，往返超过 delay-busy 才淡入，结束时立即消失，短请求不闪。 */
 .kxed-table-scroll::after {

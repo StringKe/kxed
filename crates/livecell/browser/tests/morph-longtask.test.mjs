@@ -55,7 +55,7 @@ function buildAuditPage(pageId, rowCount) {
     <div class="kxed-panel" data-kxed-title="审计日志">${buildSidebar('/admin/audit-logs')}
       <main class="kxed-panel-content"><div class="kxed-panel-content-inner">
         <header class="kxed-panel-header"><h1 class="kxed-panel-heading">审计日志</h1></header>
-        <section class="kxed-card"><div id="audit-scroll" class="kxed-table-scroll" style="width:680px;overflow-x:auto">
+        <section class="kxed-card"><div id="audit-scroll" class="kxed-table-scroll" style="width:680px;overflow-x:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
           <table id="audit-table" class="kxed-table" data-livecell-key="table:audit-logs">
             <thead><tr>
               <th id="h-s1" data-pin="start" style="width:44px;min-width:44px"><input type="checkbox" class="kxed-table-select-all"></th>
@@ -162,7 +162,7 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
         hs2Edge: h2?.getAttribute('data-pin-edge'),
         he1Offset: he?.style.getPropertyValue('--kxed-pin-offset').trim(),
         he1Edge: he?.getAttribute('data-pin-edge'),
-        scrollEnd: document.getElementById('audit-scroll')?.dataset.kxedScrollEnd ?? null,
+        shadowEnd: document.getElementById('audit-scroll')?.getAttribute('data-shadow-end') ?? null,
         localizedTime: firstTime?.textContent || '',
       }
     })
@@ -175,7 +175,7 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
     assert.equal(metrics.hs2Edge, 'start')
     assert.equal(metrics.he1Offset, '')
     assert.equal(metrics.he1Edge, 'end')
-    assert.equal(metrics.scrollEnd, 'true')
+    assert.equal(metrics.shadowEnd, 'true')
     assert.equal(metrics.localizedTime, '2026-12-12 00:10:00')
     assert.deepEqual(await failures(), [])
   } finally {

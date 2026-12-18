@@ -1,9 +1,7 @@
 import { reportError } from '../client/errors'
 import { performCopy } from './copy'
 import type { KxedPlugin } from './hooks'
-import { handleTableFocus, handleTableScroll, startTableScrollObserver, stopTableScrollObserver, syncTableScrollEnd, syncTableScrolls } from './table-scroll-end'
-
-export { syncTableScrollEnd }
+import { handleTableFocus } from './table-focus'
 
 const HIDE_BROKEN = 'data-livecell-hide-broken'
 const INDETERMINATE = 'data-livecell-indeterminate'
@@ -27,9 +25,7 @@ export const affordancesPlugin: KxedPlugin = {
       }),
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
     ]
-    startTableScrollObserver()
     document.addEventListener('error', hideBroken, true)
-    document.addEventListener('scroll', handleTableScroll, true)
     document.addEventListener('focusin', handleTableFocus)
     document.addEventListener('submit', guardNativeSubmit)
     document.addEventListener('click', handlePatGroupToggle)
@@ -40,9 +36,7 @@ export const affordancesPlugin: KxedPlugin = {
     settle(document)
     return () => {
       for (const dispose of disposers) dispose()
-      stopTableScrollObserver()
       document.removeEventListener('error', hideBroken, true)
-      document.removeEventListener('scroll', handleTableScroll, true)
       document.removeEventListener('focusin', handleTableFocus)
       document.removeEventListener('submit', guardNativeSubmit)
       document.removeEventListener('click', handlePatGroupToggle)
@@ -117,7 +111,6 @@ function settle(scope: ParentNode) {
     const reason = el.dataset.kxedDisabledReason?.trim()
     if (reason && !el.getAttribute('title')) el.setAttribute('title', reason)
   })
-  syncTableScrolls(scope)
   syncDocumentTitle()
 }
 

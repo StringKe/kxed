@@ -237,7 +237,7 @@ test('delegated [data-kxed-copy] copies text, toggles copied state and announces
 test('pinned table shows no floating shadow or inner vertical scrollbar when content fits, and enables shadow only on horizontal overflow', async () => {
   const body = `
     <div style="width: 900px">
-      <div id="fit-scroll" class="kxed-table-scroll" data-overflow="auto">
+      <div id="fit-scroll" class="kxed-table-scroll" data-overflow="auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
         <table class="kxed-table" style="width: 100%">
           <thead class="kxed-table-head">
             <tr>
@@ -257,7 +257,7 @@ test('pinned table shows no floating shadow or inner vertical scrollbar when con
       </div>
     </div>
     <div style="width: 320px; margin-top: 24px">
-      <div id="wide-scroll" class="kxed-table-scroll" data-overflow="auto">
+      <div id="wide-scroll" class="kxed-table-scroll" data-overflow="auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
         <table class="kxed-table" style="min-width: 720px">
           <thead class="kxed-table-head">
             <tr>
@@ -277,6 +277,7 @@ test('pinned table shows no floating shadow or inner vertical scrollbar when con
       </div>
     </div>`
   const failures = await within(body, async (page) => {
+    await page.waitForFunction(() => document.getElementById('wide-scroll').getAttribute('data-shadow-end') === 'true')
     const state = await page.evaluate(() => {
       const fitScroll = document.getElementById('fit-scroll')
       const fitEnd = document.getElementById('fit-end')
