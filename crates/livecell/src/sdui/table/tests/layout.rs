@@ -212,39 +212,39 @@ async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
                 .fixed_actions(actions),
         )
     };
-    let measured = table("max-content");
-    assert!(!measured.contains("+ max-content"), "{measured}");
-    assert!(!measured.contains("+ auto"), "{measured}");
-    assert!(
-        measured.contains(
-            "inset-inline-end:var(--kxed-pin-offset, calc(0px + var(--kxed-table-actions-width, 0px)))"
-        ),
-        "{measured}"
-    );
-    assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
-    assert!(measured.contains("data-kxed-actions-width"), "{measured}");
-    assert!(!measured.contains("data-width"), "{measured}");
-    assert!(measured.contains("data-kxed-table-actions"), "{measured}");
-    assert!(!measured.contains("width:max-content"), "{measured}");
-    assert!(
-        measured.contains(
-            "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 0))"
-        ),
-        "{measured}"
-    );
-
-    let declared = table("7rem");
-    assert!(
-        declared.contains("inset-inline-end:var(--kxed-pin-offset, calc(0px + 7rem))"),
-        "{declared}"
-    );
-    assert!(
-        !declared.contains("--kxed-table-actions-width"),
-        "{declared}"
-    );
-    assert!(!declared.contains("x-bind:style"), "{declared}");
-    assert!(!declared.contains("data-kxed-actions-width"), "{declared}");
-    assert!(declared.contains("data-width"), "{declared}");
+    let start = "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 0))";
+    let measured_end =
+        "inset-inline-end:var(--kxed-pin-offset, calc(0px + var(--kxed-table-actions-width, 0px)))";
+    for keyword in ["auto", "max-content", "min-content", "fit-content"] {
+        let measured = table(keyword);
+        assert!(measured.contains("data-kxed-actions-width"), "{measured}");
+        assert!(!measured.contains("data-width"), "{measured}");
+        let actions = measured
+            .split('<')
+            .filter_map(|s| s.split_once('>'))
+            .find(|(tag, _)| tag.contains("data-kxed-table-actions"))
+            .expect("actions header")
+            .0;
+        assert!(!actions.contains("width:"), "{keyword}: {actions}");
+        assert!(!measured.contains(&format!("+ {keyword}")), "{measured}");
+        assert!(!measured.contains("+ auto"), "{measured}");
+        assert!(measured.contains(measured_end), "{measured}");
+        assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
+        assert!(measured.contains(start), "{measured}");
+    }
+    for length in ["7rem", "72px", "3.5em", "12%"] {
+        let declared = table(length);
+        assert!(!declared.contains("data-kxed-actions-width"), "{declared}");
+        assert!(declared.contains("data-width"), "{declared}");
+        let offset = format!("inset-inline-end:var(--kxed-pin-offset, calc(0px + {length}))");
+        assert!(declared.contains(&offset), "{declared}");
+        assert!(declared.contains(&format!("width:{length}")), "{declared}");
+        assert!(
+            !declared.contains("--kxed-table-actions-width"),
+            "{declared}"
+        );
+        assert!(!declared.contains("x-bind:style"), "{declared}");
+    }
 }
 
 #[tokio::test]

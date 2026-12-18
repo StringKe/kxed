@@ -111,16 +111,36 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
 /// 空值不套药丸，只出占位；占位设成空串时 `<dd>` 留空，也不出空药丸。
 #[test]
 fn empty_badged_values_show_the_placeholder_without_a_pill() {
-    let html = render(json!({"plan": null, "tier": ""}), |infolist| {
-        infolist
-            .entry(TextEntry::make("plan").badge())
-            .entry(TextEntry::make("tier").badge().placeholder(""))
-    });
-    assert!(!html.contains("kxed-badge"), "{html}");
-    assert!(
-        html.contains("<span class=\"kxed-infolist-placeholder\">—</span>"),
-        "{html}"
-    );
+    for value in [
+        json!(null),
+        json!(""),
+        json!("0"),
+        json!(0),
+        json!(false),
+        json!("Pro"),
+    ] {
+        let populated = !value.is_null() && value.as_str().is_none_or(|s| !s.trim().is_empty());
+        for label in [None, Some("暂无"), Some("")] {
+            let html = render(json!({"plan":value}), |list| {
+                let entry = TextEntry::make("plan").badge();
+                list.entry(if let Some(text) = label {
+                    entry.placeholder(text)
+                } else {
+                    entry
+                })
+            });
+            let placeholder = label.unwrap_or("—");
+            assert_eq!(html.contains("kxed-badge"), populated, "{value}: {html}");
+            assert_eq!(
+                html.contains("kxed-infolist-placeholder"),
+                !populated && !placeholder.is_empty(),
+                "{html}"
+            );
+            if !populated && !placeholder.is_empty() {
+                assert!(html.contains(&format!(">{placeholder}</span>")), "{html}");
+            }
+        }
+    }
 }
 
 #[test]

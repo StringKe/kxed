@@ -172,41 +172,35 @@ async fn active_filters_or_search_override_custom_empty_heading_and_actions() {
     let caps = crate::sdui::TableCapabilities::new()
         .global_search()
         .filters(["status"]);
-    let mut state =
-        TableState::new("users", Arc::new(MemoryRecords::new(Vec::new()))).declare(caps.clone());
-    state.read_location("/users", Some("users_search=nonexistent"));
-    state.load().await;
-    let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .empty_heading("Nothing yet")
-        .empty_description("Add the first record to get started")
-        .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
-        .render_schema_to_string(&context.ctx());
-
-    assert!(html.contains("data-state=\"empty\""), "{html}");
-    assert!(html.contains("No matching results"), "{html}");
-    assert!(html.contains("Reset filters"), "{html}");
-    assert!(html.contains("href=\"/users\""), "{html}");
-    assert!(html.contains("data-livecell-navigate"), "{html}");
-    assert!(!html.contains("Nothing yet"), "{html}");
-    assert!(!html.contains("/users/create"), "{html}");
-
-    let mut filtered =
-        TableState::new("users", Arc::new(MemoryRecords::new(Vec::new()))).declare(caps);
-    filtered.read_location("/users", Some("users_f_status=archived"));
-    filtered.load().await;
-    let filtered_html = Table::make(&filtered)
-        .column(TextColumn::make("name"))
-        .empty_heading("Nothing yet")
-        .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
-        .render_schema_to_string(&context.ctx());
-
-    assert!(
-        filtered_html.contains("No matching results"),
-        "{filtered_html}"
-    );
-    assert!(filtered_html.contains("Reset filters"), "{filtered_html}");
-    assert!(!filtered_html.contains("Nothing yet"), "{filtered_html}");
-    assert!(!filtered_html.contains("/users/create"), "{filtered_html}");
+    for query in [
+        None,
+        Some("users_search=nonexistent"),
+        Some("users_f_status=archived"),
+        Some("users_search=x&users_f_status=inactive"),
+    ] {
+        let mut state = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())))
+            .declare(caps.clone());
+        state.read_location("/users", query);
+        state.load().await;
+        let html = Table::make(&state)
+            .column(TextColumn::make("name"))
+            .empty_heading("Nothing yet")
+            .empty_description("Add the first record to get started")
+            .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
+            .render_schema_to_string(&Render::empty().ctx());
+        assert!(html.contains("data-state=\"empty\""), "{html}");
+        for needle in ["No matching results", "Reset filters", "href=\"/users\""] {
+            assert_eq!(html.contains(needle), query.is_some(), "{needle}: {html}");
+        }
+        if query.is_some() {
+            assert!(html.contains("data-livecell-navigate"), "{html}");
+        }
+        for needle in [
+            "Nothing yet",
+            "Add the first record to get started",
+            "/users/create",
+        ] {
+            assert_eq!(html.contains(needle), query.is_none(), "{needle}: {html}");
+        }
+    }
 }

@@ -291,20 +291,32 @@ fn top_layout_without_app_switcher_still_separates_launcher_and_brand() {
 /// 下游页尾是裸文本时也包进元素，与启动器链接并列；`browser/tests/sidebar-footer-visible.test.mjs` 用同一结构验证桌面宽度可见。
 #[test]
 fn bare_text_sidebar_footer_sits_in_its_own_element_beside_the_launcher_link() {
-    let html = PanelLayout::make()
-        .brand(Brand::make("Acme"))
-        .app_launcher("/apps", "Workspace")
-        .sidebar_footer(SchemaNode::view("演示数据"))
-        .navigation(admin_navigation().resolve_public("/orders"))
-        .render_to_string();
-    let aside = region(&html, "<aside", "</aside>");
-    let footer = &aside[aside.find("kxed-panel-sidebar-footer").expect("footer")..];
-    assert!(
-        footer.contains("class=\"kxed-sidebar-launcher-link\""),
-        "{footer}"
-    );
-    assert!(
-        footer.contains("<div class=\"kxed-panel-sidebar-footer-content\">演示数据</div>"),
-        "{footer}"
-    );
+    for text in ["", "演示数据", "v2.5", "البيانات"] {
+        let mut panel = PanelLayout::make()
+            .brand(Brand::make("Acme"))
+            .app_launcher("/apps", "Workspace")
+            .navigation(admin_navigation().resolve_public("/orders"));
+        if !text.is_empty() {
+            panel = panel.sidebar_footer(SchemaNode::view(text));
+        }
+        let html = panel.render_to_string();
+        let aside = region(&html, "<aside", "</aside>");
+        let footer = &aside[aside.find("kxed-panel-sidebar-footer").expect("footer")..];
+        let content = "kxed-panel-sidebar-footer-content";
+        assert!(
+            footer.contains("class=\"kxed-sidebar-launcher-link\""),
+            "{footer}"
+        );
+        assert_eq!(
+            footer.matches(content).count(),
+            usize::from(!text.is_empty()),
+            "{footer}"
+        );
+        if !text.is_empty() {
+            assert!(
+                footer.contains(&format!("<div class=\"{content}\">{text}</div>")),
+                "{footer}"
+            );
+        }
+    }
 }

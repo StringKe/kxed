@@ -89,42 +89,39 @@ fn invalid_range_falls_back_to_default_zero_to_one_hundred() {
 
 #[test]
 fn thresholds_select_active_progress_color_and_axis_color_stops() {
-    let gauge = |value: f64| {
-        GaugeChart::make(value)
-            .threshold(85.0, Color::Danger)
-            .threshold(f64::NAN, Color::Info)
-            .threshold(60.0, Color::Warning)
-    };
-    let hot = island_payload(&render(gauge(90.0)));
-    let warm = island_payload(&render(gauge(70.0)));
-    let calm = island_payload(&render(gauge(30.0)));
-
-    assert_eq!(
-        hot["option"]["series"][0]["progress"]["itemStyle"]["color"],
-        "var(--kxed-danger)"
-    );
-    assert_eq!(
-        warm["option"]["series"][0]["progress"]["itemStyle"]["color"],
-        "var(--kxed-warning)"
-    );
-    assert_eq!(
-        calm["option"]["series"][0]["progress"]["itemStyle"]["color"],
-        "var(--kxed-primary)"
-    );
-    assert_eq!(
-        hot["option"]["series"][0]["axisLine"]["lineStyle"]["color"],
-        json!([[1.0, "var(--kxed-subtle)"]])
-    );
-
-    let needle = island_payload(&render(gauge(90.0).indicator(GaugeIndicator::Needle)));
-    assert_eq!(
-        needle["option"]["series"][0]["axisLine"]["lineStyle"]["color"],
-        json!([
-            [0.6, "var(--kxed-primary)"],
-            [0.85, "var(--kxed-warning)"],
-            [1.0, "var(--kxed-danger)"]
-        ])
-    );
+    for (warning, danger) in [(10, 50), (60, 85), (92, 99)] {
+        for value in [0, warning - 1, warning, danger - 1, danger, 100] {
+            let gauge = || {
+                GaugeChart::make(f64::from(value))
+                    .threshold(f64::from(danger), Color::Danger)
+                    .threshold(f64::NAN, Color::Info)
+                    .threshold(f64::from(warning), Color::Warning)
+            };
+            let progress = island_payload(&render(gauge()));
+            let series = &progress["option"]["series"][0];
+            let active = if value < warning {
+                "var(--kxed-primary)"
+            } else if value < danger {
+                "var(--kxed-warning)"
+            } else {
+                "var(--kxed-danger)"
+            };
+            assert_eq!(series["progress"]["itemStyle"]["color"], active);
+            assert_eq!(
+                series["axisLine"]["lineStyle"]["color"],
+                json!([[1.0, "var(--kxed-subtle)"]])
+            );
+            let needle = island_payload(&render(gauge().indicator(GaugeIndicator::Needle)));
+            assert_eq!(
+                needle["option"]["series"][0]["axisLine"]["lineStyle"]["color"],
+                json!([
+                    [f64::from(warning) / 100.0, "var(--kxed-primary)"],
+                    [f64::from(danger) / 100.0, "var(--kxed-warning)"],
+                    [1.0, "var(--kxed-danger)"]
+                ])
+            );
+        }
+    }
 }
 
 #[test]

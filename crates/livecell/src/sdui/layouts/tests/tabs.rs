@@ -292,3 +292,35 @@ fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
     assert_eq!(packed.len(), 1);
     assert_eq!(packed.get("zh-CN"), Some(&json!("新标题")));
 }
+
+#[test]
+fn localized_form_inputs_preserve_dotted_locale_keys_and_normalize_null() {
+    use crate::sdui::LocalizedTabs;
+    use serde_json::json;
+    for locale in ["zh.CN", "en.US", "pt.BR"] {
+        let (language, region) = locale.split_once('.').unwrap();
+        for value in [
+            json!(null),
+            json!(""),
+            json!("  "),
+            json!("Title"),
+            json!("标题"),
+        ] {
+            let record = json!({"title":{(locale):value}});
+            let fields = LocalizedTabs::unpack_object(&record, "title", &[locale]);
+            let expected = if value.is_null() {
+                json!("")
+            } else {
+                value.clone()
+            };
+            assert_eq!(fields[locale], expected);
+            let nested = json!({"title":{(language):{(region):value}}});
+            let flat = json!({(format!("title.{locale}")):value});
+            for data in [record, nested, flat] {
+                let packed = LocalizedTabs::pack_object(&data, "title", &[locale]);
+                let visible = value.as_str().is_some_and(|s| !s.trim().is_empty());
+                assert_eq!(packed.get(locale), visible.then_some(&value), "{data}");
+            }
+        }
+    }
+}

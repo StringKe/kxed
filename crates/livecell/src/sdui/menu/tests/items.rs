@@ -237,27 +237,29 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
 /// 分组只看菜单项自己的颜色：橙色项即使带确认（确认键缺省红色）也留在分隔线之前，分隔线只出现在红色项前。
 #[test]
 fn confirmed_warning_items_stay_above_the_danger_divider() {
-    let html = Menu::make("More")
-        .action(Action::make("probe").label("Probe"))
-        .popconfirm(
-            crate::sdui::Popconfirm::make("disable")
-                .label("Disable")
-                .color(crate::sdui::Color::Warning),
-        )
-        .popconfirm(
-            crate::sdui::Popconfirm::make("delete")
-                .label("Delete")
-                .color(crate::sdui::Color::Danger),
-        )
-        .render_to_string();
-    assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
-    let disable_pos = html.find(">Disable<").expect("disable item");
-    let divider_pos = html.find("kxed-menu-divider").expect("divider");
-    let delete_pos = html.find(">Delete<").expect("delete item");
-    assert!(
-        disable_pos < divider_pos && divider_pos < delete_pos,
-        "{html}"
-    );
+    use crate::sdui::Color;
+    for color in [Color::Primary, Color::Warning, Color::Info] {
+        for confirm in [None, Some(Color::Warning), Some(Color::Primary)] {
+            let make = |name: &'static str, label: &'static str, tone: Color| {
+                let item = crate::sdui::Popconfirm::make(name).label(label).color(tone);
+                if let Some(color) = confirm {
+                    item.confirm_color(color)
+                } else {
+                    item
+                }
+            };
+            let html = Menu::make("More")
+                .action(Action::make("probe").label("Probe"))
+                .popconfirm(make("disable", "Disable", color))
+                .popconfirm(make("delete", "Delete", Color::Danger))
+                .render_to_string();
+            assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
+            let disable = html.find(">Disable<").expect("disable item");
+            let divider = html.find("kxed-menu-divider").expect("divider");
+            let delete = html.find(">Delete<").expect("delete item");
+            assert!(disable < divider && divider < delete, "{html}");
+        }
+    }
 }
 
 /// 菜单里的确认气泡落在菜单项正下方（菜单面板在确认期间隐藏），与弹窗、气泡的按钮同一档。
@@ -293,4 +295,35 @@ fn modal_items_open_on_the_first_control_not_the_panel() {
         html.contains("x-on:click=\"show(&#39;entry&#39;)\""),
         "{html}"
     );
+}
+
+#[test]
+fn danger_divider_separates_exactly_one_boundary_across_menu_sizes() {
+    for regular in 0..=3 {
+        for danger in 0..=3 {
+            let mut menu = Menu::make("More");
+            for i in 0..regular {
+                menu = menu.action(Action::make(format!("edit{i}")).label(format!("Edit {i}")));
+            }
+            for i in 0..danger {
+                menu = menu.action(
+                    Action::make(format!("remove{i}"))
+                        .label(format!("Remove {i}"))
+                        .color(crate::sdui::Color::Danger),
+                );
+            }
+            let html = menu.render_to_string();
+            let divider = "kxed-menu-divider";
+            assert_eq!(
+                html.matches(divider).count(),
+                usize::from(regular > 0 && danger > 0),
+                "{html}"
+            );
+            if let Some((before, after)) = html.split_once(divider) {
+                assert!(before.contains(&format!("Edit {}", regular - 1)), "{html}");
+                assert!(after.contains("Remove 0"), "{html}");
+                assert!(!before.contains("Remove 0"), "{html}");
+            }
+        }
+    }
 }

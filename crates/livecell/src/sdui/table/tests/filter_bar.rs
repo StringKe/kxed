@@ -405,17 +405,76 @@ async fn batch_text_filter_off_url_preserves_values_across_pagination_and_viewer
 async fn a_filter_bar_without_a_layout_follows_the_host_default_and_an_explicit_one_wins() {
     let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(sample_rows())));
     state.load().await;
-    let render = |bar: FilterBar| {
-        let table = Table::make(&state)
-            .column(TextColumn::make("name"))
-            .filter_bar(bar.basic(TextFilter::make("name").label("Name")))
-            .filters_layout_or(FiltersLayout::Light);
-        strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()))
-    };
-    let unset = render(FilterBar::new());
-    assert!(unset.contains("kxed-light-filter-label"), "{unset}");
-    assert!(!unset.contains("class=\"kxed-bar-filter\""), "{unset}");
-    let explicit = render(FilterBar::new().bar());
-    assert!(explicit.contains("class=\"kxed-bar-filter\""), "{explicit}");
-    assert!(!explicit.contains("kxed-light-filter-label"), "{explicit}");
+    let layouts = [
+        FiltersLayout::Bar,
+        FiltersLayout::Query,
+        FiltersLayout::Light,
+    ];
+    for host in layouts {
+        for explicit in std::iter::once(None).chain(layouts.map(Some)) {
+            let mut bar = FilterBar::new().basic(TextFilter::make("name").label("Name"));
+            if let Some(layout) = explicit {
+                bar = bar.layout(layout);
+            }
+            let table = Table::make(&state)
+                .column(TextColumn::make("name"))
+                .filter_bar(bar)
+                .filters_layout_or(host);
+            let html = strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()));
+            let expected = explicit.unwrap_or(host);
+            for (layout, marker) in [
+                (FiltersLayout::Bar, "class=\"kxed-bar-filter\""),
+                (FiltersLayout::Light, "kxed-light-filter-label"),
+                (FiltersLayout::Query, "kxed-query-filter-main"),
+            ] {
+                assert_eq!(
+                    html.contains(marker),
+                    layout == expected,
+                    "{marker}: {html}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn light_layout_renders_the_advanced_modal_trigger() {
+    for basic in [true, false] {
+        for advanced in [true, false] {
+            let make = |state: &TableState| {
+                let mut table = Table::make(state)
+                    .column(TextColumn::make("name"))
+                    .filters_layout(FiltersLayout::Light);
+                if basic {
+                    table = table.filter(TextFilter::make("name").label("Name"));
+                }
+                if advanced {
+                    table = table.advanced_search(sample_advanced_search());
+                }
+                table
+            };
+            let init = TableState::new("orders", Arc::new(MemoryRecords::new(sample_rows())));
+            let cap = make(&init).capabilities();
+            let mut state = init.declare(cap);
+            state.read_location("/orders", None);
+            state.load().await;
+            let html =
+                strip_kx_anchors(&make(&state).render_schema_to_string(&Render::empty().ctx()));
+            assert_eq!(
+                html.contains("class=\"kxed-light-filter\""),
+                basic || advanced,
+                "{html}"
+            );
+            assert_eq!(
+                html.contains("kxed-query-filter-advanced-trigger"),
+                advanced,
+                "{html}"
+            );
+            assert_eq!(
+                html.contains("class=\"kxed-bar-filter-drawer\""),
+                advanced,
+                "{html}"
+            );
+        }
+    }
 }

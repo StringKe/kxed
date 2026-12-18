@@ -322,112 +322,122 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
 
 #[test]
 fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pill_label() {
-    let html = Infolist::make(json!({
-        "enabled": true,
-        "disabled": false,
-        "items": [
-            {"name": "Alpha", "status": "active"},
-            {"name": "Beta", "status": "failed"}
-        ]
-    }))
-    .entry(BooleanEntry::make("enabled"))
-    .entry(BooleanEntry::make("disabled").false_label("Off"))
-    .entry(
-        RepeatableEntry::make("items")
-            .table()
-            .entry(TextEntry::make("name"))
-            .entry(TextEntry::make("status").badge().color(|ctx: &ClosureCtx| {
-                match ctx.get("status").and_then(|v| v.as_str()) {
-                    Some("active") => Color::Success,
-                    _ => Color::Danger,
-                }
-            })),
-    )
-    .render_to_string();
+    for [first, second] in [["active", "failed"], ["failed", "active"]] {
+        let html = Infolist::make(json!({
+            "enabled": true,
+            "disabled": false,
+            "items": [
+                {"name": "Alpha", "status": first},
+                {"name": "Beta", "status": second}
+            ]
+        }))
+        .entry(BooleanEntry::make("enabled"))
+        .entry(BooleanEntry::make("disabled").false_label("Off"))
+        .entry(
+            RepeatableEntry::make("items")
+                .table()
+                .entry(TextEntry::make("name"))
+                .entry(TextEntry::make("status").badge().color(|ctx: &ClosureCtx| {
+                    match ctx.get("status").and_then(|v| v.as_str()) {
+                        Some("active") => Color::Success,
+                        _ => Color::Danger,
+                    }
+                })),
+        )
+        .render_to_string();
 
-    assert!(
-        html.split("<span ").any(|chunk| {
-            chunk.starts_with("class=\"kxed-badge kxed-color-success\" data-variant=\"light\"")
-                && chunk.contains("><!--kx:t-->active<!--/kx:t--></span>")
-        }),
-        "{html}"
-    );
-    assert!(
-        html.split("<span ").any(|chunk| {
-            chunk.starts_with("class=\"kxed-badge kxed-color-danger\" data-variant=\"light\"")
-                && chunk.contains("><!--kx:t-->failed<!--/kx:t--></span>")
-        }),
-        "{html}"
-    );
-    assert!(
+        assert!(
+            html.split("<span ").any(|chunk| {
+                chunk.starts_with("class=\"kxed-badge kxed-color-success\" data-variant=\"light\"")
+                    && chunk.contains("><!--kx:t-->active<!--/kx:t--></span>")
+            }),
+            "{html}"
+        );
+        assert!(
+            html.split("<span ").any(|chunk| {
+                chunk.starts_with("class=\"kxed-badge kxed-color-danger\" data-variant=\"light\"")
+                    && chunk.contains("><!--kx:t-->failed<!--/kx:t--></span>")
+            }),
+            "{html}"
+        );
+        assert!(
         html.contains("<span class=\"kxed-badge kxed-infolist-boolean kxed-color-success\" data-variant=\"light\""),
         "{html}"
     );
-    assert!(
-        html.contains("<span><!--kx:t-->true<!--/kx:t--></span></span>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<span><!--kx:t-->Off<!--/kx:t--></span></span>"),
-        "{html}"
-    );
+        assert!(
+            html.contains("<span><!--kx:t-->true<!--/kx:t--></span></span>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<span><!--kx:t-->Off<!--/kx:t--></span></span>"),
+            "{html}"
+        );
+    }
 }
 
 #[tokio::test]
 async fn table_head_never_renders_empty_search_row_without_visible_searchable_columns() {
     let mut state = TableState::new(
         "users",
-        Arc::new(MemoryRecords::new(vec![json!({"id": 1, "name": "Ada"})])),
+        Arc::new(MemoryRecords::new(vec![json!({"id":1,"name":"Ada"})])),
     );
     state.load().await;
-
-    let global_only = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .searchable()
-        .render_to_string();
-    let thead =
-        &global_only[global_only.find("<thead").unwrap()..global_only.find("</thead>").unwrap()];
-    assert_eq!(thead.matches("<tr ").count(), 1, "{thead}");
-    assert!(!thead.contains("kxed-table-search"), "{thead}");
-
-    let hidden_col_search = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .column(TextColumn::make("secret").searchable().visible(false))
-        .render_to_string();
-    let thead_hidden = &hidden_col_search
-        [hidden_col_search.find("<thead").unwrap()..hidden_col_search.find("</thead>").unwrap()];
-    assert_eq!(thead_hidden.matches("<tr ").count(), 1, "{thead_hidden}");
-    assert!(
-        !thead_hidden.contains("kxed-table-search"),
-        "{thead_hidden}"
-    );
+    for global in [false, true] {
+        for visible in 0..4 {
+            let mut table = Table::make(&state).column(TextColumn::make("name"));
+            if global {
+                table = table.searchable();
+            }
+            for (bit, key) in [(1, "secret"), (2, "label")] {
+                table = table.column(
+                    TextColumn::make(key)
+                        .searchable()
+                        .visible(visible & bit != 0),
+                );
+            }
+            let html = table.render_to_string();
+            let thead = &html[html.find("<thead").unwrap()..html.find("</thead>").unwrap()];
+            assert_eq!(
+                thead.matches("<tr ").count(),
+                1 + usize::from(visible != 0),
+                "{thead}"
+            );
+            if visible == 0 {
+                assert!(!thead.contains("kxed-table-search"), "{thead}");
+            }
+        }
+    }
 }
 
 #[test]
 fn select_multiple_renders_option_checkboxes_and_removable_tag_pills() {
-    let html = Select::make("tags")
-        .label("Tags")
-        .multiple()
-        .searchable()
-        .options([
-            SelectOption::new("rust", "Rust"),
-            SelectOption::new("ts", "TypeScript"),
-        ])
-        .values(["rust"])
-        .render_to_string();
-
-    assert!(html.contains("kxed-select-option-check"), "{html}");
-    assert!(html.contains("data-checked=\"true\""), "{html}");
-    assert!(html.contains("data-checked=\"false\""), "{html}");
-    assert!(html.contains("kxed-select-tags"), "{html}");
-    assert!(html.contains("kxed-select-tag"), "{html}");
-    assert!(
-        html.contains("data-kxed-select-remove-tag=\"rust\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("data-livecell-click=\"$field.toggle\""),
-        "{html}"
-    );
-    crate::sdui::csp_subset::assert_csp_subset(&html);
+    let choices = ["rust", "ts", "go"];
+    for mask in 1usize..8 {
+        let selected: Vec<_> = choices
+            .iter()
+            .enumerate()
+            .filter_map(|(i, key)| (mask & (1 << i) != 0).then_some(*key))
+            .collect();
+        let html = Select::make("tags")
+            .label("Tags")
+            .multiple()
+            .searchable()
+            .options(choices.map(|key| SelectOption::new(key, key)))
+            .values(selected.iter().copied())
+            .render_to_string();
+        assert!(html.contains("kxed-select-option-check"), "{html}");
+        assert!(html.contains("data-checked=\"true\""), "{html}");
+        assert_eq!(html.contains("data-checked=\"false\""), mask != 7, "{html}");
+        assert!(html.contains("kxed-select-tags"), "{html}");
+        assert!(html.contains("kxed-select-tag"), "{html}");
+        assert!(
+            html.contains("data-livecell-click=\"$field.toggle\""),
+            "{html}"
+        );
+        for key in choices {
+            let tag = format!("data-kxed-select-remove-tag=\"{key}\"");
+            assert_eq!(html.contains(&tag), selected.contains(&key), "{html}");
+        }
+        crate::sdui::csp_subset::assert_csp_subset(&html);
+    }
 }

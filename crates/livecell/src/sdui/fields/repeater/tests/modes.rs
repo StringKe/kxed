@@ -148,13 +148,29 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
 
 #[test]
 fn only_a_repeater_with_an_item_template_offers_the_add_button() {
+    let fields = || crate::sdui::Schema::new().component(TextInput::make("email"));
     let add = "data-livecell-click=\"$field.add\"";
-    let fixed = super::members().render_to_string();
-    assert!(!fixed.contains(add), "{fixed}");
-    let templated = super::members()
-        .schema(crate::sdui::Schema::new().component(TextInput::make("email")))
-        .render_to_string();
-    assert!(templated.contains(add), "{templated}");
-    let custom = super::members().add_action("invite").render_to_string();
-    assert!(custom.contains("invite"), "{custom}");
+    for count in [1usize, 2, 4] {
+        for max in [count, count + 1] {
+            let make =
+                || {
+                    Repeater::make("members")
+                        .items((0..count).map(|i| {
+                            super::RepeaterItem::make(format!("member{i}")).schema(fields())
+                        }))
+                        .max_items(max)
+                };
+            let fixed = make().render_to_string();
+            assert!(!fixed.contains(add), "{fixed}");
+            let templated = make().schema(fields()).render_to_string();
+            assert_eq!(templated.contains(add), count < max, "{templated}");
+            let custom = make().add_action("invite").render_to_string();
+            assert_eq!(
+                custom.contains("data-livecell-click=\"invite\""),
+                count < max,
+                "{custom}"
+            );
+            assert!(!custom.contains(add), "{custom}");
+        }
+    }
 }

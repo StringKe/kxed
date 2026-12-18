@@ -408,3 +408,44 @@ async fn select_options_async_loads_inside_initially_hidden_layout_containers() 
         "{visible_errors:?}"
     );
 }
+
+#[cfg(feature = "fly")]
+#[tokio::test]
+async fn nested_hidden_groups_preload_their_select_options_before_validation() {
+    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::layouts::Group;
+    use crate::sdui::schema::{ClosureCtx, Validator};
+    use crate::sdui::{Language, RenderOperation, Schema, Viewer};
+    use serde_json::{json, Value};
+    use std::collections::BTreeMap;
+    let viewer = Viewer::anonymous();
+    let shown = |ctx: &ClosureCtx<'_>| ctx.get("open").and_then(Value::as_bool) == Some(true);
+    for depth in 1..=3 {
+        let mut schema = Schema::new().component(Select::make("pick").required().options_async(
+            move |_| async move {
+                Ok((0..depth)
+                    .map(|i| SelectOption::new(i.to_string(), format!("Entry {i}")))
+                    .collect())
+            },
+        ));
+        for _ in 0..depth {
+            schema = Schema::new().component(Group::make().visible(shown).schema(schema));
+        }
+        let loaded = load_schema_options(&schema, None, &viewer, &Language::default())
+            .await
+            .unwrap();
+        assert!(loaded.contains_key("pick"), "depth={depth}: {loaded:?}");
+        let validator = Validator::from_schema(schema.clone());
+        for open in [false, true] {
+            let state = json!({"open":open,(ASYNC_OPTIONS_KEY):loaded});
+            assert_eq!(validator.run(&state).contains_key("pick"), open);
+            let errors = BTreeMap::new();
+            let ctx =
+                ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+            let html = schema.render_to_string(&ctx);
+            for i in 0..depth {
+                assert_eq!(html.contains(&format!("Entry {i}")), open, "{html}");
+            }
+        }
+    }
+}

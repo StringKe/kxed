@@ -165,9 +165,23 @@ fn row_inputs_bind_the_identity_paths_item_path_gives() {
 
 #[test]
 fn key_value_row_inputs_have_accessible_names_without_lint_warnings() {
-    let html = headers().render_to_string();
-    assert!(html.contains("aria-label=\"Key\""), "{html}");
-    assert!(html.contains("aria-label=\"Value\""), "{html}");
+    for key in [None, Some("  "), Some("字段名")] {
+        for value in [None, Some("\t"), Some("Value label")] {
+            let mut field = headers();
+            if let Some(label) = key {
+                field = field.key_label(label);
+            }
+            if let Some(label) = value {
+                field = field.value_label(label);
+            }
+            let html = field.render_to_string();
+            for (label, fallback) in [(key, "Key"), (value, "Value")] {
+                let expected = label.filter(|s| !s.trim().is_empty()).unwrap_or(fallback);
+                let aria = format!("aria-label=\"{expected}\"");
+                assert_eq!(html.matches(&aria).count(), 2, "{html}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -277,31 +291,32 @@ fn readonly_currency_money_does_not_render_interactive_select() {
 #[test]
 fn currency_money_skips_blank_amounts_and_trims_currency_keys_in_array_mode() {
     use crate::sdui::{Currency, Dehydrator, Schema, Validator};
-
-    let obj_schema = Schema::new().component(KeyValue::make("limits").currency_money([
+    let schema = Schema::new().component(KeyValue::make("limits").currency_money([
         Currency::custom("USD").unwrap(),
         Currency::custom("JPY").unwrap(),
     ]));
-    let payload = json!({
-        "limits": [
-            {"key": "\tJPY\t", "value": "500"},
-            {"key": "USD", "value": "   "}
-        ]
-    });
-    assert!(Validator::from_schema(obj_schema.clone())
-        .run(&payload)
-        .is_empty());
-    let dehydrated = Dehydrator::from_schema(obj_schema).apply(&payload);
-    assert_eq!(dehydrated, json!({"limits": {"JPY": 500}}));
-
-    let arr_schema = Schema::new().component(KeyValue::make("limits").value_money());
-    let arr_dehydrated = Dehydrator::from_schema(arr_schema).apply(&json!({
-        "limits": [{"key": "\tJPY\t", "value": "500"}]
-    }));
-    assert_eq!(
-        arr_dehydrated,
-        json!({"limits": [{"key": "JPY", "value": 500}]})
-    );
+    let validator = Validator::from_schema(schema.clone());
+    let object = Dehydrator::from_schema(schema);
+    let array =
+        Dehydrator::from_schema(Schema::new().component(KeyValue::make("limits").value_money()));
+    for pad in ["", " ", "\t", "\n"] {
+        for (key, input, units, omitted) in [
+            ("JPY", "500", 500, "USD"),
+            ("USD", "1.25", 125, "JPY"),
+            ("JPY", "0", 0, "USD"),
+        ] {
+            let row = json!({"key":format!("{pad}{key}{pad}"),"value":input});
+            for blank in ["", "   ", "\t"] {
+                let state = json!({"limits":[row,{"key":omitted,"value":blank}]});
+                assert!(validator.run(&state).is_empty(), "{state}");
+                assert_eq!(object.apply(&state), json!({"limits":{(key):units}}));
+            }
+            assert_eq!(
+                array.apply(&json!({"limits":[row]})),
+                json!({"limits":[{"key":key,"value":units}]})
+            );
+        }
+    }
 }
 
 #[test]
