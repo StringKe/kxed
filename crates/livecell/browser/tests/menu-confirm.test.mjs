@@ -135,8 +135,14 @@ test('a menu item that opens a confirm bubble hides the menu body, and Escape cl
   })
 })
 
-test('菜单还在进场时打开确认气泡，动画结束后确认按钮仍靠近所点的菜单项', async () => {
+test.each([
+  [1000, 700],
+  [1280, 810],
+  [800, 650],
+  [1440, 900],
+])('%i × %i 菜单还在进场时打开确认气泡，动画结束后确认按钮仍靠近所点的菜单项', async (width, height) => {
   await within(async (page) => {
+    await page.setViewportSize({ width, height })
     await page.evaluate(() => {
       const panel = document.getElementById('panel')
       panel.style.setProperty('--kxed-motion-slide-scale-from', '1')

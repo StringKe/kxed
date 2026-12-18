@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 
 function modal(id) {
@@ -15,39 +15,55 @@ function modal(id) {
   </div>`
 }
 
-test('同名动作提交失败时两份表单均保留，成功后只关闭提交行的弹窗', async () => {
-  const browser = await launchBrowser()
-  try {
-    const body = `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">${modal(1)}${modal(2)}</main>`
+let browser
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+test.each([
+  ['1', '2'],
+  ['21', '22'],
+  ['9', '10'],
+  ['1023', '4096'],
+  ['11', '1'],
+])(
+  '同名动作失败时两份表单均保留，重试成功后保留行 %s，只关闭提交行 %s',
+  async (other, submitted) => {
+    const body = `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">${modal(other)}${modal(submitted)}</main>`
     const caps = { protocol: 1, transport: ['post'] }
     const opened = await openPage(browser, body, { files: { '/live': { type: 'application/json', body: JSON.stringify(caps) } } })
-    const { page } = opened
-    let revision = 1
-    const calls = []
-    await page.route('**/live', (route) => {
-      if (route.request().method() === 'GET') return route.fulfill({ json: caps })
-      const payload = route.request().postDataJSON()
-      calls.push(...payload.calls)
-      const effects = calls.length === 1 ? [{ kind: 'validation', errors: { name: ['Required'] } }] : []
-      return route.fulfill({ json: { version: 1, page: 'p', revision: ++revision, event_id: payload.event_id, returns: [], assets: [], effects } })
-    })
-    await page.fill('#draft-2', '重试时保留')
-    await page.click('#submit-2')
-    await page.locator('[data-livecell-revision="2"]').waitFor({ state: 'attached' })
-    await reaches(page, '#modal-1', true)
-    await reaches(page, '#modal-2', true)
-    assert.equal(await page.inputValue('#draft-2'), '重试时保留')
-    await page.click('#submit-2')
-    await reaches(page, '#modal-2', false)
-    assert.equal(await page.isVisible('#modal-1'), true)
-    assert.equal(await page.inputValue('#draft-1'), 'draft-1')
-    assert.deepEqual(
-      calls.map((call) => call.params),
-      [['2'], ['2']],
-    )
-    assert.deepEqual(await opened.failures(), [])
-    await opened.close()
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
+    try {
+      const { page } = opened
+      let revision = 1
+      const calls = []
+      await page.route('**/live', (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: caps })
+        const payload = route.request().postDataJSON()
+        calls.push(...payload.calls)
+        const effects = calls.length === 1 ? [{ kind: 'validation', errors: { name: ['Required'] } }] : []
+        return route.fulfill({ json: { version: 1, page: 'p', revision: ++revision, event_id: payload.event_id, returns: [], assets: [], effects } })
+      })
+      await page.fill(`#draft-${submitted}`, '重试时保留')
+      await page.click(`#submit-${submitted}`)
+      await page.locator('[data-livecell-revision="2"]').waitFor({ state: 'attached' })
+      await reaches(page, `#modal-${other}`, true)
+      await reaches(page, `#modal-${submitted}`, true)
+      assert.equal(await page.inputValue(`#draft-${submitted}`), '重试时保留')
+      await page.click(`#submit-${submitted}`)
+      await reaches(page, `#modal-${submitted}`, false)
+      assert.equal(await page.isVisible(`#modal-${other}`), true)
+      assert.equal(await page.inputValue(`#draft-${other}`), `draft-${other}`)
+      assert.deepEqual(
+        calls.map((call) => call.params),
+        [[submitted], [submitted]],
+      )
+      assert.deepEqual(await opened.failures(), [])
+    } finally {
+      await opened.close()
+    }
+  },
+  30_000,
+)
