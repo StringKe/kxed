@@ -98,27 +98,29 @@ async fn inv17_expected_version_mismatch_is_rejected_before_cas() {
         .await
         .unwrap();
 
-    let err = machine
-        .fire(
-            "o-1",
-            OrderEvent::Submit,
-            FireOptions::new().with_expected_version(1),
-        )
-        .await
-        .expect_err("expected_version 与快照版本不一致时必须在守卫与 CAS 之前拒绝");
+    for expected in [1, 2, u32::MAX as u64, 1 << 32, u64::MAX] {
+        let err = machine
+            .fire(
+                "o-1",
+                OrderEvent::Submit,
+                FireOptions::new().with_expected_version(expected),
+            )
+            .await
+            .expect_err("expected_version 与快照版本不一致时必须在守卫与 CAS 之前拒绝");
 
-    assert!(matches!(
-        err,
-        StateMachineError::VersionConflict {
-            expected: 1,
-            actual: 0,
-            ..
-        }
-    ));
+        assert!(matches!(
+            err,
+            StateMachineError::VersionConflict {
+                expected: rejected,
+                actual: 0,
+                ..
+            } if rejected == expected
+        ));
 
-    let current = machine.load("o-1").await.unwrap().unwrap();
-    assert_eq!(current.state, OrderState::Draft);
-    assert_eq!(current.version, 0);
+        let current = machine.load("o-1").await.unwrap().unwrap();
+        assert_eq!(current.state, OrderState::Draft);
+        assert_eq!(current.version, 0);
+    }
 }
 
 /// INV-18 回归护栏：复用已有 `idempotency_key` 触发不同事件时拒绝静默重放并返回 `IdempotencyConflict`，
@@ -136,47 +138,47 @@ async fn inv18_idempotency_key_rejects_mismatched_event_and_replays_same_event()
     .build()
     .unwrap();
     let machine = handle.bind(def);
-    machine.create("o-2", serde_json::json!({})).await.unwrap();
-
-    let first = machine
-        .fire(
-            "o-2",
-            OrderEvent::Submit,
-            FireOptions::new().with_key("k-shared"),
-        )
-        .await
-        .unwrap();
-    assert_eq!(first.event, OrderEvent::Submit);
-    assert!(!first.idempotent_replay);
-
-    let conflict = machine
-        .fire(
-            "o-2",
-            OrderEvent::Cancel,
-            FireOptions::new().with_key("k-shared"),
-        )
-        .await
-        .expect_err("不同事件复用同一幂等键必须返回 IdempotencyConflict");
-    assert!(matches!(
-        conflict,
-        StateMachineError::IdempotencyConflict {
-            recorded_event,
-            requested_event,
-            ..
-        } if recorded_event == "submit" && requested_event == "cancel"
-    ));
-
-    let replayed = machine
-        .fire(
-            "o-2",
-            OrderEvent::Submit,
-            FireOptions::new().with_key("k-shared"),
-        )
-        .await
-        .unwrap();
-    assert!(replayed.idempotent_replay);
-    assert_eq!(replayed.event, OrderEvent::Submit);
-    assert_eq!(replayed.to, OrderState::Submitted);
+    for len in 1..=32 {
+        for (event, other, target) in [
+            (
+                OrderEvent::Submit,
+                OrderEvent::Cancel,
+                OrderState::Submitted,
+            ),
+            (
+                OrderEvent::Cancel,
+                OrderEvent::Submit,
+                OrderState::Cancelled,
+            ),
+        ] {
+            let id = format!("{}-{len}", event.as_str());
+            let key = "k".repeat(len);
+            let options = || FireOptions::new().with_key(key.clone());
+            machine.create(&id, serde_json::json!({})).await.unwrap();
+            let first = machine.fire(&id, event, options()).await.unwrap();
+            assert_eq!(first.event, event);
+            assert!(!first.idempotent_replay);
+            let conflict = machine
+                .fire(&id, other, options())
+                .await
+                .expect_err("不同事件复用同一幂等键必须返回 IdempotencyConflict");
+            assert!(matches!(
+                conflict,
+                StateMachineError::IdempotencyConflict {
+                    recorded_event,
+                    requested_event,
+                    ..
+                } if recorded_event == event.as_str() && requested_event == other.as_str()
+            ));
+            let replayed = machine.fire(&id, event, options()).await.unwrap();
+            assert!(replayed.idempotent_replay);
+            assert_eq!(replayed.event, event);
+            assert_eq!(replayed.to, target);
+            let current = machine.load(&id).await.unwrap().unwrap();
+            assert_eq!(current.state, target);
+            assert_eq!(current.version, 1);
+        }
+    }
 }
 
 /// INV-19 有界验证：`MachineBuilder::build` 拒绝重复 `(from, event)` 与空键名，确保转移表为确定性偏函数。

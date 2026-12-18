@@ -24,21 +24,14 @@ async fn inv20_run_tick_at_never_regresses_published_watermark() {
     let engine = RollupEngine::new(store.clone(), config, SnapshotBackend::new(false));
 
     let now = SystemRollupClock.now();
-    let t1 = sub_duration(now, Duration::from_secs(120));
-    let t2 = sub_duration(now, Duration::from_secs(60));
-
-    let first = engine.run_tick_at(t2).await.unwrap();
-    assert_eq!(first.published_at, Some(t2));
-    assert_eq!(store.published_cutoff().await.unwrap(), Some(t2));
-
-    let second = engine.run_tick_at(t1).await.unwrap();
-    assert_eq!(
-        second.published_at,
-        Some(t2),
-        "published_at 必须单调不降，不得倒退到更早的 t1"
-    );
-    assert_eq!(store.published_cutoff().await.unwrap(), Some(t2));
-    assert!(second.published_at.unwrap() >= first.published_at.unwrap());
+    let mut expected = None;
+    for seconds in [60, 120, 60, 1, 2, 3, 55, 0, 600, 0] {
+        let time = sub_duration(now, Duration::from_secs(seconds));
+        let tick = engine.run_tick_at(time).await.unwrap();
+        expected = expected.max(Some(time));
+        assert_eq!(tick.published_at, expected);
+        assert_eq!(store.published_cutoff().await.unwrap(), expected);
+    }
 }
 
 /// INV-21 回归护栏：`WriteGuard` 在 `Enforce` 模式下剥离前导注释与 CTE 前缀，阻断经注释或 `WITH` 发起的未打标写操作。
@@ -53,22 +46,25 @@ fn inv21_write_guard_blocks_leading_comment_and_cte_mutations() {
     });
     let empty_marks = BTreeSet::new();
 
-    for sql in [
-        "UPDATE orders SET amount = 10 WHERE id = 1",
-        "/* bulk */ UPDATE orders SET amount = 10 WHERE id = 1",
-        "-- hotfix\nUPDATE orders SET amount = 10 WHERE id = 1",
-        "WITH a AS (SELECT 1), b AS (SELECT 2) UPDATE orders SET amount = 10 WHERE id = 1",
-    ] {
-        let result = guard.check_sql_with_marks(sql, &empty_marks);
-        assert!(
-            matches!(
-                result,
-                Err(crate::rollups::RollupError::UnmarkedSourceWrite(
-                    UnmarkedSourceWriteError::MissingCursorUpdate { .. }
-                ))
-            ),
-            "未刷游标列的 UPDATE 必须被拦截: {sql}"
-        );
+    for comment in ["", "/* bulk */ ", "-- hotfix\n", "  \n/* a */ -- b\n"] {
+        for cte in [
+            "",
+            "WITH a AS (SELECT 1) ",
+            "WITH a AS (SELECT 1), b AS (SELECT 2) ",
+        ] {
+            for command in ["UPDATE", "update", "Update"] {
+                let sql = format!("{comment}{cte}{command} orders SET amount = 10 WHERE id = 1");
+                assert!(
+                    matches!(
+                        guard.check_sql_with_marks(&sql, &empty_marks),
+                        Err(crate::rollups::RollupError::UnmarkedSourceWrite(
+                            UnmarkedSourceWriteError::MissingCursorUpdate { .. }
+                        ))
+                    ),
+                    "未刷游标列的 UPDATE 必须被拦截: {sql}"
+                );
+            }
+        }
     }
 
     let cte_delete = guard.check_sql_with_marks(

@@ -224,20 +224,28 @@ mod tests {
     /// INV-04a 回归保护：即使未先调 is_replayed 直接 commit 窗口外旧序号，也不会越界 panic 且保留窗口状态。
     #[test]
     fn unchecked_stale_commit_is_ignored_without_panic() {
-        let mut window = ReplayWindow::new(Duration::from_secs(60));
-        window.commit(salt(1), WINDOW + 100, Some(key()));
-        window.commit(salt(1), 0, None);
-        assert!(window.is_replayed(&salt(1), WINDOW + 100));
-        assert!(window.is_replayed(&salt(1), 0));
-        assert!(!window.is_replayed(&salt(1), WINDOW + 99));
+        for high in [WINDOW, WINDOW + 100, 1 << 32, u64::MAX] {
+            let mut window = ReplayWindow::new(Duration::from_secs(60));
+            window.commit(salt(1), high, Some(key()));
+            for old in [0, high - WINDOW, (high - WINDOW) / 2] {
+                window.commit(salt(1), old, None);
+                assert!(window.is_replayed(&salt(1), high));
+                assert!(window.is_replayed(&salt(1), old));
+                assert!(!window.is_replayed(&salt(1), high - 1));
+                assert!(!window.is_replayed(&salt(1), high - WINDOW + 1));
+            }
+        }
     }
 
     /// INV-04b 回归保护：capacity=0 在首次 commit 时安全忽略而不触发 evict panic。
     #[test]
     fn zero_capacity_window_ignores_commits_without_panic() {
         let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 0);
-        window.commit(salt(1), 1, Some(key()));
-        assert_eq!(window.len(), 0);
+        for (i, seq) in [0, 1, WINDOW, u64::MAX].into_iter().enumerate() {
+            window.commit(salt(i), seq, Some(key()));
+            assert_eq!(window.len(), 0);
+            assert!(window.key(&salt(i)).is_none());
+        }
     }
 
     /// INV-04c 反例：容量逐出在 retention 内抹掉活跃发送方记录，使已见序号可被再次接受。
