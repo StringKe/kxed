@@ -1,6 +1,7 @@
 import {
   DEFAULT_GESTURE_DEDUPE_WINDOW_MS,
   DEFAULT_POINTER_TRIGGERS,
+  type AudioUnlockGesture,
   type GesturePointerTriggers,
   type GestureUnlockEvent,
   type GestureUnlockOptions,
@@ -90,6 +91,7 @@ function shouldTriggerEvent(
   event: GestureUnlockEvent | undefined,
   triggers: Readonly<Required<GesturePointerTriggers>>,
 ): boolean {
+  if (eventType === 'keydown') return event?.repeat !== true
   if (eventType === 'pointerdown' || eventType === 'pointerup') {
     const phase = eventType === 'pointerdown' ? 'down' : 'up'
     if (typeof event?.pointerType === 'string' && event.pointerType.length > 0) {
@@ -102,18 +104,64 @@ function shouldTriggerEvent(
   return true
 }
 
+function appendChangedTouches(target: object[], value: unknown): void {
+  if (!value || typeof value !== 'object') return
+  const touches = (value as { readonly changedTouches?: ArrayLike<unknown> }).changedTouches
+  if (!touches || typeof touches.length !== 'number') return
+  for (let i = 0; i < touches.length; i += 1) {
+    const item = touches[i]
+    if (item && typeof item === 'object') {
+      target.push(item)
+    }
+  }
+}
+
+function extractGestureObjects(gesture: unknown): object[] {
+  if (!gesture || typeof gesture !== 'object') return []
+  const objects: object[] = [gesture]
+  appendChangedTouches(objects, gesture)
+  const nativeEvent = (gesture as { readonly nativeEvent?: unknown }).nativeEvent
+  if (nativeEvent && typeof nativeEvent === 'object' && nativeEvent !== gesture) {
+    objects.push(nativeEvent)
+    appendChangedTouches(objects, nativeEvent)
+  }
+  return objects
+}
+
+function extractGestureMeta(gesture: unknown): { eventType?: string; pointerType?: string } {
+  if (!gesture || typeof gesture !== 'object') return {}
+  const raw = gesture as GestureUnlockEvent
+  const native = raw.nativeEvent && typeof raw.nativeEvent === 'object'
+    ? (raw.nativeEvent as GestureUnlockEvent)
+    : undefined
+  const eventType = typeof native?.type === 'string' && native.type.length > 0
+    ? native.type
+    : typeof raw.type === 'string' && raw.type.length > 0
+      ? raw.type
+      : undefined
+  const pointerType = typeof native?.pointerType === 'string' && native.pointerType.length > 0
+    ? native.pointerType
+    : typeof raw.pointerType === 'string' && raw.pointerType.length > 0
+      ? raw.pointerType
+      : undefined
+  return { eventType, pointerType }
+}
+
 export function makeGestureConfigKey(config: ResolvedGestureConfig): string {
   const { mouse, touch, pen } = config.pointerTriggers
   return `${mouse}:${touch}:${pen}:${config.capture ? 1 : 0}:${config.requireTrusted ? 1 : 0}:${config.dedupeWindowMs}`
 }
 
-/** 对同一次物理手势的冒泡重复与浏览器兼容伴生事件去重，放行后续独立新手势。 */
+/** 对同一次物理手势的冒泡重复、伴生事件与主动解锁共享标识去重，放行后续独立新手势。 */
 export class GestureDeduplicator {
   private readonly handledEvents = new WeakSet<object>()
+  private readonly unlockedObjects = new WeakSet<object>()
+  private activePrimitiveGesture: string | symbol | undefined
   private companion: CompanionGestureState | null = null
 
   reset(): void {
     this.companion = null
+    this.activePrimitiveGesture = undefined
   }
 
   evaluate(
@@ -121,7 +169,18 @@ export class GestureDeduplicator {
     event: GestureUnlockEvent | undefined,
     config: ResolvedGestureConfig,
   ): 'trigger' | 'duplicate' | 'ignore' {
-    if (event && typeof event === 'object' && this.handledEvents.has(event)) {
+    const objects = extractGestureObjects(event)
+    if (this.hasAnyObject(this.handledEvents, objects)) {
+      return 'duplicate'
+    }
+    if (this.hasAnyObject(this.unlockedObjects, objects)) {
+      const now = config.now()
+      const pointerType = typeof event?.pointerType === 'string' ? event.pointerType : undefined
+      this.addAllObjects(this.handledEvents, objects)
+      this.addAllObjects(this.unlockedObjects, objects)
+      if (!this.companion && shouldTriggerEvent(eventType, event, config.pointerTriggers)) {
+        this.recordTriggeredGesture(eventType, pointerType, now)
+      }
       return 'duplicate'
     }
     if (config.requireTrusted && event?.isTrusted !== true) {
@@ -136,18 +195,72 @@ export class GestureDeduplicator {
     }
 
     if (this.consumeCompanion(eventType, pointerType, now, config.dedupeWindowMs)) {
-      this.markHandled(event)
+      this.addAllObjects(this.handledEvents, objects)
+      this.addAllObjects(this.unlockedObjects, objects)
       return 'duplicate'
     }
 
-    this.markHandled(event)
+    this.addAllObjects(this.handledEvents, objects)
     this.recordTriggeredGesture(eventType, pointerType, now)
     return 'trigger'
   }
 
-  private markHandled(event: GestureUnlockEvent | undefined): void {
-    if (event && typeof event === 'object') {
-      this.handledEvents.add(event)
+  isDuplicateUnlockGesture(
+    gesture: AudioUnlockGesture | undefined,
+    now: number,
+    dedupeWindowMs: number,
+  ): boolean {
+    if (gesture === undefined || gesture === null) return false
+    if (typeof gesture === 'string' || typeof gesture === 'symbol') {
+      return this.activePrimitiveGesture === gesture
+    }
+    const objects = extractGestureObjects(gesture)
+    if (this.hasAnyObject(this.unlockedObjects, objects)) {
+      this.addAllObjects(this.unlockedObjects, objects)
+      return true
+    }
+    const { eventType, pointerType } = extractGestureMeta(gesture)
+    if (eventType && this.consumeCompanion(eventType, pointerType, now, dedupeWindowMs)) {
+      this.addAllObjects(this.handledEvents, objects)
+      this.addAllObjects(this.unlockedObjects, objects)
+      return true
+    }
+    return false
+  }
+
+  recordUnlockedGesture(gesture: AudioUnlockGesture | undefined, now: number): void {
+    if (gesture === undefined || gesture === null) {
+      this.activePrimitiveGesture = undefined
+      return
+    }
+    if (typeof gesture === 'string' || typeof gesture === 'symbol') {
+      this.activePrimitiveGesture = gesture
+      this.companion = null
+      return
+    }
+    this.activePrimitiveGesture = undefined
+    const objects = extractGestureObjects(gesture)
+    const alreadyHandledByManaged = this.hasAnyObject(this.handledEvents, objects)
+    this.addAllObjects(this.unlockedObjects, objects)
+    if (alreadyHandledByManaged) return
+    const { eventType, pointerType } = extractGestureMeta(gesture)
+    if (eventType) {
+      this.recordTriggeredGesture(eventType, pointerType, now)
+    } else {
+      this.companion = null
+    }
+  }
+
+  private hasAnyObject(set: WeakSet<object>, objects: readonly object[]): boolean {
+    for (const item of objects) {
+      if (set.has(item)) return true
+    }
+    return false
+  }
+
+  private addAllObjects(set: WeakSet<object>, objects: readonly object[]): void {
+    for (const item of objects) {
+      set.add(item)
     }
   }
 

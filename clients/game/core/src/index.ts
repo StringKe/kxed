@@ -17,6 +17,7 @@ export {
   type AudioPlayRequest,
   type AudioStoreState,
   type AudioTrack,
+  type AudioUnlockGesture,
   type AudioUnlockOptions,
   type AudioUnlockState,
   type GestureListenerOptions,

@@ -21,7 +21,7 @@ import {
 export { DEFAULT_POINTER_TRIGGERS } from './audio_types.js'
 export type {
   AudioBackendAdapter, AudioControllerOptions, AudioPlayRequest, AudioStoreState,
-  AudioTrack, AudioUnlockOptions, AudioUnlockState, GestureListenerOptions,
+  AudioTrack, AudioUnlockGesture, AudioUnlockOptions, AudioUnlockState, GestureListenerOptions,
   GesturePointerTriggers, GestureUnlockEvent, GestureUnlockOptions, GestureUnlockTarget,
   PlayOptions, PointerTriggerTiming, TrackState,
 } from './audio_types.js'
@@ -128,10 +128,13 @@ export class AudioController {
       this.setUnlockState('locked')
     }
     if (this.unlockPromise) {
-      const canRestart = Boolean(options?.restartIfPending) && this.backend?.isUnlocked?.() !== true
+      const canRestart = Boolean(options?.restartIfPending)
+        && this.backend?.isUnlocked?.() !== true
+        && !this.gestureRegistry.isDuplicateUnlockGesture(options?.gesture)
       if (!canRestart) return this.unlockPromise
     }
 
+    this.gestureRegistry.recordUnlockedGesture(options?.gesture)
     this.resumeEpoch += 1
     const epoch = ++this.unlockEpoch
     this.unlockPromise = null
@@ -186,9 +189,9 @@ export class AudioController {
     if (!host) return () => {}
     return this.gestureRegistry.bind(
       host,
-      () => {
+      (event) => {
         if (this.disposed) return
-        void this.unlock({ restartIfPending: true })
+        void this.unlock(event ? { restartIfPending: true, gesture: event } : { restartIfPending: true })
       },
       this.snapshot.unlockState !== 'unlocked',
       options,

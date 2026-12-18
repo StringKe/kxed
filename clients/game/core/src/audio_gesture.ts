@@ -3,8 +3,14 @@ import {
   makeGestureConfigKey,
   normalizeGestureUnlockConfig,
   resolveGestureEvents,
+  type ResolvedGestureConfig,
 } from './audio_gesture_dedupe.js'
-import type { GestureUnlockEvent, GestureUnlockOptions, GestureUnlockTarget } from './audio_types.js'
+import type {
+  AudioUnlockGesture,
+  GestureUnlockEvent,
+  GestureUnlockOptions,
+  GestureUnlockTarget,
+} from './audio_types.js'
 
 interface ManagedGestureBinding {
   readonly target: GestureUnlockTarget
@@ -19,18 +25,21 @@ export class GestureUnlockRegistry {
   private readonly targetBindings = new Map<GestureUnlockTarget, Map<string, ManagedGestureBinding>>()
   private readonly deduplicator = new GestureDeduplicator()
   private readonly defaultOptions?: GestureUnlockOptions
+  private activeConfig: ResolvedGestureConfig
 
   constructor(defaultOptions?: GestureUnlockOptions) {
     this.defaultOptions = defaultOptions
+    this.activeConfig = normalizeGestureUnlockConfig(defaultOptions)
   }
 
   bind(
     target: GestureUnlockTarget,
-    onGesture: () => void,
+    onGesture: (event?: GestureUnlockEvent) => void,
     attachNow: boolean,
     options?: GestureUnlockOptions,
   ): () => void {
     const config = normalizeGestureUnlockConfig(this.defaultOptions, options)
+    this.activeConfig = config
     const key = makeGestureConfigKey(config)
     let byKey = this.targetBindings.get(target)
     if (!byKey) {
@@ -45,7 +54,7 @@ export class GestureUnlockRegistry {
         eventName,
         (event?: GestureUnlockEvent) => {
           if (this.deduplicator.evaluate(eventName, event, config) === 'trigger') {
-            onGesture()
+            onGesture(event)
           }
         },
       ] as const)
@@ -97,6 +106,18 @@ export class GestureUnlockRegistry {
         this.detachEntry(entry)
       }
     }
+  }
+
+  isDuplicateUnlockGesture(gesture: AudioUnlockGesture | undefined): boolean {
+    return this.deduplicator.isDuplicateUnlockGesture(
+      gesture,
+      this.activeConfig.now(),
+      this.activeConfig.dedupeWindowMs,
+    )
+  }
+
+  recordUnlockedGesture(gesture: AudioUnlockGesture | undefined): void {
+    this.deduplicator.recordUnlockedGesture(gesture, this.activeConfig.now())
   }
 
   resetDeduplication(): void {

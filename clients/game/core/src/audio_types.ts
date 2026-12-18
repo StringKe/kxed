@@ -28,9 +28,14 @@ export interface GestureUnlockOptions {
   now?: () => number
 }
 
+/** 可用于托管手势监听与主动 `unlock()` 共享同手势去重的原生事件、`Touch` 或自定义标识。 */
+export type AudioUnlockGesture = GestureUnlockEvent | object | string | symbol
+
 export interface AudioUnlockOptions {
   /** 处于 `unlocking` 且后端仍未 running 时放弃旧尝试并重新发起，默认 `false`。 */
   restartIfPending?: boolean
+  /** 触发本次解锁的原生事件（含 `Touch`、`TouchEvent`、`PointerEvent`、`KeyboardEvent` 或带 `nativeEvent` 的包装事件）或手势标识；与托管监听共享去重。 */
+  gesture?: AudioUnlockGesture | undefined
 }
 
 export interface TrackState {
@@ -89,6 +94,9 @@ export interface GestureUnlockEvent {
   readonly type?: string
   readonly pointerType?: string
   readonly isTrusted?: boolean
+  readonly repeat?: boolean
+  readonly changedTouches?: ArrayLike<object>
+  readonly nativeEvent?: object
 }
 
 export interface GestureListenerOptions {
