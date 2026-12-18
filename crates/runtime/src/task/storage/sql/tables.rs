@@ -78,16 +78,41 @@ impl TaskTables {
         Ok(tables)
     }
 
-    /// 校验 6 张表名均满足 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
-    pub fn validate(&self) -> Result<(), TaskStoreError> {
-        let all = [
+    fn names(&self) -> [&str; 6] {
+        [
             self.records.as_str(),
             self.cron_schedules.as_str(),
             self.cron_occurrences.as_str(),
             self.graphs.as_str(),
             self.graph_children.as_str(),
             self.control.as_str(),
-        ];
+        ]
+    }
+
+    pub(super) fn folded_names(&self, backend: sea_orm::DbBackend) -> Option<Self> {
+        if backend != sea_orm::DbBackend::Postgres
+            || !self
+                .names()
+                .iter()
+                .any(|name| name.bytes().any(|b| b.is_ascii_uppercase()))
+        {
+            return None;
+        }
+        let [records, cron_schedules, cron_occurrences, graphs, graph_children, control] =
+            self.names().map(str::to_ascii_lowercase);
+        Some(Self {
+            records,
+            cron_schedules,
+            cron_occurrences,
+            graphs,
+            graph_children,
+            control,
+        })
+    }
+
+    /// 校验 6 张表名均满足 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        let all = self.names();
         for name in all {
             if !is_valid_sql_ident(name) {
                 return Err(TaskStoreError::InvalidConfig(TABLE_IDENT_RULE));

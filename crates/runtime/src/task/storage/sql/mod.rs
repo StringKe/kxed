@@ -57,6 +57,7 @@ pub struct SqlTaskStore {
     database: DatabaseConnection,
     namespace: String,
     tables: Arc<TaskTables>,
+    configured_tables: Option<Arc<TaskTables>>,
     driver: Arc<dyn driver::Driver>,
     audit: audit::Audit,
     settled_prefixes: graph::frontier::SettledPrefixes,
@@ -104,6 +105,7 @@ impl SqlTaskStore {
             database,
             namespace,
             tables: Arc::new(TaskTables::default()),
+            configured_tables: None,
             driver,
             audit,
             settled_prefixes: Default::default(),
@@ -119,15 +121,19 @@ impl SqlTaskStore {
         })
     }
 
-    /// 返回当前存储使用的 6 张 SQL 表名配置。
+    /// 返回 6 张表的原始配置。PostgreSQL 按未加引号的建表语句将实际表名折为小写。
     pub fn tables(&self) -> &TaskTables {
-        &self.tables
+        self.configured_tables.as_deref().unwrap_or(&self.tables)
     }
 
     /// 逐表覆写 SQL 任务存储使用的 6 张表名。
     pub fn with_tables(mut self, tables: TaskTables) -> Result<Self, TaskStoreError> {
         tables.validate()?;
-        self.tables = Arc::new(tables);
+        let folded = tables.folded_names(self.database.get_database_backend());
+        (self.tables, self.configured_tables) = match folded {
+            Some(names) => (Arc::new(names), Some(Arc::new(tables))),
+            None => (Arc::new(tables), None),
+        };
         self.identity = Default::default();
         Ok(self)
     }
@@ -153,6 +159,8 @@ impl SqlTaskStore {
     ) -> Result<(), TaskStoreError> {
         tables.validate()?;
         let driver = driver::detect(database, driver::pool_size(database)).await?;
+        let folded = tables.folded_names(database.get_database_backend());
+        let tables = folded.as_ref().unwrap_or(tables);
         schema::initialize(database, driver.as_ref(), actor_id, tables).await?;
         control::schema::ensure(database, driver.as_ref(), tables).await
     }

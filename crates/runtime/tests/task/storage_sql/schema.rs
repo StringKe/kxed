@@ -15,19 +15,28 @@ async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
     admin.close().await.unwrap();
     let database = connect(&temp.url).await;
     let backend = database.get_database_backend();
-    for prefix in ["kxed", "tenant_b"] {
+    for prefix in ["kxed", "Tenant_B"] {
         let config = SqlTaskStoreConfig::default()
             .with_url(temp.url.clone())
             .with_table_prefix(prefix)
             .unwrap();
-        SqlTaskStore::connect(&config)
+        let store = SqlTaskStore::connect(&config)
             .await
-            .unwrap()
-            .close()
+            .unwrap_or_else(|err| panic!("{prefix}: {err:?}"));
+        assert_eq!(store.tables(), &config.tables);
+        let task = admission();
+        assert_eq!(store.admit(task.clone()).await.unwrap(), task.id);
+        store.close().await.unwrap();
+        SqlTaskStore::migrate_with_tables(&database, config.actor_id, &config.tables)
             .await
             .unwrap();
+        let physical = if backend == DbBackend::Postgres {
+            prefix.to_ascii_lowercase()
+        } else {
+            prefix.to_owned()
+        };
         for (table, suffix) in [("task_records", "lease"), ("cron_schedules", "declared")] {
-            let table = format!("{prefix}_{table}");
+            let table = format!("{physical}_{table}");
             let name = format!("{table}_{suffix}");
             let (drop_index, lookup) = match backend {
                 DbBackend::Postgres => (
@@ -48,11 +57,10 @@ async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
                 SqlTaskStore::connect(&config)
             );
             for result in [a, b] {
-                result
-                    .unwrap_or_else(|err| panic!("{name}: {err:?}"))
-                    .close()
-                    .await
-                    .unwrap();
+                let store = result.unwrap_or_else(|err| panic!("{name}: {err:?}"));
+                let restored = store.get(task.id).await.unwrap().unwrap();
+                assert_eq!(restored.admission.input, task.input);
+                store.close().await.unwrap();
             }
             assert!(probe().await.unwrap().is_some(), "{name}");
         }

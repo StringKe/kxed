@@ -152,6 +152,8 @@ SQLite 内存库只在进程内生效。默认缓存设置下，`sqlite:events?m
 - 定时任务表为 `kxed_cron_schedules`、`kxed_cron_occurrences`。
 - 任务图表为 `kxed_task_graphs`、`kxed_task_graph_children`。
 
+用 `with_table_prefix` 或 `with_tables` 自定义表名时，`SqlTaskStore::tables()` 保留配置中的大小写。PostgreSQL 按建表语句的规则将未加引号的名称转为小写。例如前缀 `Tenant_B` 对应 `tenant_b_task_records`。读写和索引补建都使用同一张表。
+
 due、死信、租约、幂等、保留和部分格式索引均以 `namespace` 开头。缺失索引按数据库在线补建。识别到 `-TiDB-` 时自动切换到悲观锁和 `NOWAIT`。
 
 | 数据库 | 索引补建方式 | 对线上并发写入的影响 |
