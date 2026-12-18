@@ -118,6 +118,62 @@ fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
     }
 }
 
+#[test]
+fn searchable_filter_clear_follows_cardinality_in_live_and_draft_modes() {
+    use crate::sdui::render_to_string;
+    use crate::sdui::table::TableQuery;
+
+    let state = json!({});
+    let errors = BTreeMap::new();
+    let viewer = crate::sdui::Viewer::anonymous();
+    for key in ["status", "stage"] {
+        for value in ["open", "closed"] {
+            for drafting in [true, false] {
+                for (multiple, required) in [(false, false), (false, true), (true, false)] {
+                    let ctx = ClosureCtx::for_render(
+                        &errors,
+                        &state,
+                        &viewer,
+                        crate::sdui::RenderOperation::Direct,
+                        false,
+                    );
+                    let mut filter = SelectFilter::make(key).searchable().options([
+                        FilterOption::new("open", "Open"),
+                        FilterOption::new("closed", "Closed"),
+                    ]);
+                    if multiple {
+                        filter = filter.multiple();
+                    }
+                    if required {
+                        filter = filter.without_empty();
+                    }
+                    let initial = if multiple {
+                        json!([value])
+                    } else {
+                        json!(value)
+                    };
+                    let table_state = TableState::new("items", MemoryRecords::new([]))
+                        .with_defaults(TableQuery::new().with_filter(key, initial));
+                    let mut prepared = PreparedFilter::new(&table_state, ctx, vec![key.to_owned()]);
+                    let target = if drafting {
+                        prepared = prepared.drafting();
+                        table_state.draft_path(key)
+                    } else {
+                        table_state.filter_path(key)
+                    };
+                    let html = render_to_string(|sink| filter.control(&prepared, sink));
+                    assert!(html.contains(&target), "{html}");
+                    assert_eq!(
+                        html.contains("kxed-select-clear"),
+                        !required && !multiple,
+                        "{key} draft={drafting} required={required} multiple={multiple}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn render_checklist(key: &str, count: usize, mask: usize) -> String {
     use crate::sdui::render_to_string;
     use crate::sdui::table::TableQuery;

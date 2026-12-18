@@ -74,6 +74,27 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
+    fn panel_clock_preserves_the_instant_across_iana_aliases() {
+        for base in [1_768_478_400, 1_784_116_800] {
+            for hour in 0..24 {
+                let at = UNIX_EPOCH + Duration::from_secs(base + hour * 3600);
+                for (alias, zone) in [
+                    ("US/Eastern", "America/New_York"),
+                    ("US/Pacific", "America/Los_Angeles"),
+                    ("Canada/Eastern", "America/Toronto"),
+                    ("Asia/Calcutta", "Asia/Kolkata"),
+                    ("Asia/Katmandu", "Asia/Kathmandu"),
+                ] {
+                    let want = format_clock_hm_for_tz(at, zone);
+                    let got = format_clock_hm_for_tz(at, alias);
+                    assert_ne!(want, format_clock_hm_for_tz(at, "UTC"));
+                    assert_eq!(got, want, "{at:?}, {alias} vs {zone}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn clock_formats_with_iana_offset_and_dst() {
         // 2026-01-15 12:00:00 UTC（北半球冬季标准时）
         let winter = UNIX_EPOCH + Duration::from_secs(1_768_478_400);

@@ -177,3 +177,40 @@ impl TableState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_source_filters_follow_the_highlight_after_tab_set_changes() {
+        use crate::sdui::table::{MemoryRecords, TableTab};
+        use serde_json::json;
+
+        for fallback in ["ready", "pending"] {
+            let tabs = FilterTabs::make([
+                TableTab::make("ready", "Ready").filter("status", json!("ready")),
+                TableTab::make("pending", "Pending").filter("status", json!("pending")),
+                TableTab::make("all", "All"),
+            ])
+            .default_tab(fallback);
+            for requested in [
+                None,
+                Some("ready"),
+                Some("pending"),
+                Some("all"),
+                Some("gone"),
+                Some("old"),
+            ] {
+                let mut state = TableState::new("orders", MemoryRecords::new([]));
+                state.declare_tabs(&tabs);
+                state.query.set_tab(requested.map(str::to_owned));
+                let active = tabs.active(requested).expect("visible tab").key();
+                let query = state.source_query();
+                let want = (active != "all").then_some(active);
+                let got = query.filter("status").and_then(serde_json::Value::as_str);
+                assert_eq!(got, want, "{fallback}, {requested:?}");
+            }
+        }
+    }
+}

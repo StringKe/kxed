@@ -261,3 +261,43 @@ pub fn viewer_authorizer(
 ) -> Closure<bool> {
     Closure::new(move |ctx| authorize(ctx.viewer()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_positions_keep_danger_visible_and_respect_explicit_variants() {
+        use crate::sdui::PositionDefault;
+
+        for (position, expected, danger) in [
+            (
+                PositionDefault::PAGE_HEADER,
+                Variant::Default,
+                Variant::Outline,
+            ),
+            (PositionDefault::TABLE_ROW, Variant::Subtle, Variant::Subtle),
+        ] {
+            let ctx = ClosureCtx::empty().at_position(position);
+            for (color, implicit) in [
+                (Color::Danger, danger),
+                (Color::Primary, expected),
+                (Color::Warning, expected),
+            ] {
+                for explicit in [
+                    None,
+                    Some(Variant::Filled),
+                    Some(Variant::Default),
+                    Some(Variant::Light),
+                ] {
+                    let mut chrome = ActionChrome::new("Delete");
+                    chrome.color = Closure::value(color);
+                    chrome.variant = Closure::value(explicit);
+                    let got = chrome.resolved_variant(&ctx);
+                    let want = explicit.unwrap_or(implicit);
+                    assert_eq!(got, want, "{position:?} {color:?} {explicit:?}");
+                }
+            }
+        }
+    }
+}

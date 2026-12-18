@@ -204,3 +204,38 @@ fn resolve_mode(
     }
     Some(BoundRowAction::direct(method, arguments))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_action_confirmation_preserves_explicit_prompts_with_or_without_toggle() {
+        for toggle in [false, true] {
+            for prompt in ["Continue?", "确认操作", "Switch & save"] {
+                for color in [Color::Primary, Color::Danger, Color::Warning] {
+                    let mut action = ResourceAction::new("enable", ActionScope::Record);
+                    if toggle {
+                        action = action.toggle("enabled");
+                    }
+                    let ctx = ClosureCtx::empty();
+                    let resolve = |action: &ResourceAction| {
+                        resolve_mode(action, "enable".into(), "key".into(), vec![], &ctx)
+                            .expect("row action")
+                    };
+                    assert!(matches!(resolve(&action), BoundRowAction::Direct { .. }));
+                    let action = action.popconfirm(prompt).confirm_color(color);
+                    let got = match resolve(&action) {
+                        BoundRowAction::Popconfirm {
+                            title,
+                            confirm_color,
+                            ..
+                        } => Some((title, confirm_color)),
+                        _ => None,
+                    };
+                    assert_eq!(got, Some((prompt.to_owned(), color)), "toggle={toggle}");
+                }
+            }
+        }
+    }
+}

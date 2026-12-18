@@ -33,6 +33,86 @@ fn resolved_options_deduplicates_by_value_preserving_order_and_latest_label() {
     );
 }
 
+#[cfg(feature = "fly")]
+#[test]
+fn indexed_select_options_resolve_the_template_but_preserve_exact_overrides() {
+    use crate::sdui::fields::select::async_options::{loaded, ASYNC_OPTIONS_KEY};
+    use crate::sdui::{RenderOperation, Viewer};
+    use std::collections::BTreeMap;
+
+    let state = json!({
+        (ASYNC_OPTIONS_KEY): {
+            "items.*.color": [{"value":"default","label":"Default"}],
+            "items.1.color": [{"value":"special","label":"Special"}],
+            "tags.*": [{"value":"tag","label":"Tag"}],
+            "groups.*.items.*.color": [{"value":"nested","label":"Nested"}],
+            "other": [{"value":"plain","label":"Plain"}]
+        }
+    });
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let root = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    for index in [0, 1, 2, 9, 10, 37] {
+        let scope = format!("items.{index}");
+        for ctx in [root, root.for_scope(&scope)] {
+            let exact = if index == 1 { "special" } else { "default" };
+            for (path, expected) in [
+                (format!("items.{index}.color"), Some(exact)),
+                (format!("tags.{index}"), Some("tag")),
+                (format!("groups.{index}.items.2.color"), Some("nested")),
+                (format!("items.x{index}.color"), None),
+                (format!("items.{index}.missing"), None),
+                ("other".to_owned(), Some("plain")),
+            ] {
+                let got: Vec<_> = loaded(&path, &ctx)
+                    .into_iter()
+                    .map(|option| option.value.get(&ctx))
+                    .collect();
+                let want: Vec<_> = expected.into_iter().map(str::to_owned).collect();
+                assert_eq!(got, want, "{path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn dynamic_and_static_choice_order_is_first_seen_and_label_is_last_seen() {
+    let ctx = ClosureCtx::empty();
+    for a in ["x", "y", "z"] {
+        for b in ["x", "y", "z"] {
+            for c in ["x", "y", "z"] {
+                for split in 0..=3 {
+                    let keys = [a, b, c];
+                    let options: Vec<_> = keys
+                        .iter()
+                        .enumerate()
+                        .map(|(i, key)| SelectOption::new(*key, format!("label-{i}")))
+                        .collect();
+                    let dynamic = options[split..].to_vec();
+                    let select = Select::make("choice")
+                        .options(options[..split].iter().cloned())
+                        .options_with(move |_: &ClosureCtx<'_>| dynamic.clone());
+                    let got: Vec<_> = select
+                        .resolved_options("choice", &ctx)
+                        .into_iter()
+                        .map(|option| (option.value.get(&ctx), option.label.get(&ctx)))
+                        .collect();
+                    let want: Vec<_> = keys
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, key)| !keys[..*index].contains(key))
+                        .map(|(_, key)| {
+                            let last = keys.iter().rposition(|other| other == key).unwrap();
+                            (key.to_string(), format!("label-{last}"))
+                        })
+                        .collect();
+                    assert_eq!(got, want, "{keys:?} split={split}");
+                }
+            }
+        }
+    }
+}
+
 /// 色点与图标出现在面板选项里，选中后触发键沿用同一个前缀；没声明前缀的选项不多出包裹元素。
 #[test]
 fn option_lead_renders_in_panel_and_trigger() {
