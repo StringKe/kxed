@@ -4,7 +4,7 @@ use super::{runtime, Demo};
 use crate::admin::VARIANTS;
 
 /// 每个 Panel 下要打开的页面：仪表盘、列表、新建、详情、编辑、自定义页、结果页、异常页与组件演示。
-const PAGES: [&str; 30] = [
+const PAGES: [&str; 31] = [
     "",
     "/analysis",
     "/products",
@@ -29,6 +29,7 @@ const PAGES: [&str; 30] = [
     "/coupons",
     "/coupons/create",
     "/settings",
+    "/market-rules",
     "/exceptions/403",
     "/exceptions/404",
     "/exceptions/500",
@@ -100,6 +101,46 @@ fn customer_and_stocktake_pages_show_distinct_records() {
             assert!(!first.is_empty() && !second.is_empty(), "{path}");
             assert!(first.is_disjoint(&second), "{path}");
         }
+        demo.shutdown().await;
+    });
+}
+
+#[test]
+fn market_rules_page_tabs_and_tabbed_coupon_form_render_expected_structure() {
+    runtime().block_on(async {
+        let demo = Demo::start().await;
+        let client = demo.signed_in().await;
+
+        let cn = client.get("/admin/market-rules").await;
+        cn.assert_status(200);
+        let cn_html = cn.text();
+        assert!(
+            cn_html.contains("data-kxed-page-tabs=\"market\""),
+            "{cn_html}"
+        );
+        assert!(cn_html.contains("华东中心仓"), "{cn_html}");
+        assert!(cn_html.contains("立即刷新预览"), "{cn_html}");
+        assert!(cn_html.contains("保存规则"), "{cn_html}");
+        assert!(cn_html.contains("第 1 批"), "{cn_html}");
+
+        let sea = client.get("/admin/market-rules?market=sea").await;
+        sea.assert_status(200);
+        let sea_html = sea.text();
+        assert!(sea_html.contains("新加坡集运仓"), "{sea_html}");
+        assert!(sea_html.contains("8.0%"), "{sea_html}");
+
+        let coupon = client.get("/admin/coupons/create").await;
+        coupon.assert_status(200);
+        let coupon_html = coupon.text();
+        assert!(
+            coupon_html.contains("class=\"kxed-tabs\" data-kxed-surface=\"auto\""),
+            "{coupon_html}"
+        );
+        assert!(
+            coupon_html.contains("class=\"kxed-section\" data-kxed-surface=\"auto\""),
+            "{coupon_html}"
+        );
+
         demo.shutdown().await;
     });
 }

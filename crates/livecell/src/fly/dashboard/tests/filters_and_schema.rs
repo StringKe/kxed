@@ -1,15 +1,11 @@
 use super::{settled, Open, Panel};
 use crate::fly::dashboard::{
-    DashboardContract, DashboardFilters, DashboardWidget, DashboardWidgets, PageSchema,
-    TableWidget, TableWidgetColumn, WidgetData, ACTION_FILTER_APPLY, ACTION_FILTER_RESET,
+    DashboardContract, DashboardFilters, DashboardWidget, DashboardWidgets, TableWidget,
+    TableWidgetColumn, WidgetData, ACTION_FILTER_APPLY, ACTION_FILTER_RESET,
 };
 use crate::fly::ResourceError;
 use crate::sdui::panel::{HelpAction, HelpCallout, HelpVideo};
-use crate::sdui::{
-    Alert, ChartKind, ChartSeries, ChartWidget, LivecellRuntime, PageLanguage, Schema, Stat,
-    StatWidget, Tab, Tabs, TextInput, Viewer,
-};
-use serde::Serialize;
+use crate::sdui::{LivecellRuntime, PageLanguage, Schema, Stat, StatWidget, TextInput, Viewer};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -209,95 +205,4 @@ async fn dashboard_filter_select_options_async_are_loaded_on_mount() {
         .expect("mount report");
     let html = settled(&mut page).await;
     assert!(html.contains("Target One"), "{html}");
-}
-
-#[derive(Serialize)]
-struct RegionRow {
-    region: &'static str,
-    orders: u32,
-}
-
-#[tokio::test]
-async fn page_schema_composes_stat_chart_table_form_tabs_alert_without_boilerplate() {
-    let runtime = LivecellRuntime::default();
-    let submitted = Arc::new(AtomicUsize::new(0));
-    let submitted_clone = submitted.clone();
-
-    Panel::new("admin", "/admin", Arc::new(Open(AtomicBool::new(true))))
-        .page_schema("/workbench", "Workbench", move || {
-            let submitted = submitted_clone.clone();
-            PageSchema::make("Operations Workbench")
-                .subheading("All-in-one declarative grid page")
-                .help_action(
-                    HelpAction::make("Workbench Guide")
-                        .callout(HelpCallout::make("Quickstart", "Combine any blocks.")),
-                )
-                .alert(Alert::info("Maintenance window scheduled at 02:00 UTC."))
-                .stat(Stat::number("Active Users", 1280.0))
-                .span(4)
-                .chart(
-                    ChartWidget::make(ChartKind::Line)
-                        .heading("Hourly Throughput")
-                        .labels(["00:00", "01:00"])
-                        .series(ChartSeries::new("RPS", [120.0, 185.0])),
-                )
-                .span(8)
-                .table(
-                    TableWidget::make("Region Breakdown")
-                        .column("region", "Region")
-                        .column("orders", "Orders")
-                        .records([
-                            RegionRow {
-                                region: "APAC",
-                                orders: 640,
-                            },
-                            RegionRow {
-                                region: "EMEA",
-                                orders: 410,
-                            },
-                        ]),
-                )
-                .form_with_action(
-                    Schema::new().component(TextInput::make("note").label("Shift Note")),
-                    "Save Note",
-                    "save_note",
-                )
-                .tabs(Tabs::make("sections").tabs([
-                    Tab::make("Overview").schema(Schema::new()),
-                    Tab::make("History").schema(Schema::new()),
-                ]))
-                .on_event(move |event, _store| {
-                    let submitted = submitted.clone();
-                    async move {
-                        if event.target == "save_note" {
-                            submitted.fetch_add(1, Ordering::SeqCst);
-                        }
-                        Ok(())
-                    }
-                })
-        })
-        .register(&runtime)
-        .expect("register page_schema");
-
-    let mut page = runtime
-        .test("/admin/workbench", Viewer::authenticated("alice"))
-        .await
-        .expect("mount workbench");
-
-    let html = page.html().to_owned();
-    assert!(html.contains("data-kxed-page-schema=\"true\""), "{html}");
-    assert!(html.contains("Operations Workbench"), "{html}");
-    assert!(html.contains("Workbench Guide"), "{html}");
-    assert!(html.contains("Maintenance window scheduled"), "{html}");
-    assert!(html.contains("Active Users"), "{html}");
-    assert!(html.contains("Hourly Throughput"), "{html}");
-    assert!(html.contains("APAC"), "{html}");
-    assert!(html.contains("EMEA"), "{html}");
-    assert!(html.contains("Save Note"), "{html}");
-    assert!(html.contains("Overview"), "{html}");
-
-    page.call("save_note", vec![])
-        .await
-        .expect("trigger page_schema event");
-    assert_eq!(submitted.load(Ordering::SeqCst), 1);
 }

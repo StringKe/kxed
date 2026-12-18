@@ -33,6 +33,7 @@ fly-form-limit = यह सबमिशन सर्वर द्वारा �
 
 fly-created = { $resource } बनाया गया
 fly-saved = { $resource } सहेजा गया
+fly-changes-saved = परिवर्तन सहेजे गए
 fly-saved-reload-failed = बदलाव सहेजे गए, लेकिन अपडेट किया गया रिकॉर्ड लोड नहीं हो सका। दोबारा सहेजने से पहले रीलोड करें।
 fly-reload-record = रिकॉर्ड रीलोड करें
 fly-deleted = { $resource } हटाया गया

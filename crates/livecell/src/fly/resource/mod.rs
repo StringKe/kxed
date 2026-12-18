@@ -1,12 +1,12 @@
 mod access;
 mod access_slot;
 pub(crate) mod action_slot;
-mod actions;
+pub(crate) mod actions;
 mod contract;
 mod denied;
 mod embedded_relations;
 mod error;
-mod feedback;
+pub(crate) mod feedback;
 mod form_data;
 pub(crate) mod hook_bridge;
 mod operation;

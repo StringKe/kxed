@@ -4,6 +4,7 @@
 use super::access::record_decision_timeout;
 use super::{routes, IntoLabel, Label, Panel, Shared, Visibility};
 use crate::fly::dashboard::DashboardContract;
+use crate::fly::pages::PageContract;
 use crate::fly::{ResourceContract, ResourceRoutes};
 use crate::sdui::panel::{NavigationItem, SubNavigation, SubNavigationPosition};
 use crate::sdui::{IntoIcon, Language, LiveComponent, Viewer};
@@ -138,14 +139,26 @@ impl Cluster {
         self
     }
 
-    pub fn page_schema<F>(mut self, path: impl AsRef<str>, label: impl IntoLabel, build: F) -> Self
+    /// 按 [`PageContract::route`] 在本 Cluster 下注册自定义 Fly 页面。
+    pub fn fly_page<P, F>(mut self, factory: F) -> Self
     where
-        F: Fn() -> crate::fly::dashboard::PageSchema + Send + Sync + 'static,
+        P: PageContract,
+        F: Fn() -> P + Send + Sync + 'static,
+    {
+        self.actions
+            .push(Box::new(move |panel| panel.fly_page(factory)));
+        self
+    }
+
+    /// 在本 Cluster 下以显式相对路径注册 [`PageContract`]。
+    pub fn fly_page_at<P, F>(mut self, path: impl AsRef<str>, factory: F) -> Self
+    where
+        P: PageContract,
+        F: Fn() -> P + Send + Sync + 'static,
     {
         let path = path.as_ref().to_owned();
-        let label = label.into_label();
         self.actions
-            .push(Box::new(move |panel| panel.page_schema(path, label, build)));
+            .push(Box::new(move |panel| panel.fly_page_at(path, factory)));
         self
     }
 

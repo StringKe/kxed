@@ -20,14 +20,14 @@ pub(crate) struct ActionState {
     pub(super) row_inline_limit: usize,
 }
 
-pub(super) fn method_for_namespace(namespace: Option<&str>, action: &str) -> String {
+pub(crate) fn method_for_namespace(namespace: Option<&str>, action: &str) -> String {
     match namespace {
         Some(ns) if !ns.is_empty() => format!("fly_action:{ns}:{action}"),
         _ => format!("$resource.action.{action}"),
     }
 }
 
-pub(super) fn action_key_for_namespace(
+pub(crate) fn action_key_for_namespace(
     namespace: Option<&str>,
     action: &str,
     record: Option<&str>,

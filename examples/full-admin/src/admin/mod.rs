@@ -9,6 +9,7 @@ mod customers;
 mod exceptions;
 mod icons;
 mod layout_switch;
+mod market_rules;
 mod orders;
 pub(crate) mod page;
 mod place;
@@ -86,7 +87,8 @@ fn label(text: &'static str, icon: &'static str) -> Label {
 
 fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -> Panel {
     let ctx = page::PageCtx::new(shop.clone(), members.clone(), variant.base);
-    let (workbench, analysis, place, settings, quick) = (
+    let (workbench, analysis, place, settings, market_rules, quick) = (
+        ctx.clone(),
         ctx.clone(),
         ctx.clone(),
         ctx.clone(),
@@ -151,6 +153,7 @@ fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -
                     move || settings::Settings::new(settings.clone()),
                 )
                 .skeleton(RouteSkeleton::TabbedForm)
+                .fly_page(move || market_rules::MarketRules::new(market_rules.clone()))
         })
         .group(label("异常页", "alert"), |panel| {
             let base = variant.base;

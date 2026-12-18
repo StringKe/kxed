@@ -113,7 +113,7 @@ impl Panel {
         self
     }
 
-    /// 为刚注册的页面（`page`、`authorized_page`、`hidden_page`、`dashboard`、`page_schema`、`resource`、`relation` 或 `cluster`）
+    /// 为刚注册的页面（`page`、`authorized_page`、`hidden_page`、`fly_page`、`dashboard`、`resource`、`relation` 或 `cluster`）
     /// 开启事件拒权清空：内页事件返回 `LiveError::forbidden` 时清空内页、展示 `ResultView::forbidden`，同时保留拒绝回执。
     pub fn clear_on_forbidden_event(mut self) -> Self {
         let Some(start) = self.last_entry_start else {

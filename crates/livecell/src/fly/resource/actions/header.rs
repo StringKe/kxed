@@ -61,61 +61,14 @@ impl ActionState {
             eval_ctx = eval_ctx.with_record(value);
         }
         let actions = self.page_actions(record, &eval_ctx, projection.clone(), toolbar);
-        let empty = ClosureCtx::empty();
-        let (pinned, actions): (Vec<_>, Vec<_>) =
-            actions.into_iter().partition(|(in_menu, _)| *in_menu);
-        let (pinned_normal, pinned_danger): (Vec<HeaderControl>, Vec<HeaderControl>) = pinned
-            .into_iter()
-            .map(|(_, control)| control)
-            .partition(|control| !control.is_danger(&empty));
-        let has_pinned = !pinned_normal.is_empty() || !pinned_danger.is_empty();
-        let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
-            .into_iter()
-            .map(|(_, control)| control)
-            .partition(|control| !control.is_danger(&empty));
-        let primary = header.primary.map(Link::button);
-        let toggle = header.toggle.map(Link::button);
-        let count = normal_actions.len()
-            + danger_actions.len()
-            + usize::from(primary.is_some())
-            + usize::from(toggle.is_some());
-        let mut nodes: Vec<SchemaNode> = Vec::new();
-        // `in_more_menu` 的动作与内置删除总在「More」里（删除与行内 `fold_delete` 一致，不在页头常驻），触发键先占一个名额，其余照常平铺。
-        let has_menu = has_pinned || header.delete.is_some();
-        if count + usize::from(has_menu) <= HEADER_ACTION_LIMIT {
-            nodes.extend(primary.map(SchemaNode::component));
-            nodes.extend(toggle.map(SchemaNode::component));
-            nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
-            nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
-            if has_menu {
-                let menu = more_menu(
-                    menu_key,
-                    pinned_normal,
-                    pinned_danger,
-                    header.delete,
-                    &eval_ctx,
-                );
-                nodes.push(with_record(menu, projection));
-            }
-            return nodes;
-        }
-        let mut slots = HEADER_ACTION_LIMIT - 1;
-        for link in [primary, toggle].into_iter().flatten() {
-            nodes.push(SchemaNode::component(link));
-            slots -= 1;
-        }
-        let mut normal_actions = normal_actions.into_iter();
-        nodes.extend(
-            normal_actions
-                .by_ref()
-                .take(slots)
-                .map(SchemaNode::component),
-        );
-        let normal: Vec<HeaderControl> = normal_actions.chain(pinned_normal).collect();
-        let danger: Vec<HeaderControl> = danger_actions.into_iter().chain(pinned_danger).collect();
-        let menu = more_menu(menu_key, normal, danger, header.delete, &eval_ctx);
-        nodes.push(with_record(menu, projection));
-        nodes
+        pack_header_controls(
+            header,
+            actions,
+            &eval_ctx,
+            projection,
+            menu_key,
+            HEADER_ACTION_LIMIT,
+        )
     }
 
     fn page_actions(
@@ -177,6 +130,72 @@ impl ActionState {
         }
         bound
     }
+}
+
+/// 统一页头/工具区排版：平铺至多 `inline_limit` 个操作，溢出动作与危险动作收进「更多」菜单，危险项放在分隔线之后。
+pub(crate) fn pack_header_controls(
+    header: PageHeader,
+    actions: Vec<(bool, HeaderControl)>,
+    eval_ctx: &ClosureCtx<'_>,
+    projection: Option<Arc<Value>>,
+    menu_key: &str,
+    inline_limit: usize,
+) -> Vec<SchemaNode> {
+    let empty = ClosureCtx::empty();
+    let (pinned, actions): (Vec<_>, Vec<_>) =
+        actions.into_iter().partition(|(in_menu, _)| *in_menu);
+    let (pinned_normal, pinned_danger): (Vec<HeaderControl>, Vec<HeaderControl>) = pinned
+        .into_iter()
+        .map(|(_, control)| control)
+        .partition(|control| !control.is_danger(&empty));
+    let has_pinned = !pinned_normal.is_empty() || !pinned_danger.is_empty();
+    let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
+        .into_iter()
+        .map(|(_, control)| control)
+        .partition(|control| !control.is_danger(&empty));
+    let primary = header.primary.map(Link::button);
+    let toggle = header.toggle.map(Link::button);
+    let count = normal_actions.len()
+        + danger_actions.len()
+        + usize::from(primary.is_some())
+        + usize::from(toggle.is_some());
+    let mut nodes: Vec<SchemaNode> = Vec::new();
+    // `in_more_menu` 的动作与内置删除总在「More」里，触发键先占一个名额，其余照常平铺。
+    let has_menu = has_pinned || header.delete.is_some();
+    if count + usize::from(has_menu) <= inline_limit {
+        nodes.extend(primary.map(SchemaNode::component));
+        nodes.extend(toggle.map(SchemaNode::component));
+        nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
+        nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
+        if has_menu {
+            let menu = more_menu(
+                menu_key,
+                pinned_normal,
+                pinned_danger,
+                header.delete,
+                eval_ctx,
+            );
+            nodes.push(with_record(menu, projection));
+        }
+        return nodes;
+    }
+    let mut slots = inline_limit.saturating_sub(1);
+    for link in [primary, toggle].into_iter().flatten() {
+        nodes.push(SchemaNode::component(link));
+        slots = slots.saturating_sub(1);
+    }
+    let mut normal_actions = normal_actions.into_iter();
+    nodes.extend(
+        normal_actions
+            .by_ref()
+            .take(slots)
+            .map(SchemaNode::component),
+    );
+    let normal: Vec<HeaderControl> = normal_actions.chain(pinned_normal).collect();
+    let danger: Vec<HeaderControl> = danger_actions.into_iter().chain(pinned_danger).collect();
+    let menu = more_menu(menu_key, normal, danger, header.delete, eval_ctx);
+    nodes.push(with_record(menu, projection));
+    nodes
 }
 
 /// 「More」菜单：普通动作在前，风险动作与删除在后并用分隔线隔开。

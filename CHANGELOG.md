@@ -355,6 +355,11 @@
 
 #### 后台页面与表单
 
+- **Fly 一等公民自定义页面契约 `PageContract` 与四大可组合积木（`kxed-livecell`、`kxed`：`livecell-fly`）**。
+  - 新增 `PageContract`、`FlyPage<P>`、`PageBody`、`PageGrid`（12 列响应式栅格，`--kxed-span` 窄屏自动单列降级）与 `PageState`，以及 `Panel::fly_page` / `Panel::fly_page_at`、`Cluster::fly_page` / `Cluster::fly_page_at`，统一托管侧栏可见性、mount/event/query 实时鉴权、403/503 结果页与 `ResourcePage` 页头。
+  - 新增四大正交积木并在 `kxed::plugins::livecell::fly::*` 扁平导出：`FlyForm`（含 `FlyFormRender`、`FlyFormOutcome`、`FlyFormSubmitRejection`、`DraftVersion`、乐观锁与重挂恢复、异步选项、服务端 `on_change` 与离开确认）、`PageTabs`（`PageTabItem`、URL query 同步、单维度隐藏与 `reset_query_keys`）、`PageActions`（复用 `ResourceAction::page(name)`、fail-closed 授权、Popconfirm 与 Modal 校验）与 `FlyTable`（封装 `TableState`、`PanelDefaults`、URL 同步与联动重载），辅以 `merge_schema_states`。
+  - 移除旧半成品 `PageSchema` 及 `Panel::page_schema` / `Cluster::page_schema`，迁移步骤见[升级指南](docs/how-to/UPGRADING.md#fly-自定义页面迁移从-pageschema-到-pagecontract)；完整示例见 `examples/full-admin` 的[市场规则页](examples/full-admin/src/admin/market_rules.rs)。
+
 - **Fly 登录成功跨域跳转过渡页复用登录页卡片视觉、多语言目录与按语言系统字体栈（`kxed-utils`、`kxed-livecell`、`kxed-plugins`）**。
   - `HeadTag` 新增 `HeadTag::meta_http_equiv`，输出 `<meta http-equiv="..." content="...">` 并支持属性转义与 `upsert` 去重。
   - `cross_origin_refresh_page` 改为经 `AccountPage` 与 `Layout::static_document` 渲染居中卡片（继承宿主品牌、`PanelTheme`、亮暗配色与响应式布局），包含成功状态图标（`sdui::icons::check_circle`）、主次文案、纯 CSS 旋转加载指示（复用 `kxed-spin`）与全宽主按钮，同时保持 0 秒 `<meta http-equiv="refresh">` 无 JS 自动跳转、`Cache-Control: no-store` 与 `Referrer-Policy: same-origin` 响应头，兼容严格 CSP。
@@ -1481,6 +1486,10 @@
 - **RTL 下角标与几处内边距位置不对（`kxed-livecell`：样式）**。`Indicator` 的角标 `top-end`、`bottom-end` 等位置现在随书写方向落在 start 或 end 角。应用切换器的搜索框和文件夹缩进、后台向导操作条的内边距、统计块图标、时区切换器文字和代码编辑器行号栏，也改为跟随书写方向。LTR 下外观不变。
 
 #### 后台操作、账户和审计
+
+- **表单顶层 `Tabs` 双层边框修复（`kxed-livecell`：`assets/admin.css`、`assets/resource.css`）**。
+  - 宽屏与窄屏两处裸字段表单纸面规则补排除顶层 `.kxed-tabs`，并纳入 `.kxed-tabs, .kxed-tab-panel` 的 `min-width: 0`、顶层相邻区块 24px 间距与纯 Tabs 混合表单裸字段对齐。
+  - 顶层 `Tabs` 表单现在由 `Tabs` 自身承载单层卡片外框，内嵌 `Section`、`Fieldset`、`LocalizedTabs` 及详情页 `Section > Tabs > Infolist` 均保持自动降级，纯裸字段表单仍保留外层纸面框。
 
 - **详情、编辑页头按记录字段可见的动作被藏起（`kxed-livecell`：`fly::resource` 页头）**。
   - 页头先用记录裁决 `visible`，渲染时又在页面上下文里重算一次，`ctx.get(..)` 读不到记录字段，已放行的动作被藏起。

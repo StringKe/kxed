@@ -50,7 +50,7 @@ impl Widget for TableCard {
     }
 }
 
-/// 一等公民表格卡片：既可直接作为 `DashboardWidget` 异步取数，也可直接装入 `PageSchema` 渲染内存聚合数组。
+/// 一等公民表格卡片：既可直接作为 `DashboardWidget` 异步取数，也可直接装入 `PageGrid` 渲染内存聚合数组。
 pub struct TableWidget {
     chrome: WidgetChrome,
     columns: Vec<TableWidgetColumn>,

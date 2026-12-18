@@ -290,7 +290,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                             .action(ACTION_SAVE)
                             .color(Color::Primary)
                     };
-                    form::render(
+                    form::render_with_validation(
                         ctx,
                         FormView {
                             schema: self.resource.edit_form(),
@@ -306,6 +306,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                                 && (self.form.is_dirty() || self.version.restored()),
                             submit_any_step: true,
                         },
+                        !self.refresh_pending,
                     )
                 };
                 let body = Lazy::new(|s| {

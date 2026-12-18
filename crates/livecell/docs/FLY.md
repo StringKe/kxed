@@ -6,7 +6,7 @@
 | --- | --- |
 | 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [仪表盘](#仪表盘) |
 | 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) · [切换应用](#侧栏多应用切换器) |
-| 定义业务页 | [资源](#resource-与页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
+| 定义业务页 | [资源](#resource-与页面) · [自定义页面](#自定义页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
 | 读写数据 | [SeaORM](#可选-seaorm-数据服务) · [批量写入](#批量写入) · [关联数据](#关联-crud-页面) · [租户隔离](#租户权限与数据条件) |
 | 处理线上问题 | [队列与死信](#队列页与死信页) · [请求记录](#请求记录页) · [审计日志](#操作审计日志页) |
 | 调整界面 | [语言](#界面语言) · [页面规范](FLY-DESIGN.md) · [组件参考](SDUI.md) |
@@ -19,7 +19,8 @@
 
 | 方法 | 作用与关键约定 |
 | --- | --- |
-| `page(path, label, factory)` | 注册显示在侧栏导航里的自定义页面。`factory` 只做组件构造与共享句柄克隆，禁止执行 SQL 或一次性副作用 |
+| `fly_page(factory)` / `fly_page_at(path, factory)` | 注册实现 [`PageContract`](#自定义页面) 的自定义页面（经 `FlyPage` 包装）。自动生成导航、权限可见性、骨架屏与页头动作，支持 `Panel::group`、`Cluster::fly_page` 与 `.clear_on_forbidden_event()` |
+| `page(path, label, factory)` | 注册手写 `LiveComponent` 的自定义页面。`factory` 只做组件构造与共享句柄克隆，禁止执行 SQL 或一次性副作用 |
 | `authorized_page(path, label, factory, authorize)` | 按当前 `Viewer` 动态裁剪导航项（返回 `Ok(false)` 或超时隐藏）。隐藏导航不替代页面自身的 `mount` / 事件授权（如 `SettingsPage::allows` 直接打开仍返回 403） |
 | `hidden_page(path, factory)` | 注册不出现在导航栏中的内部页面 |
 | `dashboard(path, factory)` | 注册带导航入口的仪表盘页，挂载在 `"/"` 时仅在精确路径高亮，不污染子路由（见[仪表盘](#仪表盘)） |
@@ -69,7 +70,7 @@
 | 事件或查询时 `allows` 返回 `Err` | 当次操作报错中止，保留已挂载的业务组件，下次交互重新裁决 |
 | 挂载时 `allows_paths` 失败/超时，或列表可见性返回 `Failed` | 返回 `LiveError::unavailable`（带 `Retry-After` 的 HTTP 503），浏览器按暂时故障重试且不扣减重挂预算。单个 Resource 可见性超时或返回 `Denied` / `NotFound` / `Invalid` / `Conflict` 仅隐藏该导航项 |
 
-要在权限收回后隐藏已显示的数据，把 `.clear_on_forbidden_event()` 紧接在 `page`、`authorized_page`、`hidden_page`、`dashboard`、`page_schema`、`resource`、`relation` 或 `cluster` 后。它覆盖刚注册的整组页面。例如 `panel.resource(articles).clear_on_forbidden_event().resource(tags)` 只清空文章页。注册任何页面之前调用会记录警告并忽略该选项。单个组件也可让 `LiveComponent::should_clear_on_forbidden_event` 返回 `true`。
+要在权限收回后隐藏已显示的数据，把 `.clear_on_forbidden_event()` 紧接在 `page`、`authorized_page`、`hidden_page`、`fly_page`、`dashboard`、`resource`、`relation` 或 `cluster` 后。它覆盖刚注册的整组页面。例如 `panel.resource(articles).clear_on_forbidden_event().resource(tags)` 只清空文章页。注册任何页面之前调用会记录警告并忽略该选项。单个组件也可让 `LiveComponent::should_clear_on_forbidden_event` 返回 `true`。
 
 验证时先打开详情，再仅撤销该记录的权限。用原页面发起操作，确认服务端返回拒绝回执，页面已看不到旧记录，仍可访问其他导航项。拒绝消息去掉首尾空白后会显示为副标题，只返回可公开的文案。校验失败和临时故障不触发清空。[回归用例](../src/fly/panel/tests/revocation.rs)分别覆盖默认行为、页面配置和组件配置。
 
@@ -184,6 +185,71 @@ impl DashboardWidget for TenantOrders {
 | `round_timeout()` | 每轮 10 秒，注册到面板后还受 `command_timeout / 2` 限制 |
 
 [仪表盘实现](../../../examples/fly-tenant/src/home.rs) · [教程](FLY-GUIDE.md#3-文章首页与入口)
+
+## 自定义页面
+
+非 CRUD 的直达配置页、分维度规则页与自由组合工作台实现 `PageContract`，经 `Panel::fly_page`、`Panel::fly_page_at` 或 `Cluster::fly_page`、`Cluster::fly_page_at` 注册。运行时由 `FlyPage<P>` 包装为 `LiveComponent`，统一托管实时鉴权、403/503 错误页、`ResourcePage` 页头与 `PageActions`。
+
+### PageContract 与运行时壳层
+
+只需实现 `route`、`localized_label` 与 `render` 三个方法，其余均有默认实现。
+
+| 方法 | 作用与默认行为 |
+| --- | --- |
+| `route()` / `localized_label(page)` / `icon()` | 声明相对路径、导航与页头名称、侧栏图标。`is_in_navigation()` 返回 `false` 时隐藏导航但保留权限与页头壳层 |
+| `description(page)` / `skeleton()` | 静态默认副标题与站内跳转骨架屏（如 `RouteSkeleton::TabbedForm`） |
+| `allows(&self, viewer)` | 同时驱动侧栏可见性、挂载 403/503 及每次事件与查询的实时权限复核。默认返回 `Ok(true)` |
+| `mount(&mut self, ctx)` | 仅在 `allows` 放行后执行，适合同步维度 Tab 并加载表单、摘要与附属表 |
+| `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作；授权过滤、Popconfirm、Modal 校验与溢出「更多」由 `FlyPage` 自动托管 |
+| `event` / `query` | 处理托管页头动作之外的页面事件（`FlyForm`、`PageTabs`、`FlyTable` 或自定义事件）与只读查询 |
+| `heading` / `document_title` / `subheading` / `header_status` / `help_action` | 动态覆写页头主标题、文档标题、副标题、标题旁状态徽标与帮助弹窗 |
+| `schema_state(&self, state: &mut PageState)` | 调用 `state.form(&form)`、`state.table(&table)` 与 `state.value(..)` 汇总页内状态，底层由 `merge_schema_states` 合并异步选项 |
+| `render(&self, body: &mut PageBody<'_>)` | 同步链式编排正文，支持 `tabs`、`form`、`table`、`toolbar`、`grid`、`infolist`、`schema`、`component`、`alert`、`alert_some`、`widget`、`render`、`when` 与 `with_sink` |
+| `clear_state()` / `should_clear_on_forbidden_event()` | 权限撤销、终局失败或卸载时清理敏感状态；返回 `true` 时内页拒权还会清空外层挂载实例 |
+| `styles()` / `scripts()` | 追加页面自定义样式与脚本（`ResourcePage::styles()` 由 `FlyPage` 自动附带） |
+
+### 四大可组合积木与 PageGrid
+
+四大正交积木在 `kxed::plugins::livecell::fly::*` 扁平导出，可在 `PageContract` 或普通 `LiveComponent` 中按需组合。
+
+| 积木 | 核心能力与常用方法 |
+| --- | --- |
+| `FlyForm` | 有状态表单控制器：`new()` / `scoped(name)` 支持同页多表单隔离；`version_field` 开启乐观锁与断线重挂恢复（`DraftVersion`）；`load` / `reload` 预取 `Select::options_async`；`submit_with` / `save_and_reload` / `prepare_submit` / `finish_save` / `finish_reload` 处理校验、脱水、文本 trim、字段错与受保护刷新态（`FlyFormOutcome`、`FlyFormSubmitRejection`）；`on_change` 接服务端回调，`upload_page` 绑上传上下文，`without_confirm_leave()` 关离开确认；渲染传 `FlyFormRender`（默认无强制取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`）。默认动作名 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
+| `PageTabs` | URL 同步的顶部维度切换栏：以 `PageTabItem` 声明项（支持 `.badge()`、`.icon()`、`.with_disabled()`）；`query_key` 定制参数名（默认 `"tab"`），`without_single_tab_bar()` 在仅剩一项时隐藏，`reset_query_keys` 切换时清附属表分页键；`sync_mount` / `sync_location` 解析当前项（未知或禁用项自动回退），`handle_event` 处理 `ACTION_SELECT_PAGE_TAB`；无外框渲染且带 `data-livecell-navigate="true"` 协同离开确认。辅以 `parse_tab_query` / `with_tab_query` |
+| `PageActions` | 独立页头与工具区动作控制器：仅接收 `ResourceAction::page(name)`，默认 fail-closed；`refresh` 并发裁决权限并支持 `.run(procedure)`（`bound_procedures()` 供面板注册期核验），`allow_all` 供已由页面级授权覆盖的自定义动作放行；复用页头 3 键上限、溢出「更多」、危险分隔线、Popconfirm 与 Modal 独立作用域校验；支持 `match_call` / `validate_call` / `execute_procedure` / `finish_call` 两步分派避免借用冲突，也可一步调用 `dispatch`（返回 `PageActionOutcome`） |
+| `FlyTable` | 独立嵌入式数据表：封装 `TableState`、`PanelDefaults` 继承、URL 同步（`.without_url_sync()` 可关闭）、异步筛选选项与空态/无匹配渲染；提供 `defaults`、`default_sort`、`pagination_mode`、`filter_tabs`、`set_source`、`mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state` |
+| `PageGrid` | 12 列响应式栅格容器（实现 `SchemaComponent`）：通过 `columns`、`span` 排布 `stat`、`stat_widget`、`chart`、`table`、`alert`、`tabs`、`widget`、`schema` 与 `component`，经 CSS 变量 `--kxed-span` 在窄屏（390px）自动降为单列 |
+
+完整可运行示例见[市场规则页](../../../examples/full-admin/src/admin/market_rules.rs)，包含顶部 `PageTabs`、摘要 `Infolist`、带乐观锁的 `FlyForm`、页头 Popconfirm/Modal 动作与下方实时重算的 `FlyTable`。
+
+<!-- 不编译：示意 PageContract 组合写法，完整可运行版本见 examples/full-admin/src/admin/market_rules.rs -->
+```rust,ignore
+use kxed::plugins::livecell::fly::{
+    FlyForm, FlyFormRender, FlyTable, PageBody, PageContract, PageState, PageTabs, ResourceAction,
+};
+
+impl PageContract for MarketRules {
+    fn route() -> &'static str { "/market-rules" }
+    fn localized_label(_: &impl PageLanguage) -> String { "市场规则".to_owned() }
+
+    fn actions(&self) -> Vec<ResourceAction> {
+        vec![ResourceAction::page("refresh_preview")
+            .configure(|a| a.label("立即刷新预览"))
+            .popconfirm("立即按当前规则重算预览？")]
+    }
+
+    fn schema_state(&self, state: &mut PageState) {
+        state.form(&self.form).table(&self.preview);
+    }
+
+    fn render(&self, body: &mut PageBody<'_>) {
+        body.tabs(&self.tabs)
+            .infolist(self.summary_infolist())
+            .form(&self.form, Self::schema(), FlyFormRender::new().submit_label("保存规则"))
+            .table(&self.preview);
+    }
+}
+```
 
 ## 账户与会话
 

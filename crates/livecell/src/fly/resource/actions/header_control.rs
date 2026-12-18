@@ -7,7 +7,7 @@ use crate::sdui::{
 use serde_json::Value;
 use std::sync::Arc;
 
-pub(super) enum HeaderControl {
+pub(crate) enum HeaderControl {
     Action(Box<Action>),
     Popconfirm(Box<Popconfirm>, Option<Arc<Value>>),
     Toggle(
@@ -20,7 +20,7 @@ pub(super) enum HeaderControl {
 }
 
 impl HeaderControl {
-    pub(super) fn chrome(&self) -> &ActionChrome {
+    pub(crate) fn chrome(&self) -> &ActionChrome {
         match self {
             Self::Action(action) => action.chrome(),
             Self::Popconfirm(pop, _) => &pop.chrome,
@@ -28,7 +28,7 @@ impl HeaderControl {
         }
     }
 
-    pub(super) fn chrome_mut(&mut self) -> &mut ActionChrome {
+    pub(crate) fn chrome_mut(&mut self) -> &mut ActionChrome {
         match self {
             Self::Action(action) => action.chrome_mut(),
             Self::Popconfirm(pop, _) => &mut pop.chrome,
@@ -36,11 +36,11 @@ impl HeaderControl {
         }
     }
 
-    pub(super) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+    pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.chrome().color.get(ctx) == Color::Danger
     }
 
-    pub(super) fn into_menu_item(self, ctx: &ClosureCtx<'_>) -> MenuItem {
+    pub(crate) fn into_menu_item(self, ctx: &ClosureCtx<'_>) -> MenuItem {
         match self {
             Self::Action(action) => MenuItem::action(*action),
             Self::Popconfirm(pop, _) => {
@@ -121,7 +121,7 @@ impl<T: SchemaComponent> SchemaComponent for WithRecord<T> {
     }
 }
 
-pub(super) fn build_header_control(
+pub(crate) fn build_header_control(
     action: &ResourceAction,
     method: String,
     key: String,

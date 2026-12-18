@@ -1,0 +1,126 @@
+//! 统一表单外壳：`FlyForm`、`CreatePage` 与 `EditPage` 共用同一套字段、错误条、操作区与渲染钩子编排。
+
+use crate::fly::i18n;
+use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
+use crate::sdui::{
+    observe_wizard, render_with_assets, Alert, Button, ElementKind, Link, RenderCtx, RenderSink,
+    Schema, SchemaComponent, SchemaNode, SchemaRender,
+};
+use kxed_view::{view, Lazy, PreEscaped, RenderSsr, RenderSsrExt};
+
+/// 一次表单渲染所需的完整外壳配置，支持可选取消链接、自定义附加按钮、作用域与开关离开确认。
+pub(crate) struct FormShell<'a> {
+    pub schema: Schema,
+    pub scope: Option<&'a str>,
+    pub key: Option<String>,
+    pub submit: Option<Button>,
+    pub cancel: Option<Link>,
+    pub extra_actions: Vec<SchemaNode>,
+    pub error: Option<&'a str>,
+    pub unsaved: bool,
+    pub confirm_leave: bool,
+    /// 提交按钮是否触发客户端表单校验；回读失败后的只读刷新按钮不校验，避免必填项拦住刷新。
+    pub validate_submit: bool,
+    /// 分步表单在最后一步之前是否允许提前提交：编辑与设置页通常允许，新建页走完最后一步再提交。
+    pub submit_any_step: bool,
+    pub fallback_operation: &'static str,
+}
+
+pub(crate) fn render_form_shell<'a>(
+    ctx: RenderCtx<'a>,
+    shell: FormShell<'a>,
+) -> impl RenderSsr + 'a {
+    let ((fields_html, fields_assets), wizard) = observe_wizard(|| match shell.scope {
+        Some(scope) => render_with_assets(|sink| {
+            let base = crate::sdui::resource::closure_ctx(&ctx).with_render_ctx(&ctx);
+            let scoped = base.for_scope(scope);
+            shell.schema.render_schema(&scoped, sink);
+        }),
+        None => ctx.render(shell.schema).render_with_assets(),
+    });
+    // 未到最后一步时「下一步」是这一屏唯一的主按钮。
+    let submit = match (shell.submit, wizard) {
+        (Some(button), Some(position)) if !position.is_last() => {
+            shell.submit_any_step.then(|| button.outline())
+        }
+        (submit, _) => submit,
+    };
+    let has_actions = submit.is_some() || shell.cancel.is_some() || !shell.extra_actions.is_empty();
+    let mut actions = Schema::new();
+    if let Some(button) = submit {
+        let button = if shell.validate_submit {
+            button.extra_attribute("data-livecell-validate", "true")
+        } else {
+            button
+        };
+        actions = actions.component(button);
+    }
+    if let Some(cancel) = shell.cancel {
+        actions = actions.component(cancel.variant_default());
+    }
+    for extra in shell.extra_actions {
+        actions = actions.node(extra);
+    }
+    let limit_message = i18n::text(&ctx, "fly-form-limit", &[]);
+    let kind = ctx
+        .hook_runtime()
+        .and_then(|rt| rt.ambient().resource_page_kind);
+    let operation = match kind {
+        Some(HookResourcePageKind::Create) => "create",
+        Some(HookResourcePageKind::Edit) => "edit",
+        Some(HookResourcePageKind::View) => "view",
+        Some(HookResourcePageKind::List) => "list",
+        None => shell.fallback_operation,
+    };
+    let payload = HookPayload::Form {
+        operation,
+        is_dirty: shell.unsaved,
+    };
+    let form_classes = ElementKind::RESOURCE_FORM.default_classes();
+    let actions_classes = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
+    let confirm_leave_attr = shell.confirm_leave.then_some("");
+    let unsaved_attr = (shell.confirm_leave && shell.unsaved).then_some("");
+    let error = shell.error;
+    let show_actions =
+        has_actions || ctx.has_hook(FormHook::ActionsStart) || ctx.has_hook(FormHook::ActionsEnd);
+    let form = view! {
+        <div
+            class=form_classes
+            data-livecell-confirm-leave=confirm_leave_attr
+            data-livecell-validate-scope="true"
+            data-livecell-limit-message=&limit_message
+            data-livecell-key=shell.key.as_deref()
+            data-kxed-unsaved=unsaved_attr
+        >
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
+            })}
+            @if !fields_html.is_empty() {
+                {PreEscaped(fields_html.as_str())}
+            }
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
+                if let Some(error) = error {
+                    s.render(ctx.render(Alert::error(error.to_string())));
+                }
+                ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
+            })}
+            @if show_actions {
+                <div class=actions_classes>
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        ctx.render_hook_to(FormHook::ActionsStart, payload, s);
+                        s.render(ctx.render_ref(&actions));
+                        ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
+                    })}
+                </div>
+            }
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
+            })}
+        </div>
+    };
+    (
+        Lazy::new(move |sink| sink.merge_assets(&fields_assets)),
+        form,
+    )
+}

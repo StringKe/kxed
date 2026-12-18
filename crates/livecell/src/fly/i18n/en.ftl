@@ -33,6 +33,7 @@ fly-form-limit = This submission is larger than the server accepts in one reques
 
 fly-created = { $resource } created
 fly-saved = { $resource } saved
+fly-changes-saved = Changes saved
 fly-saved-reload-failed = Changes were saved, but the updated record could not be loaded. Reload before saving again.
 fly-reload-record = Reload record
 fly-deleted = { $resource } deleted

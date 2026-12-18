@@ -6,7 +6,9 @@ pub mod dashboard;
 pub mod i18n;
 pub(crate) mod icons;
 pub mod ops;
+pub mod pages;
 pub mod panel;
+pub mod parts;
 pub mod relation;
 pub mod resource;
 #[cfg(feature = "fly-seaorm")]
@@ -62,12 +64,19 @@ pub use dashboard::{
     WIDGET_ROUND_TIMEOUT,
 };
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
+pub use pages::{FlyPage, PageBody, PageContract, PageGrid, PageState};
 pub use panel::{
     collect_shells, AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel,
     Label, Layout, Panel, PanelAccess, PanelFrame, PanelFrameView, PanelFramer, PanelNotification,
     PanelNotificationPage, PanelNotificationSource, PanelShellHandle, PanelShellLayout, PanelTheme,
     Radius, TimezoneConfig, TimezoneError, TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone,
     NAVIGATION_DECISION_TIMEOUT,
+};
+pub use parts::{
+    merge_schema_states, parse_tab_query, with_tab_query, DraftVersion, FlyForm, FlyFormOutcome,
+    FlyFormRender, FlyFormSubmitRejection, FlyTable, PageActionOutcome, PageActions, PageTabItem,
+    PageTabs, PendingPageAction, ValidatedPageAction, ACTION_FORM_RELOAD, ACTION_FORM_SAVE,
+    ACTION_SELECT_PAGE_TAB,
 };
 pub use relation::RelationPages;
 pub use resource::{

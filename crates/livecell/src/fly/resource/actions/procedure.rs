@@ -8,12 +8,12 @@ use std::collections::BTreeSet;
 use std::fmt::Display;
 
 #[derive(Clone, Copy)]
-pub(super) struct Judge<'a> {
-    pub(super) viewer: &'a Viewer,
-    pub(super) runner: Option<&'a dyn ProcedureRunner>,
+pub(crate) struct Judge<'a> {
+    pub(crate) viewer: &'a Viewer,
+    pub(crate) runner: Option<&'a dyn ProcedureRunner>,
 }
 
-pub(super) fn missing_runner() -> ResourceError {
+pub(crate) fn missing_runner() -> ResourceError {
     ResourceError::failed("procedure actions need the ProcedureRunner that LivecellPlugin installs")
 }
 
@@ -27,7 +27,7 @@ pub(super) fn key_value(key: &str) -> Value {
 
 impl Judge<'_> {
     /// 放行的 key：`Page` 是 `None`，`Record` 与 `Bulk` 是各自放行的记录。
-    pub(super) async fn procedure(
+    pub(crate) async fn procedure(
         &self,
         procedure: &'static str,
         scope: ActionScope,
@@ -82,6 +82,6 @@ pub(super) fn input<I: Display>(data: Value, target: &ActionTarget<I>) -> Value 
     Value::Object(input)
 }
 
-pub(super) fn denied() -> ResourceError {
+pub(crate) fn denied() -> ResourceError {
     ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied")
 }

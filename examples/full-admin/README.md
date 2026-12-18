@@ -44,7 +44,7 @@ cargo run --locked -p kxed-example-full-admin
 
 在 `/admin/products` 新增一个名称容易识别的商品。到 `/top/products` 搜索并修改价格，再从 `/mix/products` 打开同一记录核对新值。最后在 `/compact/products` 只删除刚创建的商品，确认后回到第一种布局搜索，结果应已消失。四个入口共用同一份业务数据，布局配置见[面板注册](src/admin/mod.rs)。
 
-还可检查低库存设置。保存默认阈值后，新建商品表单应带入该值。编辑已有商品时保留该记录自己的阈值。测试验证各布局的页面告警、商品增删改查和库存流水。
+还可检查低库存设置、市场规则自定义页与带顶层标签页的优惠券表单。保存默认阈值后，新建商品表单应带入该值，编辑已有商品时保留该记录自己的阈值。在 `/admin/market-rules` 可切换销售市场（URL 同步 `?market=`）、修改配送税费规则触发字段校验与乐观锁保存、通过页头「立即刷新预览」重算下方落地价表。在 `/admin/coupons/create` 可查看顶层 `Tabs` 包裹 `Section` 的单层卡片表单。测试验证各布局的页面告警、市场规则页、商品增删改查和库存流水。
 
 ```bash
 cargo test --locked -p kxed-example-full-admin
@@ -54,6 +54,6 @@ cargo test --locked -p kxed-example-full-admin
 
 | 要看什么 | 文件 |
 | --- | --- |
-| 页面与后台 | [main.rs](src/main.rs) · [home.rs](src/home.rs) · [admin/](src/admin) · [shop/](src/shop) |
+| 页面与后台 | [main.rs](src/main.rs) · [home.rs](src/home.rs) · [admin/](src/admin)（含 [market_rules.rs](src/admin/market_rules.rs)） · [shop/](src/shop) |
 | 初始数据与权限 | [seed/](src/seed) · [db.rs](src/db.rs) · [roles.rs](src/roles.rs) · [media.rs](src/media.rs) |
 | 页面与读写测试 | [tests/pages.rs](src/tests/pages.rs) · [tests/crud.rs](src/tests/crud.rs) |

@@ -10,8 +10,9 @@ use kxed::plugins::livecell::fly::{
 };
 use kxed::plugins::livecell::sdui::{
     Infolist, ListEntry, MemoryRecords, NumberColumn, NumberEntry, NumberInput, PageLanguage,
-    PreEscaped, RangePicker, RecordPage, RecordSource, Rule, Schema, Table, TableQuery, TableState,
-    TextColumn, TextEntry, TextInput, Toggle, ToggleColumn, Transfer, TransferItem, Viewer,
+    PreEscaped, RangePicker, RecordPage, RecordSource, Rule, Schema, Section, Tab, Table,
+    TableQuery, TableState, Tabs, TextColumn, TextEntry, TextInput, Toggle, ToggleColumn, Transfer,
+    TransferItem, Viewer,
 };
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
 use kxed::serde_json::{json, Value};
@@ -125,49 +126,64 @@ impl ResourceContract for Coupons {
         let items = categories::leaf_options_plain()
             .into_iter()
             .map(|(value, label)| TransferItem::new(value, label));
-        Schema::new()
-            .component(
-                TextInput::make("name")
-                    .label("名称")
-                    .placeholder("例如 双十二满 300 减 30")
-                    .rule(Rule::max_length(40))
-                    .required(),
-            )
-            .component(
-                TextInput::make("code")
-                    .label("券码")
-                    .helper_text("顾客结算时输入，保存后统一转成大写")
-                    .rule(Rule::min_length(4))
-                    .rule(Rule::max_length(20))
-                    .required(),
-            )
-            .component(
-                NumberInput::make("amount")
-                    .label("优惠金额")
-                    .prefix(CURRENCY)
-                    .min("1")
-                    .step("0.01")
-                    .required(),
-            )
-            .component(
-                NumberInput::make("min_spend")
-                    .label("使用门槛")
-                    .prefix(CURRENCY)
-                    .min("1")
-                    .step("0.01")
-                    .helper_text("订单商品金额达到这个数才能用")
-                    .required(),
-            )
-            .component(RangePicker::make("period").label("有效期").required())
-            .component(Toggle::make("active").label("立即启用"))
-            .component(
-                Transfer::make("categories")
-                    .label("适用类目")
-                    .items(items)
-                    .titles("全部类目", "已选类目")
-                    .searchable()
-                    .column_span(2u16),
-            )
+        let basics = Section::make("券面与门槛")
+            .description("设置优惠券名称、券码、减免金额与使用门槛")
+            .columns(2u8)
+            .schema(
+                Schema::new()
+                    .component(
+                        TextInput::make("name")
+                            .label("名称")
+                            .placeholder("例如 双十二满 300 减 30")
+                            .rule(Rule::max_length(40))
+                            .required(),
+                    )
+                    .component(
+                        TextInput::make("code")
+                            .label("券码")
+                            .helper_text("顾客结算时输入，保存后统一转成大写")
+                            .rule(Rule::min_length(4))
+                            .rule(Rule::max_length(20))
+                            .required(),
+                    )
+                    .component(
+                        NumberInput::make("amount")
+                            .label("优惠金额")
+                            .prefix(CURRENCY)
+                            .min("1")
+                            .step("0.01")
+                            .required(),
+                    )
+                    .component(
+                        NumberInput::make("min_spend")
+                            .label("使用门槛")
+                            .prefix(CURRENCY)
+                            .min("1")
+                            .step("0.01")
+                            .helper_text("订单商品金额达到这个数才能用")
+                            .required(),
+                    ),
+            );
+        let scope = Section::make("有效期与适用类目")
+            .description("限定优惠券的生效时间段与可抵扣类目")
+            .columns(2u8)
+            .schema(
+                Schema::new()
+                    .component(RangePicker::make("period").label("有效期").required())
+                    .component(Toggle::make("active").label("立即启用"))
+                    .component(
+                        Transfer::make("categories")
+                            .label("适用类目")
+                            .items(items)
+                            .titles("全部类目", "已选类目")
+                            .searchable()
+                            .column_span(2u16),
+                    ),
+            );
+        Schema::new().component(Tabs::make("coupon_tabs").tabs([
+            Tab::make("基本规则").schema(Schema::new().component(basics)),
+            Tab::make("投放范围").schema(Schema::new().component(scope)),
+        ]))
     }
 
     fn infolist(record: &Value) -> Infolist {

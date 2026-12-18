@@ -170,6 +170,16 @@ impl ProcedureChecks {
         }
     }
 
+    /// 收集页面动作上通过 `.run(procedure)` 绑定的 procedure 名称，供面板启动期核对。
+    pub(super) fn collect_actions(&mut self, owner: String, actions: &[ResourceAction]) {
+        self.uses.extend(
+            actions
+                .iter()
+                .filter_map(ResourceAction::bound_procedure)
+                .map(|name| (owner.clone(), name, ProcedureUsage::Action)),
+        );
+    }
+
     fn collect<R: ResourceContract>(&mut self) {
         let owner = format!("Resource {}", R::label());
         let mut uses = R::form().procedure_uses();

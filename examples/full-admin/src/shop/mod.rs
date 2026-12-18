@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod clock;
 pub mod customers;
 pub mod entity;
+pub mod market_rules;
 pub mod orders;
 pub mod settings;
 pub mod stats;
@@ -33,6 +34,7 @@ pub const DEMO_PASSWORD: &str = "kxed-demo-2026";
 pub struct Shop {
     db: Db,
     low_stock_default: Arc<AtomicI64>,
+    market_rules: market_rules::MarketRuleStore,
 }
 
 impl Shop {
@@ -40,11 +42,16 @@ impl Shop {
         Self {
             db,
             low_stock_default: Arc::new(AtomicI64::new(settings::defaults().low_stock_default)),
+            market_rules: market_rules::MarketRuleStore::new(),
         }
     }
 
     pub fn db(&self) -> &Db {
         &self.db
+    }
+
+    pub fn market_rules(&self) -> &market_rules::MarketRuleStore {
+        &self.market_rules
     }
 
     pub fn low_stock_default(&self) -> i64 {

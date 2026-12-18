@@ -115,9 +115,7 @@ impl ActionState {
             let field = action.value_field.as_deref().unwrap_or("value");
             set_object_field(&mut data, field, Value::String(selected));
         }
-        for (field, value) in &action.preset_values {
-            set_object_field(&mut data, field, value.clone());
-        }
+        apply_preset_values(&mut data, &action.preset_values);
         Ok(Some(PreparedSubmit {
             data,
             success_message,
@@ -133,7 +131,7 @@ impl ActionState {
         let Err(error) = called else {
             return ActionOutcome::Succeeded;
         };
-        let (scope, in_modal) = (action.scope, action.modal_shows(&error));
+        let scope = action.scope;
         if scope == ActionScope::Bulk {
             if let Some(report) = error.bulk_report() {
                 let message = format_bulk_report(report, Some(&error), ctx);
@@ -142,25 +140,41 @@ impl ActionState {
                 return ActionOutcome::BulkCallFailed;
             }
         }
-        let message = error.localized_message(&ctx);
-        match error.field() {
-            Some(field) => add_field_errors(
-                ctx,
-                &error,
-                |name: &str| modal_field(key, name),
-                field,
-                message,
-            ),
-            None => ctx.add_error(modal_scope(key), message),
-        }
-        // 批量动作失败后列表会重载，弹框里的错误留不住，仍要通知。
-        if scope == ActionScope::Bulk || !in_modal {
-            notify_error(ctx, &error);
-        }
+        apply_action_call_error(action, key, &error, ctx, scope == ActionScope::Bulk);
         match scope {
             ActionScope::Bulk => ActionOutcome::BulkCallFailed,
             _ => ActionOutcome::NoReload,
         }
+    }
+}
+
+/// 把动作执行错误落到 Modal 对应字段或作用域错误区；若无对应 Modal 承载（或 `force_notify` 为真）则同步弹通知。
+pub(crate) fn apply_action_call_error(
+    action: &ResourceAction,
+    key: &str,
+    error: &ResourceError,
+    ctx: &mut EventCtx<'_>,
+    force_notify: bool,
+) {
+    let message = error.localized_message(&ctx);
+    match error.field() {
+        Some(field) => add_field_errors(
+            ctx,
+            error,
+            |name: &str| modal_field(key, name),
+            field,
+            message,
+        ),
+        None => ctx.add_error(modal_scope(key), message),
+    }
+    if force_notify || !action.modal_shows(error) {
+        notify_error(ctx, error);
+    }
+}
+
+pub(crate) fn apply_preset_values(data: &mut Value, presets: &Map<String, Value>) {
+    for (field, value) in presets {
+        set_object_field(data, field, value.clone());
     }
 }
 

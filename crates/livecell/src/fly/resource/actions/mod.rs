@@ -17,10 +17,13 @@ pub(crate) mod transfer;
 use builders::PopconfirmConfig;
 pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
-pub(crate) use header::PageHeader;
+pub(crate) use header::{pack_header_controls, PageHeader, HEADER_ACTION_LIMIT};
+pub(crate) use header_control::{build_header_control, HeaderControl};
 pub(crate) use presentation::ROW_ACTIONS_WIDTH;
+pub(crate) use procedure::Judge;
 pub(crate) use row_control::{RowDelete, RowLink};
-pub(crate) use state::ActionState;
+pub(crate) use state::{action_key_for_namespace, method_for_namespace, ActionState};
+pub(crate) use submit::{apply_action_call_error, apply_preset_values};
 pub use transfer::{ExportAction, ImportAction};
 
 use crate::fly::i18n;
@@ -82,6 +85,11 @@ pub struct ResourceAction {
 }
 
 impl ResourceAction {
+    /// 页面级动作的便捷构造器，等价于 `ResourceAction::new(name, ActionScope::Page)`。
+    pub fn page(name: impl Into<String>) -> Self {
+        Self::new(name, ActionScope::Page)
+    }
+
     pub fn new(name: impl Into<String>, scope: ActionScope) -> Self {
         let name = name.into();
         assert!(
@@ -251,6 +259,26 @@ impl ResourceAction {
 
     pub(crate) const fn bound_procedure(&self) -> Option<&'static str> {
         self.procedure
+    }
+
+    pub(crate) const fn is_in_more_menu(&self) -> bool {
+        self.in_more_menu
+    }
+
+    pub(crate) const fn is_in_toolbar(&self) -> bool {
+        self.in_toolbar
+    }
+
+    pub(crate) fn is_rendered_in(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.is_visible_in(ctx) && self.action.is_rendered(ctx)
+    }
+
+    pub(crate) fn preset_values(&self) -> &Map<String, Value> {
+        &self.preset_values
+    }
+
+    pub(crate) fn has_toggle(&self) -> bool {
+        self.toggle.is_some()
     }
 
     pub fn method(&self) -> String {

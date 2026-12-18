@@ -1,14 +1,10 @@
 //! 新建与编辑页共用的表单外壳：字段、服务错误、提交区自上而下排列，服务错误因此贴着提交按钮常驻。
 //! 外壳声明离开前确认，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，只有提交超限的说明换成提到明细行的后台版本。
 
-use crate::fly::i18n;
+use crate::fly::parts::form::shell::{render_form_shell, FormShell};
 use crate::fly::resource::{ResourceContract, ResourceError};
-use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
-use crate::sdui::{
-    observe_wizard, Alert, Button, ElementKind, FormState, Link, MountReason, PageLanguage,
-    RenderCtx, RenderSink, Schema, SchemaRender, Viewer,
-};
-use kxed_view::{view, Lazy, PreEscaped, RenderSsr, RenderSsrExt};
+use crate::sdui::{Button, FormState, Link, MountReason, PageLanguage, RenderCtx, Schema, Viewer};
+use kxed_view::RenderSsr;
 
 /// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
@@ -44,78 +40,35 @@ pub(super) struct FormView<'a> {
 }
 
 pub(super) fn render<'a>(ctx: RenderCtx<'a>, view: FormView<'a>) -> impl RenderSsr + 'a {
-    let ((fields_html, fields_assets), wizard) =
-        observe_wizard(|| ctx.render(view.schema).render_with_assets());
-    // 未到最后一步时「下一步」是这一屏唯一的主按钮。
-    let submit = match wizard {
-        Some(position) if !position.is_last() => {
-            view.submit_any_step.then(|| view.submit.outline())
-        }
-        _ => Some(view.submit),
-    };
-    let actions = submit
-        .into_iter()
-        .map(|button| button.extra_attribute("data-livecell-validate", "true"))
-        .fold(Schema::new(), Schema::component)
-        .component(view.cancel.variant_default());
-    let limit_message = i18n::text(&ctx, "fly-form-limit", &[]);
-    let kind = ctx
-        .hook_runtime()
-        .and_then(|rt| rt.ambient().resource_page_kind);
-    let operation = match kind {
-        Some(HookResourcePageKind::Create) => "create",
-        Some(HookResourcePageKind::Edit) => "edit",
-        Some(HookResourcePageKind::View) => "view",
-        Some(HookResourcePageKind::List) => "list",
-        None if view.submit_any_step => "edit",
-        None => "create",
-    };
-    let payload = HookPayload::Form {
-        operation,
-        is_dirty: view.unsaved,
-    };
+    render_with_validation(ctx, view, true)
+}
 
-    let form_classes = ElementKind::RESOURCE_FORM.default_classes();
-    let actions_classes = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
-    let unsaved_attr = view.unsaved.then_some("");
-    let error = view.error;
-    let form = view! {
-        <div
-            class=form_classes
-            data-livecell-confirm-leave=""
-            data-livecell-validate-scope="true"
-            data-livecell-limit-message=&limit_message
-            data-livecell-key=view.key.as_deref()
-            data-kxed-unsaved=unsaved_attr
-        >
-            {Lazy::new(|s: &mut RenderSink<'_>| {
-                ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
-            })}
-            @if !fields_html.is_empty() {
-                {PreEscaped(fields_html.as_str())}
-            }
-            {Lazy::new(|s: &mut RenderSink<'_>| {
-                ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
-                if let Some(error) = error {
-                    s.render(ctx.render(Alert::error(error.to_string())));
-                }
-                ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
-            })}
-            <div class=actions_classes>
-                {Lazy::new(|s: &mut RenderSink<'_>| {
-                    ctx.render_hook_to(FormHook::ActionsStart, payload, s);
-                    s.render(ctx.render_ref(&actions));
-                    ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
-                })}
-            </div>
-            {Lazy::new(|s: &mut RenderSink<'_>| {
-                ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
-            })}
-        </div>
+pub(super) fn render_with_validation<'a>(
+    ctx: RenderCtx<'a>,
+    view: FormView<'a>,
+    validate_submit: bool,
+) -> impl RenderSsr + 'a {
+    let fallback_operation = if view.submit_any_step {
+        "edit"
+    } else {
+        "create"
     };
-    (
-        Lazy::new(move |sink| sink.merge_assets(&fields_assets)),
-        form,
+    render_form_shell(
+        ctx,
+        FormShell {
+            schema: view.schema,
+            scope: None,
+            key: view.key,
+            submit: Some(view.submit),
+            cancel: Some(view.cancel),
+            extra_actions: Vec::new(),
+            error: view.error,
+            unsaved: view.unsaved,
+            confirm_leave: true,
+            validate_submit,
+            submit_any_step: view.submit_any_step,
+            fallback_operation,
+        },
     )
 }
 

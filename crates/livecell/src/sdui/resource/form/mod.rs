@@ -48,6 +48,14 @@ impl FormState {
         }
     }
 
+    pub fn scope(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
+
+    pub fn initial(&self) -> &Value {
+        &self.initial
+    }
+
     /// 用一份取值重置表单。装载记录与重挂后重新取回记录都走这里；不触发变化回调。
     pub fn fill(&mut self, state: Value) {
         self.initial = state;
@@ -104,6 +112,11 @@ impl FormState {
     #[cfg(feature = "fly")]
     pub(crate) fn set_async_options(&mut self, options: Map<String, Value>) {
         self.async_options = options;
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn async_options(&self) -> &Map<String, Value> {
+        &self.async_options
     }
 
     /// 组件 state。runtime 再把 field store 并到它上面渲染。

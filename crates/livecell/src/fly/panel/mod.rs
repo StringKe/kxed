@@ -5,6 +5,7 @@ mod cluster;
 mod config;
 mod dashboard;
 pub(crate) mod defaults;
+mod fly_page;
 mod frame;
 mod frame_app;
 mod hook_runtime;

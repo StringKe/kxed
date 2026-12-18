@@ -5,7 +5,6 @@ mod fetch;
 mod filters;
 mod hooks;
 mod page;
-mod page_schema;
 mod table_widget;
 mod table_widget_column;
 #[cfg(test)]
@@ -17,7 +16,6 @@ pub use page::{
     DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
     WIDGET_ROUND_TIMEOUT,
 };
-pub use page_schema::PageSchema;
 pub use table_widget::{TableCard, TableWidget};
 pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 

@@ -1,5 +1,5 @@
-use super::{routes, Deadlines, Entry, IntoLabel, Label, Panel};
-use crate::fly::dashboard::{DashboardContract, DashboardPage, PageSchema};
+use super::{routes, Deadlines, Entry, Label, Panel};
+use crate::fly::dashboard::{DashboardContract, DashboardPage};
 use crate::sdui::{ComponentBox, RouteSkeleton};
 use std::sync::Arc;
 
@@ -31,14 +31,5 @@ impl Panel {
             clear_on_forbidden_event: false,
         });
         self
-    }
-
-    /// 注册声明式 `PageSchema` 组合页，直接按栅格拼装 Stat/Chart/TableWidget/Form/Tabs/Alert。
-    pub fn page_schema<F>(self, path: impl AsRef<str>, label: impl IntoLabel, build: F) -> Self
-    where
-        F: Fn() -> PageSchema + Send + Sync + 'static,
-    {
-        self.page(path, label, build)
-            .skeleton(RouteSkeleton::Dashboard)
     }
 }

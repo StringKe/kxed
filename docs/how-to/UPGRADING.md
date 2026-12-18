@@ -106,6 +106,15 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 | 原生 `<select multiple>`（没有 `data-livecell-value`） | 提交全部选中值的数组，没有选中时是空数组。以前只提交第一个选中值的字符串 | 手写原生多选框并按单个字符串接收的页面，把接收类型改成数组，例如 `Vec<String>` |
 | `@kxed/capacitor`：`RevocationList` | 字段改为服务端的 snake_case，新增按 `revoked_packs` 吊销 | 自己构造或读取吊销表的代码改用 `revoked_keys`、`revoked_packages`、`revoked_packs` |
 
+## Fly 自定义页面迁移（从 `PageSchema` 到 `PageContract`）
+
+原半成品 `PageSchema` 以及 `Panel::page_schema` / `Cluster::page_schema` 已移除，统一由 [`PageContract`](../../crates/livecell/docs/FLY.md#自定义页面)、`PageGrid` 与 `Panel::fly_page` / `Cluster::fly_page` 接管，同时补齐实时鉴权、403/503 错误页、`PageActions` 页头与 390px 窄屏单列降级。
+
+1. 新建页面结构体并实现 `PageContract`：`route()` 返回原路径段（如 `"workbench"`），`localized_label` 返回导航与页头标题，在 `mount` 加载所需指标或表格数据。
+2. 将原 `PageSchema::make(..)` 中的 `.stat(..)`、`.span(..)`、`.chart(..)`、`.table(..)` 块原样迁入 `render` 中的 `body.grid(PageGrid::new()...)`；若页面同时包含维度切换、配置表单或附属表，直接在同一 `PageBody` 中组合 `PageTabs`、`FlyForm`、`FlyTable` 与 `PageContract::actions()`。
+3. 将注册调用由 `Panel::page_schema(path, label, ..)` 或 `Cluster::page_schema(..)` 改为 `Panel::fly_page(factory)`（需覆写路由时用 `Panel::fly_page_at(path, factory)`）或 `Cluster::fly_page(factory)`。
+4. 在应用里验证：有权限时导航与页面正常打开、窄屏下多列栅格自动折为单列，无权限时隐藏导航且直访返回 403。
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。外部服务连通性另行测试。

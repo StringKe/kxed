@@ -33,6 +33,7 @@ fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面
 
 fly-created = 已创建{ $resource_gap }{ $resource }
 fly-saved = 已保存{ $resource_gap }{ $resource }
+fly-changes-saved = 已保存更改
 fly-saved-reload-failed = 改动已保存，但暂时无法读取最新记录。请先刷新记录后再继续保存。
 fly-reload-record = 刷新记录
 fly-deleted = 已删除{ $resource_gap }{ $resource }
