@@ -166,3 +166,37 @@ fn image_caption_wraps_output_in_a_figure() {
         "{html}"
     );
 }
+
+#[test]
+fn image_dimensions_preserve_frame_ratio_or_zero_fallback_across_fits() {
+    for w in [0, 1, 224, u32::MAX] {
+        for h in [0, 1, 168, 420] {
+            for (fit, css) in [
+                (ImageFit::Cover, "cover"),
+                (ImageFit::Contain, "contain"),
+                (ImageFit::Fill, "fill"),
+                (ImageFit::None, "none"),
+                (ImageFit::ScaleDown, "scale-down"),
+            ] {
+                let html = Image::make("art.png", "Art")
+                    .dimensions(w, h)
+                    .fit(fit)
+                    .render_to_string();
+                assert!(html.contains("data-kxed-sized"), "{html}");
+                assert!(
+                    html.contains(&format!("style=\"object-fit:{css}\"")),
+                    "{html}"
+                );
+                assert!(html.contains(&format!("width=\"{w}\"")), "{html}");
+                assert!(html.contains(&format!("height=\"{h}\"")), "{html}");
+                let size = if w > 0 && h > 0 {
+                    format!("width:{w}px;max-height:{h}px;aspect-ratio:{w}/{h}")
+                } else {
+                    format!("width:{w}px;height:{h}px")
+                };
+                assert!(html.contains(&size), "{html}");
+                assert_eq!(html.contains("aspect-ratio:"), w > 0 && h > 0, "{html}");
+            }
+        }
+    }
+}

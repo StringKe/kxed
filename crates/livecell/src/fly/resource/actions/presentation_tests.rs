@@ -130,3 +130,30 @@ fn more_menu_orders_normal_then_warning_then_danger_then_delete() {
     assert!(at(">act1<") < at(">act0<"), "{html}");
     assert!(at(">act0<") < at("emp-1:menu"), "{html}");
 }
+
+#[test]
+fn pinned_row_actions_keep_exactly_one_deletion_in_more() {
+    for count in 1..=4 {
+        for limit in 1..=4 {
+            for mask in 0..(1 << count) {
+                let mut row = labelled_row(count, limit);
+                for (i, (action, _)) in row.actions.iter_mut().enumerate() {
+                    action.in_more_menu = (mask & (1 << i)) != 0;
+                }
+                let html = render_row(&row);
+                let inline = mask == 0 && count <= limit;
+                assert_eq!(
+                    html.contains("kxed-row-wide-only"),
+                    inline,
+                    "{count}/{limit}/{mask}: {html}"
+                );
+                assert_eq!(
+                    html.contains("kxed-row-narrow-only"),
+                    inline,
+                    "{count}/{limit}/{mask}: {html}"
+                );
+                assert_eq!(html.matches("emp-1:menu").count(), 1, "{html}");
+            }
+        }
+    }
+}

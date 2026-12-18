@@ -441,3 +441,55 @@ fn select_multiple_renders_option_checkboxes_and_removable_tag_pills() {
         crate::sdui::csp_subset::assert_csp_subset(&html);
     }
 }
+
+#[test]
+fn clear_and_remove_buttons_allow_document_click_dispatch() {
+    let choices = ["alpha", "beta", "gamma"];
+    let mut blocked = Vec::new();
+    for multiple in [false, true] {
+        for mask in 0usize..8 {
+            if !multiple && mask.count_ones() > 1 {
+                continue;
+            }
+            let values: Vec<_> = choices
+                .iter()
+                .enumerate()
+                .filter_map(|(i, key)| (mask & (1 << i) != 0).then_some(*key))
+                .collect();
+            let field = Select::make("tags")
+                .clearable()
+                .options(choices.map(|key| SelectOption::new(key, key)));
+            let field = if multiple {
+                field.multiple().values(values.iter().copied())
+            } else if let Some(key) = values.first() {
+                field.value(*key)
+            } else {
+                field
+            };
+            let html = field.render_to_string();
+            let mut clear = 0;
+            let mut remove = 0;
+            for (tag, _) in html.split('<').filter_map(|s| s.split_once('>')) {
+                let action = if tag.contains("kxed-select-clear") {
+                    clear += 1;
+                    FIELD_SELECT
+                } else if tag.contains("data-kxed-select-remove-tag=") {
+                    remove += 1;
+                    FIELD_TOGGLE
+                } else {
+                    continue;
+                };
+                assert!(
+                    tag.contains(&format!("data-livecell-click=\"{action}\"")),
+                    "{tag}"
+                );
+                if tag.contains("x-on:click.stop") {
+                    blocked.push((multiple, mask, action));
+                }
+            }
+            assert_eq!(clear, usize::from(mask != 0), "{html}");
+            assert_eq!(remove, if multiple { values.len() } else { 0 }, "{html}");
+        }
+    }
+    assert!(blocked.is_empty(), "{blocked:?}");
+}

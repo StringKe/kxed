@@ -254,3 +254,27 @@ fn multiple_select_listbox_preserves_native_checked_options() {
         }
     }
 }
+
+#[test]
+fn multiple_select_filter_caps_the_inner_list_and_keeps_all_choices() {
+    for count in [1usize, 2, 5, 16, 29] {
+        for mask in [0, 1, (1 << count) - 1] {
+            let html = crate::sdui::strip_kx_anchors(&render_checklist("status", count, mask));
+            let target = checklist_target(&html);
+            let (_, panel) = html.split_once(&target).expect("popup");
+            let (_, contents) = panel.split_once('>').unwrap();
+            let (opening, rest) = contents.trim_start().split_once('>').unwrap();
+            assert!(opening.starts_with("<div "), "{opening}");
+            assert!(opening.contains("kxed-select-checklist"), "{opening}");
+            let (list, _) = rest.split_once("</div>").expect("checklist");
+            assert_eq!(list.matches("type=\"checkbox\"").count(), count, "{list}");
+            assert_eq!(
+                list.split_ascii_whitespace()
+                    .filter(|attr| *attr == "checked" || attr.starts_with("checked="))
+                    .count(),
+                mask.count_ones() as usize,
+                "{list}"
+            );
+        }
+    }
+}

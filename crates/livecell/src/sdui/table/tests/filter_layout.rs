@@ -453,3 +453,42 @@ async fn searchable_table_merges_search_into_query_card_and_supports_composite_a
     assert_eq!(state.query().search(), "");
     assert_eq!(state.composite_dim("dim"), None);
 }
+
+#[tokio::test]
+async fn bar_text_and_select_use_labels_as_placeholders() {
+    use crate::sdui::table::{FilterBar, TextFilter};
+    for (text, hint, select) in [
+        ("Name", "Search names", "Region"),
+        ("姓名", "请输入姓名", "地区"),
+        ("اسم", "البحث", "المنطقة"),
+    ] {
+        for query in [None, Some("orders_f_name=a")] {
+            let make = |state: &TableState| {
+                Table::make(state)
+                    .column(TextColumn::make("name"))
+                    .filter_bar(
+                        FilterBar::new()
+                            .basic(TextFilter::make("name").label(text).placeholder(hint))
+                            .basic(
+                                SelectFilter::make("region")
+                                    .label(select)
+                                    .options([FilterOption::new("eu", "EU")]),
+                            ),
+                    )
+            };
+            let init = TableState::new("orders", Arc::new(MemoryRecords::new(rows())));
+            let caps = make(&init).capabilities();
+            let mut state = init.declare(caps);
+            state.read_location("/orders", query);
+            state.load().await;
+            let html = make(&state).render_schema_to_string(&Render::empty().ctx());
+            assert!(html.contains(&format!("title=\"{hint}\"")), "{html}");
+            assert!(html.contains(&format!("placeholder=\"{text}\"")), "{html}");
+            assert!(!html.contains(&format!("placeholder=\"{hint}\"")), "{html}");
+            assert!(
+                html.contains(&format!("data-kxed-label=\"{select}\"")),
+                "{html}"
+            );
+        }
+    }
+}
