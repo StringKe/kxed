@@ -132,19 +132,44 @@ fn task_id(running: &kxed::app::Running, subject: &str, reply: &serde_json::Valu
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_idempotency_key_submits_the_task_once() {
+    const CHILD: &str = "KXED_TEST_IDEMPOTENCY_CLOCK";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "procedure_idempotency::one_idempotency_key_submits_the_task_once",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        return;
+    }
     RUNS.store(0, Ordering::SeqCst);
     let (running, client, address) = started().await;
     let ann = token(&running, "7").await;
     let bob = token(&running, "8").await;
 
+    let clock = kxed_core::testing::TestClock::new();
+    clock.freeze();
     let first = submit(&client, &address, &ann, Some("import-1")).await;
-    let again = submit(&client, &address, &ann, Some("import-1")).await;
     let first_id = task_id(&running, "7", &first);
-    assert_eq!(
-        first_id,
-        task_id(&running, "7", &again),
-        "the same key names the same task"
-    );
+    for seconds in [0, 1, 2] {
+        clock.travel(std::time::Duration::from_secs(seconds));
+        let again = submit(&client, &address, &ann, Some("import-1")).await;
+        assert_eq!(
+            first_id,
+            task_id(&running, "7", &again),
+            "the same key names the same task"
+        );
+    }
+    clock.travel_back();
     let other_key = submit(&client, &address, &ann, Some("import-2")).await;
     assert_ne!(first_id, task_id(&running, "7", &other_key));
     let other_user = submit(&client, &address, &bob, Some("import-1")).await;
@@ -166,7 +191,7 @@ async fn one_idempotency_key_submits_the_task_once() {
     assert_eq!(
         RUNS.load(Ordering::SeqCst),
         4,
-        "five submissions, one of them a repeat, are four tasks"
+        "seven submissions including three retries are four tasks"
     );
 
     let invalid = client

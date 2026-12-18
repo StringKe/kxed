@@ -180,18 +180,23 @@ fn close_reply_wait_uses_the_same_total_budget() {
 
 #[test]
 fn await_end_does_not_change_the_next_recv_budget() {
-    let (mut client, stop, server) = server(|mut socket, stopped| {
-        if heartbeat_until(&mut socket, &stopped, Instant::now() + IN_BUDGET_FRAME) {
-            let _ = socket.send(Message::text("still available"));
-            let _ = stopped.recv_timeout(DELAYED_FRAME);
-        }
-    });
-    client.set_read_timeout(READ_BUDGET).unwrap();
-    let end_budget = HEARTBEAT_EVERY;
-    assert!(client.await_end(end_budget).is_err());
-    let result = client.recv();
-    let _ = stop.send(());
-    drop(client);
-    server.join().unwrap();
-    assert_eq!(result.unwrap().into_text().unwrap(), "still available");
+    for end_budget in [HEARTBEAT_EVERY, HEARTBEAT_EVERY * 2, HEARTBEAT_EVERY * 3] {
+        let (resume, waiting) = mpsc::channel();
+        let (mut client, stop, server) = server(move |mut socket, stopped| {
+            waiting.recv_timeout(HANDSHAKE_WITHIN).unwrap();
+            if heartbeat_until(&mut socket, &stopped, Instant::now() + IN_BUDGET_FRAME) {
+                let _ = socket.send(Message::text("still available"));
+                let _ = stopped.recv_timeout(DELAYED_FRAME);
+            }
+        });
+        client.set_read_timeout(READ_BUDGET).unwrap();
+        assert!(client.await_end(end_budget).is_err());
+        resume.send(()).unwrap();
+        let result = client.recv();
+        let acknowledged = stop.send(());
+        drop(client);
+        server.join().unwrap();
+        acknowledged.expect("客户端读完数据前，服务端应保持连接");
+        assert_eq!(result.unwrap().into_text().unwrap(), "still available");
+    }
 }
