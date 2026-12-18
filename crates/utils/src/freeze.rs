@@ -196,6 +196,9 @@ pub fn send(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()> {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod sqlite_tests;
+
 #[cfg(test)]
 mod tests {
     use super::stat_stopped;
