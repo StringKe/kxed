@@ -305,9 +305,17 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
 }
 
 /* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
-.kxed-section-header > h2 {
+.kxed-section-header > h2,
+.kxed-section-title > h2 {
   margin: 0;
   font: inherit;
+}
+
+/* 说明收进问号时，问号跟在标题文字后面。 */
+.kxed-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
 }
 
 .kxed-section-description {

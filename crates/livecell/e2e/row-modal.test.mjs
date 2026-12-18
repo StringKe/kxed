@@ -23,12 +23,12 @@ async function openRename(page, index) {
     .filter({ has: page.locator('a[href^="/notes/"]') })
     .nth(index)
   const id = (await row.locator('a[href^="/notes/"]').first().getAttribute('href')).split('/').pop()
-  const menu = row.locator('button[aria-haspopup="menu"]')
-  await menu.click()
-  await row.locator('[role="menuitem"]', { hasText: 'Rename' }).click()
+  // 行操作不超过平铺名额，Rename 直接平铺在行上。
+  const trigger = row.getByRole('button', { name: 'Rename', exact: true })
+  await trigger.click()
   const dialog = page.locator('.kxed-modal-panel[role="dialog"]')
   await dialog.waitFor()
-  return { id, menu, dialog, title: dialog.locator('input[name$=".title"]') }
+  return { id, trigger, dialog, title: dialog.locator('input[name$=".title"]') }
 }
 
 // 元素中心点上最上层的是不是弹窗遮罩。
@@ -48,7 +48,7 @@ test('a row modal mounts only the clicked row panel, traps focus, blocks the pag
     assert.ok((await page.locator('.kxed-table .kxed-modal').count()) >= 2, 'every row keeps an empty modal shell')
     assert.equal(await panels(page).count(), 0, 'closed row modals mount no panel')
     const heading = page.locator('.kxed-table th').first()
-    const { id, menu, dialog, title } = await openRename(page, 1)
+    const { id, trigger, dialog, title } = await openRename(page, 1)
     assert.equal(await panels(page).count(), 1)
     assert.equal(await dialog.locator('.kxed-modal-heading').textContent(), 'Rename note')
     assert.match(await title.getAttribute('name'), new RegExp(`^\\$modal:.*rename%3A${id}\\.title$`), 'the panel belongs to the clicked row')
@@ -57,7 +57,7 @@ test('a row modal mounts only the clicked row panel, traps focus, blocks the pag
     assert.equal(await underBackdrop(heading), true, 'the open modal intercepts clicks on the page')
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => document.querySelectorAll('.kxed-modal-panel').length === 0)
-    assert.equal(await menu.evaluate((element) => element === document.activeElement), true, 'focus returns to the row menu that opened the modal')
+    assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'focus returns to the row button that opened the modal')
     await closedAll(page)
     assert.equal(await underBackdrop(heading), false, 'after closing nothing covers the page')
   })

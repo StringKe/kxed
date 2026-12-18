@@ -144,9 +144,13 @@ async fn a_failed_record_load_offers_retry_on_the_same_address() {
 #[tokio::test]
 async fn delete_uses_a_modal_on_rows_and_record_headers() {
     let notes = Notes::seed();
+    for id in [1, 2] {
+        notes.allow_action("rename", Some(id), true);
+        notes.allow_action("archive", Some(id), true);
+    }
     let runtime = runtime_for(&notes);
     let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
-    // 每行有「查看」与「编辑」时删除只收在「More」里，宽窄屏共用这一份；关着时只有外壳。
+    // 每行有「编辑」与动作时删除只收在「More」里，宽窄屏共用这一份；关着时只有外壳。
     assert_eq!(markers(page.html(), "delete").len(), 2, "{}", page.html());
     assert!(!page.html().contains("kxed-modal-panel"), "{}", page.html());
     let list = open_all(&mut page, "delete").await;
@@ -173,7 +177,7 @@ async fn delete_uses_a_modal_on_rows_and_record_headers() {
 async fn row_operations_default_to_small_subtle_and_header_delete_folds_as_danger() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
-    // 第 1 行平铺「查看」与动作、删除收进「More」；第 2 行只有「查看」，删除平铺在行尾。
+    // 第 1 行动作与删除都平铺；第 2 行只有删除，也平铺在行尾。
     let readonly_rows = Notes::seed();
     for id in [1, 2] {
         readonly_rows.set_record_access(id, view_and_delete());
@@ -188,7 +192,7 @@ async fn row_operations_default_to_small_subtle_and_header_delete_folds_as_dange
             !tag.contains("role=\"menuitem\"") && tag.contains("x-ref=\"kxedActionTrigger\"")
         })
         .collect();
-    assert_eq!(tags.len(), 2, "{tags:#?}");
+    assert_eq!(tags.len(), 3, "{tags:#?}");
     for tag in &tags {
         assert!(tag.contains("kxed-button-subtle"), "{tag}");
         assert!(!tag.contains("kxed-button-outline"), "{tag}");
@@ -213,7 +217,7 @@ async fn row_operations_default_to_small_subtle_and_header_delete_folds_as_dange
 }
 
 #[tokio::test]
-async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
+async fn rows_beyond_the_inline_limit_fold_the_rest_into_a_menu() {
     let notes = Notes::seed();
     // 不能编辑的行没有「编辑」，平铺名额只由动作与删除占用。
     for id in [1, 2] {
@@ -226,13 +230,12 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         notes.allow_action(name, Some(2), true);
     }
     let html = crate::fly::strip_kx_anchors(&mount(&notes, "/notes", None).await);
-    // 「查看」加两个以上的动作时删除收进「更多」：第 1 行平铺「查看」与第一个动作，其余两个动作与删除在菜单里；
-    // 第 2 行同样把第二个动作与删除收进菜单。
+    // 超过两个操作时只平铺前两个动作：第 1 行把 duplicate 与删除收进「More」，第 2 行菜单只会剩删除，于是删除平铺，窄屏另有一个只装删除的菜单。
     assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 2, "{html}");
-    assert_eq!(html.matches("role=\"menuitem\"").count(), 5, "{html}");
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 3, "{html}");
     assert_eq!(
         html.matches("data-livecell-key=\"menu:row-narrow-").count(),
-        0
+        1
     );
     let menu = &html[html
         .find("aria-haspopup=\"menu\"")
@@ -240,7 +243,7 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
     // 触发键文字后跟着向下箭头，标明点开是下拉菜单。
     let trigger = &menu[..menu.find("</button>").expect("trigger end")];
     assert!(trigger.contains(">More<"), "{html}");
-    assert_eq!(markers(&html, "delete").len(), 2, "{html}");
+    assert_eq!(markers(&html, "delete").len(), 3, "{html}");
     assert!(!html.contains("role=\"alertdialog\""), "{html}");
     // 行内与页头的「More」是同一个 Menu 组件，不经 ActionGroup 外壳。
     assert!(html.contains("data-livecell-key=\"menu:row-1\""), "{html}");

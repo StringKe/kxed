@@ -1,8 +1,6 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
-
 mod defaults;
 mod projection;
-
 use super::procedures::{self as slots, slot_write, ResourceProcedures};
 use super::{
     ActionTarget, EmbeddedRelation, RecordHeading, ResourceAccess, ResourceAction, ResourceError,
@@ -15,8 +13,7 @@ use crate::sdui::table::{
     FilterTabs, PaginationMode, RecordPage, SharedRecordSource, Table, TableQuery, TableState,
 };
 use crate::sdui::{Link, MountReason, PageLanguage, PreEscaped, RenderSink, SearchQuery, Viewer};
-use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
 
@@ -87,13 +84,17 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn pagination_mode() -> PaginationMode {
         PaginationMode::Standard
     }
-    /// 列表每行操作列里的导航链接，排在 Record 动作之前，与动作及删除共用每行平铺 3 个控件的上限，超出部分收进「More」；求值根是整条记录，用 `Link::visible` 按行控制显隐。
+    /// 列表每行操作列里的导航链接，排在 Record 动作之前，与动作及删除共用 `row_inline_limit` 个平铺名额，超出部分收进「More」；求值根是整条记录，用 `Link::visible` 按行控制显隐。
     fn row_links() -> Vec<Link> {
         Vec::new()
     }
-    /// 只读列表页是否在行尾独立保留「查看」入口列；缺省 `false`（由记录链接进入详情）。
+    /// 列表行尾是否放「查看」；缺省 `false`，整行点击已进入详情。
     fn should_show_view_row_action() -> bool {
         false
+    }
+    /// 列表每行最多平铺几个操作，「More」触发键不计入。编辑、Record 动作与删除依次排列，全部放得下才都平铺，否则平铺前几个、其余收进「More」。
+    fn row_inline_limit() -> usize {
+        2
     }
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
     fn table_defaults() -> TableQuery {
@@ -322,9 +323,8 @@ pub trait ResourceContract: Send + Sync + 'static {
         target: &ActionTarget<Self::Id>,
         data: &Value,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        let action = action.to_owned();
         let (id, ids) = super::action_slot::target(target);
-        defaults::run_action::<Self>(action, id, ids, data.clone())
+        defaults::run_action::<Self>(action.to_owned(), id, ids, data.clone())
     }
     /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行。
     fn mount_form(

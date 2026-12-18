@@ -29,8 +29,10 @@ impl ActionState {
             return Err(Self::denied());
         };
         let record_snapshot = raw_id.and_then(|raw| self.record_values.get(raw));
+        // `also_bulk` 的批量调用没有行键：显隐规则按选中的每一行判，开关动作不支持批量。
+        let each_row = action.also_bulk && raw_id.is_none();
         if action.scope == ActionScope::Record
-            && (!action.visibility_rules.is_empty() || action.toggle.is_some())
+            && ((!each_row && !action.visibility_rules.is_empty()) || action.toggle.is_some())
             && record_snapshot.is_none()
         {
             return Err(Self::denied());
@@ -45,7 +47,9 @@ impl ActionState {
             if let Some(rec) = record_snapshot {
                 eval_ctx = eval_ctx.with_record(rec);
             }
-            if !action.is_visible_in(&eval_ctx) || !action.action.is_rendered(&eval_ctx) {
+            if (!each_row && !action.is_visible_in(&eval_ctx))
+                || !action.action.is_rendered(&eval_ctx)
+            {
                 return Err(Self::denied());
             }
             if action
@@ -55,7 +59,9 @@ impl ActionState {
             {
                 return Err(Self::denied());
             }
-            if action.scope == ActionScope::Bulk && !action.visibility_rules.is_empty() {
+            if (action.scope == ActionScope::Bulk || each_row)
+                && !action.visibility_rules.is_empty()
+            {
                 for raw in selection.unwrap_or(&[]) {
                     let Some(rec) = self.record_values.get(raw) else {
                         return Err(Self::denied());

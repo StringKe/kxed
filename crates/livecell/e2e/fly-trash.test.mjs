@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
-import { launch } from './support.mjs'
+import { launch, openRowDelete } from './support.mjs'
 
 // 订单回收站挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 每个用例新建一张自己的订单，引用号带时间戳，重复运行不撞唯一约束。
@@ -30,8 +30,7 @@ async function createOrder(page, reference) {
 async function deleteFromList(page, reference) {
   await page.goto(`${BASE}/t/acme/orders`)
   const row = page.getByRole('row').filter({ hasText: reference })
-  await row.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+  await openRowDelete(page, row)
   const confirm = page.getByRole('dialog')
   await confirm.getByText('You can restore it from the trash.').waitFor()
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click()

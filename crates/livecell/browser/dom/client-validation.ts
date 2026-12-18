@@ -8,6 +8,7 @@ const FIELD = '[data-livecell-field]'
 const INVALID = 'kxed-field-invalid'
 const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,trix-editor,[tabindex]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
+const TABPANEL = '[role="tabpanel"]'
 
 const detached = (carrier: HTMLElement) => carrier.hasAttribute('data-kxed-carrier') || (carrier instanceof HTMLInputElement && carrier.type === 'hidden')
 
@@ -36,6 +37,21 @@ function focusTarget(carrier: HTMLElement): HTMLElement | null {
   return carrier.closest<HTMLElement>(FIELD)?.querySelector<HTMLElement>(FOCUSABLE) ?? null
 }
 
+// 由外到内点开错误所在的各层未选中页签。只点按钮页签：URL 持久化的页签是导航链接，点了会离开当前填写状态。
+function revealTab(candidate: HTMLElement): boolean {
+  const panels: HTMLElement[] = []
+  for (let panel = candidate.closest<HTMLElement>(TABPANEL); panel; panel = panel.parentElement?.closest<HTMLElement>(TABPANEL) ?? null) panels.unshift(panel)
+  let revealed = false
+  for (const panel of panels) {
+    if (!panel.hidden && getComputedStyle(panel).display !== 'none') continue
+    const tab = document.getElementById(panel.getAttribute('aria-labelledby') || '')
+    if (!(tab instanceof HTMLButtonElement) || tab.disabled) return false
+    tab.click()
+    revealed = true
+  }
+  return revealed
+}
+
 function focusInvalid(target: HTMLElement | null) {
   if (!target) return
   if (typeof target.scrollIntoView === 'function') {
@@ -61,13 +77,14 @@ export class ClientValidation {
     hooks.core('runtime.destroyed', () => this.reset())
   }
 
-  private scheduleFocusFirstInvalid() {
-    const run = () => this.focusFirstInvalid()
+  private scheduleFocusFirstInvalid(reveal = true, waits = 0) {
+    const run = () => this.focusFirstInvalid(reveal, waits)
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
     else queueMicrotask(run)
   }
 
-  private focusFirstInvalid() {
+  // 当前看得见的错误优先；全在未选中的页签里时，点开第一个所在的页签。页签由 Alpine 异步切换，点开后最多再等几帧才聚焦。
+  private focusFirstInvalid(reveal: boolean, waits: number) {
     const modals = Array.from(document.querySelectorAll<HTMLElement>(MODAL)).filter(showing)
     const scope: ParentNode = modals.length > 0 ? modals[modals.length - 1] : document
     const candidates = Array.from(scope.querySelectorAll<HTMLElement>('[aria-invalid="true"]'))
@@ -78,6 +95,8 @@ export class ClientValidation {
       focusInvalid(target)
       return
     }
+    if (reveal && candidates.some(revealTab)) this.scheduleFocusFirstInvalid(false, 5)
+    else if (waits > 0) this.scheduleFocusFirstInvalid(false, waits - 1)
   }
 
   // 值被程序改过（乐观选择、回滚）：与键入一样，正在显示的客户端错误随之重判。

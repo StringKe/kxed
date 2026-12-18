@@ -113,7 +113,8 @@ impl<R: ResourceContract> ListPage<R> {
             inline_grants: auth::InlineGrants::default(),
             embedded_namespace: None,
             nested: false,
-            actions: ActionState::for_list(R::actions()),
+            actions: ActionState::for_list(R::actions())
+                .with_row_inline_limit(R::row_inline_limit()),
             error: None,
             account_url: None,
             language: Language::default(),

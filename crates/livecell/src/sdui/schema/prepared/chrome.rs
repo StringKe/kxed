@@ -1,12 +1,10 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper 与 error；复制键见 `copy.rs`。
 
 use super::{resolved, PreparedField};
-use crate::sdui::overlay::tooltip_id;
+use crate::sdui::overlay::{help_mark, tooltip_id};
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{
-    render_to_string, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, Tooltip,
-};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PreparedField<'_> {
     pub(super) fn render_with_chrome(
@@ -264,29 +262,13 @@ impl PreparedField<'_> {
         .render_to(sink);
     }
 
-    /// 声明了 `tooltip` 时 label 后面跟一个问号标记，说明由包住它的 SDUI Tooltip 在悬停或聚焦时给出。说明出在问号的行尾一侧：Tooltip 不做视口碰撞检测，居中在上方时贴着容器起始边的字段会被视口裁掉一截。
+    /// 声明了 `tooltip` 时 label 后面跟一个问号标记，说明由包住它的 SDUI Tooltip 在悬停或聚焦时给出。
     fn render_titled_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(tooltip) = resolved(&self.field.tooltip, ctx) else {
             self.render_label(ctx, sink);
             return;
         };
-        let aria_label = ctx.sdui("sdui-field-tooltip");
-        let mark_html = render_to_string(|s| {
-            crate::view! {
-                <button
-                    type="button"
-                    class={ElementKind::FIELD_TOOLTIP.default_classes()}
-                    aria-label={aria_label.as_str()}
-                >
-                    <span aria-hidden="true">"?"</span>
-                </button>
-            }
-            .render_to(s);
-        });
-        let tooltip_node = Tooltip::raw_html(tooltip, mark_html)
-            .key(self.tooltip_key())
-            .inline_panel()
-            .with_arrow();
+        let tooltip_node = help_mark(tooltip, self.tooltip_key(), ctx);
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_label(ctx, s);
             tooltip_node.render_schema(ctx, s);

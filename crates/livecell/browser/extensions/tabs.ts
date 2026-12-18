@@ -4,6 +4,23 @@ const STEPS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft:
 const LIST = '[data-livecell-tabs]'
 const TAB = '[role=tab]'
 const INK = '.kxed-tab-ink'
+const PANEL = '[role=tabpanel]'
+
+// 面板里出错的字段数写到它的页签上，CSS 据此画红色计数；同一字段的多个 aria-invalid 载体只算一次。
+function markErrors(panel: Element) {
+  const labelledBy = panel.getAttribute('aria-labelledby')
+  const tab = labelledBy ? document.getElementById(labelledBy) : null
+  if (!tab) return
+  const fields = new Set<Element>()
+  for (const invalid of Array.from(panel.querySelectorAll('[aria-invalid="true"]'))) fields.add(invalid.closest('[data-livecell-field]') ?? invalid)
+  if (fields.size > 0) tab.setAttribute('data-kxed-errors', String(fields.size))
+  else tab.removeAttribute('data-kxed-errors')
+}
+
+function markAround(node: Node) {
+  const start = node instanceof Element ? node : node.parentElement
+  for (let panel = start?.closest(PANEL) ?? null; panel; panel = panel.parentElement?.closest(PANEL) ?? null) markErrors(panel)
+}
 
 function vertical(list: Element): boolean {
   return list.getAttribute('aria-orientation') === 'vertical'
@@ -103,6 +120,9 @@ export const tabsPlugin: KxedPlugin = {
       const owner = scope instanceof Element ? scope.closest<HTMLElement>(LIST) : null
       if (owner) lists.push(owner)
       placeAll(lists)
+      // morph 按服务端 HTML 改回页签属性会抹掉计数，面板内容也可能整块换掉，这里统一重算。
+      for (const panel of Array.from(scope.querySelectorAll(PANEL))) markErrors(panel)
+      if (scope instanceof Element) markAround(scope)
       if (!observer) return
       for (const tab of observed) {
         if (tab.isConnected) continue
@@ -115,6 +135,14 @@ export const tabsPlugin: KxedPlugin = {
         observer.observe(tab)
       }
     }
+    // 客户端校验不经 morph 直接改 aria-invalid，只有观察属性才跟得上。
+    const invalid =
+      typeof MutationObserver === 'function'
+        ? new MutationObserver((records) => {
+            for (const record of records) markAround(record.target)
+          })
+        : null
+    invalid?.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-invalid'] })
     const whole = () => sync(document)
     const disposeDirective = kxed.directive('tabs', ['keydown', 'click'], (list, event) => {
       if (event.type === 'click') click(list, event)
@@ -132,6 +160,7 @@ export const tabsPlugin: KxedPlugin = {
       disposeMorph()
       document.removeEventListener('DOMContentLoaded', whole)
       observer?.disconnect()
+      invalid?.disconnect()
       observed.clear()
     }
   },

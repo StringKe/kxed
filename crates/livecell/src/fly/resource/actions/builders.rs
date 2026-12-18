@@ -48,10 +48,18 @@ impl PopconfirmConfig {
         if let Some(label) = &self.cancel_label {
             pop = pop.cancel_label(label.clone());
         }
-        if let Some(color) = &self.confirm_color {
-            pop = pop.confirm_color(color.clone());
-        }
-        pop
+        let action = pop.chrome.color.clone();
+        let color = (self.confirm_color.clone())
+            .unwrap_or_else(|| Closure::new(move |ctx| confirm_color_for(action.get(ctx))));
+        pop.confirm_color(color)
+    }
+}
+
+/// 没写 `confirm_color` 时确认键跟随动作颜色：警示类颜色照搬，其余用主色。
+pub(crate) fn confirm_color_for(action: Color) -> Color {
+    match action {
+        Color::Warning | Color::Success | Color::Danger => action,
+        _ => Color::Primary,
     }
 }
 

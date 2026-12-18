@@ -91,8 +91,25 @@ fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
     assert!(html.starts_with(
         "<section class=\"kxed-section kxed-section-compact\" data-kxed-surface=\"auto\""
     ));
-    assert!(html.contains("<p class=\"kxed-section-description\">Account</p>"));
+    assert!(!html.contains("kxed-section-description"), "{html}");
+    assert!(
+        html.contains("<div class=\"kxed-section-title\"><h2>Profile</h2>"),
+        "{html}"
+    );
+    assert!(html.contains("class=\"kxed-field-tooltip\""), "{html}");
+    assert!(html.contains("Account"), "{html}");
     assert!(!html.contains("<details"));
+    let inline = crate::sdui::strip_kx_anchors(
+        &Section::make("Profile")
+            .description("Account")
+            .description_inline()
+            .render_to_string(),
+    );
+    assert!(
+        inline.contains("<p class=\"kxed-section-description\">Account</p>"),
+        "{inline}"
+    );
+    assert!(!inline.contains("kxed-field-tooltip"), "{inline}");
     assert_eq!(
         Section::make("Hidden")
             .visible(false)

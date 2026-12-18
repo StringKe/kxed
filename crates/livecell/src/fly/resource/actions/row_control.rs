@@ -43,8 +43,6 @@ impl RowDelete {
 pub(crate) struct RowLink {
     label: &'static str,
     skeleton: RouteSkeleton,
-    /// 「查看」只陪着别的行操作出现：名称链接已经能进详情，只读列表不为它单开操作列。
-    pub(super) accompanies: bool,
     url: Arc<RowUrl>,
 }
 
@@ -55,16 +53,6 @@ impl RowLink {
         Self {
             label: "fly-view",
             skeleton: RouteSkeleton::Detail,
-            accompanies: true,
-            url: Arc::new(url),
-        }
-    }
-
-    pub fn view_standalone(url: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
-        Self {
-            label: "fly-view",
-            skeleton: RouteSkeleton::Detail,
-            accompanies: false,
             url: Arc::new(url),
         }
     }
@@ -73,7 +61,6 @@ impl RowLink {
         Self {
             label: "fly-edit",
             skeleton: RouteSkeleton::Form,
-            accompanies: false,
             url: Arc::new(url),
         }
     }
@@ -128,6 +115,22 @@ impl RowControl {
                     ResolvedControl::Popconfirm(pop) => pop.render_schema(ctx, sink),
                 }
             }
+        }
+    }
+
+    /// 「More」里的排序键：普通 0、橙色 1、红色 2。
+    pub(super) fn tone(&self, ctx: &ClosureCtx<'_>) -> u8 {
+        let color = match self {
+            Self::Link(link) if link.is_danger(ctx) => Color::Danger,
+            Self::Link(_) => Color::Gray,
+            Self::Action(action) => action.chrome().color.get(ctx),
+            Self::Popconfirm(pop) => pop.chrome.color.get(ctx),
+            Self::Toggle(toggle, ..) => toggle.resolve_toggle(ctx).color,
+        };
+        match color {
+            Color::Warning => 1,
+            Color::Danger => 2,
+            _ => 0,
         }
     }
 

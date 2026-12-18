@@ -1,7 +1,7 @@
 use super::{ListPage, RecordTarget};
 use crate::fly::i18n::{msg, msg_with};
 use crate::fly::panel::PanelDefaults;
-use crate::fly::resource::actions::{PageHeader, RowActionLayout, RowDelete, RowLink};
+use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
@@ -71,12 +71,6 @@ impl<R: ResourceContract> ListPage<R> {
     /// 去掉默认的行内删除动作。
     pub fn without_row_delete(mut self) -> Self {
         self.row_delete = false;
-        self
-    }
-
-    /// 行操作列的折叠阈值，默认见 `RowActionLayout`。
-    pub fn row_action_layout(mut self, layout: RowActionLayout) -> Self {
-        self.actions = self.actions.with_row_layout(layout);
         self
     }
 
@@ -242,8 +236,7 @@ impl<R: ResourceContract> ListPage<R> {
             .any(|access| access.allows(operation))
     }
 
-    /// 名称去详情页时，操作列里另有「查看」与能编辑的行的「编辑」，读者不必猜名称可点；
-    /// 名称本身去编辑页（或没有名称链接）时不重复。
+    /// 整行去详情页时，操作列给能编辑的行放「编辑」；名称本身去编辑页（或没有名称链接）时不重复。
     fn row_links(&self) -> Vec<RowLink> {
         if self.record_target != RecordTarget::View {
             return Vec::new();
@@ -270,13 +263,10 @@ impl<R: ResourceContract> ListPage<R> {
                     })
             })
         };
-        let view = operation_url(ResourceOperation::View, false).map(|url| {
-            if R::should_show_view_row_action() {
-                RowLink::view_standalone(url)
-            } else {
-                RowLink::view(url)
-            }
-        });
+        // 整行已能点进详情，「查看」只在资源要求时出现。
+        let view = R::should_show_view_row_action()
+            .then(|| operation_url(ResourceOperation::View, false).map(RowLink::view))
+            .flatten();
         let edit = operation_url(ResourceOperation::Update, true).map(RowLink::edit);
         view.into_iter().chain(edit).collect()
     }

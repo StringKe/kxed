@@ -11,24 +11,6 @@ use std::collections::BTreeSet;
 /// 列表与回收站的行操作列贴在行尾，横向滚动时仍可见；列宽随按钮个数，不按固定值截断。
 pub(crate) const ROW_ACTIONS_WIDTH: &str = "max-content";
 
-/// 行操作列的折叠阈值。默认同一资源的行会因动作数不同而布局不同；要整列一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进「More」。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RowActionLayout {
-    /// 每行最多平铺的操作控件数，「More」触发按钮与删除各占一个。
-    pub inline_limit: usize,
-    /// 删除之外已有这么多个操作时，删除收进「More」，平铺的只留常用操作。
-    pub fold_delete_from: usize,
-}
-
-impl Default for RowActionLayout {
-    fn default() -> Self {
-        Self {
-            inline_limit: 3,
-            fold_delete_from: 2,
-        }
-    }
-}
-
 impl ActionState {
     /// 查看、编辑、Record 动作与删除合成一组行操作；Bulk 动作进表格选中后出现的 ActionBar。
     pub fn table(
@@ -87,6 +69,14 @@ impl ActionState {
             };
             match action.scope {
                 ActionScope::Record => {
+                    if action.also_bulk && self.bulk {
+                        table = table.selectable().bulk_action(BulkAction {
+                            action: action.clone(),
+                            allowed: allowed.clone(),
+                            method: self.method_for(&action.name),
+                            key: self.action_key(&action.name, None),
+                        });
+                    }
                     let hidden_in_row = (action.column_only || claimed.contains(&action.name))
                         && !action.also_in_row_actions;
                     if !hidden_in_row {
@@ -104,8 +94,7 @@ impl ActionState {
                 _ => {}
             }
         }
-        let leads = record_links.iter().any(|link| !link.accompanies);
-        if record.is_empty() && links().is_empty() && !leads && delete.is_none() {
+        if record.is_empty() && links().is_empty() && record_links.is_empty() && delete.is_none() {
             return table;
         }
         table
@@ -116,13 +105,13 @@ impl ActionState {
                 delete,
                 key_field,
                 namespace: self.namespace.clone(),
-                layout: self.row_layout,
+                inline_limit: self.row_inline_limit,
             })
             .fixed_actions(ROW_ACTIONS_WIDTH)
     }
 }
 
-/// 一行的操作：查看、编辑、`row_links` 的链接与已授权的 Record 动作依次排列，超过上限时收进与页头同一套的「More」菜单；删除固定在末尾，其他操作已有两个以上时收进「More」，否则平铺。
+/// 一行的操作：编辑、`row_links` 的链接、已授权的 Record 动作与删除依次排列，全部不超过 `inline_limit` 个时都平铺，否则只平铺前 `inline_limit` 个，其余收进与页头同一套的「More」菜单。
 /// 行内控件一律是 ghost 按钮，表格样式再压到 compact 高，与 SDUI 自带的行内控件一致。
 struct RowActions {
     links: fn() -> Vec<Link>,
@@ -131,7 +120,7 @@ struct RowActions {
     delete: Option<RowDelete>,
     key_field: &'static str,
     namespace: Option<String>,
-    layout: RowActionLayout,
+    inline_limit: usize,
 }
 
 impl SchemaComponent for RowActions {
@@ -199,31 +188,28 @@ impl SchemaComponent for RowActions {
             .delete
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()));
-        let layout = self.layout;
-        let fold_delete =
-            delete.is_some() && actions.len() + pinned.len() >= layout.fold_delete_from;
-        let reserved = usize::from(delete.is_some() && !fold_delete);
-        // 有 `in_more_menu` 的动作时「More」触发键必定出现，平铺名额先让出一格给它。
-        let menu_slot = usize::from(!pinned.is_empty());
-        let inline = if !fold_delete && actions.len() + reserved + menu_slot <= layout.inline_limit
-        {
-            actions.len()
-        } else {
-            layout.inline_limit.saturating_sub(1 + reserved)
-        };
-        let mut folded = Vec::new();
-        for (index, control) in actions.into_iter().enumerate() {
-            if index < inline {
-                control.render_inline(ctx, sink);
-            } else {
-                folded.push(control.into_menu_item(ctx));
-            }
+        // 删除排在最后、同样占平铺名额，因此只有全部放得下时才平铺；「More」触发键不占名额。
+        let total = actions.len() + usize::from(delete.is_some());
+        let mut fold_delete = delete.is_some() && total > self.inline_limit;
+        let mut actions = actions.into_iter();
+        let mut inline: Vec<RowControl> = actions.by_ref().take(self.inline_limit).collect();
+        let mut overflow: Vec<RowControl> = actions
+            .chain(pinned.into_iter().map(|(_, control)| control))
+            .collect();
+        // 菜单里只剩一项时不值得多点一下，直接平铺这一项。
+        if overflow.len() + usize::from(fold_delete) == 1 {
+            inline.append(&mut overflow);
+            fold_delete = false;
         }
-        folded.extend(
-            pinned
-                .into_iter()
-                .map(|(_, control)| control.into_menu_item(ctx)),
-        );
+        for control in inline {
+            control.render_inline(ctx, sink);
+        }
+        // 稳定排序：同色保持声明顺序，红色项前由菜单自动加分隔线。
+        overflow.sort_by_key(|control| control.tone(ctx));
+        let mut folded: Vec<MenuItem> = overflow
+            .into_iter()
+            .map(|control| control.into_menu_item(ctx))
+            .collect();
         // 宽屏的删除贴在行内；窄屏的卡片把它收进「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一，行里已有「更多」时并进同一个菜单。
         let mut narrow_menu = None;
         if let Some(delete) = delete.filter(|_| fold_delete) {

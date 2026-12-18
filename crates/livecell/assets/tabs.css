@@ -79,6 +79,16 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
+/* runtime 把面板里出错的字段数写在 data-kxed-errors 上，切到别的页签也能看到哪页有错。 */
+.kxed-tab[data-kxed-errors]::after {
+  content: attr(data-kxed-errors);
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--kxed-pill-height-sm); height: var(--kxed-pill-height-sm);
+  border-radius: var(--kxed-radius-pill); padding: 0 var(--kxed-space-1);
+  background: var(--kxed-danger); color: var(--kxed-danger-fg);
+  font-size: var(--kxed-font-size-xs); font-weight: var(--kxed-font-weight-medium); font-variant-numeric: tabular-nums;
+}
+
 .kxed-tab:disabled {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

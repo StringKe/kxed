@@ -38,7 +38,7 @@ fn folded_row_action_modal_renders_only_once() {
         delete: None,
         key_field: "id",
         namespace: None,
-        layout: RowActionLayout::default(),
+        inline_limit: 2,
     };
     let html = render_row(&row);
     assert!(html.contains("folded_modal"), "{html}");
@@ -59,14 +59,16 @@ fn render_row(row: &RowActions) -> String {
     row.render_schema_with_assets(&ctx).0
 }
 
-fn labelled_row(count: usize, layout: RowActionLayout) -> RowActions {
+fn colored_row(colors: &[Color], inline_limit: usize) -> RowActions {
     let mut allowed = BTreeSet::new();
     allowed.insert(Some("emp-1".to_owned()));
-    let actions = (0..count)
-        .map(|index| {
+    let actions = colors
+        .iter()
+        .enumerate()
+        .map(|(index, color)| {
             let name = format!("act{index}");
-            let mut action =
-                ResourceAction::new(&name, ActionScope::Record).configure(|a| a.label(&name));
+            let mut action = ResourceAction::new(&name, ActionScope::Record)
+                .configure(|a| a.label(&name).color(*color));
             action.kind = super::super::ActionKind::Custom;
             (action, allowed.clone())
         })
@@ -78,23 +80,41 @@ fn labelled_row(count: usize, layout: RowActionLayout) -> RowActions {
         delete: Some(RowDelete::new("Row".to_owned(), false, |_: &str| true)),
         key_field: "id",
         namespace: None,
-        layout,
+        inline_limit,
     }
 }
 
-/// 默认阈值下两个动作加删除会把删除收进「More」；`fold_delete_from` 抬高后删除与动作都平铺，同一资源各行布局一致。
+fn labelled_row(count: usize, inline_limit: usize) -> RowActions {
+    colored_row(&vec![Color::Gray; count], inline_limit)
+}
+
+/// 删除与其他操作一起按顺序占平铺名额：全部放得下才平铺，否则只平铺前几个，删除收进「More」。
 #[test]
-fn row_action_layout_decides_whether_delete_folds_into_more() {
-    let folded = render_row(&labelled_row(2, RowActionLayout::default()));
-    assert!(!folded.contains("kxed-row-wide-only"), "{folded}");
-    let flat = RowActionLayout {
-        inline_limit: 4,
-        fold_delete_from: usize::MAX,
-    };
-    let inline = render_row(&labelled_row(2, flat));
-    assert!(inline.contains("kxed-row-wide-only"), "{inline}");
+fn delete_stays_inline_only_when_every_row_action_fits() {
+    let pair = render_row(&labelled_row(1, 2));
+    assert!(pair.contains("kxed-row-wide-only"), "{pair}");
+    let crowded = render_row(&labelled_row(3, 2));
+    assert!(!crowded.contains("kxed-row-wide-only"), "{crowded}");
     assert!(
-        inline.contains("act0") && inline.contains("act1"),
-        "{inline}"
+        crowded.contains("act0") && crowded.contains("act1"),
+        "{crowded}"
     );
+    let roomy = render_row(&labelled_row(2, 4));
+    assert!(roomy.contains("kxed-row-wide-only"), "{roomy}");
+}
+
+/// 「More」里普通项在前、橙色其次、红色在后，删除始终在最后。
+#[test]
+fn more_menu_orders_normal_then_warning_then_danger_then_delete() {
+    let html = render_row(&colored_row(
+        &[Color::Danger, Color::Warning, Color::Gray],
+        0,
+    ));
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+    };
+    assert!(at(">act2<") < at(">act1<"), "{html}");
+    assert!(at(">act1<") < at(">act0<"), "{html}");
+    assert!(at(">act0<") < at("emp-1:menu"), "{html}");
 }

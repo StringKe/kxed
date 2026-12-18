@@ -1,6 +1,7 @@
 mod builders;
 mod bulk;
 mod column_bindings;
+mod each;
 mod execute;
 mod header;
 mod header_control;
@@ -17,7 +18,6 @@ use builders::PopconfirmConfig;
 pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
 pub(crate) use header::PageHeader;
-pub use presentation::RowActionLayout;
 pub(crate) use presentation::ROW_ACTIONS_WIDTH;
 pub(crate) use row_control::{RowDelete, RowLink};
 pub(crate) use state::ActionState;
@@ -76,6 +76,7 @@ pub struct ResourceAction {
     also_in_row_actions: bool,
     in_toolbar: bool,
     in_more_menu: bool,
+    also_bulk: bool,
     visibility_rules: Vec<Closure<bool>>,
     chrome_configured: bool,
 }
@@ -112,6 +113,7 @@ impl ResourceAction {
             also_in_row_actions: false,
             in_toolbar: false,
             in_more_menu: false,
+            also_bulk: false,
             visibility_rules: Vec::new(),
             chrome_configured: false,
         }
@@ -230,7 +232,21 @@ impl ResourceAction {
 
     /// 作用于勾选的多行：列表有这类动作时表格带勾选列。
     pub(crate) const fn is_bulk(&self) -> bool {
-        matches!(self.scope, ActionScope::Bulk)
+        matches!(self.scope, ActionScope::Bulk) || self.also_bulk
+    }
+
+    /// Record 动作同时进表格勾选后的批量栏：对选中的每一行各调一次同名 `authorize_action` 与 `run_action`（目标是 `ActionTarget::Record`），授权层不用另设批量动作名，回执汇总成功与失败条数及失败原因。
+    /// 只对 `ActionScope::Record` 有意义，其他范围调用直接 panic。
+    #[must_use]
+    pub fn also_bulk(mut self) -> Self {
+        assert!(
+            self.scope == ActionScope::Record,
+            "also_bulk() only applies to ActionScope::Record actions, `{}` is {:?}",
+            self.name,
+            self.scope
+        );
+        self.also_bulk = true;
+        self
     }
 
     pub(crate) const fn bound_procedure(&self) -> Option<&'static str> {

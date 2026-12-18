@@ -53,6 +53,8 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 `Section`、`Group`、`Stack`、`FusedGroup` 可由 `visible(condition)`、`hidden()` 或 `hidden_if(condition)` 控制整组内容。可见条件在服务端求值，依赖字段变化时要让字段回传。普通渲染和校验会跳过隐藏组。挂载时的[异步选项](SDUI-FIELDS.md#选择器字段)仍会预取，授权检查放在加载器内。
 
+`Section::description(..)` 默认收进标题后的问号，悬停或聚焦时显示，图标与气泡和字段的 `tooltip` 相同。需要一直看得见的说明加 `.description_inline()`，写在标题下。没有标题或可折叠的分节，说明始终写在标题下。
+
 `Section::without_heading()` 不渲染 `<h2>`，页签内容区里与页签同名的分节用它去掉重复标题；`description` 也为空时整个 header 一并省掉。折叠的 `<summary>` 是点击目标，`collapsible()` 与 `collapsed()` 时忽略该设置。折叠状态键仍按标题生成。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->

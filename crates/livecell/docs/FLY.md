@@ -822,6 +822,7 @@ flowchart LR
 - **`ActionScope::Page`** 显示在列表、新建、详情、编辑页的页头（无目标记录 ID）。
 - **`ActionScope::Record`** 显示在列表行尾操作列，以及详情、编辑页头。
 - **`ActionScope::Bulk`** 列表勾选记录后出现在底部浮动 `ActionBar` 中（单批上限 100 条）。
+- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
 
 声明一个带弹窗输入与多语言成功通知的行级动作（成功文案用 `Text::msg(key)` 或字面量传给 `.success_notification(..)`，详见 [FLY-DESIGN](FLY-DESIGN.md)）。
 
@@ -841,7 +842,7 @@ fn actions() -> Vec<ResourceAction> {
 
 | 方法 | 行为与服务端约束 |
 | --- | --- |
-| `.popconfirm(title)` / `.popconfirm_with(Popconfirm)` | 触发时就地弹出气泡确认，配合 `.confirm_description(..)`、`.confirm_color(..)`、`.confirm_placement(..)`、`.confirm_label(..)`、`.cancel_label(..)` |
+| `.popconfirm(title)` / `.popconfirm_with(Popconfirm)` | 触发时就地弹出气泡确认，配合 `.confirm_description(..)`、`.confirm_color(..)`、`.confirm_placement(..)`、`.confirm_label(..)`、`.cancel_label(..)`。不写 `.confirm_color(..)` 时确认键跟随动作颜色，Warning、Success、Danger 照搬，其余用 Primary。与 `.toggle(..)` 同用时，开关自己没写确认就用这个气泡 |
 | `.toggle(field)` / `.from_toggle(ToggleAction)` / `.configure_toggle(..)` | 绑定 `ToggleAction` 二态切换；服务端按列表快照重算目标值写入 `.value_field(field)`（同时用于 `ActionSelectColumn` 单动作模式的写入字段名） |
 | `.quick_edit(fields)` | 构造紧凑弹窗（`OverlaySize::Sm`）、开启 `Modal::fill_from_record()` 预填并使用「保存」提交按钮 |
 | `.bulk_set(field, value)` | 向提交面注入固定字段值，常用于无弹窗批量设值动作 |
@@ -878,11 +879,11 @@ Select::make("role").options_with(|ctx| {
 | 列表工具栏 | `ExportAction::make().in_toolbar()` 等 `Page` 动作移到工具栏。对其他作用域调用 `in_toolbar()` 会触发 panic |
 | 行内开关或选择器 | 用 `ActionToggleColumn` 或 `ActionSelectColumn` 绑定 `Record` 动作。`ActionState::table` 读取 `table.claimed_action_names()`，调用 `table.with_row_action_bindings(self.row_action_bindings())`，向列传递授权、显隐、禁用态及 `Direct`、`Popconfirm` 或 `Modal` 触发方式 |
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
-| 始终放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作。菜单按钮占一个平铺名额 |
+| 始终放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作 |
 
-**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「查看」「编辑」、`ResourceContract::row_links()` 的灰色导航链接、其余已授权动作和需要弹窗确认的删除。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
+**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行链接只落在只读单元格上，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
 
-默认最多平铺 3 个控件。除删除外已有 2 项时，删除收进「更多」。窄屏卡片始终折叠删除。用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整阈值。桌面表格将 `fold_delete_from` 设为 `0` 总是折叠删除，设为 `usize::MAX` 则为删除保留平铺位置。
+每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 
 **页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除始终放在菜单末尾分隔线后，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
 

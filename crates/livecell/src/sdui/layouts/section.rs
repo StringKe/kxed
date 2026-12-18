@@ -4,10 +4,11 @@ use super::builders::{layout_children_builders, layout_visibility_builders};
 use super::span::{
     layouts_style, render_children, span_declarations, state_segment, style_attribute, GridColumns,
 };
+use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
+    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -21,6 +22,7 @@ pub struct Section {
     heading: Closure<String>,
     show_heading: bool,
     description: Option<Closure<String>>,
+    description_inline: bool,
     collapsed: Closure<bool>,
     collapsible: Closure<bool>,
     compact: Closure<bool>,
@@ -40,6 +42,7 @@ impl Section {
             heading: heading.into_closure(),
             show_heading: true,
             description: None,
+            description_inline: false,
             collapsed: Closure::value(false),
             collapsible: Closure::value(false),
             compact: Closure::value(false),
@@ -63,8 +66,15 @@ impl Section {
         self
     }
 
+    /// 说明默认收进标题后的问号，悬停或聚焦时显示；没有标题或可折叠的分节仍把说明写在标题下。
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 说明照常写在标题下，例如概览卡片里需要一直看得见的补充。
+    pub fn description_inline(mut self) -> Self {
+        self.description_inline = true;
         self
     }
 
@@ -200,15 +210,31 @@ impl Section {
     ) {
         let attrs = self.shell_attrs(ctx, modifiers, style);
         let heading = self.show_heading.then(|| self.heading.get(ctx));
-        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let mut description = self.description.as_ref().map(|d| d.get(ctx));
         let has_header = heading.is_some() || description.is_some();
+        let mark = if heading.is_some() && !self.description_inline {
+            let key = format!("section-{}", self.state_key(ctx));
+            description.take().map(|text| help_mark(text, key, ctx))
+        } else {
+            None
+        };
+        let has_mark = mark.is_some();
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
+        let title = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(mark) = &mark {
+                mark.render_schema(ctx, s);
+            }
+        });
         crate::view! {
             <section ..attrs>
                 @if has_header {
                     <div class={ElementKind::SECTION_HEADER.default_classes()}>
                         @if let Some(ref heading) = heading {
-                            <h2>{heading}</h2>
+                            @if has_mark {
+                                <div class="kxed-section-title"><h2>{heading}</h2>{title}</div>
+                            } else {
+                                <h2>{heading}</h2>
+                            }
                         }
                         @if let Some(ref text) = description {
                             <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>

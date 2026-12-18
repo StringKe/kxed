@@ -214,3 +214,46 @@ async fn table_with_claimed_omits_row_action_column_when_all_actions_claimed() {
         .render_to_string();
     assert!(page_html.contains("edit_col"), "{page_html}");
 }
+
+#[tokio::test]
+async fn a_toggle_without_its_own_confirm_keeps_the_action_popconfirm() {
+    let contract = MockContract::default();
+    let mut state = ActionState::for_list(vec![ResourceAction::new("enable", ActionScope::Record)
+        .toggle("enabled")
+        .popconfirm("切换？")])
+    .with_namespace("rules");
+    state
+        .refresh_rows(&contract, &Viewer::anonymous(), None, ["1".to_owned()])
+        .await
+        .unwrap();
+    state.set_record_values([("1".to_owned(), json!({"id": 1, "enabled": true}))]);
+    let bound = state
+        .row_action_bindings()
+        .resolve("enable", "1", &ClosureCtx::empty())
+        .unwrap();
+    // 没写 confirm_color，动作也没设颜色，确认键用主色而不是红色。
+    assert!(
+        matches!(
+            bound,
+            BoundRowAction::Popconfirm {
+                confirm_color: Color::Primary,
+                ..
+            }
+        ),
+        "toggle popconfirm should default to a primary confirm"
+    );
+}
+
+#[test]
+fn the_confirm_button_follows_warning_colors_and_falls_back_to_primary() {
+    use super::super::builders::confirm_color_for;
+    for (action, confirm) in [
+        (Color::Danger, Color::Danger),
+        (Color::Warning, Color::Warning),
+        (Color::Success, Color::Success),
+        (Color::Gray, Color::Primary),
+        (Color::Info, Color::Primary),
+    ] {
+        assert_eq!(confirm_color_for(action), confirm);
+    }
+}

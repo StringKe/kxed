@@ -117,10 +117,18 @@ export function tokenColor(page, token) {
   }, token)
 }
 
-// 订单列表行的删除：行已有「查看」与「编辑」时删除收进「More」菜单，删除是破坏性操作，经 Modal 确认后行消失；宽屏与卡片布局同一条路径。
-export async function deleteRow(page, row) {
+// 点开行上的删除：行操作放得下时删除平铺在行尾，放不下或在窄屏卡片里收进「More」菜单。
+export async function openRowDelete(page, row) {
+  await row.waitFor()
+  const inline = row.getByRole('button', { name: 'Delete', exact: true })
+  if (await inline.isVisible()) return inline.click()
   await row.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+}
+
+// 订单列表行的删除是破坏性操作，经 Modal 确认后行消失；宽屏与卡片布局同一条路径。
+export async function deleteRow(page, row) {
+  await openRowDelete(page, row)
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await row.waitFor({ state: 'detached' })
 }

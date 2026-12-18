@@ -17,7 +17,7 @@ pub(crate) struct ActionState {
     pub(super) namespace: Option<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
-    pub(super) row_layout: super::presentation::RowActionLayout,
+    pub(super) row_inline_limit: usize,
 }
 
 pub(super) fn method_for_namespace(namespace: Option<&str>, action: &str) -> String {
@@ -64,13 +64,13 @@ impl ActionState {
             namespace: None,
             bulk: false,
             forms: BTreeMap::new(),
-            row_layout: Default::default(),
+            row_inline_limit: 2,
         }
     }
 
     #[must_use]
-    pub fn with_row_layout(mut self, layout: super::presentation::RowActionLayout) -> Self {
-        self.row_layout = layout;
+    pub fn with_row_inline_limit(mut self, limit: usize) -> Self {
+        self.row_inline_limit = limit;
         self
     }
 
@@ -164,6 +164,9 @@ impl ActionState {
                         .as_deref()
                         .filter(|_| action.scope == ActionScope::Record);
                     keys.insert(self.action_key(&action.name, scoped));
+                    if action.also_bulk {
+                        keys.insert(self.action_key(&action.name, None));
+                    }
                     if let Some(grants) = allowed.get_mut(&action.name) {
                         grants.insert(key);
                     }
@@ -201,6 +204,10 @@ impl ActionState {
             let key = record.map(|(key, _)| key.as_str());
             let scoped = key.filter(|_| action.scope == ActionScope::Record);
             keys.insert(self.action_key(&action.name, scoped));
+            // 批量栏上的 `also_bulk` 调用不带行键，弹窗表单登记在不带行键的 key 下。
+            if action.also_bulk {
+                keys.insert(self.action_key(&action.name, None));
+            }
             if let Some(grants) = allowed.get_mut(&action.name) {
                 grants.insert(key.map(str::to_string));
             }

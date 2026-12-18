@@ -16,7 +16,7 @@ pub use hover_card::HoverCard;
 pub use popconfirm::Popconfirm;
 pub use popover::Popover;
 pub use tooltip::Tooltip;
-pub(crate) use tooltip::{hashed_key, tooltip_id};
+pub(crate) use tooltip::{hashed_key, help_mark, tooltip_id};
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use std::time::Duration;

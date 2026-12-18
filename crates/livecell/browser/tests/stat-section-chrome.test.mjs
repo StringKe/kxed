@@ -23,7 +23,8 @@ async function within(body, viewport, run) {
   }
 }
 
-const stat = (id, label, linked) => `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a><span class="kxed-stat-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"></svg></span>` : label}</span><div class="kxed-stat-value">42</div></div>`
+const stat = (id, label, linked) =>
+  `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a><span class="kxed-stat-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"></svg></span>` : label}</span><div class="kxed-stat-value">42</div></div>`
 const grid = `<div class="kxed-stat-grid">${stat('plain', 'Plain', false)}${stat('linked', 'Linked', true)}</div>`
 
 test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区', async () => {

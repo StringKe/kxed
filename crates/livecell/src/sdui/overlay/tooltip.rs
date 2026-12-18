@@ -28,6 +28,27 @@ pub(crate) fn tooltip_id(key: &str) -> String {
     format!("kxed-tooltip-{}", state_key(key, "tooltip"))
 }
 
+/// 字段 label 与分节标题后的问号标记：说明出在问号的行尾一侧，Tooltip 不做视口碰撞检测，居中在上方时贴着容器起始边的标记会被视口裁掉一截。
+pub(crate) fn help_mark(text: String, key: String, ctx: &ClosureCtx<'_>) -> Tooltip {
+    let aria_label = ctx.sdui("sdui-field-tooltip");
+    let mark = crate::sdui::render_to_string(|s| {
+        crate::view! {
+            <button
+                type="button"
+                class={crate::sdui::schema::ElementKind::FIELD_TOOLTIP.default_classes()}
+                aria-label={aria_label.as_str()}
+            >
+                <span aria-hidden="true">"?"</span>
+            </button>
+        }
+        .render_to(s);
+    });
+    Tooltip::raw_html(text, mark)
+        .key(key)
+        .inline_panel()
+        .with_arrow()
+}
+
 impl Tooltip {
     /// `target` 是被说明的 schema 组件，说明关联到它渲染出的根元素上。
     pub fn make(text: impl IntoClosure<String>, target: impl SchemaComponent) -> Self {

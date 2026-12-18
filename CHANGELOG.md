@@ -360,6 +360,9 @@
   - `TextInput::monospace()` 让输入文字用等宽字；表格列 `description_monospace()` 让单元格上下的说明文字用等宽字；`Code::weight(TextWeight)` 给行内代码取字重档。
   - 新建页面包屑末段只写「新建」（`fly-create-breadcrumb`），不再重复资源名；页面可覆写新增的 `LiveComponent::breadcrumb_label` 换末段文字。
   - 仪表盘页头的刷新键带刷新图标；`Query` 与 `Light` 布局的「高级筛选」入口改为带边框按钮，`Query`、`Light` 与 `Bar` 布局的入口图标统一为筛选图标。
+- **Record 动作可同时批量执行，行操作上限由资源声明（`kxed-livecell`：`fly::resource`）**。
+  - 新增 `ResourceAction::also_bulk()`：Record 动作同时出现在勾选后的 `ActionBar`，对每一行各调一次同名 `authorize_action` 与 `run_action`（`ActionTarget::Record`），回执提示成功与失败条数并列出失败原因。
+  - 新增 `ResourceContract::row_inline_limit()`，缺省 2，决定列表每行最多平铺几个操作。
 
 - **Fly 内页事件拒权清空视图选项（`kxed-livecell`：`LiveComponent`、`fly::panel`）**。
   - 新增页面级 `Panel::clear_on_forbidden_event()`、`Cluster::clear_on_forbidden_event()` 与组件级 `LiveComponent::should_clear_on_forbidden_event(&self) -> bool`（默认 `false`）。
@@ -434,10 +437,10 @@
   - 新增 `AccountForm::render_card_to(key, hook, sink)`，在 `AccountHook` 槽位的渲染闭包里输出 `section.kxed-account-card`，内含原生 POST 表单、字段 label、required 标记与 CSRF，应用不用再手抄 `kxed-account-card`、`kxed-field` 等 class。
   - `key` 在页面内须唯一；非 `AccountHook` 槽位调用会 panic。
 
-- **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限，行操作折叠阈值可配置（`kxed-livecell`：`sdui::fields`、`fly::resource`）**。
+- **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限（`kxed-livecell`：`sdui::fields`）**。
   - 新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀。
   - 新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰。
-  - `Repeater::max_items` 改为接受常量或闭包；新增 `ListPage::row_action_layout(RowActionLayout)` 调整行内平铺上限与删除折叠阈值，默认 `3` 与 `2` 不变。
+  - `Repeater::max_items` 改为接受常量或闭包。
   - Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
 
 - **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。
@@ -715,6 +718,15 @@
   - 没有任何选项的 `Select` 展开后显示「暂无选项」而不是空面板（本地搜索的 `Select` 仍显示「无匹配选项」）。
   - 本地过滤的 `Select` 收起时清掉搜索词，重开从全部选项开始（远程搜索的词由服务端保管，不动）。
   - 高级筛选的「添加条件」与「清空条件」之间留 `--kxed-space-2` 间距。
+
+- **列表行操作去掉重复的「查看」并按新规则折叠，分节说明收进问号，页签标出出错字段（`kxed-livecell`：`fly::resource`、`sdui`、browser runtime）**。
+  - 整行已能点进详情，行尾不再放「查看」；`should_show_view_row_action()` 返回 `true` 时才加上。
+  - 行操作按「编辑、Record 动作、删除」排列，全部不超过 `row_inline_limit()` 个时都平铺，否则平铺前几个、其余进「更多」，「更多」里只剩一项可见时直接平铺；「更多」按普通、橙色、红色排序，删除在最后。移除 `ListPage::row_action_layout` 与 `RowActionLayout`。
+  - `Section::description(..)` 默认画成标题后的问号 tooltip，与字段 `tooltip` 同一个图标和气泡；`.description_inline()` 保留标题下的说明文字。
+  - 页签面板里有出错字段时，页签标题带红色计数；服务端校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。
+- **资源动作气泡确认的确认键跟随动作颜色，开关动作不再吞掉 `.popconfirm`（`kxed-livecell`：`fly::resource`）**。
+  - `ResourceAction::popconfirm` 不写 `.confirm_color(..)` 时，确认键从恒为红色改为跟随动作颜色：Warning、Success、Danger 照搬，其余用 Primary。
+  - 同时写了 `.toggle(..)` 与 `.popconfirm(..)` 的动作，开关本身没写确认时，`ActionToggleColumn` 改为先弹这个气泡确认，不再直接提交。
 
 #### 表格、弹窗和表单默认行为
 

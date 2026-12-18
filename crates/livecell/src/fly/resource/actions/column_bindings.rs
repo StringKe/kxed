@@ -135,7 +135,10 @@ fn resolve_mode(
     arguments: Vec<Value>,
     ctx: &ClosureCtx<'_>,
 ) -> Option<BoundRowAction> {
-    if let Some(toggle) = &action.toggle {
+    // 开关自己没写确认时，退回动作上的 `.popconfirm(..)`，不吞掉显式声明的确认。
+    if let Some(toggle) = action.toggle.as_ref().filter(|toggle| {
+        action.popconfirm.is_none() || toggle.resolve_toggle(ctx).confirm_title.is_some()
+    }) {
         let res = toggle.resolve_toggle(ctx);
         return Some(match res.confirm_title {
             Some(title) if res.use_modal => {
@@ -172,10 +175,11 @@ fn resolve_mode(
         if let Some(label) = &pop.cancel_label {
             bound = bound.cancel_label(label.get(ctx));
         }
-        if let Some(color) = &pop.confirm_color {
-            bound = bound.confirm_color(color.get(ctx));
-        }
-        return Some(bound);
+        let color = match &pop.confirm_color {
+            Some(color) => color.get(ctx),
+            None => super::builders::confirm_color_for(action.action.chrome().color.get(ctx)),
+        };
+        return Some(bound.confirm_color(color));
     }
     if let Some(pop) = &action.custom_popconfirm {
         let color = if pop.is_danger(ctx) {

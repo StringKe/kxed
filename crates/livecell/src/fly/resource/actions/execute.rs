@@ -84,6 +84,11 @@ impl ActionState {
         selection: Option<&[String]>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
         let (target, key, selected) = self.target::<R>(action, params, selection)?;
+        if let (ActionScope::Record, ActionTarget::Bulk(ids)) = (action.scope, &target) {
+            return self
+                .run_each(resource, action, ids, &key, selection, ctx)
+                .await;
+        }
         let raw_id = (action.scope == ActionScope::Record)
             .then(|| params.first().and_then(Value::as_str))
             .flatten();
@@ -221,32 +226,42 @@ impl ActionState {
                 ))
             }
             // 批量按钮只表达对当前选中执行，不带 key：渲染时的选中集合可能已被同一次渲染上的勾选改过。
-            (ActionScope::Bulk, [], Some(selection)) if self.bulk => {
-                if selection.is_empty() {
-                    return Err(ResourceError::builtin(
-                        ResourceErrorKind::Invalid,
-                        "fly-bulk-reselect",
-                    ));
-                }
-                if selection.len() > MAX_PER_PAGE as usize {
-                    return Err(Self::denied());
-                }
-                let mut seen = BTreeSet::new();
-                let mut ids = Vec::with_capacity(selection.len());
-                for raw in selection {
-                    if !seen.insert(raw) {
-                        return Err(Self::denied());
-                    }
-                    ids.push(self.record_id::<R>(raw)?);
-                }
-                Ok((
-                    ActionTarget::Bulk(ids),
-                    self.action_key(&action.name, None),
-                    None,
-                ))
-            }
+            (ActionScope::Bulk, [], Some(selection)) if self.bulk => Ok((
+                ActionTarget::Bulk(self.selected_ids::<R>(selection)?),
+                self.action_key(&action.name, None),
+                None,
+            )),
+            (ActionScope::Record, [], Some(selection)) if self.bulk && action.also_bulk => Ok((
+                ActionTarget::Bulk(self.selected_ids::<R>(selection)?),
+                self.action_key(&action.name, None),
+                None,
+            )),
             _ => Err(Self::denied()),
         }
+    }
+
+    fn selected_ids<R: ResourceContract>(
+        &self,
+        selection: &[String],
+    ) -> Result<Vec<R::Id>, ResourceError> {
+        if selection.is_empty() {
+            return Err(ResourceError::builtin(
+                ResourceErrorKind::Invalid,
+                "fly-bulk-reselect",
+            ));
+        }
+        if selection.len() > MAX_PER_PAGE as usize {
+            return Err(Self::denied());
+        }
+        let mut seen = BTreeSet::new();
+        let mut ids = Vec::with_capacity(selection.len());
+        for raw in selection {
+            if !seen.insert(raw) {
+                return Err(Self::denied());
+            }
+            ids.push(self.record_id::<R>(raw)?);
+        }
+        Ok(ids)
     }
 
     fn record_id<R: ResourceContract>(&self, raw: &str) -> Result<R::Id, ResourceError> {

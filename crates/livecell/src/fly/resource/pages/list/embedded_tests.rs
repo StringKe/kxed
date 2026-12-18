@@ -155,10 +155,6 @@ async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_an
     let mut view = rt.test("/projects/1", Viewer::anonymous()).await.unwrap();
     let html = view.html();
     assert!(
-        html.contains("/projects/1/notes/1?relation=notes"),
-        "{html}"
-    );
-    assert!(
         html.contains("/projects/1/notes/1/edit?relation=notes"),
         "{html}"
     );
