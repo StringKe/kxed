@@ -1,4 +1,5 @@
-import { emitInput, type AlpineMagics, type Component } from './alpine'
+import { replaceTextRange } from '../dom/field-write'
+import type { AlpineMagics, Component } from './alpine'
 
 export interface CodeEditorOptions {
   tab: string
@@ -73,7 +74,7 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
       if (gutter) gutter.scrollTop = input.scrollTop
     },
     // Tab 插入缩进，Shift+Tab 去掉行首一级缩进；行首没有缩进可去时不拦截，键盘用户仍能用 Shift+Tab 离开。
-    // setRangeText 不触发 input，手动派发冒泡的 input 让上色与 livecell model 都收到新值。
+    // 经 replaceTextRange 写入，改动进入撤销栈，其 input 事件让上色与 livecell model 收到新值。
     indent(event) {
       const input = self.$refs.input as HTMLTextAreaElement | undefined
       if (!input) return
@@ -87,12 +88,15 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
       if (event.shiftKey) {
         if (value.slice(head, head + options.tab.length) !== options.tab) return
         event.preventDefault()
-        input.setRangeText('', head, head + options.tab.length, 'preserve')
+        const end = input.selectionEnd
+        const size = options.tab.length
+        replaceTextRange(input, head, head + size, '')
+        // 还原原选区：落在被删缩进之后的位置整体左移，落在其内的收到行首。
+        input.setSelectionRange(Math.max(head, start - size), Math.max(head, end - size))
       } else {
         event.preventDefault()
-        input.setRangeText(options.tab, start, input.selectionEnd, 'end')
+        replaceTextRange(input, start, input.selectionEnd, options.tab)
       }
-      emitInput(input)
     },
   }
 }

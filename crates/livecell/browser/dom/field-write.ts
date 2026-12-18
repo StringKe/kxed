@@ -24,6 +24,16 @@ export function setFieldValue(control: HTMLInputElement, value: string, emitChan
   if (emitChange) control.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+// 用 execCommand 替换 textarea 的 [from, to)，改动才进浏览器撤销栈；它自己派发 input。
+// execCommand 已废弃但没有替代 API。返回 false 时退回 setRangeText 并手动派发 input，撤销栈无该步。
+export function replaceTextRange(editor: HTMLTextAreaElement, from: number, to: number, text: string) {
+  editor.focus()
+  editor.setSelectionRange(from, to)
+  if (document.execCommand(text === '' ? 'delete' : 'insertText', false, text)) return
+  editor.setRangeText(text, from, to, 'end')
+  dispatchFieldEvents(editor, false)
+}
+
 export function carrierWasSet(input: CarrierEditor): boolean {
   return input[editedAfterSet] === false
 }

@@ -1256,6 +1256,7 @@
   - 可聚焦的列宽拖动柄挂载时按实际列宽补上 `aria-valuenow`；用户菜单触发键在显示名可见时不再另设 `aria-label`，可访问名由显示名给出。
   - 语言切换触发键的可访问名以可见的语言代码开头（如 `EN Language: English`）。
 
+- **Livecell Markdown 工具栏与代码编辑器的 Tab 缩进可用 Ctrl/Cmd+Z 撤销（`kxed-livecell`：`browser`）**。两处改为经 `execCommand` 写入，改动进入浏览器撤销栈，`input` 事件仍只触发一次。
 - **Livecell 表格搜索框输入后换页不再丢焦点（`kxed-livecell`：`browser`）**。搜索触发换页、整根 DOM 被替换时，浏览器按 `data-livecell-model` 路径把焦点和光标还给新页里的同名输入框，继续按 Tab 不再从页面顶部重新开始。
 
 - **Livecell 表头空白处可排序、窄屏详情单列、列设置未展开时 Esc 不抢焦点、状态点徽标暗色底、紧凑表字号（`kxed-livecell`：`sdui`、`browser`）**。

@@ -1,4 +1,5 @@
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
+import { replaceTextRange } from '../dom/field-write'
 import { emitInput, finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
 
 export interface SearchOptions {
@@ -267,7 +268,7 @@ interface MarkdownState {
   insert(editor: HTMLTextAreaElement | undefined, before: string, after: string, mode: string): void
 }
 
-// Markdown 工具栏。改完 value 手动派发冒泡的 input：脚本赋值不产生原生事件，live 绑定会收不到新值。
+// Markdown 工具栏。经 replaceTextRange 写入，改动进入撤销栈，input 事件由它派发。
 export function markdown(): Component<MarkdownState> {
   return {
     insert(editor, before, after, mode) {
@@ -283,11 +284,9 @@ export function markdown(): Component<MarkdownState> {
           .map((line) => before + line)
           .join('\n')
       if (mode === 'block') inserted = before + '\n' + picked + '\n' + after
-      editor.value = text.slice(0, from) + inserted + text.slice(to)
+      replaceTextRange(editor, from, to, inserted)
       const caret = mode === 'wrap' && picked === '' ? from + before.length : from + inserted.length
-      editor.focus()
       editor.setSelectionRange(caret, caret)
-      emitInput(editor)
     },
   }
 }
