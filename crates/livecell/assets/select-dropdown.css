@@ -83,9 +83,13 @@
 }
 .kxed-select-search-input[data-kxed-has-value]:not(:focus)::placeholder { color: var(--kxed-text); opacity: 1; }
 
-/* 选项列表照 Mantine maxDropdownHeight 统一限高，超出在浮层里滚动；勾选列表直接画在浮层上，浮层自己限高。 */
-.kxed-select-dropdown > [role="listbox"],
-.kxed-select-dropdown[role="group"] {
+/* 选项列表照 Mantine maxDropdownHeight 统一限高，超出在浮层里滚动。限高放在内层列表上：浮层定位会把浮层自身的 max-height 写成可用视口高。 */
+.kxed-select-checklist {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-select-dropdown > :is([role="listbox"], .kxed-select-checklist) {
   max-height: var(--kxed-dropdown-max-height);
   overflow-y: auto;
   overscroll-behavior: contain;

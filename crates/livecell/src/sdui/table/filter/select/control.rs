@@ -170,12 +170,15 @@ impl SelectFilter {
                     {crate::sdui::Lazy::new(crate::sdui::fields::render_combobox_chevron)}
                 </div>
                 <div ..&dropdown_attrs>
-                    @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
-                        <label class={label_class}>
-                            <input ..input_attrs>
-                            {option_label}
-                        </label>
-                    }
+                    // 限高放在内层：浮层定位会把浮层自身的 max-height 写成可用视口高，盖掉样式表。
+                    <div class="kxed-select-checklist">
+                        @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
+                            <label class={label_class}>
+                                <input ..input_attrs>
+                                {option_label}
+                            </label>
+                        }
+                    </div>
                 </div>
             </div>
         });

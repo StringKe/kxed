@@ -46,6 +46,25 @@ test('a searchable select filters in its trigger input and selects with Enter', 
   })
 })
 
+// 多选筛选的勾选列表照 Mantine maxDropdownHeight 限高并在浮层内滚动；浮层定位会把浮层自身的 max-height 写成可用视口高，所以限高必须落在内层列表上。
+test('a multiple select filter caps its checklist height and scrolls inside the dropdown', async () => {
+  await within(await open(browser, '/shipments', LIGHT), async (page) => {
+    // 五个选项放得下默认上限，把上限压到 3rem 才能看出是否真的限高。
+    await page.evaluate(() => document.documentElement.style.setProperty('--kxed-dropdown-max-height', '3rem'))
+    const root = page.locator('.kxed-picker-root:has(.kxed-select-checklist)').first()
+    await root.locator('.kxed-select-trigger').click()
+    const list = root.locator('.kxed-select-checklist')
+    await list.waitFor()
+    const metrics = await list.evaluate((el) => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+      return { client: el.clientHeight, scroll: el.scrollHeight, cap: 3 * rem, overflow: getComputedStyle(el).overflowY }
+    })
+    assert.ok(metrics.client <= metrics.cap + 1, `the checklist stays within the cap: ${JSON.stringify(metrics)}`)
+    assert.ok(metrics.scroll > metrics.client, `the checklist scrolls: ${JSON.stringify(metrics)}`)
+    assert.equal(metrics.overflow, 'auto')
+  })
+})
+
 const label = (page) => page.evaluate((field) => document.querySelector(`${field} [data-livecell-selected-label]`)?.textContent.trim(), FIELD)
 
 test('the clear button of a clearable select sits in the chevron slot and clears the value on the server', async () => {
