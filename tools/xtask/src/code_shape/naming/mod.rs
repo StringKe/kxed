@@ -2,6 +2,7 @@
 //! 确属例外的名字登记在 `exceptions`，NAMING.md 的例外表由 docs-check 对照同一份常量。
 
 mod browser;
+mod builders;
 mod cases;
 mod counters;
 mod durations;
@@ -49,6 +50,15 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         return failures;
     }
     if is_production(name) {
+        let signatures = builders::signatures(lines);
+        let generated = (!signatures.is_empty()).then(|| {
+            let mut adjusted = lines.to_vec();
+            for (index, signature) in &signatures {
+                adjusted[*index] = signature.as_str();
+            }
+            adjusted
+        });
+        let lines = generated.as_deref().unwrap_or(lines);
         failures.extend(types::failures(name, lines));
         failures.extend(methods::failures(name, lines));
         failures.extend(unchecked::failures(name, lines));
@@ -96,6 +106,8 @@ fn identifier(text: &str) -> &str {
 
 #[cfg(test)]
 mod browser_tests;
+#[cfg(test)]
+mod builders_tests;
 #[cfg(test)]
 mod cases_tests;
 #[cfg(test)]
