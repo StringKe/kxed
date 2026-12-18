@@ -57,7 +57,7 @@
   rotate: -135deg;
 }
 
-.kxed-fly :is(.kxed-section, .kxed-section-body, .kxed-infolist, .kxed-infolist-item) { min-width: 0; }
+.kxed-fly :is(.kxed-section, .kxed-section-body, .kxed-tabs, .kxed-tab-panel, .kxed-infolist, .kxed-infolist-item) { min-width: 0; }
 .kxed-fly .kxed-infolist .kxed-table-header-cell { position: static; }
 @media (width >= 36rem) {
   .kxed-fly .kxed-infolist .kxed-table-cell:has(> .kxed-infolist-code) { width: 100%; max-inline-size: 0; }
@@ -112,7 +112,7 @@
 .kxed-fly .kxed-table-pagination .kxed-pagination-total { margin-inline-end: auto; }
 
 /* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段。 */
-.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard))) {
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-6);
@@ -284,7 +284,7 @@
   .kxed-fly .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
   .kxed-fly .kxed-account-nav { scrollbar-width: none; }
   .kxed-fly .kxed-tenant-switcher-trigger { max-inline-size: 8rem; padding-inline: var(--kxed-space-2); }
-  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard))) { padding: var(--kxed-space-4); }
+  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) { padding: var(--kxed-space-4); }
   .kxed-fly .kxed-resource-form:has(> .kxed-wizard) { --kxed-fly-form-pad: var(--kxed-space-4); }
   .kxed-fly .kxed-resource-page-body > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) { --kxed-surface-pad: var(--kxed-space-4); }
 }

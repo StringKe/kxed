@@ -34,6 +34,7 @@ mod row_links;
 mod row_more_menu;
 mod states;
 pub(crate) mod support;
+mod tabs_surface;
 mod toolbar_actions;
 mod transfer;
 mod transfer_sheet;
