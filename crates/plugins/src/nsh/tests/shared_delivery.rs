@@ -246,7 +246,7 @@ fn nsh_plugin_with_shared_delivery_declares_dependency_and_routes() {
 }
 
 #[tokio::test]
-async fn shared_delivery_serves_the_same_asset_on_both_routes_without_a_database() {
+async fn both_routes_serve_the_same_asset_without_a_database() {
     let plugin = NshPlugin::new().with_shared_delivery();
     #[cfg(feature = "nsh-sql")]
     let plugin = plugin.with_sql_store();
