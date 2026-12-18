@@ -2,29 +2,12 @@
 
 use super::sql::{DEAD_LETTER, OUTBOX, PROGRESS};
 use crate::search::SearchError;
+pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 use std::collections::HashSet;
-
-/// SQL 标识符最大长度（PostgreSQL/MySQL 通用安全上限 63 字节）。
-pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 pub const OUTBOX_TABLE_SUFFIX: &str = "search_outbox";
 pub const DEAD_LETTER_TABLE_SUFFIX: &str = "search_dead_letter";
 pub const PROGRESS_TABLE_SUFFIX: &str = "search_import_progress";
-
-/// 严格校验 SQL 标识符：`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`。
-pub fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-}
 
 /// 生成不超过 63 字节的合法 SQL 索引名：`{table}_{suffix}`，超长时截断表名并附 8 位 FNV-1a 哈希防冲突。
 pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {
@@ -32,19 +15,10 @@ pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {
     if full.len() <= MAX_SQL_IDENTIFIER_LEN {
         return full;
     }
-    let tag = fnv1a_hex8(full.as_bytes());
+    let tag = crate::sql_identifier::fnv1a_hex8(full.as_bytes());
     let overhead = 1 + tag.len() + 1 + suffix.len();
     let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
     format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
-}
-
-fn fnv1a_hex8(bytes: &[u8]) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{:08x}", (hash >> 32) ^ (hash & 0xffff_ffff))
 }
 
 /// `SqlSearchSyncStore` 使用的三张表名配置；`Default` 保留 `kxed_search_outbox`、`kxed_search_dead_letter`、`kxed_search_import_progress`。

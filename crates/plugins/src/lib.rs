@@ -6,6 +6,13 @@ mod announce;
 #[cfg(any(feature = "auth-oauth", feature = "notify-webpush"))]
 mod p256_key;
 #[cfg(any(
+    feature = "auth-oauth",
+    feature = "reliable-push",
+    feature = "seaorm",
+    feature = "webhook"
+))]
+mod sql_identifier;
+#[cfg(any(
     feature = "domain-events",
     feature = "notify",
     feature = "http-client",

@@ -1,3 +1,4 @@
+use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 use std::collections::HashSet;
 
 pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
@@ -7,8 +8,6 @@ pub const AUTH_SYNC_STATE_TABLE: &str = "kxed_auth_sync_state";
 pub const AUTH_MANIFESTS_TABLE: &str = "kxed_auth_manifests";
 pub const AUTH_POLICY_TEMPLATES_TABLE: &str = "kxed_auth_policy_templates";
 pub const AUTH_TEMPLATE_LINKS_TABLE: &str = "kxed_auth_template_links";
-
-const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 /// [`AuthzTables`] 校验错误。
 #[non_exhaustive]
@@ -22,20 +21,6 @@ pub enum AuthzTablesError {
         "duplicate authz table name: {name:?} (entities, edges and policies must be distinct)"
     )]
     DuplicateTableName { name: String },
-}
-
-fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 /// `SqlEntityStore` 使用的 3 张表名配置；默认使用 `kxed_auth_entities` / `kxed_auth_edges` / `kxed_auth_policies`。

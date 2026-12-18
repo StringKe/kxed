@@ -1,11 +1,11 @@
 //! 有状态认证 SQL 表名配置与标识符校验。
 
+pub(crate) use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 use sea_orm::sea_query::Alias;
 use std::collections::HashSet;
 
 pub const DEFAULT_SUBJECTS_TABLE: &str = "kxed_auth_subjects";
 pub const DEFAULT_RECORDS_TABLE: &str = "kxed_auth_records";
-pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 const DEFAULT_RECORD_ACCOUNT_INDEX: &str = "kxed_auth_record_account";
 const DEFAULT_RECORD_EXPIRY_INDEX: &str = "kxed_auth_record_expiry";
@@ -20,21 +20,6 @@ pub enum AuthTablesError {
     InvalidIdentifier { field: &'static str, value: String },
     #[error("duplicate auth table name: {name:?} (subjects and records must be distinct)")]
     DuplicateTableName { name: String },
-}
-
-/// 严格校验 SQL 标识符：`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`。
-pub(crate) fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 /// `SqlAuthStore` 使用的 2 张表名配置；默认使用 `kxed_auth_subjects` 与 `kxed_auth_records`。

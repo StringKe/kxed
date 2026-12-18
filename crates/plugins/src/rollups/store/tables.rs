@@ -3,24 +3,7 @@
 use super::{MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX};
 use crate::rollups::config::DEFAULT_TABLE_PREFIX;
 use crate::rollups::error::RollupError;
-
-/// SQL 标识符最大长度（PostgreSQL/MySQL 通用安全上限 63 字节）。
-pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
-
-/// 严格校验 SQL 标识符：`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`。
-pub fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-}
+pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 
 /// 生成不超过 63 字节的合法 SQL 索引名：`idx_{table}_{suffix}`，超长时截断表名并附 8 位哈希防冲突。
 pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {

@@ -1,11 +1,12 @@
 //! Webhook Outbox 表名配置与严格标识符校验（默认 `kxed_webhook_outbox`）。
 
+#[cfg(feature = "webhook-sql")]
+use crate::sql_identifier::derived_index_name;
+use crate::sql_identifier::is_valid_sql_identifier;
 use std::fmt;
 
 /// Webhook Outbox 默认持久化表名。
 pub const WEBHOOK_OUTBOX_TABLE: &str = "kxed_webhook_outbox";
-
-const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 /// [`WebhookTables`] 校验错误。
 #[non_exhaustive]
@@ -82,42 +83,4 @@ impl WebhookTables {
     pub(crate) fn owner_index(&self) -> String {
         derived_index_name(&self.outbox, "owner")
     }
-}
-
-fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-}
-
-#[cfg(feature = "webhook-sql")]
-fn derived_index_name(table: &str, suffix: &str) -> String {
-    let full = format!("{table}_{suffix}");
-    if full.len() <= MAX_SQL_IDENTIFIER_LEN {
-        return full;
-    }
-    let hash = fnv1a_64(full.as_bytes());
-    let tag = format!("{hash:08x}");
-    let tag = &tag[..8];
-    let overhead = 1 + tag.len() + 1 + suffix.len();
-    let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-    format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
-}
-
-#[cfg(feature = "webhook-sql")]
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
 }

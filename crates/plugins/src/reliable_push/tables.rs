@@ -1,13 +1,14 @@
 //! SQL 可靠推送表名配置与严格标识符校验（默认 `kxed_reliable_push_topics` / `kxed_reliable_push_events`）。
 
+#[cfg(feature = "reliable-push-sql")]
+use crate::sql_identifier::derived_index_name;
+use crate::sql_identifier::is_valid_sql_identifier;
 use std::fmt;
 
 /// 默认主题水位表名。
 pub const DEFAULT_TOPICS_TABLE: &str = "kxed_reliable_push_topics";
 /// 默认事件日志表名。
 pub const DEFAULT_EVENTS_TABLE: &str = "kxed_reliable_push_events";
-
-const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 /// [`ReliablePushTables`] 校验错误。
 #[non_exhaustive]
@@ -100,42 +101,4 @@ impl ReliablePushTables {
     pub(crate) fn events_expiry_index(&self) -> String {
         derived_index_name(&self.events, "expiry")
     }
-}
-
-fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-}
-
-#[cfg(feature = "reliable-push-sql")]
-fn derived_index_name(table: &str, suffix: &str) -> String {
-    let full = format!("{table}_{suffix}");
-    if full.len() <= MAX_SQL_IDENTIFIER_LEN {
-        return full;
-    }
-    let hash = fnv1a_64(full.as_bytes());
-    let tag = format!("{hash:08x}");
-    let tag = &tag[..8];
-    let overhead = 1 + tag.len() + 1 + suffix.len();
-    let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-    format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
-}
-
-#[cfg(feature = "reliable-push-sql")]
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
 }

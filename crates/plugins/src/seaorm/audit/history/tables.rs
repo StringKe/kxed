@@ -1,14 +1,12 @@
 //! 审计日志表名配置、严格标识符校验与派生的索引/触发器命名。
 
+pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 use sea_orm::sea_query::Alias;
 use sea_orm::DbErr;
 use std::fmt;
 
 /// 默认审计日志表名。
 pub const DEFAULT_AUDIT_LOG_TABLE: &str = "kxed_audit_log";
-
-/// SQL 标识符最大长度（PostgreSQL / MySQL 通用安全上限 63 字节）。
-pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
 /// [`AuditTables`] 校验错误。
 #[non_exhaustive]
@@ -36,21 +34,6 @@ impl From<AuditTablesError> for DbErr {
     fn from(error: AuditTablesError) -> Self {
         DbErr::Custom(error.to_string())
     }
-}
-
-/// 严格校验 SQL 标识符：`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`。
-pub fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 /// 审计日志表名配置；[`Default`] 为 `kxed_audit_log`，索引与只追加触发器名随表名派生。
