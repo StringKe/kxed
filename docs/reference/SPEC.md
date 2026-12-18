@@ -693,7 +693,7 @@ local  = ["fs.", "device."]          # 配了 remote 时仍留在本机执行的
 1. 命中 `rpc.local` 前缀或标有 `internal` 的接口在本机执行。
 2. 其余请求由 `RpcRouter` 转发至远端，携带它保管的 Bearer 令牌和 `X-Kxed-Api`。本地 WebView 的 Cookie 不会作为远端身份。
 
-桌面应用可以在 IPC 桥接层复用 `RpcRouter`。转发 SSE 响应时，`RpcRouter` 收齐一帧再解码 UTF-8。普通流不添加序号，可靠事件保留上游给出的 `seq` 与 `epoch`。元素缺少 `payload` 或编码损坏时，流以 `rpc_remote_mismatch` 结束。显式 JSON `null` 是合法元素。
+桌面应用可以在 IPC 桥接层复用 `RpcRouter`。转发 SSE 响应时，`RpcRouter` 收齐一帧再解码 UTF-8，只忽略流开头的一次 BOM。行尾可以是 CR、LF 或 CRLF。空行结束一帧，跨数据块的 CRLF 仍算一次换行。普通流不添加序号，可靠事件保留上游给出的 `seq` 与 `epoch`。元素缺少 `payload` 或编码损坏时，流以 `rpc_remote_mismatch` 结束。显式 JSON `null` 是合法元素。
 
 通过内置 `rpc.remote` 续订可靠事件时，SSE 和 WebSocket 的游标都由 `RpcRouter` 写进发往上游的 `Last-Event-ID`。上游负责校验代际、生成快照、补发断线期间的消息并继续推送。即使本机也有同名主题，转发端也不会再合并本机消息。自定义 `RemoteProcedures` 的调用接口不变。
 

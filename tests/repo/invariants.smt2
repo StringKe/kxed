@@ -43,18 +43,22 @@
 (check-sat)
 (pop)
 
-; SSE 分隔符以 LF 结束。追加字节不会改变已扫描位置和它的前两个字节。
+; SSE 行尾允许 CR、LF、CRLF。读到相邻的两个换行字节时，只有 CR LF 属于同一个行尾。
 (push)
 (declare-const old (Array Int Int))
 (declare-const n Int)
 (declare-const i Int)
 (declare-const byte Int)
 (define-fun ends ((b (Array Int Int)) (j Int)) Bool
-  (and (= (select b j) 10)
-       (or (and (>= j 1) (= (select b (- j 1)) 10))
-           (and (>= j 2) (= (select b (- j 1)) 13) (= (select b (- j 2)) 10)))))
+  (let ((prev (select b (- j 1))) (cur (select b j)))
+    (and (>= j 1) (or (and (= prev 13) (= cur 13))
+                      (and (= prev 10) (or (= cur 13) (= cur 10)))))))
+(define-fun newline ((v Int)) Bool (or (= v 13) (= v 10)))
+(define-fun gap ((x Int) (y Int)) Bool
+  (and (newline x) (newline y) (not (and (= x 13) (= y 10)))))
 (assert (<= 0 i (- n 1)))
-(assert (distinct (ends old i) (ends (store old n byte) i)))
+(assert (or (distinct (ends old i) (ends (store old n byte) i))
+            (distinct (ends old i) (and (> i 0) (gap (select old (- i 1)) (select old i))))))
 (check-sat)
 (pop)
 

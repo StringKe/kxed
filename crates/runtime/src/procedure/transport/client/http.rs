@@ -99,19 +99,26 @@ fn offline(error: reqwest::Error) -> AppErr {
 type Bytes = BoxStream<'static, reqwest::Result<bytes::Bytes>>;
 
 fn frames(body: Bytes) -> BoxStream<'static, Result<WireItem, AppErr>> {
-    let reader = (body, bytes::BytesMut::new());
+    let reader = (body, bytes::BytesMut::new(), true);
     stream::unfold(Some(reader), |reader| async move {
-        let (mut body, mut buffer) = reader?;
+        let (mut body, mut buffer, mut first) = reader?;
         let mut scanned = 0;
         loop {
-            if let Some(end) = (scanned..buffer.len()).find(|&i| {
-                buffer[i] == b'\n'
-                    && (buffer[..i].ends_with(b"\n") || buffer[..i].ends_with(b"\n\r"))
+            if let Some(end) = (scanned.max(1)..buffer.len()).find(|&i| {
+                matches!(
+                    (buffer[i - 1], buffer[i]),
+                    (b'\r', b'\r') | (b'\n', b'\r' | b'\n')
+                )
             }) {
                 let block = buffer.split_to(end + 1);
                 scanned = 0;
-                match frame(&block) {
-                    Frame::Item(item) => return Some((Ok(item), Some((body, buffer)))),
+                let bytes = if std::mem::take(&mut first) {
+                    block.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&block)
+                } else {
+                    &block[..]
+                };
+                match frame(bytes) {
+                    Frame::Item(item) => return Some((Ok(item), Some((body, buffer, false)))),
                     Frame::Error(error) => return Some((Err(error), None)),
                     Frame::Done => return None,
                     Frame::Skip => continue,
@@ -154,7 +161,7 @@ fn frame(block: &[u8]) -> Frame {
     };
     let mut event = None;
     let mut data = std::borrow::Cow::Borrowed("");
-    for line in block.lines() {
+    for line in block.split(['\r', '\n']) {
         if let Some(name) = line.strip_prefix("event:") {
             event = Some(name.trim());
         } else if let Some(payload) = line.strip_prefix("data:") {
@@ -235,6 +242,51 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[tokio::test]
+    async fn each_sse_line_ending_and_chunk_boundary_preserves_the_items() {
+        for eol in ["\r", "\n", "\r\n"] {
+            for gap in [
+                "\n\n", "\n\r", "\n\r\n", "\r\r", "\r\r\n", "\r\n\n", "\r\n\r", "\r\n\r\n",
+            ] {
+                for bom in ["", "\u{feff}"] {
+                    let wire = bytes::Bytes::from(format!(
+                        "{bom}event: item{eol}data: {{\"payload\":\"中\",{eol}data: \"seq\":2}}{gap}\
+                         event: item{eol}data: {{\"payload\":3}}{gap}event: done{gap}"
+                    ));
+                    for split in 0..=wire.len() {
+                        let chunks = [
+                            wire.slice(..split),
+                            bytes::Bytes::new(),
+                            wire.slice(split..),
+                        ];
+                        let mut items = frames(stream::iter(chunks.map(Ok)).boxed());
+                        let first = items.next().await.unwrap().unwrap();
+                        assert_eq!(first.value, "中", "{eol:?} {gap:?} split={split}");
+                        assert_eq!(first.seq, 2);
+                        assert_eq!(items.next().await.unwrap().unwrap().value, 3);
+                        assert!(items.next().await.is_none());
+                    }
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cr_terminates_the_frame_without_waiting_for_the_next_chunk() {
+        use futures_util::FutureExt;
+        let chunks = [
+            bytes::Bytes::from_static(b"event: item\r"),
+            bytes::Bytes::from_static(b"\ndata: {\"payload\":4}\r\r"),
+        ];
+        let mut items = frames(
+            stream::iter(chunks.map(Ok))
+                .chain(stream::pending())
+                .boxed(),
+        );
+        let item = items.next().now_or_never().expect("complete frame");
+        assert_eq!(item.unwrap().unwrap().value, 4);
+    }
+
+    #[tokio::test]
     async fn every_chunk_width_preserves_utf8_order_cursors_and_terminal_frames() {
         const ITEMS: &str = concat!(
             ": ping\n\nevent: item\ndata: {\"kind\":\"item\",\"payload\":\"中🍵\"}\n\n",
@@ -291,6 +343,47 @@ mod tests {
         }
     }
 
+    async fn remote(app: Router) -> (RpcRouter, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let config = crate::procedure::RpcConfig {
+            remote: Some(format!("http://{addr}")),
+            ..Default::default()
+        };
+        (RpcRouter::new(&config, 1).unwrap(), server)
+    }
+
+    #[tokio::test]
+    async fn only_the_initial_sse_bom_is_ignored_on_a_remote_subscription() {
+        let app = Router::new().route(
+            "/_rpc/orders.watch",
+            axum_post(|| async {
+                let wire = concat!(
+                    "\u{feff}event: item\rdata: {\"payload\":\"订单\",\"seq\":3,\"epoch\":\"a\"}\r\r",
+                    "\u{feff}event: item\ndata: {\"payload\":0}\n\n",
+                    "event: done\r\n\r\n"
+                );
+                ([(axum::http::header::CONTENT_TYPE, EVENT_STREAM)], wire)
+            }),
+        );
+        let (router, server) = remote(app).await;
+        let output = router
+            .call_keyed("orders.watch", serde_json::json!({}), None)
+            .await
+            .unwrap();
+        let WireOutput::Stream(mut items) = output else {
+            panic!("expected an SSE stream");
+        };
+        let item = items.next().await.unwrap().unwrap();
+        assert_eq!(item.value, "订单");
+        assert_eq!((item.seq, item.epoch.as_deref()), (3, Some("a")));
+        assert!(items.next().await.is_none());
+        server.abort();
+    }
+
     #[tokio::test]
     async fn rpc_remote_propagates_x_request_id_on_post_and_get() {
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -312,17 +405,7 @@ mod tests {
                 "/_rpc/health",
                 axum_get(respond(serde_json::json!({"status": "ok"}))),
             );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        });
-
-        let config = crate::procedure::RpcConfig {
-            remote: Some(format!("http://{addr}")),
-            ..Default::default()
-        };
-        let router = RpcRouter::new(&config, 1).unwrap();
+        let (router, server) = remote(app).await;
         let req_ctx = kxed_core::RequestContext::new(
             "req-rpc-remote-99",
             kxed_core::plugin::AppState::default(),
