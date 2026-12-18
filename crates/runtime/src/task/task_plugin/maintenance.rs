@@ -14,7 +14,7 @@ pub(super) enum Fallback {
     #[cfg(feature = "task-sql")]
     Database(
         Box<crate::task::storage::SqlTaskStoreConfig>,
-        Option<crate::task::storage::SqlTaskStore>,
+        Option<std::sync::Arc<crate::task::storage::SqlTaskStore>>,
     ),
 }
 
@@ -52,7 +52,7 @@ impl TaskPlugin {
                 let opened = crate::task::storage::SqlTaskStore::connect_control(config)
                     .await
                     .map_err(|error| error.to_string())?;
-                *store = Some(opened);
+                *store = Some(std::sync::Arc::new(opened));
             }
         }
         let _ = ctx;
@@ -72,9 +72,7 @@ impl TaskPlugin {
             #[cfg(feature = "task-sql")]
             Fallback::Database(_, store) => MaintenanceSource {
                 file: None,
-                store: store
-                    .as_ref()
-                    .map(|store| std::sync::Arc::new(store.clone()) as _),
+                store: store.clone().map(|store| store as _),
             },
         }
     }
