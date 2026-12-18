@@ -62,7 +62,125 @@ test('pagehide drops the server page and a back-forward cache restore loads the 
   assert.equal(beacons.length, 1, 'a page is dropped once')
 })
 
+const httpError = (status, body = { error: 'app_error', message: 'rejected', status }) => ({ ok: false, status, headers: new Headers(), json: async () => body })
+const remountPosts = (httpRequests) => httpRequests.filter((entry) => entry.request.kind === 'remount')
+
+function httpSession() {
+  const browser = bootBrowser(makeRoot('{}', []))
+  const session = new PageSession(new KxedHooks())
+  session.start()
+  return { ...browser, session }
+}
+
+test('a dropped page rejects the command in flight, sends nothing more and refuses to remount', async () => {
+  const { httpRequests, windowEvents, session } = httpSession()
+  const beacons = captureBeacons()
+  const inflight = assert.rejects(window.$kxed.send('save'), /Livecell page closed/)
+  assert.equal(httpRequests.length, 1)
+
+  windowEvents.fire('pagehide', { persisted: false })
+  await inflight
+  assert.equal(beacons.length, 1)
+  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  assert.equal(await session.remount(), false)
+  await flush()
+  assert.equal(httpRequests.length, 1, 'neither the command nor a remount goes out after the drop')
+})
+
+test('a page that failed closed still drops once on pagehide and reloads from the back-forward cache', async () => {
+  const { httpRequests, events, assigned, windowEvents, session } = httpSession()
+  const failure = assert.rejects(window.$kxed.send('save'))
+  httpRequests[0].resolve(httpError(404, { error: 'page_gone', message: 'gone', status: 404 }))
+  await failure
+  await flush()
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
+  assert.equal(await session.remount(), false)
+  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  assert.equal(httpRequests.length, 1, 'a failed page sends neither commands nor remounts')
+
+  const beacons = captureBeacons()
+  windowEvents.fire('pagehide', { persisted: true })
+  assert.equal(beacons.length, 1, 'failing closed does not skip the drop beacon')
+  assert.deepEqual(assigned, [])
+  windowEvents.fire('pageshow', { persisted: true })
+  assert.deepEqual(assigned, ['http://example.test/a'])
+  windowEvents.fire('pagehide', { persisted: false })
+  assert.equal(beacons.length, 1)
+})
+
+test('a remount rejected with 403 settles false and its retry never fires once the page failed closed', async () => {
+  const { httpRequests, session } = httpSession()
+  const timers = manualTimers()
+  const settled = session.remount()
+  await flush()
+  assert.equal(remountPosts(httpRequests).length, 1)
+
+  remountPosts(httpRequests)[0].resolve(httpError(403))
+  assert.equal(await settled, false)
+  timers.fire()
+  await flush()
+  assert.equal(remountPosts(httpRequests).length, 1, 'the failure backoff must not remount a closed page')
+  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+})
+
 const morphResponse = (request, revision, html) => ({ ok: true, json: async () => wireResponse(request, revision, { effects: [{ kind: 'morph', target: 'page-a', html }] }) })
+
+for (const code of ['page_gone', 'unauthorized']) {
+  test(`a ${code} answer applied only after pagehide neither notifies, reloads nor sends`, async () => {
+    const { httpRequests, events, assigned, windowEvents } = bootBrowser(makeRoot('{}', []))
+    const frames = []
+    globalThis.requestAnimationFrame = (callback) => frames.push(callback)
+    new PageSession(new KxedHooks()).start()
+    const socket = FakeWebSocket.instances[0]
+    socket.readyState = FakeWebSocket.OPEN
+    socket.emit('open')
+    const connect = socket.sent[0]
+    // 前一条回执的 morph 等着绘制帧，connect 的失败回执排在它后面，pagehide 之后才轮到应用。
+    const saved = window.$kxed.send('save').catch(() => undefined)
+    httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
+    await flush()
+    assert.equal(frames.length, 1)
+    socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect.event_id, revision: 3, assets: [], effects: [], error: { code, message: 'rejected', operation_index: 0, target: '$runtime' } }) })
+    captureBeacons()
+    windowEvents.fire('pagehide', { persisted: false })
+    frames.splice(0).forEach((frame) => frame(0))
+    await saved
+    await flush()
+
+    assert.equal(events.filter((event) => event.type === 'livecell:expired' || event.type === 'livecell:unauthorized').length, 0)
+    assert.deepEqual(assigned, [])
+    assert.equal(httpRequests.length, 1)
+  })
+}
+
+test('a page that failed closed before its root appeared never opens the push connection', async () => {
+  const { httpRequests, events } = bootBrowser(makeRoot('{}', []))
+  const findRoot = document.querySelector
+  document.querySelector = () => null
+  // 留住 alpine:init，等页面失败关闭之后再派发，模拟 Alpine 晚于根节点出现。
+  let alpineInit
+  const listen = document.addEventListener
+  document.addEventListener = function (name, handler, options) {
+    if (name === 'alpine:init') return void (alpineInit = () => listen.call(this, name, handler, options))
+    return listen.call(this, name, handler, options)
+  }
+  const session = new PageSession(new KxedHooks())
+  session.start()
+  assert.equal(FakeWebSocket.instances.length, 0)
+
+  document.querySelector = findRoot
+  // capabilities 先读一次根节点上的凭据，命令才会带上当前 page。
+  await session.capabilities()
+  const failure = assert.rejects(session.send('save'))
+  httpRequests[0].resolve(httpError(404, { error: 'page_gone', message: 'gone', status: 404 }))
+  await failure
+  await flush()
+  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
+
+  alpineInit()
+  await flush()
+  assert.equal(FakeWebSocket.instances.length, 0, 'a closed page must not connect once Alpine starts')
+})
 
 test('a hidden tab applies consecutive responses without waiting for a paint frame', async () => {
   const root = makeRoot('{}', [])

@@ -49,7 +49,6 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly failureNotice: FailureNotice
   private readonly navFeedback: FullPageNavFeedback
   private transportStarted = false
-  private dropped = false
   private alpineReady = false
   private readonly pendingComponents: KxedComponentRegistrar[] = []
   readonly theme: KxedThemeControl
@@ -109,6 +108,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       abortUploads: () => this.requests.abortUploads(),
     })
     this.recovery = new PageRecovery({
+      closed: () => this.state.closed,
       failClosed: (error) => this.failClosed(error),
       remount: () => this.remountController.request(),
       remountRetrying: () => this.remountController.retryingTransient(),
@@ -143,7 +143,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 从 bfcache 恢复时服务端 page 已 drop，只能按当前 URL 整页重新加载。
     window.addEventListener('pagehide', () => this.drop())
     window.addEventListener('pageshow', (event) => {
-      if (this.dropped && (event as PageTransitionEvent).persisted) return void window.location.assign(window.location.href)
+      if (this.state.dropped && (event as PageTransitionEvent).persisted) return void window.location.assign(window.location.href)
       clearLeaveFeedback(this.state.root(), true)
     })
     document.addEventListener('alpine:init', () => this.initializeAlpine(), { once: true })
@@ -261,7 +261,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   private startTransport() {
-    if (this.transportStarted || this.dropped || !this.state.read()) return
+    if (this.transportStarted || this.state.closed || !this.state.read()) return
     this.transportStarted = true
     const rootEl = (typeof document.getElementById === 'function' ? document.getElementById('lc-' + this.state.page) : null) || this.state.root()
     this.hooks.hydrateRoot(rootEl)
@@ -286,19 +286,17 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
 
   // 与 drop 不同：服务端 page 已经不可用，不发 drop beacon，也不销毁 hooks，页面停在原处等待刷新或重载。
   private failClosed(error: Error) {
-    this.pump.setClosed()
+    this.state.fail()
     this.remountController.stop()
     this.pump.drain(error)
     this.transports.stop()
   }
 
   private drop() {
-    if (this.dropped) return
-    this.dropped = true
+    if (!this.state.drop()) return
     this.navFeedback.reset(true)
     clearLeaveFeedback(this.state.root(), true)
     this.themeState.stop()
-    this.pump.setClosed()
     this.remountController.stop()
     this.effects.clear()
     this.interactions.clear()

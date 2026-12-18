@@ -5,8 +5,12 @@ function parsePushTransport(value: string | undefined): PushTransportMode {
   return 'websocket'
 }
 
+// open -> failed（服务端 page 已不可用，页面停在原处）-> dropped（pagehide 离开）；open 也可直接 dropped，dropped 是终态。
+type PageLifecycle = 'open' | 'failed' | 'dropped'
+
 export class LivecellPageState {
   private element: HTMLElement | null = null
+  private lifecycle: PageLifecycle = 'open'
   endpoint = ''
   connection = ''
   page = ''
@@ -16,6 +20,27 @@ export class LivecellPageState {
   commandTransport: 'http' | 'websocket' = 'http'
   pushTransport: PushTransportMode = 'websocket'
   wtUrl = ''
+
+  // failed 与 dropped 都不再发送命令、建立推送、重挂、提示过期或重载；两者都不可逆。
+  get closed() {
+    return this.lifecycle !== 'open'
+  }
+
+  get dropped() {
+    return this.lifecycle === 'dropped'
+  }
+
+  // drop 之后服务端 page 不可用的结论不能把终态退回 failed，否则 bfcache 恢复时不会重新加载。
+  fail() {
+    if (this.lifecycle === 'open') this.lifecycle = 'failed'
+  }
+
+  // 返回 false 表示已经 drop 过，drop 的副作用（beacon、销毁 hooks）只执行一次。
+  drop() {
+    if (this.lifecycle === 'dropped') return false
+    this.lifecycle = 'dropped'
+    return true
+  }
 
   root() {
     if (!this.element || !this.element.isConnected) this.element = document.querySelector<HTMLElement>('[data-livecell-page]')

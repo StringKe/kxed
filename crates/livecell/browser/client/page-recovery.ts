@@ -13,6 +13,8 @@ const REAUTHENTICATE_WINDOW_MS = 30_000
 export type RecoveryAction = 'reauthenticate' | 'expired' | 'reconcile' | 'stream_expired'
 
 export interface PageRecoveryHost {
+  // 页面已 failed 或 dropped：先 drop 后到的失败回执也不再提示、重载或重挂。
+  closed(): boolean
   failClosed(error: Error): void
   remount(): Promise<boolean>
   remountRetrying?(): boolean
@@ -30,7 +32,6 @@ export function recoveryAction(kind: string | undefined, error: unknown): Recove
 
 // page 无法再与服务端对齐时的收口：认证失效整页重载交给 HTTP pipeline 决定去向，page 已回收则停在原处提示刷新，revision 分叉用重挂换一个与服务端一致的新 page。
 export class PageRecovery {
-  private closed = false
   private reconciling = false
 
   constructor(private readonly host: PageRecoveryHost) {}
@@ -48,14 +49,14 @@ export class PageRecovery {
   }
 
   private async reconcileOrReload(reason = 'remount') {
-    if (this.closed || this.reconciling) return
+    if (this.host.closed() || this.reconciling) return
     this.reconciling = true
     try {
       let restored = await this.host.remount()
-      while (!restored && !this.closed && this.host.remountRetrying?.()) {
+      while (!restored && !this.host.closed() && this.host.remountRetrying?.()) {
         restored = await this.host.remount()
       }
-      if (restored || this.closed) return
+      if (restored || this.host.closed()) return
       if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
         this.expire(reason)
         return
@@ -86,8 +87,7 @@ export class PageRecovery {
   }
 
   private close(error: Error) {
-    if (this.closed) return false
-    this.closed = true
+    if (this.host.closed()) return false
     this.host.failClosed(error)
     return true
   }

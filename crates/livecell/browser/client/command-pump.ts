@@ -21,7 +21,6 @@ export class CommandPump {
   private readonly busy = new BusyState()
   private readonly deadline = new CommandDeadline(() => this.transports.capabilities())
   private paused: false | 'remount' | 'fatal' = false
-  private closed = false
   private readonly connect = new ConnectTracker()
 
   get connectEventId() {
@@ -37,13 +36,9 @@ export class CommandPump {
     private readonly attach: () => Promise<boolean> = () => Promise.resolve(false),
   ) {}
 
-  setClosed() {
-    this.closed = true
-  }
-
   enqueue(command: Command): Promise<KxedResult> {
     // 关闭后的泵不会再发送：排进队列只会让调用方永远等不到结果。
-    if (this.closed) return Promise.reject(new Error('Livecell page closed'))
+    if (this.state.closed) return Promise.reject(new Error('Livecell page closed'))
     if (this.state.detached && command.kind !== 'remount') return this.afterAttach(command)
     captureCommandDirtySnapshots(command, typeof this.state.root === 'function' ? this.state.root() : null)
     return new Promise((resolve, reject) => {
@@ -62,7 +57,7 @@ export class CommandPump {
 
   pump() {
     for (;;) {
-      if (this.closed || this.paused === 'fatal' || this.commands.active() || this.commands.empty() || !this.state.read()) return
+      if (this.state.closed || this.paused === 'fatal' || this.commands.active() || this.commands.empty() || !this.state.read()) return
       const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livecell page changed')))
       if (!command) return
       if (this.paused === 'remount' && command.kind !== 'remount') {
@@ -222,7 +217,7 @@ export class CommandPump {
   }
 
   transportOpened() {
-    if (this.closed || !this.state.read()) return
+    if (this.state.closed || !this.state.read()) return
     this.connect.resetRetries()
     this.sendConnect()
   }
@@ -240,7 +235,7 @@ export class CommandPump {
 
   // connect 回 revision_conflict：分叉来自握手期间经 HTTP 结算的命令时重新握手，只有真正的分叉才重挂。
   retryConnect() {
-    if (this.closed || !this.connect.canRetry(this.inFlightOverHttp(), this.state.revision)) return false
+    if (this.state.closed || !this.connect.canRetry(this.inFlightOverHttp(), this.state.revision)) return false
     this.sendConnect()
     return true
   }
@@ -269,25 +264,25 @@ export class CommandPump {
   }
 
   syncPushTransport(previousPage = '', commandTransport?: string) {
-    if (this.closed || this.state.detached) return
+    if (this.state.closed || this.state.detached) return
     const pageChanged = previousPage !== '' && previousPage !== this.state.page
     const result = this.transports.syncPush(this.state.pushTransport, pageChanged)
     if (result === 'rebind_ws' && pageChanged && commandTransport !== 'websocket') this.syncSocketPage(previousPage)
   }
 
   reconnectForCurrentPage() {
-    if (this.closed || this.state.detached) return
+    if (this.state.closed || this.state.detached) return
     this.connect.resetAll()
     this.transports.stop()
     this.transports.start(this.state.pushTransport)
   }
 
   private resumeConnect() {
-    if (this.connect.isDeferred() && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
+    if (this.connect.isDeferred() && !this.state.closed && !this.inFlightOverHttp()) this.sendConnect()
   }
 
   transportDisconnected(detail?: import('../transports/websocket').DisconnectDetail) {
-    if (this.closed) return
+    if (this.state.closed) return
     this.connect.resetAll()
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {
@@ -319,7 +314,7 @@ export class CommandPump {
 
   // WS 在该部署里根本连不上（企业代理/CDN 屏蔽 Upgrade）时的 'fatal' 出口：退避耗尽即降级为 HTTP-only 继续发命令，绝不让一次超时永久冻结页面。
   resumeDegraded() {
-    if (this.closed || this.paused !== 'fatal') return
+    if (this.state.closed || this.paused !== 'fatal') return
     this.paused = false
     this.pump()
   }

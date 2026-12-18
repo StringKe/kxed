@@ -40,7 +40,6 @@ export class RemountController {
   private eventId = ''
   private attempt = 0
   private active = false
-  private stopped = false
   private budgetNotified = false
   private retryTimer: number | null = null
   private viewport: CapturedViewport | null = null
@@ -65,11 +64,11 @@ export class RemountController {
   }
 
   retryingTransient(): boolean {
-    return this.resend !== null && this.retryTimer !== null && !this.stopped
+    return this.resend !== null && this.retryTimer !== null && !this.host.state.closed
   }
 
+  // 页面关闭后结算进行中的重挂：调用方先把 state 转到 failed 或 dropped，之后的 request 一律返回 false。
   stop() {
-    this.stopped = true
     if (this.retryTimer !== null) {
       window.clearTimeout(this.retryTimer)
       this.retryTimer = null
@@ -80,7 +79,7 @@ export class RemountController {
   }
 
   async request(): Promise<boolean> {
-    if (this.stopped) return false
+    if (this.host.state.closed) return false
     // 并发的请求方（上传 Gone、revision 分叉、服务端信号）等同一次重挂的结论，而不是各自当作失败。
     // 暂时失败的退避期内同样只登记：死 page 的 connect 与命令都会回 Remount 信号，提前发送会绕过退避。
     if (this.active || (this.resend && this.retryTimer !== null)) return new Promise<boolean>((resolve) => this.waiters.push(resolve))
@@ -127,7 +126,7 @@ export class RemountController {
     const pending = this.host.interactions.flushPendingTimers()
     this.viewport = captureViewport(this.host.state.root())
     const limits = await this.resolveLimits()
-    if (this.stopped || this.attempt !== attempt) return
+    if (this.host.state.closed || this.attempt !== attempt) return
     // 无快照或抓取失败也要能重挂：captureFormState 对缺失的 store 与控件一律降级为空集。
     const resend = this.resend
     if (resend) {
@@ -235,7 +234,7 @@ export class RemountController {
   }
 
   private retryAfter(ms: number) {
-    if (this.stopped) return
+    if (this.host.state.closed) return
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer)
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = null
