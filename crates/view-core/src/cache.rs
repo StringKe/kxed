@@ -282,6 +282,41 @@ impl<P, V> ComponentCache<P, V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn resetting_after_overlapping_bumps_observes_each_published_epoch(
+            updates in prop::collection::vec(0u32..8, 1..17),
+            version in 0u64..10,
+        ) {
+            let store = DepStore::new(8);
+            let mut cache = ComponentCache::default();
+            let mut read = || *cache.get_or_render(CacheKey::new(1, 1, 1), (), &store, |tracker| {
+                std::array::from_fn::<_, 8, _>(|id| tracker.track(id as u32))
+            });
+            let mut expected = [1; 8];
+            prop_assert_eq!(read(), expected);
+            let reset = store.begin_write();
+            store.invalidation_gen.fetch_add(1, Ordering::AcqRel);
+            for (index, epoch) in store.epochs.iter().enumerate() {
+                for &id in updates.iter().skip(index).step_by(8) {
+                    store.bump(id);
+                    expected[id as usize] += 1;
+                }
+                prop_assert_eq!(read(), expected);
+                epoch.reset(version);
+                expected[index] = version;
+                prop_assert_eq!(read(), expected);
+            }
+            store.global_version.store(version, Ordering::Release);
+            store.invalidation_gen.fetch_add(1, Ordering::Release);
+            drop(reset);
+            prop_assert_eq!(read(), expected);
+        }
+    }
 
     #[test]
     fn two_inflight_writers_must_not_hide_an_observed_epoch() {

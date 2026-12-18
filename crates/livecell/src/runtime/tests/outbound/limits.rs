@@ -1,5 +1,42 @@
 use super::*;
+use proptest::prelude::*;
 use serde_json::{Map, Value};
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn nested_patch_keys_and_attribute_names_use_utf8_byte_lengths(
+        suffix in "[a-z中é🚀]{1,18}",
+        bytes in 250usize..=262,
+        depth in 1usize..5,
+    ) {
+        use crate::{JsonPatchFrame, KeyedPatchOp, PatchOp};
+        use kxed_view::ListKey;
+
+        let field = format!("{}{suffix}", "a".repeat(bytes - suffix.len()));
+        let runtime = LivecellRuntime::default();
+        for mut op in [
+            PatchOp::RemoveAttr { slot: 0, name: field.clone() },
+            PatchOp::KeyedList { slot: 0, ops: vec![KeyedPatchOp::MoveBefore {
+                key: ListKey::UInt(1), before_key: Some(ListKey::Str(field.clone())),
+            }] },
+        ] {
+            for key in 0..depth {
+                op = PatchOp::KeyedList { slot: 0, ops: vec![KeyedPatchOp::Patch {
+                    key: ListKey::UInt(key as u64), ops: vec![op],
+                }] };
+            }
+            let response = with_effect(Effect::Patch {
+                target: "page".into(),
+                frame: JsonPatchFrame {
+                    base_seq: 0, next_seq: 1, templates: vec![], ops: vec![op],
+                },
+            });
+            prop_assert_eq!(runtime.encode_response(&response).is_ok(), bytes <= 256);
+        }
+    }
+}
 
 #[test]
 fn nested_json_boundaries_match_the_browser_frame_budget() {

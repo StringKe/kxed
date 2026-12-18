@@ -1,4 +1,55 @@
 use super::*;
+use proptest::prelude::*;
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    #[test]
+    fn session_capacity_reclaims_only_the_disconnected_page(
+        capacity in 1usize..7,
+        disconnects in prop::collection::vec(0usize..18, 1..10),
+    ) {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let runtime = LivecellRuntime::with_limits(LivecellLimits {
+                max_pages_per_session: capacity,
+                ..LivecellLimits::default()
+            }).unwrap();
+            runtime.page("/p", || SizedPage {
+                body: "small".to_owned(),
+                dropped: Arc::new(AtomicUsize::new(0)),
+            }).unwrap();
+            let viewer = Viewer::anonymous();
+            let attach = async |mounted: MountedPage| {
+                let mut connect = message(&mounted, "connect", 0, "open");
+                connect.kind = ClientKind::Connect;
+                connect.calls.clear();
+                super::super::connection::connect_attached(&runtime, connect, &viewer).await
+            };
+            let first = runtime.mount("/p", None, viewer.clone()).await.unwrap();
+            let session = first.session.clone();
+            let mount = || runtime.mount_in_session("/p", None, viewer.clone(), Some(&session));
+            let mut active = vec![attach(first).await];
+            while active.len() < capacity {
+                active.push(attach(mount().await.unwrap()).await);
+            }
+            for choice in disconnects {
+                assert!(matches!(mount().await, Err(MountError::ResourceLimit {
+                    resource: "recoverable pages per session", limit
+                }) if limit == capacity));
+                let index = choice % capacity;
+                let old = active[index].page.clone();
+                runtime.disconnect(&session, &old);
+                let replacement = mount().await.expect("断开一页后应能复用容量");
+                assert_eq!(replacement.session, session);
+                active[index] = attach(replacement).await;
+                assert!(matches!(runtime.touch_connection(&session, &old), Err(RuntimeError::PageNotFound)));
+                for socket in &active {
+                    runtime.touch_connection(&session, &socket.page).unwrap();
+                }
+            }
+        });
+    }
+}
 
 #[tokio::test]
 async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_components() {

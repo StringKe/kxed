@@ -1,9 +1,41 @@
 use super::*;
 use crate::{ComponentCall, ConnectOutcome, PatchOp};
 use kxed_view::prelude::*;
+use proptest::prelude::*;
 use serde_json::json;
 
 const RECONNECT_TOPIC: &str = "public:reconnect-morph";
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn reconnect_replays_each_missing_patch_but_only_one_shared_stylesheet(
+        changes in prop::collection::vec(any::<bool>(), 1..10),
+        cursor in 0u32..10,
+    ) {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let runtime = LivecellRuntime::default();
+            runtime.page("/room", || ReconnectMorphPage::new("A")).unwrap();
+            let viewer = Viewer::anonymous();
+            let page = runtime.mount("/room", None, viewer.clone()).await.unwrap();
+            let mut frames = Vec::new();
+            for (i, flag) in changes.into_iter().enumerate() {
+                let target = if flag { "to_c_auto" } else { "to_b_auto" };
+                let msg = event_msg(&page, target, &format!("update-{i}"), i as u64);
+                let reply = runtime.handle(msg, &viewer).await.unwrap();
+                assert!(matches!(&reply.effects[..], [Effect::Patch { .. }]));
+                frames.extend(reply.effects);
+            }
+            let applied = cursor as usize % frames.len();
+            let msg = connect_msg(&page, "resume", frames.len() as u64, Some(applied as u32));
+            let socket = connection::connect_attached(&runtime, msg, &viewer).await;
+            assert_eq!(socket.response.effects, &frames[applied..]);
+            assert_eq!(socket.response.assets.len(), 1);
+            assert_eq!(socket.response.assets[0].key(), "style:remote:/counter.css");
+        });
+    }
+}
 
 struct ReconnectMorphPage {
     label: String,

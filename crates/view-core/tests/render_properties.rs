@@ -46,8 +46,87 @@ fn rcdata(statics: &'static [&'static str], text: &str, depth: u8) -> BlockSnaps
     result
 }
 
+#[test]
+fn integer_row_ids_resolve_in_a_fresh_worker_without_rendering_the_list() {
+    use kxed_view_core::render::{intern_event_path, resolve_interned_event_path};
+    use proptest::test_runner::TestRunner;
+    use std::process::Command;
+
+    const TRANSFER: &str = "KXED_TEST_INTEGER_ROW_IDS";
+    let path = |slot_id, key, local_id| EventPath {
+        segments: smallvec::smallvec![EventPathSegment::Keyed {
+            slot_id,
+            key: ListKey::UInt(key)
+        }],
+        local_id,
+    };
+    if let Ok(data) = std::env::var(TRANSFER) {
+        let rows: Vec<(u32, u64, u32, u32)> = serde_json::from_str(&data).unwrap();
+        for (slot, key, local, id) in rows {
+            assert_eq!(
+                resolve_interned_event_path(id),
+                Some(path(slot, key, local))
+            );
+        }
+        return;
+    }
+
+    let rows = prop::collection::vec((0u32..16, 0u64..1 << 21, 0u32..16), 1..24);
+    let mut runner = TestRunner::new(ProptestConfig::with_cases(8));
+    runner
+        .run(&rows, |rows| {
+            let transfer: Vec<_> = rows
+                .into_iter()
+                .map(|(slot, key, local)| {
+                    (slot, key, local, intern_event_path(path(slot, key, local)))
+                })
+                .collect();
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "integer_row_ids_resolve_in_a_fresh_worker_without_rendering_the_list",
+                    "--nocapture",
+                ])
+                .env(TRANSFER, serde_json::to_string(&transfer).unwrap())
+                .output()
+                .unwrap();
+            prop_assert!(
+                child.status.success(),
+                "{}",
+                String::from_utf8_lossy(&child.stderr)
+            );
+            prop_assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
+            Ok(())
+        })
+        .unwrap();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
+
+    #[test]
+    fn changed_raw_html_replaces_the_whole_frame_including_earlier_text(
+        text in "[a-z中文🚀<>&]{0,32}",
+        value in any::<u64>(),
+    ) {
+        const OPS: &[SnapshotRenderOp] = &[
+            SLOT,
+            SnapshotRenderOp::Slot { slot_id: 1, emit_anchors: true },
+        ];
+        let render = |label: &str, html: String| {
+            let mut page = BlockSnapshot::with_layout(WireTemplateId(1), 2, &[], OPS);
+            page.push_slot(DynamicSlot::Text(label.to_owned()));
+            page.push_slot(DynamicSlot::RawHtml(html));
+            page
+        };
+        let old = render("old", "<i>old</i>".into());
+        let new = render(&text, format!("<b>{value}</b>"));
+        let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let html = format!("<!--kx:t-->{escaped}<!--/kx:t--><!--kx:t--><b>{value}</b><!--/kx:t-->");
+        let mut scratch = DiffScratch::new();
+        prop_assert_eq!(diff_blocks(&old, &new, &mut scratch), vec![PatchOp::FullSync { html }]);
+        prop_assert!(diff_blocks(&new, &new, &mut scratch).is_empty());
+    }
 
     #[test]
     fn old_and_new_keys_share_the_same_utf8_wire_limit(

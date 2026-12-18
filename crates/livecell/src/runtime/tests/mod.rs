@@ -30,6 +30,7 @@ mod outbound;
 mod overload;
 mod page_meta;
 mod panic_boundary;
+mod patch_properties;
 mod push_budget;
 mod push_transport;
 mod query;

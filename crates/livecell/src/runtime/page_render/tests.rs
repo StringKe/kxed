@@ -1,7 +1,140 @@
 use super::auto_diff::{count_auto_slots, diff_auto_slots};
 use super::{encode_json_script, PatchHistoryRing};
 use crate::{JsonPatchFrame, PatchOp};
+use proptest::prelude::*;
 use serde_json::json;
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn element_anchors_reserve_every_id_before_the_following_text(
+        slots in prop::collection::btree_set(0u32..100, 1..10),
+        descending in any::<bool>(),
+    ) {
+        let slot = *slots.last().unwrap() + 1;
+        let mut ids = slots.iter().map(u32::to_string).collect::<Vec<_>>();
+        if descending {
+            ids.reverse();
+        }
+        let old = format!(r#"<i title="a > b" data-kx-s="{}"></i><!--kx:t-->old<!--/kx:t-->"#, ids.join(","));
+        let new = old.replace("old", "new");
+        prop_assert_eq!(diff_auto_slots(&old, &new), Some(vec![PatchOp::SetText { slot, text: "new".into() }]));
+    }
+
+    #[test]
+    fn repeated_nested_block_ids_leave_the_next_text_in_the_outer_scope(
+        id in 0u32..100,
+        depth in 1usize..8,
+        children in 0usize..6,
+    ) {
+        let open = format!("<!--kx:b:{id}-->").repeat(depth);
+        let body = "<b><!--kx:t-->nested<!--/kx:t--></b>".repeat(children);
+        let close = format!("<!--/kx:b:{id}-->").repeat(depth);
+        let old = format!("{open}{body}{close}<p><!--kx:t-->old<!--/kx:t--></p>");
+        let new = old.replace("old", "new");
+        prop_assert_eq!(diff_auto_slots(&old, &new), Some(vec![
+            PatchOp::SetText { slot: id + 1, text: "new".into() },
+        ]));
+    }
+
+    #[test]
+    fn automatic_edits_match_the_requested_attributes_and_text(
+        edits in prop::collection::vec(
+            (prop::option::of("[a-z中🚀]{0,10}"), any::<bool>(), "[a-z中🚀]{0,12}"), 1..16,
+        ),
+    ) {
+        let button = |title: &Option<String>, disabled, label: &str| {
+            let title = title.as_ref().map_or_else(String::new, |t| format!(r#" title="{t}&amp;""#));
+            let disabled = if disabled { " disabled" } else { "" };
+            format!(r#"<button data-kx-s="0"{title}{disabled}><!--kx:t-->{label}&lt;<!--/kx:t--></button>"#)
+        };
+        let mut before = (None, false, String::new());
+        for after in edits {
+            let old = button(&before.0, before.1, &before.2);
+            let new = button(&after.0, after.1, &after.2);
+            let mut expected = Vec::new();
+            if before.0 != after.0 {
+                expected.push(match &after.0 {
+                    Some(t) => PatchOp::SetAttr {
+                        slot: 0, name: "title".into(), value: format!("{t}&"), force: false,
+                    },
+                    None => PatchOp::RemoveAttr { slot: 0, name: "title".into() },
+                });
+            }
+            if before.1 != after.1 {
+                expected.push(PatchOp::SetBoolProp { slot: 0, name: "disabled".into(), enabled: after.1 });
+            }
+            if before.2 != after.2 {
+                expected.push(PatchOp::SetText { slot: 1, text: format!("{}<", after.2) });
+            }
+            let actual = diff_auto_slots(&old, &new).expect("属性和文本编辑应能增量更新");
+            prop_assert_eq!(actual.len(), expected.len());
+            for op in expected {
+                prop_assert!(actual.contains(&op), "{op:?} 未出现在 {actual:?} 中");
+            }
+            prop_assert!(diff_auto_slots(&old, &new.replace("button", "section")).is_none());
+            before = after;
+        }
+    }
+
+    #[test]
+    fn raw_text_decoys_never_shift_following_numeric_entity_updates(
+        tags in prop::collection::vec(
+            prop::sample::select(vec!["noscript", "iframe", "noembed", "noframes", "xmp"]), 1..6,
+        ),
+        code in 0xa0u32..0xd800,
+        hex in any::<bool>(),
+    ) {
+        let mut prefix = String::new();
+        for tag in tags {
+            prefix.push_str(&format!("<{tag}></{tag}-extra><!--kx:t-->x<!--/kx:t--></{tag}>"));
+        }
+        let render = |text: &str| format!("{prefix}<p><!--kx:t-->{text}<!--/kx:t--></p>");
+        let entity = if hex { format!("&#x{code:X};") } else { format!("&#{code};") };
+        let old = render("old");
+        let text = char::from_u32(code).unwrap().to_string();
+        prop_assert_eq!(diff_auto_slots(&old, &render(&entity)), Some(vec![PatchOp::SetText { slot: 0, text }]));
+        prop_assert!(diff_auto_slots(&old, &render("&nbsp;")).is_none());
+    }
+
+    #[test]
+    fn short_comments_and_truncated_anchors_never_leave_a_patch_target(
+        id in 0u32..100,
+        content in "[a-z中🚀]{0,12}",
+        comment in prop::sample::select(vec!["<!-->", "<!--->"]),
+    ) {
+        for anchor in ["t".to_owned(), format!("b:{id}")] {
+            let html = format!("<!--kx:{anchor}-->{content}{comment}<!--/kx:{anchor}-->");
+            for end in html.char_indices().map(|(i, _)| i).chain([html.len()]) {
+                let prefix = &html[..end];
+                prop_assert_eq!(count_auto_slots(prefix), 0);
+                prop_assert_eq!(diff_auto_slots(prefix, prefix), None);
+            }
+        }
+    }
+
+    #[test]
+    fn custom_elements_preserve_inner_and_following_text_slots(
+        prefix in prop::sample::select(vec!["style", "title", "textarea", "script", "iframe", "noscript"]),
+        suffix in "[-:][a-z]{1,8}",
+        items in 1u32..16,
+        pick in any::<u32>(),
+    ) {
+        let index = pick % items;
+        let tag = format!("{prefix}{suffix}");
+        let mut old = String::new();
+        for i in 0..items {
+            old.push_str(&format!("<{tag}><!--kx:t-->t{i}!<!--/kx:t--></{tag}>"));
+        }
+        old.push_str("<p><!--kx:t-->end<!--/kx:t--></p>");
+        let new = old.replace(&format!("t{index}!"), "inner").replace(">end<", ">after<");
+        prop_assert_eq!(diff_auto_slots(&old, &new), Some(vec![
+            PatchOp::SetText { slot: index, text: "inner".into() },
+            PatchOp::SetText { slot: items, text: "after".into() },
+        ]));
+    }
+}
 
 #[test]
 fn renders_store_script_with_stable_morph_key() {

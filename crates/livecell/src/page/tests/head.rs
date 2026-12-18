@@ -1,5 +1,5 @@
 use super::super::Layout;
-use crate::{HeadTag, RenderSink};
+use crate::HeadTag;
 
 #[tokio::test]
 async fn component_head_tags_are_injected_and_override_site_defaults() {
@@ -225,7 +225,7 @@ fn document_emits_push_transport_and_allows_page_chrome_override() {
 fn view_assets_keep_endpoint_file_identity_order_and_integrity() {
     use crate::sdui::{bundles, push_style, render_with_assets};
     let mut page = super::mounted();
-    let render = |sink: &mut RenderSink<'_>| {
+    let render = |sink: &mut crate::RenderSink<'_>| {
         bundles::push_sdui_components(sink);
         bundles::push_form_widgets(sink);
         push_style(sink, crate::style!(file: "assets/widget.css"));
