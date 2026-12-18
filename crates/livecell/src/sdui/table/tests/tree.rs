@@ -76,6 +76,47 @@ async fn select_all_on_a_large_tree_stops_at_the_selection_limit() {
 }
 
 #[tokio::test]
+async fn selection_and_header_follow_the_loaded_keys_for_every_subset() {
+    for strict in [false, true] {
+        let mut state = tree(10, strict).await;
+        let expanded = state.expanded_target();
+        state.handle_event(&update(&expanded, json!(["1"]))).await;
+        let page = ["1", "11", "12", "2", "3"];
+        assert_eq!(keys(&state), page);
+        for mask in 0..1 << page.len() {
+            let selected: Vec<_> = page
+                .iter()
+                .enumerate()
+                .rev()
+                .filter_map(|(i, &key)| (mask & (1 << i) != 0).then_some(key))
+                .collect();
+            let mut stored = vec!["111", "21", "unknown"];
+            stored.extend(selected.repeat(2));
+            let render = Render::new(json!({"$table": {"files": {"selected": stored}}}));
+            assert_eq!(state.selected(&render.ctx()), selected);
+            let expected = match selected.len() {
+                0 => "false",
+                n if n == page.len() => "true",
+                _ => "mixed",
+            };
+            let markup = html(&state, &render);
+            let header = markup
+                .split('>')
+                .find(|tag| tag.contains("kxed-table-select-all"))
+                .unwrap();
+            assert!(
+                header.contains(&format!("aria-checked=\"{expected}\"")),
+                "{header}"
+            );
+            assert_eq!(
+                header.contains("data-livecell-update-value=\"[]\""),
+                expected == "true"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn tree_pagination_counts_and_pages_root_rows_only() {
     let first = tree(2, false).await;
     assert_eq!(first.snapshot().total(), Some(3));

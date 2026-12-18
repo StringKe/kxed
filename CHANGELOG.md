@@ -1429,6 +1429,8 @@
   - 原生插件抛出的错误，Capacitor 不解析 `message` 里的 JSON，认不出时一律报成断连错误，rpc-ts 则报 status 0 的 `rpc_failed`。
   - 现在 `toRpcError` 与 rpc-ts 一致：认不出的错误返回 status 0 的 `rpc_failed`，不再冒充断连。靠断连错误码判断原生错误的调用方要改查 `status === 0`。
 
+- **全选和清除选择后正确显示已选行**。普通表格和树表按服务端本次确认的结果更新复选框。上一次选择的迟到回执不会覆盖新勾选，未确认的其他表单内容仍会保留。
+
 - **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。
   - 声明了列数后栅格换成普通 `kxed-grid`，卡片的 `span(..)` 被忽略，跨满整行的表格卡只占一列被截断。
   - 现在仍是卡片栅格，跨度按当前断点的列数封顶，`span(12)` 的表格卡占满一行。

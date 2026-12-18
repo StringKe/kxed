@@ -8,27 +8,7 @@ import { FakeWebSocket, bootBrowser, flush, makeRoot, settleFrames } from './sup
 
 const encoder = new TextEncoder()
 
-function makeSseStream() {
-  let controller
-  const body = new ReadableStream({
-    start(ctrl) {
-      controller = ctrl
-    },
-  })
-  return {
-    body,
-    push(chunk) {
-      controller.enqueue(encoder.encode(chunk))
-    },
-    close() {
-      try {
-        controller.close()
-      } catch {
-        // ignore closed stream
-      }
-    },
-  }
-}
+const connected = (events) => events.filter((event) => event.type === 'livecell:connected').length
 
 function makePushRoot(pushMode, extra = {}) {
   const root = makeRoot('{}', [])
@@ -79,6 +59,7 @@ test('data-livecell-push="none" opens zero long-lived connections and sends comm
 
   assert.equal(FakeWebSocket.instances.length, 0)
   assert.equal(streamUrls.length, 0)
+  assert.equal(connected(events), 1)
 
   const pending = window.$kxed.send('save')
   assert.equal(httpRequests.length, 1)
@@ -93,101 +74,93 @@ test('data-livecell-push="none" opens zero long-lived connections and sends comm
   assert.equal(events.filter((e) => e.type === 'livecell:offline' || e.type === 'livecell:disconnected').length, 0)
 })
 
-test('data-livecell-push="sse" connects /stream, applies push, hot-rebinds via /stream/rebind, and stops on kxed.unauthorized', async () => {
-  const root = makePushRoot('sse', { livecellGuard: 'admin' })
-  const { events, morphs } = bootPushBrowser(root)
-  const streamCalls = []
-  const rebindCalls = []
-  const postCalls = []
-  let rebindSucceeds = true
-  let activeStream = null
+const rebindCases = [...Array.from({ length: 8 }, (_, mask) => ['sse', mask]), ['webtransport', 0]]
 
+test.each(rebindCases)('%s via SSE dispatches connected exactly once per open stream, rebind mask %i', async (mode, mask) => {
+  const root = makePushRoot(mode, { livecellGuard: 'admin' })
+  const { events, morphs, httpRequests } = bootPushBrowser(root)
+  const origFetch = globalThis.fetch
+  const streams = []
+  const rebinds = []
+  let rebound = false
   globalThis.fetch = (url, init = {}) => {
-    const target = String(url)
-    if (target.endsWith('/stream/rebind')) {
-      rebindCalls.push({ url: target, method: init.method, headers: init.headers })
-      return Promise.resolve({
-        ok: rebindSucceeds,
-        status: rebindSucceeds ? 200 : 409,
-        json: async () => ({ rebound: rebindSucceeds }),
-      })
+    if (String(url).endsWith('/stream/rebind')) {
+      rebinds.push(init)
+      return Promise.resolve({ ok: rebound, status: rebound ? 200 : 409, json: async () => ({ rebound }) })
     }
-    if (target.endsWith('/stream')) {
-      activeStream = makeSseStream()
-      const streamId = `sse-${streamCalls.length + 1}`
-      streamCalls.push({ url: target, headers: init.headers, streamId, stream: activeStream })
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'x-livecell-stream-id': streamId }),
-        body: activeStream.body,
-      })
-    }
-    if (!init.body) {
-      return Promise.resolve({ ok: true, json: async () => ({ protocol: 1, transport: ['get', 'post', 'sse'], limits: { operations: 128, request_bytes: 65536, store_bytes: 262144 } }) })
-    }
-    const request = JSON.parse(init.body)
-    let resolve
-    const promise = new Promise((done) => {
-      resolve = done
-    })
-    postCalls.push({ request, resolve })
-    return promise
+    if (!String(url).endsWith('/stream')) return origFetch(url, init)
+    return new Promise((resolve) => streams.push({ headers: init.headers, resolve }))
+  }
+
+  let opens = 0
+  async function open(page) {
+    assert.equal(streams.length, opens + 1)
+    assert.equal(connected(events), opens)
+    const { headers, resolve } = streams.at(-1)
+    assert.equal(headers['X-Livecell-Page'], page)
+    const { readable, writable } = new TransformStream()
+    resolve(new Response(readable, { headers: { 'x-livecell-stream-id': `sse-${++opens}`, 'content-type': 'text/event-stream' } }))
+    await flush()
+    assert.equal(connected(events), opens)
+    return writable.getWriter()
   }
 
   new PageSession(new KxedHooks()).start()
   await flush()
-
+  let writer = await open('page-a')
   assert.equal(FakeWebSocket.instances.length, 0)
-  assert.equal(streamCalls.length, 1)
-  assert.equal(streamCalls[0].headers['X-Livecell-Page'], 'page-a')
-  assert.equal(streamCalls[0].headers['X-Livecell-Connection'], 'connection-a')
-  assert.equal(streamCalls[0].headers['X-Livecell-Csrf'], 'csrf-a')
-  assert.equal(streamCalls[0].headers['X-Livecell-Revision'], '3')
-  assert.equal(streamCalls[0].headers['X-Livecell-Guard'], 'admin')
+  assert.equal(streams[0].headers['X-Livecell-Connection'], 'connection-a')
+  assert.equal(streams[0].headers['X-Livecell-Csrf'], 'csrf-a')
+  assert.equal(streams[0].headers['X-Livecell-Revision'], '3')
+  assert.equal(streams[0].headers['X-Livecell-Guard'], 'admin')
 
-  // 首帧 connect 与实时推送经 ResponseApply 生效
-  activeStream.push(`id: 1\ndata: ${JSON.stringify({ version: 1, page: 'page-a', event_id: 'sse-connect', revision: 3, returns: [], assets: [], effects: [] })}\n\n`)
-  activeStream.push(`id: 2\ndata: ${JSON.stringify({ version: 1, page: 'page-a', revision: 4, returns: [], assets: [], effects: [{ kind: 'morph', target: 'page-a', html: '<div id="lc-page-a">pushed</div>' }] })}\n\n`)
+  const connect = { version: 1, page: 'page-a', event_id: 'sse-connect', revision: 3, returns: [], assets: [], effects: [] }
+  const push = { version: 1, page: 'page-a', revision: 4, returns: [], assets: [], effects: [{ kind: 'morph', target: 'page-a', html: '<div id="lc-page-a">推送🍵</div>' }] }
+  const frames = encoder.encode(`id: 1\r\ndata: ${JSON.stringify(connect)}\r\n\r\nid: 2\ndata: ${JSON.stringify(push)}\n\n`)
+  const width = mask + 1
+  for (let i = 0; i < frames.length; i += width) await writer.write(frames.subarray(i, i + width))
   await settleFrames()
   assert.equal(root.dataset.livecellRevision, '4')
-  assert.ok(morphs.some((m) => m.html.includes('pushed')))
+  assert.equal(morphs.filter((m) => m.html.includes('推送🍵')).length, 1)
+  assert.equal(connected(events), 1)
 
-  // POST 切页触发同流热切绑 POST /stream/rebind，不重建 GET /stream
-  const nav1 = window.$kxed.navigate('/page-b')
-  postCalls.at(-1).resolve(navResponse(postCalls.at(-1).request, 'page-b', 'sse', 0))
-  await nav1
-  await flush()
-  assert.equal(rebindCalls.length, 1)
-  assert.equal(rebindCalls[0].method, 'POST')
-  assert.equal(rebindCalls[0].headers['X-Livecell-Stream-Id'], 'sse-1')
-  assert.equal(rebindCalls[0].headers['X-Livecell-Page'], 'page-b')
-  assert.equal(streamCalls.length, 1, 'hot rebind reuses the active SSE stream')
-
-  // rebind 返回失败时自动重连新页 GET /stream
-  rebindSucceeds = false
-  const nav2 = window.$kxed.navigate('/page-c')
-  postCalls.at(-1).resolve(navResponse(postCalls.at(-1).request, 'page-c', 'sse', 0))
-  await nav2
-  await flush()
-  assert.equal(rebindCalls.length, 2)
-  assert.equal(streamCalls.length, 2, 'failed rebind falls back to opening a new SSE stream')
-  assert.equal(streamCalls[1].headers['X-Livecell-Page'], 'page-c')
-
-  // 收到 kxed.unauthorized 立即停止重连并走失效路径
-  let unauthorizedFired = false
-  const origDispatch = window.dispatchEvent
+  const unauthorized = encoder.encode('event: kxed.unauthorized\ndata: unauthorized\n\n')
+  let denied = 0
+  const dispatch = window.dispatchEvent
   window.dispatchEvent = (event) => {
-    if (event.type === 'livecell:unauthorized') {
-      unauthorizedFired = true
-      return false
-    }
-    return origDispatch(event)
+    if (event.type !== 'livecell:unauthorized') return dispatch(event)
+    denied += 1
+    return false
   }
-  activeStream.push('event: kxed.unauthorized\ndata: unauthorized\n\n')
+  for (const [index, page] of ['page-b', 'page-c', 'page-d'].entries()) {
+    rebound = Boolean(mask & (1 << index))
+    const nav = window.$kxed.navigate(`/${page}`)
+    const post = httpRequests.at(-1)
+    post.resolve(navResponse(post.request, page, mode))
+    await nav
+    await flush()
+    if (mode === 'sse') {
+      assert.equal(rebinds.length, index + 1)
+      const { method, headers } = rebinds.at(-1)
+      assert.equal(method, 'POST')
+      assert.equal(headers['X-Livecell-Stream-Id'], `sse-${opens}`)
+      assert.equal(headers['X-Livecell-Page'], page)
+    } else {
+      assert.equal(rebinds.length, 0)
+    }
+    if (!rebound) {
+      await writer.write(unauthorized)
+      writer = await open(page)
+    }
+    assert.equal(denied, 0)
+    assert.equal(streams.length, opens)
+    assert.equal(connected(events), opens)
+  }
+  await writer.write(unauthorized)
   await flush()
-  assert.equal(unauthorizedFired, true)
-  assert.equal(streamCalls.length, 2, 'kxed.unauthorized stops reconnecting')
+  assert.equal(denied, 1)
+  assert.equal(streams.length, opens)
+  assert.equal(connected(events), opens)
   assert.equal(events.filter((e) => e.type === 'livecell:error').length, 0)
 })
 
@@ -222,27 +195,6 @@ test('SPA navigation dynamically switches push transport across none -> websocke
   await settleFrames()
   assert.equal(ws.readyState, FakeWebSocket.CLOSING)
   assert.equal(FakeWebSocket.instances.length, 1)
-})
-
-test('data-livecell-push="webtransport" degrades to SseClient when WebTransport or wt-url is unavailable', async () => {
-  const root = makePushRoot('webtransport')
-  bootPushBrowser(root)
-  const streamCalls = []
-  globalThis.fetch = (url, init = {}) => {
-    const target = String(url)
-    if (target.endsWith('/stream')) {
-      const s = makeSseStream()
-      streamCalls.push({ url: target, headers: init.headers })
-      return Promise.resolve({ ok: true, status: 200, headers: new Headers({ 'x-livecell-stream-id': 'sse-fallback' }), body: s.body })
-    }
-    return Promise.resolve({ ok: true, json: async () => ({ protocol: 1, transport: ['get', 'post', 'sse'], limits: {} }) })
-  }
-
-  new PageSession(new KxedHooks()).start()
-  await flush()
-  assert.equal(FakeWebSocket.instances.length, 0)
-  assert.equal(streamCalls.length, 1)
-  assert.equal(streamCalls[0].headers['X-Livecell-Page'], 'page-a')
 })
 
 test('bootstrap exposes window.Kxed.clients with all protocol clients and default shared registry', async () => {

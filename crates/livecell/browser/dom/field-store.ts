@@ -9,6 +9,7 @@ import { fieldValue, type BindableElement } from './field-value'
 import { isFormControl } from './patch-guards'
 import { PORTAL_ATTR } from './stack-manager'
 import { writeFieldValue } from './field-write'
+import { markControlDirty, SELECTION_PATH } from './form-dirty'
 
 // 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
 // 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照」，快照只含客户端写过的路径，其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
@@ -57,6 +58,8 @@ export class KxedFieldStore implements KxedFieldState {
     if (!fieldPathSegments(path)) return false
     const controls = this.controls(path)
     writeFieldValue(controls, value)
+    const marker = FIELD_PREFIX + path
+    if (controls.length && SELECTION_PATH.test(marker)) markControlDirty(controls[0])
     for (const control of controls) {
       if (typeof control.closest !== 'function') continue
       const panel = control.closest('.kxed-select-panel')
@@ -64,7 +67,7 @@ export class KxedFieldStore implements KxedFieldState {
     }
     markFormDirty(controls[0] || this.root())
     this.staged.set(path, value)
-    stageField(FIELD_PREFIX + path)
+    stageField(marker)
     this.touch()
     return true
   }

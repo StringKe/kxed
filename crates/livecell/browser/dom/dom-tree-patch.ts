@@ -40,6 +40,7 @@ function syncAttributes(from: Element, to: Element) {
     if (!toNames.has(name) && !(alpineManaged && alpineManaged.has(name))) from.removeAttribute(name)
   }
   for (const name of toNames) {
+    if (formProtected && name === 'checked') continue
     if (!isSafeAttrName(name)) continue
     if (isClientOwnedAttr(name) && from.hasAttribute(name)) continue
     if (alpineManaged && alpineManaged.has(name)) continue

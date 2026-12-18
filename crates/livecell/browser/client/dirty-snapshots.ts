@@ -1,4 +1,4 @@
-import { clearDirtyFields, confirmDirtyFields, resolveFieldPath, resolveFormScope, snapshotDirtyFields, type DirtyFieldSnapshot } from '../dom/form-dirty'
+import { beginSelectionRender, clearDirtyFields, confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '../dom/form-dirty'
 import { controlGroupValue, type BindableElement } from '../dom/field-value'
 import type { Command, WireUpdate } from '../protocol'
 
@@ -42,7 +42,8 @@ export function captureCommandDirtySnapshots(command: Command, root: HTMLElement
   const latestByPath = new Map<string, unknown>()
   for (const update of updates) latestByPath.set(update.path, update.value)
   const raw = snapshotDirtyFields(resolveCommandScope(command, root), [...latestByPath.keys()])
-  const captured = raw.filter((snapshot) => matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
+  const intent = command.loading?.dataset?.livecellUpdate
+  const captured = raw.filter((snapshot) => (intent === snapshot.path && SELECTION_PATH.test(intent)) || matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
   setCommandDirtySnapshots(command, captured)
 }
 
@@ -65,4 +66,4 @@ export function takeCommandDirtySnapshots(command: Command): DirtyFieldSnapshot[
   return snapshots
 }
 
-export { clearDirtyFields, confirmDirtyFields }
+export { beginSelectionRender, clearDirtyFields, confirmDirtyFields }

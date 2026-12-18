@@ -26,6 +26,25 @@ let scopedEntries = new WeakMap<object, Map<string, number>>()
 let dirtyControls = new WeakMap<Element, number>()
 let anonymousEntries = new WeakMap<Element, number>()
 const trackedDocuments = new WeakSet<object>()
+const renderingSelections = new Set<number>()
+export const SELECTION_PATH = /^field:\$(?:table|list)\..+\.selected$/
+
+function rowSelection(control: Element): string | undefined {
+  const input = control as HTMLInputElement
+  if (input.type !== 'checkbox') return
+  const path = input.dataset?.livecellModel || input.dataset?.livecellUpdate
+  return path && SELECTION_PATH.test(path) ? path : undefined
+}
+
+// 只让本次回执写回对应版本的行选择。DOM 更新失败时仍须保留未确认的输入记录。
+export function beginSelectionRender(snapshots?: readonly DirtyFieldSnapshot[]) {
+  const selected = snapshots?.filter(({ path }) => SELECTION_PATH.test(path))
+  if (!selected?.length) return
+  for (const { version } of selected) renderingSelections.add(version)
+  return () => {
+    for (const { version } of selected) renderingSelections.delete(version)
+  }
+}
 
 export function ensureFormDirtyTracking() {
   if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
@@ -58,6 +77,8 @@ export function resolveFormScope(control: Element): Element | Document {
 
 export function resolveFieldPath(control: Element, explicitPath?: string): string | null {
   if (explicitPath) return explicitPath
+  const selection = rowSelection(control)
+  if (selection) return selection
   if (typeof control.getAttribute === 'function') {
     const attr = control.getAttribute('data-livecell-model') || control.getAttribute('data-livecell-bind') || control.getAttribute('data-livecell-restore') || control.getAttribute('name') || control.id
     if (attr) return attr
@@ -98,7 +119,9 @@ export function hasDirtyControlRecord(control: Element): boolean {
   const path = resolveFieldPath(target)
   if (path) {
     const entries = scopedEntries.get(resolveFormScope(target))
-    if (entries?.has(path)) {
+    const version = entries?.get(path)
+    if (version !== undefined) {
+      if (rowSelection(target)) return !renderingSelections.has(version)
       if (rowIdentityKey(target) && !dirtyControls.has(target)) return false
       return true
     }
@@ -109,7 +132,7 @@ export function hasDirtyControlRecord(control: Element): boolean {
 export function isControlUnconfirmed(control: Element): boolean {
   const target = control.tagName === 'OPTION' && typeof control.closest === 'function' ? control.closest('select') : control
   if (!target || !isFormControl(target)) return false
-  if ((typeof document !== 'undefined' && document.activeElement === target) || isGlobalComposing(target)) return true
+  if ((typeof document !== 'undefined' && document.activeElement === target && !rowSelection(target)) || isGlobalComposing(target)) return true
   return hasDirtyControlRecord(target)
 }
 

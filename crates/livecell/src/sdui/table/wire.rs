@@ -186,16 +186,12 @@ impl TableState {
         if present.is_empty() {
             return Vec::new();
         }
-        let mut seen: FnvHashSet<usize> =
-            FnvHashSet::with_capacity_and_hasher(present.len(), Default::default());
         let mut result = Vec::with_capacity(present.len().min(MAX_PER_PAGE as usize));
         for key in keys {
-            if let Some(&existing) = present.get(key.as_str()) {
-                if seen.insert(existing.as_ptr() as usize) {
-                    result.push(key);
-                    if result.len() >= MAX_PER_PAGE as usize {
-                        break;
-                    }
+            if present.remove(key.as_str()) {
+                result.push(key);
+                if present.is_empty() || result.len() >= MAX_PER_PAGE as usize {
+                    break;
                 }
             }
         }

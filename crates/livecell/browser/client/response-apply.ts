@@ -5,7 +5,7 @@ import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireEffect, type WirePatchFrame, type WireResponse } from '../protocol'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
-import { clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
+import { beginSelectionRender, clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
 import { KxedCommandError, LivecellRemountError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 import { captureFieldFocus, restoreFieldFocus } from './page-restore'
@@ -190,6 +190,8 @@ export class ResponseApply {
     const effects = this.selectEffects(response, command, latePush)
     if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     const fieldFocus = previousPage !== this.state.page ? captureFieldFocus(element) : null
+    const snapshots = command && !command.superseded && !response.error && !hasValidation ? takeCommandDirtySnapshots(command) : undefined
+    const finishSelectionRender = beginSelectionRender(snapshots)
     try {
       const synced = await this.applyEffects(effects)
       if (!synced) {
@@ -216,11 +218,10 @@ export class ResponseApply {
       if (command) this.recoverCommand(response, command, failure)
       else reportError(failure)
       return
+    } finally {
+      finishSelectionRender?.()
     }
-    if (command && !command.superseded && !response.error && !hasValidation) {
-      const snapshots = takeCommandDirtySnapshots(command)
-      if (snapshots) confirmDirtyFields(snapshots)
-    }
+    if (snapshots && !command?.superseded) confirmDirtyFields(snapshots)
     this.hooks.emit('message.received', response)
     if (response.event_id === this.pump.connectEventId) {
       this.pump.completeHandshake()
