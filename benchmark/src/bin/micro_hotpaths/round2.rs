@@ -2,11 +2,11 @@
 
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
-use kxed::plugins::livecell::sdui::table::query::TableQuery;
+use kxed::plugins::livecell::sdui::table::query::{TableQuery, MAX_PER_PAGE};
 use kxed::plugins::livecell::sdui::table::records::{
     tree_records, Record, RecordError, RecordPage, RecordSource,
 };
-use kxed::plugins::livecell::sdui::table::state::TableState;
+use kxed::plugins::livecell::sdui::table::state::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
 use kxed::plugins::livecell::sdui::table::{Table, TextColumn};
 use kxed::plugins::livecell::sdui::tree::{conduct, TreeNode};
 use kxed::plugins::livecell::sdui::{
@@ -84,7 +84,9 @@ async fn bench_sdui_table_tree_render() {
         },
     });
     let selected: Vec<Value> = (1..=n).step_by(2).map(|i| json!(i.to_string())).collect();
-    let store = json!({ "__kxed_table": { "files": { "selected": selected } } });
+    let store = json!({ (TABLE_FIELD_ROOT): { "files": { (KEY_SELECTED): selected } } });
+    let selected = state.selection(&store).len();
+    assert_eq!(selected, (n / 2).min(MAX_PER_PAGE as usize));
     let viewer = Viewer::anonymous();
     let iters = 10usize;
     let started = Instant::now();
@@ -104,8 +106,7 @@ async fn bench_sdui_table_tree_render() {
     }
     let ms = started.elapsed().as_secs_f64() * 1_000.0;
     println!(
-        "SDUI_TABLE_TREE_RENDER n={n} rendered_rows={rendered_rows} selected={} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
-        n / 2,
+        "SDUI_TABLE_TREE_RENDER n={n} rendered_rows={rendered_rows} selected={selected} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
         ms * 1_000.0 / iters as f64
     );
 }

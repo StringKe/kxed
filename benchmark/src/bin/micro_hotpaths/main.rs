@@ -1,5 +1,6 @@
 //! 可复现的热路径微基准：测量本地有序集合、进程内全文检索、SDUI 树形与内存并发争用在 release 下的真实耗时。
 
+mod messages;
 mod round2;
 mod view;
 
@@ -24,6 +25,14 @@ fn main() {
 }
 
 async fn run() {
+    if std::env::args().any(|arg| arg == "--messages") {
+        messages::run();
+        return;
+    }
+    if std::env::args().any(|arg| arg == "--sorted") {
+        bench_sorted_set().await;
+        return;
+    }
     if std::env::args().any(|arg| arg == "--view") {
         view::run();
         return;
@@ -32,6 +41,7 @@ async fn run() {
         round2::run().await;
         return;
     }
+    messages::run();
     bench_sorted_set().await;
     bench_memory_search().await;
     view::run();
@@ -80,10 +90,16 @@ async fn bench_sorted_set() {
     );
 
     let rank_iters = 500usize;
+    let mut expected = vec![0; n];
+    let mut order: Vec<_> = (0..n).collect();
+    order.sort_by_key(|i| std::cmp::Reverse(i * 7919 % 100_000));
+    for (rank, &index) in order.iter().enumerate() {
+        expected[index] = rank;
+    }
     let started = Instant::now();
     for i in 0..rank_iters {
         let rank = board.rank(&members[i % n]).await.expect("rank");
-        black_box(rank);
+        assert_eq!(black_box(rank), Some(expected[i % n]));
     }
     let rank_ms = started.elapsed().as_secs_f64() * 1_000.0;
     println!(
@@ -101,6 +117,18 @@ async fn bench_sorted_set() {
     println!(
         "SORTED_INCR n={n} iters={incr_iters} total_ms={incr_ms:.3} per_op_us={:.3}",
         incr_ms * 1_000.0 / incr_iters as f64
+    );
+
+    let started = Instant::now();
+    for i in 0..rank_iters {
+        let member = &members[i % n];
+        board.incr(member, 1).await.expect("incr");
+        black_box(board.rank(member).await.expect("rank").expect("member"));
+    }
+    let elapsed = started.elapsed().as_secs_f64() * 1_000.0;
+    println!(
+        "SORTED_INCR_RANK n={n} iters={rank_iters} total_ms={elapsed:.3} per_pair_us={:.3}",
+        elapsed * 1_000.0 / rank_iters as f64
     );
 
     running.shutdown().await.expect("shutdown");

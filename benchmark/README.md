@@ -16,6 +16,13 @@
 | 单测指定性能面 | `cargo build --locked --release -p kxed-bench --bin kxed-surfaces && KXED_BENCH_SURFACES_N=1 ./target/release/kxed-surfaces S3 S4` | 单独验证指定面的正确性、2 倍过载与稳态恢复 |
 | 确定性指令数对比 | `KXED_BENCH_DOCKER_IMAGE=kxed-perf-image:local cargo xtask perf-smoke --icount` | 统计每操作指令数与指令缓存缺失，不受宿主机负载波动影响（见[每请求指令数](#每请求指令数)） |
 
+### 文本、错误响应与排行榜
+
+运行 `cargo build --locked --release -p kxed-bench --bin kxed-micro-hotpaths`，然后执行以下命令。比较不同版本时使用同一份基准程序源码，交替执行两个版本。
+
+- `./target/release/kxed-micro-hotpaths --messages` 测 32 字符预览和同一字段的多条错误解码。先预热一次，再取九次中位数。输入构造和解码后的内容核对不计入耗时。
+- `./target/release/kxed-micro-hotpaths --sorted` 测 5,000 人的排行榜，分别统计写入、前十名、连续查名次、加分和加分后立即查名次。最后一项按每对操作计时。
+
 ## 测试配置
 
 正式多机扩容与绝对吞吐验收使用以下 AWS 参考环境，每个被测实例独占一台 1 vCPU 物理隔离主机：
