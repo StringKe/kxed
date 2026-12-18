@@ -3,7 +3,6 @@
 .kxed-burger {
   --kxed-burger-size: 18px;
   --kxed-burger-line-size: calc(var(--kxed-burger-size) / 12);
-  --kxed-burger-color: var(--kxed-black);
   --kxed-burger-color: light-dark(var(--kxed-black), var(--kxed-white));
 
   flex: none;

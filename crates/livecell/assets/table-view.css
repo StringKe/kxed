@@ -80,7 +80,6 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 .kxed-table [data-pin="start"] { inset-inline-start: var(--kxed-pin-offset, 0px); }
 .kxed-table [data-pin="end"] { inset-inline-end: var(--kxed-pin-offset, 0px); }
 .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
-  --kxed-table-sticky-shadow: rgb(0 0 0 / 0.14);
   --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
   box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
 }

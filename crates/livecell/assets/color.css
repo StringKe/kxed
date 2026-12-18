@@ -132,15 +132,15 @@
 .kxed-color-lime,
 .kxed-color-yellow,
 .kxed-color-orange {
-  --kxed-role: var(--kxed-tone-6); --kxed-role: light-dark(var(--kxed-tone-6), var(--kxed-tone-4));
-  --kxed-role-bg: var(--kxed-tone-6); --kxed-role-bg: light-dark(var(--kxed-tone-6), var(--kxed-tone-8));
-  --kxed-role-hover: var(--kxed-tone-7); --kxed-role-hover: light-dark(var(--kxed-tone-7), var(--kxed-tone-9));
+  --kxed-role: light-dark(var(--kxed-tone-6), var(--kxed-tone-4));
+  --kxed-role-bg: light-dark(var(--kxed-tone-6), var(--kxed-tone-8));
+  --kxed-role-hover: light-dark(var(--kxed-tone-7), var(--kxed-tone-9));
   --kxed-role-fg: var(--kxed-white);
-  --kxed-role-light: var(--kxed-tone-1); --kxed-role-light: light-dark(var(--kxed-tone-1), color-mix(in srgb, var(--kxed-tone-9), black 50%));
-  --kxed-role-light-hover: var(--kxed-tone-2); --kxed-role-light-hover: light-dark(var(--kxed-tone-2), color-mix(in srgb, var(--kxed-tone-9), black 30%));
-  --kxed-role-light-color: var(--kxed-tone-9); --kxed-role-light-color: light-dark(var(--kxed-tone-9), var(--kxed-tone-0));
+  --kxed-role-light: light-dark(var(--kxed-tone-1), color-mix(in srgb, var(--kxed-tone-9), black 50%));
+  --kxed-role-light-hover: light-dark(var(--kxed-tone-2), color-mix(in srgb, var(--kxed-tone-9), black 30%));
+  --kxed-role-light-color: light-dark(var(--kxed-tone-9), var(--kxed-tone-0));
   --kxed-role-outline: var(--kxed-role);
-  --kxed-role-outline-hover: color-mix(in srgb, var(--kxed-tone-6) 5%, transparent); --kxed-role-outline-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 5%, transparent), color-mix(in srgb, var(--kxed-tone-4) 5%, transparent));
+  --kxed-role-outline-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 5%, transparent), color-mix(in srgb, var(--kxed-tone-4) 5%, transparent));
 }
 
 /* 按钮与 ActionIcon 变体的取色与 Mantine default-variant-colors-resolver 一致。没有变体 class 时按 filled 画，没有颜色 class 时取主色，同 Mantine 的默认值。禁用态在 buttons.css，特异度更高，盖过这里。 */
