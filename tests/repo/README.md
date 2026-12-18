@@ -24,6 +24,29 @@ cargo xtask default-process-smoke
 
 [行数规则](../../tools/xtask/src/code_shape/mod.rs)按物理行计。普通文件上限 350 行，识别为测试的文件上限 500 行，例如 `tests/` 下的文件、`tests.rs`、`*_tests.rs` 和 `*.test.ts`。`Cargo.toml` 不受文件行数限制。连续注释通常最多 3 行。触及上限时按职责拆分，文件名使用业务含义。
 
+### 检查不变量模型
+
+在仓库根目录运行 `z3 tests/repo/invariants.smt2`，15 次查询都应返回 `unsat`。每次查询都在寻找违反下表条件的输入。
+
+| 查询 | 条件 | 实现的验证入口 |
+| --- | --- | --- |
+| 1、2 | 同一字段同一文案的输出数取消息数和规则数的较大值。分别检查初始状态和每一步计数更新 | [错误响应往返](../../crates/core/tests/integration/app_err_response.rs) |
+| 3 | UTF-8 前缀字节数等于原长度，当且仅当字符数没有超限 | [截断边界](../../crates/utils/tests/time_and_text.rs) |
+| 4 | 向 SSE 帧追加一个字节不会改变已扫描位置的分隔符判断 | [分块解码](../../crates/runtime/src/procedure/transport/client/http.rs) |
+| 5 | 同前缀、同位数的已用工作表后缀不会因游标推进重新可用 | [工作簿读回](../../crates/spreadsheet/src/fly/tests.rs) |
+| 6 | 已选过的行不能再次进入同一份选择结果 | [树表选择](../../crates/livecell/src/sdui/table/tests/tree.rs) |
+| 7 | 排行榜首写计入榜名和成员，已有成员只改分数 | [容量与排名](../../crates/plugins/src/cache/tests/sorted.rs) |
+| 8 | 关系索引起初一致且各操作依序成功时，按子键、父键清理后，三份索引只保留与删除点无关的边 | [关系清理](../../crates/plugins/src/auth/engine/store_contract.rs) |
+| 9 | 同一 Hub 按远端版本推进。切换来源时只接受全量快照，重放同一快照不重复应用 | [来源与版本](../../crates/plugins/src/auth/engine/store_authority.rs) |
+| 10 | 同一渠道的两个同版本写入由唯一键串行提交，冲突方能读回已提交记录时恰好一个成功 | [并发发布](../../crates/plugins/src/nsh/store/tests.rs) |
+| 11 | 一次成功的原子更新发放满足时间基数和严格递增要求的最小令牌。无可表示的后继时拒绝发号 | [发号边界](../../crates/runtime/src/resident/fence_tests.rs) |
+| 12 | 本地水位有合法后继、时钟不变且没有其他发号时，吸收前任后首个令牌大于两个水位，领先不超过 24 小时 | [接管握手](../../crates/runtime/src/resident/placement/claim/tests/fencing.rs) |
+| 13 | 以 15 秒等间隔复查，迟读后下一次仍落在原相位。已完成的检查结果最多复用 1 秒，且不跨过下次到期点 | [迟读与续订](../../crates/runtime/src/procedure/tests/streams.rs) |
+| 14 | 5xx 响应中，已生成的认证 Cookie 只有在记录已保存且标识变更时才随响应返回，最多取一次 | [会话轮换](../../crates/plugins/src/auth/tests/stateful/guards/mod.rs) |
+| 15 | `auth_edges` 的复合主键和查询索引声明列最多占 3072 字节。原父索引在每字符 4 字节时占 3080 字节 | [生成的 MySQL DDL](../../crates/plugins/src/auth/engine/store_sql/tests/edge_indexes.rs) |
+
+模型假定输入是合法的 UTF-8、已分配的工作表名不会被删除。时间与计数使用数学整数，令牌发放和接收显式限制了取值范围。查询只证明表中假设下的模型性质。Rust 的实际行为由表中的用例另验。
+
 ## 2. 发布包外部消费者门禁（`package`）
 
 ```bash
