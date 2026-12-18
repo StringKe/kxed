@@ -134,11 +134,11 @@ pub(super) fn build_default_pair(
         .with_connect_timeout(connect_timeout)
         .with_user_agent(user_agent);
     let make = || {
-        let mut builder =
+        let builder =
             client_builder(&options).redirect(RedirectPolicy::SameOrigin.to_reqwest_policy());
         #[cfg(feature = "testing")]
         if http2_prior_knowledge {
-            builder = builder.http2_prior_knowledge();
+            return builder.http2_prior_knowledge();
         }
         builder
     };

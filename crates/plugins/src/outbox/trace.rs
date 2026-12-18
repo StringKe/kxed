@@ -92,7 +92,6 @@ impl TraceContributor for OutboxTraceContributor {
     }
 }
 
-#[allow(dead_code)]
 pub(crate) fn record_event(
     event_type: &'static str,
     op: &'static str,

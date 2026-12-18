@@ -1,10 +1,8 @@
-use super::{build_service, MockTransport, OrderCreated, PaymentSettled};
+use super::{build_service, MockTransport, OrderCreated};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
-use crate::domain_events::types::{
-    DomainEventEnvelope, InboxOutcome, OutboxMeta, ReplayRequest, VersionedKey,
-};
+use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
 use kxed_core::AppErr;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,7 +125,9 @@ async fn sqlite_inbox_idempotency_and_versioned_watermark() {
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 #[tokio::test]
 async fn sqlite_replay_by_event_name_and_time_window_to_new_consumer_group() {
+    use super::PaymentSettled;
     use crate::domain_events::store::SqlDomainEventStore;
+    use crate::domain_events::types::{OutboxMeta, ReplayRequest};
 
     let db = super::sqlite_db().await;
     let store: Arc<dyn DomainEventStore> = Arc::new(SqlDomainEventStore::new(db));

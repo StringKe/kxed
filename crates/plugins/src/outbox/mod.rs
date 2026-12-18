@@ -16,6 +16,7 @@ mod relay;
     feature = "search"
 ))]
 pub mod sql;
+#[cfg(any(feature = "domain-events", feature = "notify"))]
 pub(crate) mod trace;
 #[cfg(feature = "redis")]
 mod wakeup;
