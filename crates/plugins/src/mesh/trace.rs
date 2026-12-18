@@ -3,13 +3,18 @@
 use kxed_core::debug_trace::{
     record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
     TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceThresholds,
 };
 use std::time::Instant;
 
 const BUSINESS_PANEL_ID: &str = "business";
 
 pub(crate) struct MeshTraceContributor;
+
+#[test]
+fn trace_summary_preserves_counts_labels_and_saturated_durations() {
+    crate::trace_summary::verify(&MeshTraceContributor, "Calls");
+}
 
 impl TraceContributor for MeshTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
@@ -39,52 +44,7 @@ impl TraceContributor for MeshTraceContributor {
         entries: &[TraceEntry],
         _thresholds: &TraceThresholds,
     ) -> TracePanelSnapshot {
-        let total_us = entries
-            .iter()
-            .fold(0_u64, |acc, e| acc.saturating_add(e.duration_us));
-        let errors = entries
-            .iter()
-            .filter(|e| e.severity == TraceSeverity::Error)
-            .count();
-        TracePanelSnapshot {
-            badge: entries.len().to_string(),
-            count: entries.len(),
-            total_duration_us: total_us,
-            severity: if errors > 0 {
-                TraceSeverity::Error
-            } else {
-                TraceSeverity::Normal
-            },
-            cards: vec![
-                TraceSummaryCard {
-                    label_key: "debug-col-op".into(),
-                    default_label: "Calls".into(),
-                    value: entries.len().to_string(),
-                    severity: TraceSeverity::Normal,
-                },
-                TraceSummaryCard {
-                    label_key: "debug-card-duration".into(),
-                    default_label: "Duration".into(),
-                    value: format!("{:.2} ms", (total_us as f64) / 1000.0),
-                    severity: TraceSeverity::Normal,
-                },
-                TraceSummaryCard {
-                    label_key: "debug-card-errors".into(),
-                    default_label: "Errors".into(),
-                    value: errors.to_string(),
-                    severity: if errors > 0 {
-                        TraceSeverity::Error
-                    } else {
-                        TraceSeverity::Normal
-                    },
-                },
-            ],
-            warnings: Vec::new(),
-            groups: Vec::new(),
-            sections: Vec::new(),
-            entries: entries.to_vec(),
-            payload: None,
-        }
+        crate::trace_summary::summarize(entries, "Calls")
     }
 }
 

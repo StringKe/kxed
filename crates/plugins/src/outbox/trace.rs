@@ -3,7 +3,7 @@
 use kxed_core::debug_trace::{
     record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
     TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceThresholds,
 };
 use std::time::Instant;
 
@@ -11,6 +11,11 @@ pub(crate) const OUTBOX_PANEL_ID: &str = "outbox";
 
 /// `NotifyPlugin` 与 `DomainEventsPlugin` 共同注册的 Outbox/通知面板贡献者（按 ID 自动去重）。
 pub(crate) struct OutboxTraceContributor;
+
+#[test]
+fn trace_summary_preserves_counts_labels_and_saturated_durations() {
+    crate::trace_summary::verify(&OutboxTraceContributor, "Deliveries");
+}
 
 impl TraceContributor for OutboxTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
@@ -40,55 +45,7 @@ impl TraceContributor for OutboxTraceContributor {
         entries: &[TraceEntry],
         _thresholds: &TraceThresholds,
     ) -> TracePanelSnapshot {
-        let mut total_us = 0_u64;
-        let mut errors = 0_usize;
-        for entry in entries {
-            total_us = total_us.saturating_add(entry.duration_us);
-            if entry.severity == TraceSeverity::Error {
-                errors += 1;
-            }
-        }
-        let cards = vec![
-            TraceSummaryCard {
-                label_key: "debug-col-op".into(),
-                default_label: "Deliveries".into(),
-                value: entries.len().to_string(),
-                severity: TraceSeverity::Normal,
-            },
-            TraceSummaryCard {
-                label_key: "debug-card-duration".into(),
-                default_label: "Duration".into(),
-                value: format!("{:.2} ms", (total_us as f64) / 1000.0),
-                severity: TraceSeverity::Normal,
-            },
-            TraceSummaryCard {
-                label_key: "debug-card-errors".into(),
-                default_label: "Errors".into(),
-                value: errors.to_string(),
-                severity: if errors > 0 {
-                    TraceSeverity::Error
-                } else {
-                    TraceSeverity::Normal
-                },
-            },
-        ];
-
-        TracePanelSnapshot {
-            badge: entries.len().to_string(),
-            count: entries.len(),
-            total_duration_us: total_us,
-            severity: if errors > 0 {
-                TraceSeverity::Error
-            } else {
-                TraceSeverity::Normal
-            },
-            cards,
-            warnings: Vec::new(),
-            groups: Vec::new(),
-            sections: Vec::new(),
-            entries: entries.to_vec(),
-            payload: None,
-        }
+        crate::trace_summary::summarize(entries, "Deliveries")
     }
 }
 

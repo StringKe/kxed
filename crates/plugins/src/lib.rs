@@ -6,6 +6,14 @@ mod announce;
 #[cfg(any(feature = "auth-oauth", feature = "notify-webpush"))]
 mod p256_key;
 #[cfg(any(
+    feature = "domain-events",
+    feature = "notify",
+    feature = "http-client",
+    feature = "mesh",
+    feature = "redis"
+))]
+mod trace_summary;
+#[cfg(any(
     feature = "auth",
     feature = "cache",
     feature = "inspect",
