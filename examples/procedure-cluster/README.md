@@ -38,7 +38,7 @@ node_b=$!
 
 ## 验证
 
-两个节点就绪后，创建 `ann` 和 `bob` 的令牌。令牌有效期 10 分钟，过期后用相同的密钥重新签发。由 `ann` 在 A 提交，从 B 查询。
+等 `8080` 和 `8081` 两个端口的 `/readyz` 都返回 `200`，再创建 `ann` 和 `bob` 的令牌。令牌有效期 10 分钟，过期后用相同的密钥重新签发。由 `ann` 在 A 提交，从 B 查询。
 
 ```bash
 ann="$(./target/debug/kxed-example-procedure-cluster token issue ann)"
