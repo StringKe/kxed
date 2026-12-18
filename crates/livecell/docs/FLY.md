@@ -387,7 +387,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | `AccountTables::users` | 用户名、显示名、argon2id 哈希、安全戳、停用标记、两步验证失败计数、加密的 TOTP 密钥与待启用密钥 |
 | `AccountTables::tenants` | 租户 ID 与显示名称 |
 | `AccountTables::memberships` | `（用户, 租户）` 关联与成员角色 |
-| `AccountTables::login_limits` | 登录失败三维度分桶计数 |
+| `AccountTables::login_limits` | 登录失败按三个维度分桶计数。并发初始化同一个桶时保留已有次数 |
 | `AccountTables::recovery_codes` | 恢复码随机盐与 HMAC-SHA256 摘要（`pending` 标记待启用） |
 
 | 机制 | 默认规则与可调入口 |

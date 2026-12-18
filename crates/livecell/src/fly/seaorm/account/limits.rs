@@ -65,13 +65,7 @@ fn counted<C: sea_orm::sea_query::IntoColumnRef + Copy>(
     (failures.into(), window.into())
 }
 
-/// 校验前先占一次尝试额度：返回 false 就是限流。
-pub(super) async fn reserve<C: ConnectionTrait>(
-    db: &C,
-    tables: &AccountTables,
-    bucket: &str,
-    limit: i64,
-) -> Result<bool, DbErr> {
+fn initialize_bucket(tables: &AccountTables, bucket: &str) -> sea_orm::sea_query::InsertStatement {
     let mut insert = Query::insert();
     insert
         .into_table(tables.login_limits_iden())
@@ -83,10 +77,20 @@ pub(super) async fn reserve<C: ConnectionTrait>(
         .values_panic([bucket.into(), 0_i64.into(), now().into()])
         .on_conflict(
             OnConflict::column(LoginLimitCol::Bucket)
-                .do_nothing()
+                .do_nothing_on([LoginLimitCol::Bucket])
                 .to_owned(),
         );
-    db.execute(&insert).await?;
+    insert
+}
+
+/// 校验前先占一次尝试额度：返回 false 就是限流。
+pub(super) async fn reserve<C: ConnectionTrait>(
+    db: &C,
+    tables: &AccountTables,
+    bucket: &str,
+    limit: i64,
+) -> Result<bool, DbErr> {
+    db.execute(&initialize_bucket(tables, bucket)).await?;
 
     let expired_before = now() - FAILURE_WINDOW_SECONDS;
     let (failures, window) = counted(
@@ -216,4 +220,25 @@ pub(super) async fn release_challenge<C: ConnectionTrait>(
         .value(UserCol::ChallengeFailures, 0_i64)
         .and_where(Expr::col(UserCol::Id).eq(id));
     db.execute(&update).await.map(drop)
+}
+
+#[test]
+fn bucket_initialization_preserves_existing_counts_in_each_dialect() {
+    use sea_orm::DbBackend;
+
+    for prefix in ["app", "tenant_b"] {
+        let tables = AccountTables::with_prefix(prefix).unwrap();
+        for bucket in ["account:7", "source:127.0.0.1", "pair:a"] {
+            let insert = initialize_bucket(&tables, bucket);
+            let mysql = DbBackend::MySql.build(&insert).sql;
+            assert!(
+                mysql.contains("ON DUPLICATE KEY UPDATE `bucket` = `bucket`"),
+                "{mysql}"
+            );
+            for backend in [DbBackend::Postgres, DbBackend::Sqlite] {
+                let sql = backend.build(&insert).sql;
+                assert!(sql.contains("ON CONFLICT (\"bucket\") DO NOTHING"), "{sql}");
+            }
+        }
+    }
 }
