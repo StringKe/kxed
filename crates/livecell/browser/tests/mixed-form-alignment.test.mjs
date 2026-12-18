@@ -90,16 +90,23 @@ test('top-level Tabs keep one frame and align mixed fields across widths and wri
         const tabs = document.querySelector('.kxed-tabs')
         const input = (id) => document.getElementById(id).getBoundingClientRect()
         const border = (el) => parseFloat(getComputedStyle(el).borderLeftWidth)
-        return ['auto', 'card', 'plain'].flatMap((surface) => ['ltr', 'rtl'].map((dir) => {
-          form.dir = dir
-          tabs.dataset.kxedSurface = surface
-          const bare = input('bare')
-          const inside = input('inside')
-          return {
-            dir, surface, frame: border(form), edge: border(tabs),
-            left: bare.left - inside.left, right: bare.right - inside.right, span: inside.width,
-          }
-        }))
+        return ['auto', 'card', 'plain'].flatMap((surface) =>
+          ['ltr', 'rtl'].map((dir) => {
+            form.dir = dir
+            tabs.dataset.kxedSurface = surface
+            const bare = input('bare')
+            const inside = input('inside')
+            return {
+              dir,
+              surface,
+              frame: border(form),
+              edge: border(tabs),
+              left: bare.left - inside.left,
+              right: bare.right - inside.right,
+              span: inside.width,
+            }
+          }),
+        )
       })
       for (const row of cases) {
         const aligned = Math.abs(row.left) <= 1 && Math.abs(row.right) <= 1

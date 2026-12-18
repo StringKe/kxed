@@ -66,12 +66,15 @@ test('应用切换面板和仪表盘在同一宽度结束窄屏布局', async ()
     const actual = []
     for (const width of [767, 768, 769, 768, 767]) {
       await page.setViewportSize({ width, height: 800 })
-      actual.push(await page.evaluate(() => [
-        getComputedStyle(document.querySelector('.kxed-fly-app-switcher-panel')).position,
-        getComputedStyle(document.querySelector('.kxed-widgets')).gridTemplateColumns.split(' ').length,
-      ]))
+      actual.push(await page.evaluate(() => [getComputedStyle(document.querySelector('.kxed-fly-app-switcher-panel')).position, getComputedStyle(document.querySelector('.kxed-widgets')).gridTemplateColumns.split(' ').length]))
     }
-    assert.deepEqual(actual, [['static', 1], ['fixed', 2], ['fixed', 2], ['fixed', 2], ['static', 1]])
+    assert.deepEqual(actual, [
+      ['static', 1],
+      ['fixed', 2],
+      ['fixed', 2],
+      ['fixed', 2],
+      ['static', 1],
+    ])
   })
 })
 
