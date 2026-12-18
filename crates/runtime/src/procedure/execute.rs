@@ -2,7 +2,10 @@ use super::auth::caller::Source;
 use super::auth::gate::{admit, credential_identity, expose, Admitted};
 use super::placement::{call_remote, forwarded};
 use super::recheck::{rechecked, Recheck};
-use super::{upload, Caller, OutputShape, Procedure, ProcedureKind, UploadService, WireOutput};
+use super::{
+    upload, Caller, OutputShape, Procedure, ProcedureDescriptor, ProcedureKind, UploadService,
+    WireOutput,
+};
 use futures_util::future::BoxFuture;
 use kxed_core::__private::input_violations;
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -27,10 +30,19 @@ pub async fn execute<P: Procedure>(
         run::<P>(ctx, caller, input).await.map(|(_, output)| output)
     }
     .await;
-    let descriptor = P::descriptor();
-    super::metrics::call(descriptor.name, labels, result.as_ref().err());
+    record(P::descriptor(), labels, started, result.as_ref().err());
+    result
+}
+
+fn record(
+    descriptor: &ProcedureDescriptor,
+    labels: super::metrics::Labels,
+    started: std::time::Instant,
+    error: Option<&AppErr>,
+) {
+    super::metrics::call(descriptor.name, labels, error);
     if kxed_core::debug_trace::is_recording() {
-        let err_code = result.as_ref().err().map(|e| e.code().unwrap_or("error"));
+        let err_code = error.map(|e| e.code().unwrap_or("error"));
         crate::business_trace::record_procedure(
             descriptor.name,
             descriptor.kind.as_str(),
@@ -39,7 +51,6 @@ pub async fn execute<P: Procedure>(
             err_code,
         );
     }
-    result
 }
 
 /// `internal` 的 procedure 不挂 `/_rpc`，放置恒为本机；对外传输借用本机保管的远程凭据前必须已在本机建立认证身份。
@@ -54,6 +65,15 @@ async fn remote_for<P: Procedure>(
     let Some(remote) = forwarded(ctx, descriptor.name) else {
         return Ok(None);
     };
+    authorize_remote(ctx, caller, descriptor).await?;
+    Ok(Some(remote))
+}
+
+async fn authorize_remote(
+    ctx: &AppCtx,
+    caller: &Caller,
+    descriptor: &'static ProcedureDescriptor,
+) -> Result<(), AppErr> {
     if caller.is_external() {
         expose(caller, descriptor)?;
         let authenticated = match &caller.0 {
@@ -67,7 +87,7 @@ async fn remote_for<P: Procedure>(
             return Err(AppErr::unauthorized());
         }
     }
-    Ok(Some(remote))
+    Ok(())
 }
 
 async fn run<P: Procedure>(
@@ -128,22 +148,36 @@ pub fn json_call<P: Procedure>(
     caller: Caller,
     input: Value,
 ) -> BoxFuture<'static, Result<WireOutput, AppErr>> {
+    measured_wire(
+        P::descriptor(),
+        super::metrics::Labels::of(&caller),
+        wire_call::<P>(ctx, caller, input),
+    )
+}
+
+#[cfg(feature = "procedure-client")]
+pub(super) fn forward_subscription<'a>(
+    ctx: &'a AppCtx,
+    caller: &'a Caller,
+    descriptor: &'static ProcedureDescriptor,
+    router: Arc<super::RpcRouter>,
+    request: super::CallRequest,
+) -> BoxFuture<'a, Result<WireOutput, AppErr>> {
+    measured_wire(descriptor, super::metrics::Labels::of(caller), async move {
+        authorize_remote(ctx, caller, descriptor).await?;
+        router.subscribe(descriptor, request).await
+    })
+}
+
+fn measured_wire<'a>(
+    descriptor: &'static ProcedureDescriptor,
+    labels: super::metrics::Labels,
+    call: impl std::future::Future<Output = Result<WireOutput, AppErr>> + Send + 'a,
+) -> BoxFuture<'a, Result<WireOutput, AppErr>> {
     Box::pin(async move {
         let started = std::time::Instant::now();
-        let descriptor = P::descriptor();
-        let labels = super::metrics::Labels::of(&caller);
-        let result = wire_call::<P>(ctx, caller, input).await;
-        super::metrics::call(descriptor.name, labels, result.as_ref().err());
-        if kxed_core::debug_trace::is_recording() {
-            let err_code = result.as_ref().err().map(|e| e.code().unwrap_or("error"));
-            crate::business_trace::record_procedure(
-                descriptor.name,
-                descriptor.kind.as_str(),
-                labels.transport(),
-                started,
-                err_code,
-            );
-        }
+        let result = call.await;
+        record(descriptor, labels, started, result.as_ref().err());
         match result {
             Ok(WireOutput::Stream(stream)) => Ok(WireOutput::Stream(super::metrics::frames(
                 stream,

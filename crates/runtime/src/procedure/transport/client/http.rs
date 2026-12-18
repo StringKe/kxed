@@ -2,8 +2,7 @@
 
 use super::RpcRouter;
 use crate::procedure::transport::http::valid_epoch;
-use crate::procedure::API_HEADER;
-use crate::procedure::{WireItem, WireOutput, CONFIRMATION_HEADER};
+use crate::procedure::{WireItem, WireOutput, API_HEADER, CONFIRMATION_HEADER};
 use axum::http::StatusCode;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use kxed_core::{AppErr, ExposeSecret};
@@ -18,6 +17,7 @@ impl RpcRouter {
         input: Value,
         key: Option<&str>,
         confirmation: Option<&str>,
+        cursor: Option<String>,
     ) -> Result<WireOutput, AppErr> {
         let url = format!("{}/_rpc/{name}", self.remote);
         let mut request = self
@@ -31,13 +31,15 @@ impl RpcRouter {
         if let Some(confirmation) = confirmation {
             request = request.header(CONFIRMATION_HEADER, confirmation);
         }
+        if let Some(cursor) = cursor {
+            request = request.header("last-event-id", cursor);
+        }
         if let Some(token) = self.token() {
             request = request.bearer_auth(token.expose_secret());
         }
         request = propagate_trace(request);
         let response = request.send().await.map_err(offline)?;
-        let status =
-            StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        let status = response.status();
         if !status.is_success() {
             let body: Value = response.json().await.unwrap_or(Value::Null);
             return Err(AppErr::from_body(status, &body));
@@ -64,8 +66,7 @@ impl RpcRouter {
         }
         request = propagate_trace(request);
         let response = request.send().await.map_err(offline)?;
-        let status =
-            StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        let status = response.status();
         let body: Value = response.json().await.unwrap_or(Value::Null);
         if status.is_success() {
             Ok(body)
@@ -328,7 +329,7 @@ mod tests {
         );
         kxed_core::audit::within_request(req_ctx, async {
             let out = router
-                .post("orders.ping", serde_json::json!({}), None, None)
+                .call_keyed("orders.ping", serde_json::json!({}), None)
                 .await
                 .unwrap();
             assert!(matches!(out, WireOutput::Value(v) if v["ok"] == true));

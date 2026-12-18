@@ -36,6 +36,15 @@ async fn never(_ctx: &AppCtx) -> Result<Streamed<u8>, AppErr> {
     Ok(Streamed::new(futures_util::stream::empty()))
 }
 
+async fn snapshot_side(ctx: &AppCtx) -> Result<String, AppErr> {
+    Ok(running_on(ctx))
+}
+
+#[subscription(name = "test.snapshot", snapshot = snapshot_side)]
+async fn snapshot_stream(_ctx: &AppCtx) -> Result<Streamed<String>, AppErr> {
+    Ok(Streamed::new(futures_util::stream::empty()))
+}
+
 /// 远程 kxed：`Authorization: Bearer <subject>` 就是登录身份，真实部署由认证 plugin 完成同一件事。
 async fn remote() -> (RunningPluginHarness, String) {
     let running = PluginHarness::new()
@@ -156,6 +165,46 @@ async fn a_forwarded_stream_keeps_its_frames() {
     far.shutdown().await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_upstream_reads_the_snapshot_for_a_forwarded_subscription() {
+    let (mut far, address) = remote().await;
+    let mut near = local(&address).await;
+    signed_in(&near, "ann");
+    let page = as_user(near.http().unwrap(), near.app_state(), "ann");
+    let (status, _, body) =
+        tokio::time::timeout(EVENT_LIMIT, post(&page, "test.snapshot", &[], "null"))
+            .await
+            .expect("snapshot followed by done");
+    assert_eq!(status, 200, "{body}");
+    let frames = sse_frames(&body);
+    assert_eq!(frames.len(), 2, "{body}");
+    assert_eq!(frames[0].0, "item");
+    let item = serde_json::from_str::<serde_json::Value>(&frames[0].1).unwrap();
+    assert_eq!(
+        item,
+        serde_json::json!({"kind": "item", "payload": "remote"})
+    );
+    assert_eq!(frames[1].0, "done");
+    near.shutdown().await.unwrap();
+    far.shutdown().await.unwrap();
+}
+
+async fn forwarded_ticks(remote: Router) -> (axum::http::StatusCode, String) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+    let mut near = local(&address).await;
+    signed_in(&near, "ann");
+    let page = as_user(near.http().unwrap(), near.app_state(), "ann");
+    let (status, _, body) =
+        tokio::time::timeout(EVENT_LIMIT, post(&page, "test.ticks", &[], "null"))
+            .await
+            .expect("the malformed response ends the stream");
+    near.shutdown().await.unwrap();
+    server.abort();
+    (status, body)
+}
+
 #[tokio::test]
 async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_successor() {
     let remote = Router::new().route(
@@ -170,15 +219,8 @@ async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_
             ([("content-type", "text/event-stream")], stream)
         }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
-    let mut near = local(&address).await;
-    signed_in(&near, "ann");
-    let page = as_user(near.http().unwrap(), near.app_state(), "ann");
-    let (_, _, body) = tokio::time::timeout(EVENT_LIMIT, post(&page, "test.ticks", &[], "null"))
-        .await
-        .expect("the malformed frame ends the stream");
+    let (status, body) = forwarded_ticks(remote).await;
+    assert_eq!(status, 200, "{body}");
     let frames = sse_frames(&body);
     assert_eq!(frames.len(), 2, "{body}");
     assert_eq!(frames[0].0, "item");
@@ -191,8 +233,18 @@ async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_
     let last = serde_json::from_str::<serde_json::Value>(&frames[1].1).unwrap();
     assert_eq!(last["payload"]["status"], 502);
     assert_eq!(last["payload"]["error"], "rpc_remote_mismatch");
-    near.shutdown().await.unwrap();
-    server.abort();
+}
+
+#[tokio::test]
+async fn a_forwarded_subscription_refuses_a_json_value_instead_of_a_stream() {
+    let remote = Router::new().route(
+        "/_rpc/test.ticks",
+        axum::routing::post(|| async { axum::Json(serde_json::json!({"n": 42})) }),
+    );
+    let (status, body) = forwarded_ticks(remote).await;
+    assert_eq!(status, 502, "{body}");
+    let error = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+    assert_eq!(error["error"], "rpc_remote_mismatch");
 }
 
 #[tokio::test]

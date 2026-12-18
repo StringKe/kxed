@@ -2,6 +2,8 @@
 //! 单独一个测试二进制：订阅经 inventory 全局注册，和别的集成测试同进程会让它们的启动也要求 ReliablePush。
 #![cfg(feature = "reliable-push")]
 
+#[cfg(feature = "procedure-client")]
+mod remote;
 #[cfg(feature = "reliable-push-sql")]
 mod sql;
 mod support;

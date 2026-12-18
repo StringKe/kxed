@@ -695,6 +695,8 @@ local  = ["fs.", "device."]          # 配了 remote 时仍留在本机执行的
 
 桌面应用可以在 IPC 桥接层复用 `RpcRouter`。转发 SSE 响应时，`RpcRouter` 收齐一帧再解码 UTF-8。普通流不添加序号，可靠事件保留上游给出的 `seq` 与 `epoch`。元素缺少 `payload` 或编码损坏时，流以 `rpc_remote_mismatch` 结束。显式 JSON `null` 是合法元素。
 
+通过内置 `rpc.remote` 续订可靠事件时，SSE 和 WebSocket 的游标都由 `RpcRouter` 写进发往上游的 `Last-Event-ID`。上游负责校验代际、生成快照、补发断线期间的消息并继续推送。即使本机也有同名主题，转发端也不会再合并本机消息。自定义 `RemoteProcedures` 的调用接口不变。
+
 | 异常情形 | 框架处置结果 |
 |---|---|
 | 只配 `rpc.local` 未配 `rpc.remote`，或远端地址非 `http(s)://` | 配置错误，`config check` 与启动均直接拦截 |

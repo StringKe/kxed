@@ -5,9 +5,11 @@ mod http;
 use super::config::RpcConfig;
 use super::document::names as registered;
 use super::summary;
-use crate::procedure::{RemoteProcedures, WireOutput};
+use crate::procedure::{
+    CallRequest, Delivery, ProcedureDescriptor, ProcedureKind, RemoteProcedures, WireOutput,
+};
 use futures_util::future::BoxFuture;
-use kxed_core::{AppErr, SecretString};
+use kxed_core::{AppCtx, AppErr, SecretString};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
@@ -128,11 +130,54 @@ impl RemoteProcedures for RpcRouter {
     fn call(&self, name: &str, input: Value) -> BoxFuture<'static, Result<WireOutput, AppErr>> {
         let router = self.clone();
         let name = name.to_owned();
-        Box::pin(async move { router.post(&name, input, None, None).await })
+        Box::pin(async move { router.call_keyed(&name, input, None).await })
     }
 }
 
 impl RpcRouter {
+    pub(in crate::procedure) fn for_subscription(
+        ctx: &AppCtx,
+        descriptor: &ProcedureDescriptor,
+    ) -> Option<Arc<Self>> {
+        if descriptor.kind != ProcedureKind::Subscription || descriptor.internal {
+            return None;
+        }
+        let router = ctx.state::<Self>()?;
+        let remote = crate::procedure::placement::forwarded(ctx, descriptor.name)?;
+        Arc::ptr_eq(&remote, &(router.clone() as Arc<dyn RemoteProcedures>)).then_some(router)
+    }
+
+    pub(in crate::procedure) async fn subscribe(
+        &self,
+        descriptor: &ProcedureDescriptor,
+        request: CallRequest,
+    ) -> Result<WireOutput, AppErr> {
+        let cursor = match (
+            descriptor.delivery,
+            request.resume_from,
+            request.resume_epoch,
+        ) {
+            (Delivery::Reliable, Some(seq), Some(epoch)) => {
+                if !super::http::valid_epoch(&epoch) {
+                    return Err(AppErr::bad_request("invalid subscription epoch")
+                        .with_code("invalid_last_event_id"));
+                }
+                Some(format!("{epoch}:{seq}"))
+            }
+            (Delivery::Reliable, Some(seq), None) => Some(seq.to_string()),
+            _ => None,
+        };
+        match self
+            .post(descriptor.name, request.input, None, None, cursor)
+            .await?
+        {
+            WireOutput::Value(_) => Err(crate::procedure::placement::shape_mismatch(
+                "expected a subscription stream",
+            )),
+            stream => Ok(stream),
+        }
+    }
+
     /// 转发一次调用并带上页面送来的 `Idempotency-Key`：远程的 task 位置据此去重，转发不改写键。
     pub async fn call_keyed(
         &self,
@@ -140,7 +185,7 @@ impl RpcRouter {
         input: Value,
         key: Option<&str>,
     ) -> Result<WireOutput, AppErr> {
-        self.post(name, input, key, None).await
+        self.call_with_headers(name, input, key, None).await
     }
 
     /// 转发一次调用并带上 `Idempotency-Key` 与近期认证确认令牌 `X-Password-Confirmation`。
@@ -151,6 +196,6 @@ impl RpcRouter {
         key: Option<&str>,
         confirmation: Option<&str>,
     ) -> Result<WireOutput, AppErr> {
-        self.post(name, input, key, confirmation).await
+        self.post(name, input, key, confirmation, None).await
     }
 }

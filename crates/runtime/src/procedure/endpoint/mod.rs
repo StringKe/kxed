@@ -121,30 +121,38 @@ impl Session {
 
     /// 值或流；流已带身份复查与 drain 感知，结束原因编成最后一个 `Err`。
     pub async fn call(&self, request: CallRequest) -> Result<WireOutput, AppErr> {
+        match self.invoke(request).await? {
+            WireOutput::Stream(stream) => Ok(WireOutput::Stream(self.guard(stream).await?)),
+            value => Ok(value),
+        }
+    }
+
+    async fn invoke(&self, mut request: CallRequest) -> Result<WireOutput, AppErr> {
         let (registration, caller) = self.prepare(&request)?;
-        let input = if request.input_omitted
-            && request.input.is_null()
-            && input::expects_object(registration.descriptor)
-        {
-            Value::Object(serde_json::Map::new())
-        } else {
-            request.input
-        };
-        let events = input.clone();
-        let resume_from = request.resume_from;
-        let resume_epoch = request.resume_epoch;
-        match (registration.call)(self.ctx.clone(), caller, input).await? {
+        let descriptor = registration.descriptor;
+        if request.input_omitted && request.input.is_null() && input::expects_object(descriptor) {
+            request.input = Value::Object(serde_json::Map::new());
+        }
+        #[cfg(feature = "procedure-client")]
+        if let Some(router) = super::RpcRouter::for_subscription(&self.ctx, descriptor) {
+            return super::execute::forward_subscription(
+                &self.ctx, &caller, descriptor, router, request,
+            )
+            .await;
+        }
+        let events = request.input.clone();
+        match (registration.call)(self.ctx.clone(), caller, request.input).await? {
             WireOutput::Stream(stream) => {
                 let stream = events::merge(
                     &self.ctx,
                     stream,
-                    registration.descriptor,
+                    descriptor,
                     &events,
-                    resume_from,
-                    resume_epoch,
+                    request.resume_from,
+                    request.resume_epoch,
                 )
                 .await?;
-                Ok(WireOutput::Stream(self.guard(stream).await?))
+                Ok(WireOutput::Stream(stream))
             }
             value => Ok(value),
         }
