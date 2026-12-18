@@ -21,12 +21,18 @@ pub(in crate::sdui::table) struct Sticky {
     pub classes: Vec<&'static str>,
     pub style: Vec<String>,
     pub pin: Option<ColumnFixed>,
+    /// 偏移引用 runtime 实测的 `--kxed-table-actions-width`，写成 `data-kxed-actions-width` 供浏览器端判断要不要测量。
+    pub reads_actions_width: bool,
+    /// 单元格声明了显式数值宽度，写成 `data-width`；没有它的操作列由 `table-view.css` 收窄到 1%。
+    pub has_width: bool,
 }
 
 static EMPTY_STICKY: Sticky = Sticky {
     classes: Vec::new(),
     style: Vec::new(),
     pin: None,
+    reads_actions_width: false,
+    has_width: false,
 };
 
 /// 每行共享的固定操作文案，构造 `Frame` 时按需解析一次，避免逐行重复 Fluent 查找。
@@ -170,6 +176,7 @@ impl FixedLayout {
             // 按内容定宽交给 `table-view.css` 的 1% 规则收紧。
             if let Some(w) = width(table.view.fixed_actions.as_deref()) {
                 s.style.push(format!("width:{w}"));
+                s.has_width = true;
             }
             s
         };
@@ -215,6 +222,12 @@ impl Sticky {
         }
         if let Some(pin) = self.pin {
             attributes = attributes.data("pin", pin.as_str());
+        }
+        if self.reads_actions_width {
+            attributes = attributes.data("kxed-actions-width", "");
+        }
+        if self.has_width {
+            attributes = attributes.data("width", "");
         }
         attributes
     }
@@ -305,6 +318,8 @@ fn sticky(
             parts.join(" + ")
         )],
         pin: Some(pin),
+        reads_actions_width: parts.iter().any(|part| part.contains(ACTIONS_WIDTH)),
+        has_width: false,
     }
 }
 

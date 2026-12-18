@@ -40,7 +40,7 @@
 }
 
 /* 吸底条自成叠放上下文，条上动作的 Modal 显示期间把它抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
-.kxed-action-bar-bottom:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+.kxed-action-bar-bottom:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
   z-index: var(--kxed-z-overlay);
 }
 

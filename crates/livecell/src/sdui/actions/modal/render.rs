@@ -49,6 +49,7 @@ pub(super) fn render(
         .class("kxed-modal")
         .data("kxed-backdrop-close", backdrop_token)
         .attr("x-show", "open")
+        .attr("x-bind:data-kxed-open", "open")
         .attr("x-cloak", "")
         .attr(
             "x-on:kxed:message-completed.dot.window",

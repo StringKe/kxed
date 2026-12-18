@@ -306,6 +306,10 @@ impl Column {
         if self.wrap {
             attributes = attributes.data("wrap", "true");
         }
+        // 样式表按 `data-align` 认右对齐，不去匹配 style 字符串。
+        if self.align == ColumnAlign::End {
+            attributes = attributes.data("align", "end");
+        }
         let mut declarations = self.box_style();
         declarations.extend_from_slice(extra_style);
         if !declarations.is_empty() {

@@ -28,7 +28,7 @@ export function scrollShadow(): Component<ScrollShadowState> {
     const value = `${width}px`
     if (self.actions['--kxed-table-actions-width'] !== value) self.actions = { '--kxed-table-actions-width': value }
   }
-  const needsActionsWidth = (element: Element) => Boolean(element.querySelector('[style*="--kxed-table-actions-width"]'))
+  const needsActionsWidth = (element: Element) => Boolean(element.querySelector('[data-kxed-actions-width]'))
   const measure = (element: Element) => {
     if (!needsActionsWidth(element)) return
     const cell = element.querySelector<HTMLElement>('th[data-kxed-table-actions]')

@@ -156,6 +156,7 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert_eq!(header_order(&page), ["Name", "Id", "Status", "Team name"]);
     assert!(page.contains("data-overflow=\"auto\""));
     assert!(page.contains("style=\"max-height:20rem\""));
+    assert!(page.contains("data-max-height"));
     assert!(page.contains("data-sticky-head"));
     assert!(page.contains("style=\"min-width:60rem\""));
     assert!(page.contains("x-bind:data-shadow-start=\"start\""));
@@ -221,6 +222,8 @@ async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
         "{measured}"
     );
     assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
+    assert!(measured.contains("data-kxed-actions-width"), "{measured}");
+    assert!(!measured.contains("data-width"), "{measured}");
     assert!(measured.contains("data-kxed-table-actions"), "{measured}");
     assert!(!measured.contains("width:max-content"), "{measured}");
     assert!(
@@ -240,6 +243,8 @@ async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
         "{declared}"
     );
     assert!(!declared.contains("x-bind:style"), "{declared}");
+    assert!(!declared.contains("data-kxed-actions-width"), "{declared}");
+    assert!(declared.contains("data-width"), "{declared}");
 }
 
 #[tokio::test]

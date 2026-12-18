@@ -102,7 +102,7 @@ test('kxedScrollShadow marks only overflowing table containers, clears at the en
 
 const ACTIONS_TABLE = `
   <div id="region" style="width:200px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:style="actions">
-    <table style="min-width:600px"><thead><tr><th>Name</th><th id="end" style="position:sticky;inset-inline-end:calc(0px + var(--kxed-table-actions-width, 0px))">Total</th><th id="actions" data-kxed-table-actions style="position:sticky;inset-inline-end:calc(0px);width:max-content">Actions</th></tr></thead>
+    <table style="min-width:600px"><thead><tr><th>Name</th><th id="end" data-kxed-actions-width style="position:sticky;inset-inline-end:calc(0px + var(--kxed-table-actions-width, 0px))">Total</th><th id="actions" data-kxed-table-actions style="position:sticky;inset-inline-end:calc(0px);width:max-content">Actions</th></tr></thead>
     <tbody><tr><td>a</td><td>1</td><td style="width:max-content"><button id="grow" type="button" style="width:60px">Edit</button></td></tr></tbody></table>
   </div>`
 

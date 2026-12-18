@@ -41,7 +41,7 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 
 /* 固定表头与横向滚动：默认仅允许横向滚动并用 overflow-y: clip 杜绝内部垂直滚动条；仅在显式声明 max_height 时开启纵向滚动。 */
 .kxed-table-scroll[data-overflow="auto"] { overflow-x: auto; overflow-y: clip; }
-.kxed-table-scroll[data-overflow="auto"]:is([style*="max-height"], :has(> .kxed-table[data-sticky-head])) { overflow: auto; }
+.kxed-table-scroll[data-overflow="auto"]:is([data-max-height], :has(> .kxed-table[data-sticky-head])) { overflow: auto; }
 
 .kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
   position: sticky;
@@ -92,7 +92,7 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   [aria-haspopup][aria-expanded="true"],
   [data-kxed-floating="true"]
 ) { z-index: calc(var(--kxed-z-topbar) - 1); }
-.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:not([x-cloak], [style*="display: none"])) { z-index: var(--kxed-z-overlay); }
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) { z-index: var(--kxed-z-overlay); }
 .kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { background: var(--kxed-subtle); }
 :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge="start"], [data-pin-edge="end"])::after {
   --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 14%, transparent), color-mix(in srgb, var(--kxed-black) 42%, transparent));
@@ -170,7 +170,7 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 .kxed-row-more .kxed-button-section > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); }
 
 /* 表格比各列内容宽时，自动布局把多出的宽度按比例也分给操作列，按钮从操作列左缘排起就落在表格中段；没声明宽度的操作列按 1% 收到按钮所需宽度，多出的宽度留给数据列，操作贴着表格右缘。 */
-.kxed-table-cell:has(> .kxed-table-row-actions):not([style*="width:"]) { width: 1%; }
+.kxed-table-cell:has(> .kxed-table-row-actions):not([data-width]) { width: 1%; }
 
 /* 窄屏容器放不下固定列加相邻列：固定列回到正常流，不再盖住相邻列的表头与单元格、拦截点击。 */
 @media (width < 36rem) {

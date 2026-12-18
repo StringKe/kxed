@@ -46,8 +46,8 @@ test('空结果时选择列与声明了宽度的列，位置和宽度与有数�
 test('右对齐数值列的表头文字右缘与单元格数字右缘对齐，排序箭头不占右侧位置', async () => {
   const body = `<div class="kxed-table-scroll"><table class="kxed-table"><thead class="kxed-table-head"><tr class="kxed-table-row">
     <th class="kxed-table-header-cell">Name</th>
-    <th class="kxed-table-header-cell" id="sorted" style="text-align:end" aria-sort="none"><span class="kxed-col-resize-handle" role="separator"></span><a class="kxed-table-sort" id="sort" href="#s"><span id="label">Quota</span></a></th>
-    <th class="kxed-table-header-cell" id="plain" style="text-align:end"><span id="plain-label">Count</span></th>
+    <th class="kxed-table-header-cell" id="sorted" data-align="end" style="text-align:end" aria-sort="none"><span class="kxed-col-resize-handle" role="separator"></span><a class="kxed-table-sort" id="sort" href="#s"><span id="label">Quota</span></a></th>
+    <th class="kxed-table-header-cell" id="plain" data-align="end" style="text-align:end"><span id="plain-label">Count</span></th>
   </tr></thead><tbody class="kxed-table-body"><tr class="kxed-table-row">
     <td class="kxed-table-cell">a</td>
     <td class="kxed-table-cell kxed-table-number" id="n1" style="text-align:end"><span id="v1">12,345</span></td>

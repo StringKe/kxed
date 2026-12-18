@@ -193,7 +193,9 @@ fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .tabindex(0);
     let height = view.max_height.as_deref().and_then(css_length);
     if let Some(height) = height {
-        region = region.attr("style", format!("max-height:{height}"));
+        region = region
+            .attr("style", format!("max-height:{height}"))
+            .data("max-height", "");
     }
     let horizontal = view.min_width.is_some()
         || frame.has_fixed()

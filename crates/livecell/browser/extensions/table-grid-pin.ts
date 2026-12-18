@@ -91,7 +91,7 @@ export function preparePinnedColumns(table: HTMLTableElement): (() => void) | nu
         const offset = (isStart ? startOffsets.get(span.colStart) : endOffsets.get(span.colEnd - 1)) ?? 0
         const currentOffset = cell.style.getPropertyValue('--kxed-pin-offset')
         // CSS 默认值已是 0px（var(--kxed-pin-offset, 0px)）：偏移为 0 且未写过该属性时不再写 inline style，
-        // 避免触发表头/固定格的 :has([style*=...]) 祖先样式失效与整表二次 UpdateLayoutTree。
+        // 避免多余的 inline style 写入触发表头/固定格的样式失效与整表二次 UpdateLayoutTree。
         if (offset > 0 || currentOffset !== '') {
           const nextOffset = `${offset}px`
           if (currentOffset !== nextOffset) {

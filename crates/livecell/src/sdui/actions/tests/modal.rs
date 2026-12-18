@@ -91,6 +91,10 @@ fn a_closed_modal_mounts_no_panel_until_the_store_opens_it() {
         .modal(reason_modal("Delete user"));
     let closed = action.render_to_string();
     assert!(closed.contains("class=\"kxed-modal\""), "{closed}");
+    assert!(
+        closed.contains("x-bind:data-kxed-open=\"open\""),
+        "{closed}"
+    );
     assert!(closed.contains("class=\"kxed-modal-backdrop\""), "{closed}");
     assert!(
         closed.contains("data-livecell-model=\"field:$ui:modal:delete%3A7\""),

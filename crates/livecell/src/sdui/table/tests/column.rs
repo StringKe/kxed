@@ -59,7 +59,8 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
             .render_schema_to_string(&Render::empty().ctx()),
     );
 
-    let number = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
+    let number =
+        "class=\"kxed-table-cell kxed-table-number\" data-align=\"end\" style=\"text-align:end\">";
     assert!(html.contains(&format!("{number}¥1,234.50</td>")), "{html}");
     assert!(html.contains(&format!("{number}-¥3.00</td>")), "{html}");
     assert!(html.contains(&format!("{number}12,000</td>")), "{html}");
@@ -69,6 +70,7 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
         .find(|th| th.contains(">Amount</th>"))
         .expect("amount header");
     assert!(header.contains("text-align:end"), "{header}");
+    assert!(header.contains("data-align=\"end\""), "{header}");
     assert!(html.contains(
         "<time datetime=\"2026-09-05T11:22:33.120+08:00\">2026-09-05 11:22:33 +08:00</time>"
     ));

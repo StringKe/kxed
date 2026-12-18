@@ -150,7 +150,7 @@
 @media (width < 36rem) { .kxed-table-sort { min-height: var(--kxed-control-height-sm); } }
 
 /* 右对齐列的排序箭头放到文字前面：箭头隐藏时仍占位，放在右侧会让表头文字右缘与单元格数字右缘错开。 */
-.kxed-table-header-cell[style*="text-align:end"] .kxed-table-sort { flex-direction: row-reverse; }
+.kxed-table-header-cell[data-align="end"] .kxed-table-sort { flex-direction: row-reverse; }
 
 .kxed-table-sort:hover {
   color: var(--kxed-bright);
