@@ -16,7 +16,7 @@ const MYSQL_PROTOCOL_ONLY: &str = "test(/::mysql_/)";
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
 const NOT_GROUPED: &str = "test(=task::storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=task::storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
 /// TiDB 走 MySQL 协议但逐项提交，只在 MySQL group commit 下成立的放弃用例不在 TiDB 上跑。
-const NOT_TIDB: &str = "test(=task::storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^group_commit::abandoned::mysql_/)";
+const NOT_TIDB: &str = "test(=task::storage::sql::transaction::tests::session::statements_outside_transactions_carry_session_wait_limits) | test(/^group_commit::abandoned::mysql_/)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
 pub(super) const TASK_KV_TEST: &str = "test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
 /// 这些模块暂停、杀掉、重启或黑洞轮次的专用容器，合计约占整套串行耗时的一半。

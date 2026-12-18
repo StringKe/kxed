@@ -302,7 +302,7 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
         );
     }
     for not_tidb in [
-        "statements_outside_transactions_carry_session_wait_limits",
+        "test(=task::storage::sql::transaction::tests::session::statements_outside_transactions_carry_session_wait_limits)",
         "/^group_commit::abandoned::mysql_/",
     ] {
         assert!(
