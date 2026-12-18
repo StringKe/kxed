@@ -2,12 +2,12 @@
 
 use super::index::TreeIndex;
 use crate::sdui::{view, AssetCollector, ElementKind, HtmlBuffer, RenderSink, RenderSsr};
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 pub(crate) struct TreeFilter {
     query: Vec<char>,
-    matches: BTreeSet<String>,
-    ancestors: BTreeSet<String>,
+    matches: HashSet<String>,
+    ancestors: HashSet<String>,
 }
 
 impl TreeFilter {
@@ -17,17 +17,26 @@ impl TreeFilter {
         if query.is_empty() {
             return None;
         }
-        let matches: BTreeSet<String> = index
+        let matches: HashSet<String> = index
             .order()
             .iter()
             .filter(|id| {
                 index
                     .label(id)
-                    .is_some_and(|label| !ranges(label, &query).is_empty())
+                    .is_some_and(|label| ranges(label, &query).next().is_some())
             })
             .cloned()
             .collect();
-        let ancestors = matches.iter().flat_map(|id| index.ancestors(id)).collect();
+        let mut ancestors = HashSet::new();
+        for id in &matches {
+            let mut current = index.parent(id);
+            while let Some(parent) = current {
+                if !ancestors.insert(parent.to_owned()) {
+                    break;
+                }
+                current = index.parent(parent);
+            }
+        }
         Some(Self {
             query,
             matches,
@@ -55,65 +64,41 @@ impl TreeFilter {
 
     /// 把命中片段包进 `<mark>`，其余按文本转义直写 `HtmlBuffer`。
     pub fn highlight(&self, label: &str, buf: &mut HtmlBuffer) {
-        let spans = ranges(label, &self.query);
-        if spans.is_empty() {
-            buf.push_escaped(label);
-            return;
-        }
-        let chars: Vec<char> = label.chars().collect();
         let mut cursor = 0;
-        for (start, end) in spans {
-            if start > cursor {
-                let prefix: String = chars[cursor..start].iter().collect();
-                buf.push_escaped(&prefix);
-            }
-            let hit: String = chars[start..end].iter().collect();
+        for (start, end) in ranges(label, &self.query) {
+            buf.push_escaped(&label[cursor..start]);
+            let hit = &label[start..end];
             let mark_class = ElementKind::TREE_MARK.default_classes();
             let mut assets = AssetCollector::new();
             let mut sink = RenderSink::new(buf, &mut assets);
             view! {
-                <mark class={mark_class}>{&hit}</mark>
+                <mark class={mark_class}>{hit}</mark>
             }
             .render_to(&mut sink);
             cursor = end;
         }
-        if cursor < chars.len() {
-            let suffix: String = chars[cursor..].iter().collect();
-            buf.push_escaped(&suffix);
-        }
+        buf.push_escaped(&label[cursor..]);
     }
 }
 
-/// 不区分大小写的非重叠命中区间，以 char 下标计。逐字符小写比较，多字节字符不会被切开；小写后变成多个字符的字母按展开后的序列比较，区间仍落在原字符边界上。
-fn ranges(label: &str, query: &[char]) -> Vec<(usize, usize)> {
-    let lowered: Vec<Vec<char>> = label
-        .chars()
-        .map(|character| character.to_lowercase().collect())
-        .collect();
-    let mut found = Vec::new();
-    let mut start = 0;
-    while start < lowered.len() {
-        match match_at(&lowered[start..], query) {
-            Some(length) => {
-                found.push((start, start + length));
-                start += length;
+/// 只在原字符边界上开始和结束匹配。多字符小写映射须完整命中，返回非重叠的 UTF-8 字节区间。
+fn ranges<'a>(label: &'a str, query: &'a [char]) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let mut chars = label.char_indices();
+    std::iter::from_fn(move || 'search: loop {
+        let mut probe = chars.clone();
+        let (start, _) = chars.next()?;
+        let mut remaining = query.iter();
+        while let Some((at, ch)) = probe.next() {
+            for lower in ch.to_lowercase() {
+                if remaining.next() != Some(&lower) {
+                    continue 'search;
+                }
             }
-            None => start += 1,
+            if remaining.len() == 0 {
+                chars = probe;
+                return Some((start, at + ch.len_utf8()));
+            }
         }
-    }
-    found
-}
-
-fn match_at(lowered: &[Vec<char>], query: &[char]) -> Option<usize> {
-    let mut consumed = 0;
-    let mut offset = 0;
-    while offset < query.len() {
-        let folded = lowered.get(consumed)?;
-        if query.get(offset..offset + folded.len())? != folded.as_slice() {
-            return None;
-        }
-        offset += folded.len();
-        consumed += 1;
-    }
-    Some(consumed)
+        return None;
+    })
 }

@@ -1,7 +1,7 @@
 //! 勾选联动：父子关联、半选与 TreeSelect、Cascader 共用的回显策略。算法先把勾选向下传到全部可用后代，再自底向上汇总，禁用节点既不被传到也不参与汇总。
 
 use super::index::TreeIndex;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 /// 一次联动的结果。`half` 是半选节点，只用于展示 `aria-checked="mixed"`，不进值。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -32,48 +32,25 @@ pub(crate) fn conduct_index(
     keys: impl IntoIterator<Item = String>,
 ) -> TreeCheckState {
     let mut checked: BTreeSet<String> = keys.into_iter().filter(|id| index.contains(id)).collect();
-    let mut expanded: HashSet<&str> = HashSet::new();
-    let mut stack: Vec<&str> = checked
-        .iter()
-        .filter(|id| !index.is_disabled(id))
-        .map(String::as_str)
-        .collect();
-    let mut added = Vec::new();
-    while let Some(id) = stack.pop() {
-        if !expanded.insert(id) {
-            continue;
-        }
-        for child in index.children(id) {
-            if !index.is_disabled(child) {
-                added.push(child.clone());
-                stack.push(child.as_str());
-            }
+    for (parent, children) in index.branches() {
+        if checked.contains(parent) {
+            checked.extend(children.iter().filter(|id| !index.is_disabled(id)).cloned());
         }
     }
-    checked.extend(added);
     let mut half = BTreeSet::new();
-    for parent in index.parents_deepest_first() {
-        if index.is_disabled(parent) {
-            continue;
+    for (parent, children) in index.branches().rev() {
+        let mut any = false;
+        let mut all = true;
+        for child in children.iter().filter(|id| !index.is_disabled(id)) {
+            let selected = checked.contains(child);
+            any |= selected || half.contains(child);
+            all &= selected;
         }
-        let enabled: Vec<&String> = index
-            .children(parent)
-            .iter()
-            .filter(|child| !index.is_disabled(child))
-            .collect();
-        if enabled.is_empty() {
-            continue;
-        }
-        let all = enabled.iter().all(|child| checked.contains(*child));
-        let any = enabled
-            .iter()
-            .any(|child| checked.contains(*child) || half.contains(*child));
-        if all {
-            checked.insert(parent.to_string());
-        } else {
-            checked.remove(parent);
-            if any {
-                half.insert(parent.to_string());
+        if any {
+            if all {
+                checked.insert(parent.to_owned());
+            } else {
+                half.insert(parent.to_owned());
             }
         }
     }
@@ -103,11 +80,12 @@ pub(crate) fn toggle_check(
     }
     if next.contains(id) {
         next.remove(id);
-        for other in index
-            .descendants(id, true)
-            .into_iter()
-            .chain(index.ancestors(id))
-        {
+        for other in index.descendants(id, true).into_iter().chain(
+            index
+                .ancestors(id)
+                .into_iter()
+                .take_while(|id| !index.is_disabled(id)),
+        ) {
             next.remove(&other);
         }
     } else {

@@ -425,6 +425,8 @@ impl LiveComponent for Files {
 }
 ```
 
+勾选联动遇到禁用节点就停止。取消子节点的勾选时，禁用的父节点和它上方的节点保持原样。搜索会临时展开命中节点的祖先，清空搜索词后恢复原来的展开状态。
+
 结合异步 `TreeLoader` 懒加载子节点与拖拽移动持久化。
 
 <!-- 不编译：`event` 与 `render` 是 `LiveComponent` 的方法，引用所在组件的 `self.files`、`self.service` 与应用的 service -->

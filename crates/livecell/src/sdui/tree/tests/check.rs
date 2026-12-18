@@ -66,6 +66,61 @@ fn disabled_nodes_are_neither_toggled_nor_conducted() {
 }
 
 #[test]
+fn toggling_a_leaf_cannot_cross_a_disabled_parent() {
+    for depth in 0..=8 {
+        let leaf = TreeNode::new("leaf", "Leaf").leaf();
+        let branch = (0..depth).fold(leaf, |child, level| {
+            TreeNode::new(level.to_string(), "Branch").children([child])
+        });
+        let locked = TreeNode::new("locked", "Locked")
+            .disabled()
+            .children([branch]);
+        let tree = [TreeNode::new("root", "Root").children([locked])];
+        let index = TreeIndex::new(&tree);
+        for mask in 0..4 {
+            let current = ["root", "locked"]
+                .into_iter()
+                .enumerate()
+                .filter(|(bit, _)| mask & (1 << bit) != 0)
+                .map(|(_, id)| id.to_owned())
+                .collect();
+            let checked = toggle_check(&index, &current, "leaf", false).unwrap();
+            assert!(checked.contains("leaf"));
+            let cleared = toggle_check(&index, &checked, "leaf", false).unwrap();
+            assert_eq!(cleared, current, "depth={depth} mask={mask}");
+        }
+    }
+}
+
+#[test]
+fn every_fold_preserves_selection_across_disabled_branches() {
+    for disabled in 0..32 {
+        let node =
+            |i: usize| TreeNode::new(i.to_string(), "node").disabled_if(disabled & (1 << i) != 0);
+        let tree = [node(0).children([
+            node(1).children([node(2).leaf(), node(3).leaf()]),
+            node(4).leaf(),
+        ])];
+        let index = TreeIndex::new(&tree);
+        for selected in 0..32 {
+            let keys = (0..5)
+                .filter(|i| selected & (1 << i) != 0)
+                .map(|i| i.to_string());
+            let state = conduct(&tree, keys);
+            assert!(state.checked.is_disjoint(&state.half));
+            for strategy in [ShowChecked::All, ShowChecked::Parent, ShowChecked::Child] {
+                let values = strategy_values(&index, &state.checked, strategy);
+                assert_eq!(
+                    conduct(&tree, values),
+                    state,
+                    "{disabled} {selected} {strategy:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn strict_mode_toggles_only_the_node_itself() {
     let index = TreeIndex::new(&nodes());
     let checked = toggle_check(&index, &BTreeSet::new(), "src", true).expect("src is checkable");

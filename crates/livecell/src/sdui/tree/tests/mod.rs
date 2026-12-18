@@ -3,6 +3,7 @@
 mod check;
 mod invariants;
 mod render;
+mod search;
 
 use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::{RenderOperation, SchemaComponent, TreeNode, Viewer};
