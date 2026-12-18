@@ -1,16 +1,22 @@
 use super::read::{query_on, AuditLogQuery};
 use super::AuditTables;
-use crate::seaorm::audit::{self, record_with_subject};
+use crate::seaorm::audit::record_with_subject;
 use crate::seaorm::sea_orm::{Database, DatabaseConnection};
-use crate::seaorm::sea_orm_migration::SchemaManager;
 use serde_json::json;
 
 async fn seeded() -> DatabaseConnection {
     let db = Database::connect("sqlite::memory:").await.unwrap();
-    let manager = SchemaManager::new(&db);
-    for migration in audit::history_migrations() {
-        migration.up(&manager).await.unwrap();
+    #[cfg(feature = "seaorm-migration")]
+    {
+        let manager = crate::seaorm::sea_orm_migration::SchemaManager::new(&db);
+        for migration in crate::seaorm::audit::history_migrations() {
+            migration.up(&manager).await.unwrap();
+        }
     }
+    #[cfg(not(feature = "seaorm-migration"))]
+    super::table::create(&db, kxed_core::audit::SqlDialect::Sqlite)
+        .await
+        .unwrap();
     for (entity, subject_id, action) in [
         ("kxed_users", "u-1", "create"),
         ("kxed_users", "u-2", "update"),
@@ -84,4 +90,50 @@ async fn search_and_action_filters_combine() {
         ..AuditLogQuery::default()
     };
     assert_eq!(found(&db, query).await, row("gw_orders", "100"));
+}
+
+#[tokio::test]
+async fn rebuilding_indexes_preserves_literal_matches() {
+    use super::table;
+    use kxed_core::audit::SqlDialect;
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+    let db = seeded().await;
+    let tables = AuditTables::default();
+    let dialect = SqlDialect::Sqlite;
+    for present in [false, false, true, true] {
+        if present {
+            table::create_created_at_id_index_with(&db, dialect, &tables)
+                .await
+                .unwrap();
+            table::create_actor_created_at_id_index_with(&db, dialect, &tables)
+                .await
+                .unwrap();
+        } else {
+            table::drop_created_at_id_index_with(&db, dialect, &tables)
+                .await
+                .unwrap();
+            table::drop_actor_created_at_id_index_with(&db, dialect, &tables)
+                .await
+                .unwrap();
+        }
+        let sql = format!("PRAGMA index_list({})", tables.audit_log);
+        let indexes: Vec<String> = db
+            .query_all_raw(Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.try_get("", "name").unwrap())
+            .collect();
+        assert!(indexes.contains(&tables.subject_index()));
+        for name in [
+            tables.created_at_id_index(),
+            tables.actor_created_at_id_index(),
+        ] {
+            assert_eq!(indexes.contains(&name), present, "{indexes:?}");
+        }
+        for id in ["10%", "a_b"] {
+            assert_eq!(found(&db, search(id)).await, row("gw_orders", id));
+        }
+    }
 }

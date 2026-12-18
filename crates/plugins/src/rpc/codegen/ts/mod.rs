@@ -242,3 +242,56 @@ mod tests {
 
 #[cfg(doctest)]
 mod readme_examples {}
+
+#[cfg(test)]
+mod tests {
+    use super::{generate, RpcTarget};
+    use serde_json::{json, Value};
+
+    fn document(kind: &str, stream: bool, retry: Option<bool>) -> Value {
+        let unit = json!({"root":{"type":"null"}, "types":{}});
+        let mut call = json!({
+            "name":"orders.sync", "kind":kind, "stream":stream, "input":unit, "output":unit
+        });
+        if let Some(flag) = retry {
+            call["idempotent"] = json!(flag);
+        }
+        json!({"api_version":1, "procedures":[call]})
+    }
+
+    #[test]
+    fn desktop_merges_only_equivalent_retry_contracts() {
+        let flags = [None, Some(false), Some(true)];
+        for (kind, default) in [("query", true), ("mutation", false)] {
+            for stream in [false, true] {
+                for server in flags {
+                    for local in flags {
+                        let result = generate(
+                            &document(kind, stream, server),
+                            Some(&document(kind, stream, local)),
+                            RpcTarget::Desktop,
+                        );
+                        let expected = server.unwrap_or(default);
+                        if expected != local.unwrap_or(default) {
+                            let Err(error) = result else {
+                                panic!("冲突描述被合并 {kind} {server:?} {local:?}");
+                            };
+                            assert!(error.contains("orders.sync"), "{error}");
+                            continue;
+                        }
+                        let source = result.unwrap();
+                        let emitted: Vec<_> = source
+                            .lines()
+                            .map(str::trim)
+                            .filter(|line| line.starts_with("\"orders.sync\": { kind:"))
+                            .collect();
+                        let row = format!(
+                            "\"orders.sync\": {{ kind: '{kind}', stream: {stream}, idempotent: {expected} }},"
+                        );
+                        assert_eq!(emitted, [row], "{server:?} {local:?}");
+                    }
+                }
+            }
+        }
+    }
+}

@@ -238,4 +238,75 @@ mod tests {
         assert!(text.contains("repeated string opt_tags = "), "{text}");
         assert!(text.contains("repeated string tags = "), "{text}");
     }
+
+    #[test]
+    fn optional_scalars_round_trip_through_the_generated_message() {
+        use prost::Message;
+        use prost_reflect::DynamicMessage;
+
+        #[derive(Clone, PartialEq, Message)]
+        struct Client {
+            #[prost(int64, tag = "1")]
+            count: i64,
+            #[prost(bool, optional, tag = "2")]
+            enabled: Option<bool>,
+            #[prost(int64, optional, tag = "3")]
+            offset: Option<i64>,
+            #[prost(string, optional, tag = "4")]
+            title: Option<String>,
+        }
+
+        fn source() -> serde_json::Value {
+            serde_json::json!({
+                "components": {},
+                "schema": {
+                    "type": "object",
+                    "required": ["count"],
+                    "properties": {
+                        "count": {"type":"integer"},
+                        "enabled": {"type":"boolean"},
+                        "offset": {"type":"integer"},
+                        "title": {"type":"string"}
+                    }
+                }
+            })
+        }
+
+        let mut messages = Vec::new();
+        super::types::message_for("Input", source, &mut messages, &mut Default::default()).unwrap();
+        let file = prost_types::FileDescriptorProto {
+            name: Some("kxed/rpc.proto".into()),
+            syntax: Some("proto3".into()),
+            package: Some(super::PACKAGE.into()),
+            message_type: messages,
+            ..Default::default()
+        };
+        let pool = prost_reflect::DescriptorPool::from_file_descriptor_set(
+            prost_types::FileDescriptorSet { file: vec![file] },
+        )
+        .unwrap();
+        let desc = pool.get_message_by_name("kxed.rpc.Input").unwrap();
+        for (tag, name) in [(1, "count"), (2, "enabled"), (3, "offset"), (4, "title")] {
+            assert_eq!(desc.get_field(tag).unwrap().name(), name);
+        }
+        for count in [0, (1_i64 << 53) + 1] {
+            for enabled in [None, Some(false), Some(true)] {
+                for offset in [None, Some(0), Some(i64::MIN), Some(i64::MAX)] {
+                    for title in [None, Some(""), Some("订单")] {
+                        let client = Client {
+                            count,
+                            enabled,
+                            offset,
+                            title: title.map(String::from),
+                        };
+                        let encoded = client.encode_to_vec();
+                        let decoded =
+                            DynamicMessage::decode(desc.clone(), encoded.as_slice()).unwrap();
+                        let returned = Client::decode(decoded.encode_to_vec().as_slice()).unwrap();
+                        assert_eq!(returned, client);
+                    }
+                }
+            }
+        }
+    }
 }

@@ -46,3 +46,43 @@ async fn a_cancelled_analytics_query_releases_its_pool_slot_within_the_bound() {
         .await
         .expect("the pool slot held by the cancelled query must be released");
 }
+
+#[tokio::test]
+async fn leased_analytics_connection_leaves_time_for_shutdown_without_failing() {
+    use kxed_core::plugin::{Plugin, PluginResult, PluginStop};
+    use kxed_core::testing::PluginHarness;
+    use std::sync::Arc;
+
+    struct Closing(super::SearchPlugin);
+
+    impl Plugin for Closing {
+        async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
+            self.0.shutdown(ctx.clone()).await?;
+            assert!(self.0.analytics.is_none());
+            assert!(!ctx.remaining().is_zero());
+            self.0.shutdown(ctx).await
+        }
+    }
+
+    for seconds in [1, 3, 8] {
+        let db = Arc::new(Database::connect("sqlite::memory:").await.unwrap());
+        let pool = db.get_sqlite_connection_pool();
+        let held = pool.acquire().await.unwrap();
+        let plugin = super::SearchPlugin {
+            analytics: Some(db.clone()),
+            ..Default::default()
+        };
+        let window = Duration::from_secs(seconds);
+        let mut app = PluginHarness::new()
+            .config_override("search.analytics.acquire_timeout", "40ms")
+            .plugin(Closing(plugin))
+            .shutdown_timeout(window)
+            .boot()
+            .await
+            .unwrap();
+
+        app.shutdown().await.unwrap();
+        assert!(pool.is_closed());
+        drop(held);
+    }
+}

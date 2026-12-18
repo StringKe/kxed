@@ -214,3 +214,50 @@ fn remote_timeout_error_maps_to_indeterminate_mesh_timeout() {
     ));
     assert_eq!(err.class(), FailureClass::Indeterminate);
 }
+
+#[test]
+fn only_unexecuted_busy_replies_indicate_peer_overload() {
+    use crate::mesh::error::RemoteError;
+
+    let signal = RemoteError::overloaded();
+    assert_eq!(signal.code, "mesh_busy");
+    assert_eq!(signal.status, 503);
+    assert!(signal.not_executed);
+    for peer in ["billing", "orders-2", "目录"] {
+        for code in ["mesh_busy", "mesh_overloaded", "mesh_busy_retry"] {
+            for status in [409, 429, 503] {
+                for not_executed in [false, true] {
+                    let remote = RemoteError {
+                        code: code.to_owned(),
+                        status,
+                        message: signal.message.clone(),
+                        not_executed,
+                    };
+                    let mapped = MeshError::from_remote(peer, "orders.place", remote);
+                    if code == "mesh_busy" && not_executed {
+                        assert_eq!(
+                            mapped,
+                            MeshError::Overloaded {
+                                peer: peer.to_owned()
+                            }
+                        );
+                        assert_eq!(mapped.class(), FailureClass::NotExecuted);
+                        let response = AppErr::from(mapped);
+                        assert_eq!(response.code(), Some("mesh_busy"));
+                        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+                    } else {
+                        assert_eq!(mapped.class(), FailureClass::Settled);
+                        assert_eq!(
+                            mapped,
+                            MeshError::Remote {
+                                code: code.to_owned(),
+                                status,
+                                message: signal.message.clone()
+                            }
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

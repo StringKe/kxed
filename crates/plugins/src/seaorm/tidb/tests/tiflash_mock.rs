@@ -258,3 +258,59 @@ async fn plain_mysql_skips_as_unsupported_dialect() {
     let outcome = ensure_tiflash_replica(&conn, "an_events", 1).await.unwrap();
     assert_eq!(outcome, TiFlashOutcome::SkippedUnsupportedDialect);
 }
+
+#[tokio::test]
+async fn replica_readback_rejects_negative_counts_and_never_wraps() {
+    for requested in [0, 1, u8::MAX] {
+        for actual in [i64::MIN, -1, 256, 257, 65536, i64::MAX] {
+            let conn = FakeTiDbConn::new("8.0.11-TiDB-v8.5.8", Ok(()), Some(actual));
+            let result = ensure_tiflash_replica(&conn, "events", requested).await;
+            if actual < 0 {
+                let error = result.unwrap_err();
+                assert!(error.to_string().contains(&actual.to_string()), "{error}");
+            } else {
+                assert_eq!(
+                    result.unwrap(),
+                    TiFlashOutcome::Applied { replicas: u8::MAX }
+                );
+            }
+            let sql = conn.executed.lock().unwrap();
+            assert_eq!(sql.len(), 3);
+            assert!(sql[0].contains("VERSION()"));
+            assert_eq!(
+                sql[1],
+                format!("ALTER TABLE `events` SET TIFLASH REPLICA {requested}")
+            );
+            assert!(sql[2].contains("information_schema.tiflash_replica"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn only_decimal_replica_counts_allow_a_missing_node_result() {
+    let mut samples = vec![("12", "2", true)];
+    for invalid in ["", "-1", "+1", " 1", "三"] {
+        samples.extend([(invalid, "2", false), ("12", invalid, false)]);
+    }
+    for (requested, available, valid) in samples {
+        let message = format!(
+            "the tiflash replica count: {requested} should be less than the total tiflash server count: {available}"
+        );
+        for code in [1105, 8200] {
+            for error in wire_errors(code, &message) {
+                let expected = error.to_string();
+                let conn = FakeTiDbConn::new("8.0.11-TiDB-v8.5.8", Err(error), Some(12));
+                let result = ensure_tiflash_replica(&conn, "events", 12).await;
+                if code == 1105 && valid {
+                    assert_eq!(result.unwrap(), TiFlashOutcome::SkippedNoTiFlashNodes);
+                } else {
+                    let Err(error) = result else {
+                        panic!("应透传 {code} {expected}")
+                    };
+                    assert_eq!(error.to_string(), expected);
+                }
+                assert_eq!(conn.executed.lock().unwrap().len(), 2);
+            }
+        }
+    }
+}

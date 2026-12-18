@@ -68,3 +68,50 @@ async fn max_item_bytes_is_the_exact_send_bytes_boundary() {
         assert!(matches!(err, MeshError::FrameTooLarge { .. }), "{err:?}");
     }
 }
+
+#[test]
+fn compression_preserves_the_plain_frame_size_boundary() {
+    use crate::mesh::codec::build_frame_codec;
+    use crate::mesh::error::MeshError;
+    use crate::mesh::protocol::MeshFrame;
+    use crate::mesh::types::MeshDirection;
+    use crate::proptest_support::Rng;
+
+    let unused = SecretString::from(String::new());
+    let mut rng = Rng::new(0xd235_b053);
+    for id in [0, 127, 128, u64::MAX] {
+        for len in [127, 128, 16_383, 16_384] {
+            let varied = (0..len).map(|_| rng.next_u64() as u8).collect();
+            for data in [vec![0; len], varied] {
+                let frame = MeshFrame::StreamItem { id, data };
+                let raw = postcard::to_stdvec(&frame).unwrap().len();
+                for threshold in [0, 32] {
+                    for limit in [raw - 1, raw, raw + 1] {
+                        let (mut encoder, mut decoder) = build_frame_codec(
+                            limit,
+                            threshold,
+                            false,
+                            &unused,
+                            &unused,
+                            MeshDirection::Outbound,
+                            &[0; 16],
+                            &[1; 16],
+                        );
+                        let result = encoder.encode(&frame);
+                        if raw > limit {
+                            assert_eq!(
+                                result,
+                                Err(MeshError::FrameTooLarge { size: raw, limit }),
+                                "id={id}, threshold={threshold}, raw={raw}"
+                            );
+                        } else {
+                            let bytes = result.unwrap();
+                            assert!(bytes.len() <= limit);
+                            assert_eq!(decoder.decode(&bytes).unwrap(), frame);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

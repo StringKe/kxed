@@ -85,3 +85,39 @@ async fn named_watch_slow_pool_does_not_block_healthy_pool_recovery() {
     assert!(watch.0[0].3, "stalled pool should be marked failing");
     assert!(!watch.0[1].3, "healthy pool should recover immediately");
 }
+
+#[tokio::test]
+async fn named_pool_probe_deadlines_overlap_and_recover_per_connection() {
+    let limit = Duration::from_millis(100);
+    for (count, closed) in [(6, 0), (9, 4), (12, 11)] {
+        let mut watch = Watch(Vec::new());
+        let mut held = Vec::new();
+        for slot in 0..count {
+            let mut options = sea_orm::ConnectOptions::new("sqlite::memory:");
+            options.max_connections(1);
+            let db = sea_orm::Database::connect(options).await.unwrap();
+            held.push(db.get_sqlite_connection_pool().acquire().await.unwrap());
+            watch.0.push((format!("pool-{slot}"), db, false, false));
+        }
+
+        let bound = kxed_core::testing::geometric_midpoint(limit, count * limit);
+        let started = Instant::now();
+        watch.probe(limit).await;
+        let elapsed = started.elapsed();
+        assert!(watch.0.iter().all(|entry| entry.3));
+        assert!(
+            elapsed >= limit && elapsed < bound,
+            "{count} 个池的探测共等待 {elapsed:?}，每个池的预算为 {limit:?}"
+        );
+
+        drop(held);
+        watch.probe(kxed_core::testing::STORAGE_SETTLE).await;
+        assert!(watch.0.iter().all(|entry| !entry.3));
+
+        watch.0[closed].1.close_by_ref().await.unwrap();
+        watch.probe(kxed_core::testing::STORAGE_SETTLE).await;
+        for (slot, entry) in watch.0.iter().enumerate() {
+            assert_eq!(entry.3, slot == closed, "{}", entry.0);
+        }
+    }
+}

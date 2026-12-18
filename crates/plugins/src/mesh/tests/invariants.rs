@@ -106,3 +106,68 @@ fn inv24_bmc_e2e_codec_tamper_does_not_desync_counter() {
         MeshFrame::Ping { seq: 2 }
     ));
 }
+
+#[test]
+fn remote_timeout_identity_survives_reply_and_ack_frames() {
+    use crate::mesh::error::{MeshError, RemoteError};
+    use crate::mesh::protocol::{decode_frame, encode_frame};
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
+
+    for id in [0, 1, 127, 128, u64::MAX] {
+        let peer = format!("orders-{id}");
+        let method = format!("invoices.fetch_{id}");
+        for code in ["mesh_timeout", "mesh_timeout_retry", "batch_timeout"] {
+            for status in [408, 500, 504] {
+                let remote = RemoteError {
+                    code: code.into(),
+                    status,
+                    message: format!("超时 {id}"),
+                    not_executed: false,
+                };
+                for frame in [
+                    MeshFrame::Reply {
+                        id,
+                        result: Err(remote.clone()),
+                    },
+                    MeshFrame::Ack {
+                        id,
+                        err: Some(remote.clone()),
+                    },
+                ] {
+                    let bytes = encode_frame(&frame, 1024).unwrap();
+                    let decoded = decode_frame(&bytes, bytes.len()).unwrap();
+                    assert_eq!(decoded, frame);
+                    let error = match decoded {
+                        MeshFrame::Reply { result: Err(e), .. }
+                        | MeshFrame::Ack { err: Some(e), .. } => e,
+                        _ => unreachable!(),
+                    };
+                    let mapped = MeshError::from_remote(&peer, &method, error);
+                    if code == "mesh_timeout" {
+                        assert_eq!(mapped.class(), FailureClass::Indeterminate, "{frame:?}");
+                        assert_eq!(
+                            mapped,
+                            MeshError::Timeout {
+                                peer: peer.clone(),
+                                method: method.clone()
+                            }
+                        );
+                        let response = AppErr::from(mapped);
+                        assert_eq!(response.code(), Some("mesh_timeout"));
+                        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+                    } else {
+                        assert_eq!(mapped.class(), FailureClass::Settled);
+                        assert_eq!(
+                            mapped,
+                            MeshError::Remote {
+                                code: code.into(),
+                                status,
+                                message: remote.message.clone()
+                            }
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

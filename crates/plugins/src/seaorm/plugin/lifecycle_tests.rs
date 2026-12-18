@@ -165,3 +165,48 @@ async fn close_budget_covers_release_without_exhausting_the_shutdown_window() {
         }
     }
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn closing_primary_never_waits_for_a_named_lease_to_return() {
+    use crate::seaorm::{AppCtxDatabase, SeaOrmPlugin};
+
+    for seconds in [2, 5, 13] {
+        for hold_primary in [false, true] {
+            let mut running = PluginHarness::new()
+                .config_override("database.url", "sqlite::memory:")
+                .config_override("database.connections.analytics.url", "sqlite::memory:")
+                .shutdown_timeout(Duration::from_secs(seconds))
+                .plugin(SeaOrmPlugin::new())
+                .boot()
+                .await
+                .unwrap();
+            let main = running.app().db().unwrap();
+            let analytics = running.app().db_of("analytics").unwrap();
+            let primary = main.get_sqlite_connection_pool();
+            let named = analytics.get_sqlite_connection_pool();
+            let held = named.acquire().await.unwrap();
+            let active = if hold_primary {
+                Some(primary.acquire().await.unwrap())
+            } else {
+                None
+            };
+            assert!(!primary.is_closed() && !named.is_closed());
+            let (result, concurrent) = tokio::join!(running.shutdown(), async {
+                tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, named.close_event())
+                    .await
+                    .unwrap();
+                tokio::task::yield_now().await;
+                let started = primary.is_closed();
+                drop((held, active));
+                started
+            });
+            result.unwrap();
+            assert!(
+                concurrent,
+                "具名连接归还前主池尚未关闭入口，预算为 {seconds} 秒"
+            );
+            assert!(primary.is_closed() && named.is_closed());
+        }
+    }
+}

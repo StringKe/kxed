@@ -277,3 +277,64 @@ pub(super) fn validate_response(
     }
     Ok(())
 }
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::{JsonRpcClient, JsonRpcClientError, JsonRpcId};
+    use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
+    use serde_json::{json, Value};
+
+    #[tokio::test]
+    async fn strict_errors_belong_only_to_the_corresponding_request() {
+        let ids = [
+            JsonRpcId::Null,
+            JsonRpcId::Unsigned(1),
+            JsonRpcId::from("1"),
+            JsonRpcId::from("订单"),
+            JsonRpcId::Integer(i64::MIN),
+            JsonRpcId::Unsigned(u64::MAX),
+        ];
+        let endpoint = "https://rpc.example.test/orders";
+        for status in [200, 201, 400, 503] {
+            for id in &ids {
+                for reply in &ids {
+                    let body = json!({
+                        "jsonrpc": "2.0", "id": reply,
+                        "error": {"code": -32001, "message": "缺货", "data": {"sku": 123}}
+                    });
+                    let sent = json!(id);
+                    let response = FakeResponse::json(&body).with_status(status);
+                    let fake = HttpFake::new().route(Method::POST, endpoint, move |request| {
+                        let payload: Value = request.json().unwrap();
+                        assert_eq!(payload.get("id"), Some(&sent));
+                        response.clone()
+                    });
+                    let client = JsonRpcClient::new(HttpClient::fake(&fake), endpoint)
+                        .with_strict_response(Default::default());
+                    let error = client
+                        .call_raw_with_id(id.clone(), "orders.new", json!({}))
+                        .await
+                        .unwrap_err();
+                    fake.assert_sent_count(1);
+                    if json!(id) != body["id"] || status == 201 {
+                        assert!(
+                            matches!(error, JsonRpcClientError::Protocol { .. }),
+                            "{status}: {id:?} → {reply:?}, {error:?}"
+                        );
+                        continue;
+                    }
+                    let remote = error.remote_error().unwrap();
+                    assert_eq!(remote.code, -32001);
+                    assert_eq!(remote.message, "缺货");
+                    assert_eq!(remote.data, Some(json!({"sku": 123})));
+                    if status == 200 {
+                        assert!(matches!(error, JsonRpcClientError::Remote(_)));
+                    } else {
+                        assert_eq!(error.http_status().unwrap().as_u16(), status);
+                        assert_eq!(error.error_body(), Some(&body));
+                    }
+                }
+            }
+        }
+    }
+}
