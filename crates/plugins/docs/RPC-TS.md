@@ -159,7 +159,7 @@ for await (const change of feed) apply(change)
 | 收到 `done` | `onDone` 默认 `complete`。设为 `error` 抛出 `rpc_ws_stream_closed`，设为 `resubscribe` 重新订阅 |
 | 断线、握手超时或其他可恢复错误 | `onRecoverableError` 设为 `error` 停止自动重连，设为 `resubscribe` 按策略重订。省略时保留外层原有重连逻辑 |
 
-`isRecoverableError` 可调整错误判定。`maxResubscribeAttempts` 小于等于 0 或不填表示不限次数，正数才有上限，计的是整条订阅累计的重订次数，收到数据不清零。重订间隔由传输的 `reconnect` 决定。主动取消、终局关闭和释放连接都会停止重订。调用 `dispose()` 后，在途调用结束，新调用返回「rpc_disposed」，需要重新创建传输对象。
+`isRecoverableError` 可调整错误判定。`maxResubscribeAttempts` 小于等于 0 或不填表示不限次数，正数才有上限，计的是整条订阅累计的重订次数，收到数据不清零。重订间隔由传输的 `reconnect` 决定。主动取消、终局关闭和释放连接都会停止重订。握手成功后、首帧发出前发生普通断线时，排队调用收到 `rpc_disconnected`。终局关闭时保留相应的关闭错误。调用 `dispose()` 后，在途调用结束，新调用返回「rpc_disposed」，需要重新创建传输对象。
 
 可对照[握手和首帧测试](../assets/rpc-ts/client/tests/ws_timeouts.test.ts)与[首条数据预算测试](../assets/rpc-ts/client/tests/ws_budget.test.ts)核对多订阅并存、断线恢复及关闭后的行为。
 

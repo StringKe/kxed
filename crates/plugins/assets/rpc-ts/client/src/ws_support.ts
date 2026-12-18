@@ -268,7 +268,6 @@ export function createFirstItemBudget(name: string, ms: number | undefined) {
 
 /** 等待共享连接握手，仅对当前调用响应 signal 取消或总预算到期，不中断共享连接上的其他调用。 */
 export async function raceConnect(opening: Promise<WebSocket>, signal: AbortSignal | undefined, extraAbort?: Promise<never>): Promise<WebSocket> {
-  if (signal?.aborted) throw abortReason(signal)
   if (!signal && !extraAbort) return opening
   const ws = await new Promise<WebSocket>((resolve, reject) => {
     let settled = false
@@ -279,13 +278,13 @@ export async function raceConnect(opening: Promise<WebSocket>, signal: AbortSign
       fn()
     }
     const onAbort = () => settle(() => reject(abortReason(signal!)))
-    if (signal?.aborted) return onAbort()
-    signal?.addEventListener('abort', onAbort, { once: true })
-    extraAbort?.catch((error) => settle(() => reject(error)))
     opening.then(
       (socket) => settle(() => resolve(socket)),
       (error) => settle(() => reject(error)),
     )
+    extraAbort?.catch((error) => settle(() => reject(error)))
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
   if (signal?.aborted) throw abortReason(signal)
   return ws

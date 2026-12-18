@@ -171,6 +171,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   }
 
   const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number, onKind?: (kind: ProcedureKind) => void) => {
+    if (call.signal?.aborted) throw abortReason(call.signal)
     const budget = createFirstItemBudget(name, firstItemBudgetMs)
     let ws: WebSocket
     try {
@@ -189,7 +190,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     }
     if (disposed || activeSocket !== ws) {
       budget?.clear()
-      throw terminal ?? disposedError()
+      throw terminal ?? disconnected('the WebSocket closed')
     }
     const id = corr++
     let firstFrameTimer: ReturnType<typeof setTimeout> | undefined
@@ -240,7 +241,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       if (!sendFrame(ws, frame)) {
         pending.delete(id)
         budget?.clear()
-        inbox.fail(terminal ?? disposedError())
+        inbox.fail(terminal ?? disconnected('the WebSocket closed'))
         return inbox
       }
       if (typeof firstFrameTimeoutMs === 'number' && firstFrameTimeoutMs > 0) {

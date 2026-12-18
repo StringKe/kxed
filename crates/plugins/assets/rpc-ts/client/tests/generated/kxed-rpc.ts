@@ -1755,7 +1755,6 @@ export function createFirstItemBudget(name: string, ms: number | undefined) {
 
 /** 等待共享连接握手，仅对当前调用响应 signal 取消或总预算到期，不中断共享连接上的其他调用。 */
 export async function raceConnect(opening: Promise<WebSocket>, signal: AbortSignal | undefined, extraAbort?: Promise<never>): Promise<WebSocket> {
-  if (signal?.aborted) throw abortReason(signal)
   if (!signal && !extraAbort) return opening
   const ws = await new Promise<WebSocket>((resolve, reject) => {
     let settled = false
@@ -1766,13 +1765,13 @@ export async function raceConnect(opening: Promise<WebSocket>, signal: AbortSign
       fn()
     }
     const onAbort = () => settle(() => reject(abortReason(signal!)))
-    if (signal?.aborted) return onAbort()
-    signal?.addEventListener('abort', onAbort, { once: true })
-    extraAbort?.catch((error) => settle(() => reject(error)))
     opening.then(
       (socket) => settle(() => resolve(socket)),
       (error) => settle(() => reject(error)),
     )
+    extraAbort?.catch((error) => settle(() => reject(error)))
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
   if (signal?.aborted) throw abortReason(signal)
   return ws
@@ -2072,6 +2071,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   }
 
   const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number, onKind?: (kind: ProcedureKind) => void) => {
+    if (call.signal?.aborted) throw abortReason(call.signal)
     const budget = createFirstItemBudget(name, firstItemBudgetMs)
     let ws: WebSocket
     try {
@@ -2090,7 +2090,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     }
     if (disposed || activeSocket !== ws) {
       budget?.clear()
-      throw terminal ?? disposedError()
+      throw terminal ?? disconnected('the WebSocket closed')
     }
     const id = corr++
     let firstFrameTimer: ReturnType<typeof setTimeout> | undefined
@@ -2141,7 +2141,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       if (!sendFrame(ws, frame)) {
         pending.delete(id)
         budget?.clear()
-        inbox.fail(terminal ?? disposedError())
+        inbox.fail(terminal ?? disconnected('the WebSocket closed'))
         return inbox
       }
       if (typeof firstFrameTimeoutMs === 'number' && firstFrameTimeoutMs > 0) {

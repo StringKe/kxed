@@ -1448,6 +1448,8 @@
   - 原生插件抛出的错误，Capacitor 不解析 `message` 里的 JSON，认不出时一律报成断连错误，rpc-ts 则报 status 0 的 `rpc_failed`。
   - 现在 `toRpcError` 与 rpc-ts 一致：认不出的错误返回 status 0 的 `rpc_failed`，不再冒充断连。靠断连错误码判断原生错误的调用方要改查 `status === 0`。
 
+- **WebSocket 握手完成后、发帧前断线会返回 `rpc_disconnected`**。终局关闭码仍保留原错误。传入已取消的信号时，调用会直接结束，即使传输已释放也不会留下未处理的拒绝。
+
 - **跨服务续订沿用上游游标**。通过内置 `rpc.remote` 重连可靠订阅时，SSE 和 WebSocket 都能补收漏掉的事件，随后继续接收上游消息。本机同名主题不再混入。见[转发规则](docs/reference/SPEC.md)。
 
 - **订阅重连时保留可靠事件的代际和序号**。SSE 代理先收齐完整帧再解码，不再为普通流添加游标。TypeScript 客户端在 SSE 和 WebSocket 重连时都带上已收到的游标，遇到 `topic_lagged` 会清除旧游标，见[续传说明](crates/plugins/docs/RPC-TS.md#可靠订阅如何续传)。
