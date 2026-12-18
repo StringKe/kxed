@@ -3,7 +3,7 @@ use super::{TaskStoreError, TaskTables};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
-mod catalog;
+pub(super) mod catalog;
 #[cfg(feature = "task-postgres")]
 mod concurrent;
 #[cfg(feature = "task-mysql")]

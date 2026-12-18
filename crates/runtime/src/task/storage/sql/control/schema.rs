@@ -1,7 +1,6 @@
 use crate::task::storage::sql::driver::Driver;
 use crate::task::storage::sql::TaskTables;
 use crate::task::storage::TaskStoreError;
-use sea_orm::sea_query::{Expr, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 /// 确保共享控制表存在；表已存在时仅读取系统目录，不执行 DDL。
@@ -40,19 +39,11 @@ async fn exists(
     driver: &dyn Driver,
     control: &str,
 ) -> Result<bool, TaskStoreError> {
-    let tables = format!("'{control}'");
-    let query = Query::select()
-        .expr_as(
-            Expr::cust(format!("({})", driver.catalog(&tables, "''"))),
-            "object_count",
-        )
-        .to_owned();
-    let count = database
-        .query_one(&query)
-        .await
-        .map_err(crate::task::storage::backend::unavailable)?
-        .ok_or(TaskStoreError::Unavailable)?
-        .try_get::<i64>("", "object_count")
-        .map_err(crate::task::storage::backend::unavailable)?;
-    Ok(count == 1)
+    super::super::schema::catalog::objects_complete(
+        database,
+        driver,
+        &[control],
+        std::iter::empty(),
+    )
+    .await
 }

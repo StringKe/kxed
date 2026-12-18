@@ -138,7 +138,7 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
         None
     }
 
-    /// 统计已存在的表与有效索引个数的 SQL，列名为 `object_count`。
+    /// 按表名和（表名，索引名）对统计已存在的表与有效索引，列名为 `object_count`。
     fn catalog(&self, tables: &str, indexes: &str) -> String;
 
     /// 列出已存在表中指定列的 SQL，结果列为 `table_name`、`column_name` 与数据库报告的 `column_type`。

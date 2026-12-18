@@ -162,6 +162,8 @@ due、死信、租约、幂等、保留和部分格式索引均以 `namespace` �
 | PostgreSQL | 事务外专用连接执行 `CREATE INDEX CONCURRENTLY IF NOT EXISTS`（持会话级 advisory lock） | 读写不阻塞；超 `startup_timeout` 返 `Unavailable` 但服务端继续建完 |
 | MySQL / TiDB | InnoDB 在线 [Online DDL](https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-operations.html)（[并发说明](https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-performance.html)）/ TiDB 异步 [DDL](https://docs.pingcap.com/tidb/stable/ddl-introduction/)（[事务说明](https://docs.pingcap.com/tidb/stable/transaction-overview/)） | 不阻塞并发 DML |
 
+启动检查同时核对表名和索引名。MySQL 和 TiDB 在目标表上补建缺失索引，保留其他表的同名索引。SQLite 和 PostgreSQL 同一命名空间内的索引名不能重复。若名称被其他表占用，启动返回 `CorruptRecord`。先核对索引用途，解决重名后再启动。
+
 多实例同时补建时，TiDB 可能在索引可见之前返回 1061。任务存储等到当前库的目标表出现该索引再校验。遇到 8028 时，只有目录里仍缺少该索引才重试。连接启动仍受 `startup_timeout` 限制，等待超时返回 `Unavailable`。
 
 - **SQLite WAL 与组提交**：默认启用 WAL 与 `synchronous=FULL`（严禁放网络文件系统），进程内 FIFO 写闸将接纳、检查点、结算与领取合并为单批至多 64 项的 IMMEDIATE 事务（队列上限 1024 项 / 16MiB，导出 `kxed_task_group_commit_*`）。

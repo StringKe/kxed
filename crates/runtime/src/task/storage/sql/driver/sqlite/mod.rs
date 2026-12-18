@@ -52,7 +52,7 @@ impl Driver for Sqlite {
     }
 
     fn catalog(&self, tables: &str, indexes: &str) -> String {
-        format!("SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND name IN ({indexes}))")
+        format!("SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND (tbl_name, name) IN (VALUES {indexes}))")
     }
 
     fn columns(&self, tables: &[&str], columns: &[&str]) -> String {

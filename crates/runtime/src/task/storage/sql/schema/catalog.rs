@@ -21,23 +21,32 @@ pub(super) async fn is_complete(
     tables: &TaskTables,
 ) -> Result<bool, TaskStoreError> {
     check_audit_columns(database, driver, kind, tables).await?;
-    objects_complete(database, driver, tables).await
+    objects_complete(
+        database,
+        driver,
+        &tables.audited_tables(),
+        super::indexes(tables),
+    )
+    .await
 }
 
-async fn objects_complete(
+pub(in crate::task::storage::sql) async fn objects_complete<'a>(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
-    tables: &TaskTables,
+    table_names: &[&str],
+    indexes: impl Iterator<Item = (&'a str, super::Index)>,
 ) -> Result<bool, TaskStoreError> {
-    let table_names = tables.audited_tables();
-    let index_names: Vec<_> = super::indexes(tables)
+    let indexes: Vec<_> = indexes
         .filter(|(_, index)| super::builds(driver, index))
-        .map(|(_, index)| index.name)
+        .map(|(table, index)| format!("('{table}', '{}')", index.name))
         .collect();
-    let expected = (table_names.len() + index_names.len()) as i64;
-    let index_refs: Vec<&str> = index_names.iter().map(String::as_str).collect();
-    let tables_sql = quoted(&table_names);
-    let indexes_sql = quoted(&index_refs);
+    let expected = (table_names.len() + indexes.len()) as i64;
+    let tables_sql = quoted(table_names);
+    let indexes_sql = if indexes.is_empty() {
+        "('','')".to_owned()
+    } else {
+        indexes.join(", ")
+    };
     let query = Query::select()
         .expr_as(
             Expr::cust(format!("({})", driver.catalog(&tables_sql, &indexes_sql))),

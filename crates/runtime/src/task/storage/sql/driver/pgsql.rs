@@ -92,7 +92,7 @@ impl Driver for Postgres {
 
     fn catalog(&self, tables: &str, indexes: &str) -> String {
         format!(
-            "SELECT COUNT(*) FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND ((c.relkind IN ('r', 'p') AND c.relname IN ({tables})) OR (c.relkind = 'i' AND c.relname IN ({indexes}) AND EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indexrelid = c.oid AND i.indisvalid AND i.indisready)))"
+            "SELECT COUNT(*) FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND ((c.relkind IN ('r', 'p') AND c.relname IN ({tables})) OR (c.relkind = 'i' AND EXISTS (SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class t ON t.oid = i.indrelid WHERE i.indexrelid = c.oid AND i.indisvalid AND i.indisready AND pg_catalog.pg_table_is_visible(t.oid) AND (t.relname, c.relname) IN ({indexes}))))"
         )
     }
 

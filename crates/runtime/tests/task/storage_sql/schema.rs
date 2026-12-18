@@ -69,6 +69,63 @@ async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
     database.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn sqlite_does_not_count_another_tables_index_or_remove_it() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let database = sea_orm::Database::connect(format!("sqlite://{}", file.path().display()))
+        .await
+        .unwrap();
+    check_index_owner(&database).await;
+    database.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
+async fn a_same_named_index_on_another_task_table_cannot_mask_a_missing_index() {
+    use crate::support::{connect, TemporaryDatabase};
+
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap();
+    let admin = connect(&url).await;
+    let temp = TemporaryDatabase::database(&admin, &url, "kxed_owner").await;
+    admin.close().await.unwrap();
+    let database = connect(&temp.url).await;
+    check_index_owner(&database).await;
+    database.close().await.unwrap();
+}
+
+async fn check_index_owner(database: &sea_orm::DatabaseConnection) {
+    let actor = SqlTaskStoreConfig::default().actor_id;
+    SqlTaskStore::migrate(database, actor).await.unwrap();
+    let mysql = database.get_database_backend() == DbBackend::MySql;
+    let drop_index = async |table: &str| {
+        let mut sql = String::from("DROP INDEX kxed_task_records_lease");
+        if mysql {
+            sql.push_str(&format!(" ON {table}"));
+        }
+        database.execute_unprepared(&sql).await
+    };
+    drop_index("kxed_task_records").await.unwrap();
+    database
+        .execute_unprepared(
+            "CREATE INDEX kxed_task_records_lease ON kxed_cron_schedules (namespace)",
+        )
+        .await
+        .unwrap();
+    let result = SqlTaskStore::migrate(database, actor).await;
+    if mysql {
+        result.unwrap();
+        drop_index("kxed_task_records").await.unwrap();
+    } else {
+        assert!(
+            matches!(result, Err(TaskStoreError::CorruptRecord)),
+            "{result:?}"
+        );
+    }
+    drop_index("kxed_cron_schedules").await.unwrap();
+    SqlTaskStore::migrate(database, actor).await.unwrap();
+    drop_index("kxed_task_records").await.unwrap();
+}
+
 const FULL_INDEX_REPLACEMENTS: [&str; 4] = [
     "DROP INDEX kxed_task_records_lease",
     "DROP INDEX kxed_task_records_retention",
