@@ -161,7 +161,7 @@ async fn list_plan(fixture: &DatabaseFixture, after: Option<CronScheduleId>) -> 
     let after = after.map_or_else(String::new, |id| format!(" AND id > '{id}'"));
     // TiDB 的聚簇主键能保持 id 顺序，优化器会改走它逐行过滤，存储在 TiDB 上给这条查询带同一个索引提示。
     let hint = if tidb(fixture).await {
-        "/*+ USE_INDEX(kxed_cron_schedules, kxed_cron_declared) */ "
+        "/*+ USE_INDEX(kxed_cron_schedules, kxed_cron_schedules_declared) */ "
     } else {
         ""
     };
@@ -186,7 +186,7 @@ async fn list_plan(fixture: &DatabaseFixture, after: Option<CronScheduleId>) -> 
     lines.join("\n")
 }
 
-/// MySQL 与 TiDB 上按声明列举的首页与翻页均走 `kxed_cron_declared`；PostgreSQL 在大表规模下的索引选择由万级计划用例核验。
+/// MySQL 与 TiDB 上按声明列举的首页与翻页均走 `kxed_cron_schedules_declared`；PostgreSQL 在大表规模下的索引选择由万级计划用例核验。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL for MySQL or TiDB"]
 async fn mysql_list_cron_reads_through_the_declared_index() {
@@ -200,12 +200,12 @@ async fn mysql_list_cron_reads_through_the_declared_index() {
     assert_eq!(every_plan(&host.service).await, ids);
     for after in [None, Some(ids[MAX_CRON_SCHEDULE_PAGE - 1])] {
         let plan = list_plan(&fixture, after).await;
-        assert!(plan.contains("kxed_cron_declared"), "{plan}");
+        assert!(plan.contains("kxed_cron_schedules_declared"), "{plan}");
     }
     host.service.shutdown().await.unwrap();
 }
 
-/// 一万个运行期命名计划下，启动对账与按声明列举均翻完全部页、仅取消未声明的 App 计划，并在 `storage_startup_timeout` 内经 `kxed_cron_declared` 完成。
+/// 一万个运行期命名计划下，启动对账与按声明列举均翻完全部页、仅取消未声明的 App 计划，并在 `storage_startup_timeout` 内经 `kxed_cron_schedules_declared` 完成。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL"]
 async fn postgres_ten_thousand_named_plans_reconcile_and_list_within_the_startup_timeout() {
@@ -238,7 +238,7 @@ async fn postgres_ten_thousand_named_plans_reconcile_and_list_within_the_startup
     assert_eq!(listed, ids);
     for after in [None, Some(ids[ids.len() / 2])] {
         let plan = list_plan(&fixture, after).await;
-        assert!(plan.contains("kxed_cron_declared"), "{plan}");
+        assert!(plan.contains("kxed_cron_schedules_declared"), "{plan}");
     }
     scheduler.service.shutdown().await.unwrap();
 }

@@ -64,7 +64,7 @@ const SWITCHES: &[&str] = &[
 ];
 /// 同样以 `kxed_` 开头的表名与索引名，不是指标。
 const SCHEMA_NAMES: &[&str] = &[
-    "kxed_cron_declared",
+    "kxed_cron_schedules_declared",
     "kxed_notifications_created",
     "kxed_notify_dead_letter_failed",
 ];

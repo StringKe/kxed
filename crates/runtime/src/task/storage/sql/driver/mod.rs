@@ -128,7 +128,7 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
     fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let statements = indexes
             .iter()
-            .map(|index| create_index(table, index))
+            .map(|index| create_index(table, index, false))
             .collect();
         (String::new(), statements)
     }
@@ -182,14 +182,19 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>>;
 }
 
-pub(in crate::task::storage::sql) fn create_index(table: &str, index: &Index) -> String {
+pub(in crate::task::storage::sql) fn create_index(
+    table: &str,
+    index: &Index,
+    concurrent: bool,
+) -> String {
+    let concurrently = if concurrent { "CONCURRENTLY " } else { "" };
     let unique = if index.unique { "UNIQUE " } else { "" };
     let only = index
         .only
         .map(|predicate| format!(" WHERE {predicate}"))
         .unwrap_or_default();
     format!(
-        "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
+        "CREATE {unique}INDEX {concurrently}IF NOT EXISTS {} ON {table} ({}){only}",
         index.name, index.columns
     )
 }

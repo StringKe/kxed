@@ -30,19 +30,10 @@ async fn objects_complete(
     tables: &TaskTables,
 ) -> Result<bool, TaskStoreError> {
     let table_names = tables.audited_tables();
-    let mut index_names = vec![
-        tables.records_idempotency_index(),
-        tables.records_due_index(),
-        tables.records_retention_index(),
-        tables.records_lease_index(),
-        tables.records_dead_index(),
-        tables.cron_due_index(),
-        tables.cron_expiry_index(),
-        tables.cron_declared_index(),
-    ];
-    if driver.partial_indexes() {
-        index_names.push(tables.records_other_format_index());
-    }
+    let index_names: Vec<_> = super::indexes(tables)
+        .filter(|(_, index)| super::builds(driver, index))
+        .map(|(_, index)| index.name)
+        .collect();
     let expected = (table_names.len() + index_names.len()) as i64;
     let index_refs: Vec<&str> = index_names.iter().map(String::as_str).collect();
     let tables_sql = quoted(&table_names);

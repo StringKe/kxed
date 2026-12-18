@@ -140,7 +140,7 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 | Active 或 Exhausted(inc) | `cancel_cron(inc)` | 无 | 转 Cancelled(inc)，返回 `true` |
 | 待认领或命名计划(inc, c) | `replace_cron(inc, c)` | 代次与游标未变 | 原子换新代次与模板（7 段认领或仅改策略沿用 `c`，否则从当前起算；高代次记录不被覆盖） |
 
-`list_cron` 按 `kxed_cron_declared` 索引分页（PostgreSQL 若非 HOT 更新膨胀可执行 `REINDEX INDEX CONCURRENTLY kxed_cron_declared;`）；`cron_catalog` 跨声明列出全部活跃计划（含已删声明）。
+`list_cron` 按声明分页。默认表的分页索引为 `kxed_cron_schedules_declared`。PostgreSQL 上非 HOT 更新造成索引膨胀时，可执行 `REINDEX INDEX CONCURRENTLY kxed_cron_schedules_declared;`。使用自定义表名时，先核对数据库中的实际索引名。`cron_catalog` 跨声明列出全部活跃计划，包含已删除声明的计划。
 
 ## 连接与 schema
 

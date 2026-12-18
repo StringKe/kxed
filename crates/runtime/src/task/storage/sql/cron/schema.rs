@@ -4,6 +4,17 @@ use crate::task::storage::sql::TaskTables;
 use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::ConnectionTrait;
 
+pub(in crate::task::storage::sql) fn indexes(tables: &TaskTables) -> [Index; 3] {
+    [
+        Index::new(tables.cron_due_index(), "namespace, state, next_due, id"),
+        Index::new(tables.cron_expiry_index(), "namespace, state, expires, id"),
+        Index::new(
+            tables.cron_declared_index(),
+            "namespace, kind, name, version, state, id",
+        ),
+    ]
+}
+
 pub(in crate::task::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
@@ -16,17 +27,7 @@ pub(in crate::task::storage::sql) async fn migrate(
     let audit = audit_column_definitions(dialect.audit, kind);
     let schedules = tables.cron_schedules.as_str();
     let occurrences = tables.cron_occurrences.as_str();
-    let (indexes, statements) = driver.indexes(
-        schedules,
-        &[
-            Index::new(tables.cron_due_index(), "namespace, state, next_due, id"),
-            Index::new(tables.cron_expiry_index(), "namespace, state, expires, id"),
-            Index::new(
-                tables.cron_declared_index(),
-                "namespace, kind, name, version, state, id",
-            ),
-        ],
-    );
+    let (indexes, statements) = driver.indexes(schedules, &indexes(tables));
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS {schedules} (

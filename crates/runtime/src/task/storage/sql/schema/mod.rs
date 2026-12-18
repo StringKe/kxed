@@ -4,6 +4,10 @@ use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
 mod catalog;
+#[cfg(feature = "task-postgres")]
+mod concurrent;
+#[cfg(feature = "task-mysql")]
+mod mysql;
 #[cfg(all(test, feature = "task-sqlite"))]
 mod tests;
 
@@ -22,6 +26,58 @@ pub(super) const OTHER_FORMAT: &str = "format_version <> 1";
 /// 字面量须与死信状态码相同；死信查询带上这条字面谓词才能使用死信索引。
 pub(super) const DEAD: &str = "state = 11";
 
+fn record_indexes(tables: &TaskTables) -> [Index; 6] {
+    // 部分索引避免无幂等键接纳额外写入幂等与保留 B-tree；主键以 id 为首列，防止新命名空间统计信息过期时领取退化为全命名空间扫描。
+    [
+        Index {
+            unique: true,
+            only: Some("idempotency IS NOT NULL"),
+            ..Index::new(tables.records_idempotency_index(), "namespace, idempotency")
+        },
+        Index {
+            only: Some(PENDING),
+            ..Index::new(
+                tables.records_due_index(),
+                "namespace, state, priority, due_unix_ms, id",
+            )
+        },
+        Index {
+            only: Some(RETAINED),
+            ..Index::new(tables.records_retention_index(), "namespace, expires, id")
+        },
+        Index {
+            only: Some(LEASED),
+            ..Index::new(
+                tables.records_lease_index(),
+                "namespace, state, lease_until, id",
+            )
+        },
+        Index {
+            only: Some(OTHER_FORMAT),
+            partial_only: true,
+            ..Index::new(tables.records_other_format_index(), "namespace")
+        },
+        Index {
+            only: Some(DEAD),
+            ..Index::new(
+                tables.records_dead_index(),
+                "namespace, state, dead_unix_ms, id",
+            )
+        },
+    ]
+}
+
+fn indexes(tables: &TaskTables) -> impl Iterator<Item = (&str, Index)> {
+    record_indexes(tables)
+        .into_iter()
+        .map(|index| (tables.records.as_str(), index))
+        .chain(
+            super::cron::schema::indexes(tables)
+                .into_iter()
+                .map(|index| (tables.cron_schedules.as_str(), index)),
+        )
+}
+
 fn builds(driver: &dyn Driver, index: &Index) -> bool {
     !index.partial_only || driver.partial_indexes()
 }
@@ -35,6 +91,13 @@ pub(super) async fn initialize(
 ) -> Result<(), TaskStoreError> {
     if catalog::is_complete(database, driver, kind, tables).await? {
         return Ok(());
+    }
+    #[cfg(feature = "task-postgres")]
+    if matches!(
+        database.inner,
+        sea_orm::DatabaseConnectionType::SqlxPostgresPoolConnection(_)
+    ) {
+        concurrent::add(database, tables).await?;
     }
     let lock = driver.migration_lock();
     let unbounded = driver.unbounded_ddl();
@@ -85,10 +148,16 @@ async fn migrate_all(
     super::cron::schema::migrate(database, driver, kind, tables).await?;
     super::graph::schema::migrate(database, driver, kind, tables).await?;
     if catalog::is_complete(database, driver, kind, tables).await? {
-        Ok(())
-    } else {
-        Err(TaskStoreError::CorruptRecord)
+        return Ok(());
     }
+    #[cfg(feature = "task-mysql")]
+    if database.get_database_backend() == sea_orm::DbBackend::MySql {
+        mysql::add(database, driver, tables).await?;
+        if catalog::is_complete(database, driver, kind, tables).await? {
+            return Ok(());
+        }
+    }
+    Err(TaskStoreError::CorruptRecord)
 }
 
 async fn migrate(
@@ -103,47 +172,10 @@ async fn migrate(
     let audit = audit_column_definitions(dialect.audit, kind);
     let trace = catalog::trace_type(dialect.audit);
     let records = tables.records.as_str();
-    // 部分索引避免无幂等键接纳额外写入幂等与保留 B-tree；主键以 id 为首列，防止新命名空间统计信息过期时领取退化为全命名空间扫描。
-    let indexes: Vec<Index> = [
-        Index {
-            unique: true,
-            only: Some("idempotency IS NOT NULL"),
-            ..Index::new(tables.records_idempotency_index(), "namespace, idempotency")
-        },
-        Index {
-            only: Some(PENDING),
-            ..Index::new(
-                tables.records_due_index(),
-                "namespace, state, priority, due_unix_ms, id",
-            )
-        },
-        Index {
-            only: Some(RETAINED),
-            ..Index::new(tables.records_retention_index(), "namespace, expires, id")
-        },
-        Index {
-            only: Some(LEASED),
-            ..Index::new(
-                tables.records_lease_index(),
-                "namespace, state, lease_until, id",
-            )
-        },
-        Index {
-            only: Some(OTHER_FORMAT),
-            partial_only: true,
-            ..Index::new(tables.records_other_format_index(), "namespace")
-        },
-        Index {
-            only: Some(DEAD),
-            ..Index::new(
-                tables.records_dead_index(),
-                "namespace, state, dead_unix_ms, id",
-            )
-        },
-    ]
-    .into_iter()
-    .filter(|index| builds(driver, index))
-    .collect();
+    let indexes: Vec<_> = record_indexes(tables)
+        .into_iter()
+        .filter(|index| builds(driver, index))
+        .collect();
     let (indexes, statements) = driver.indexes(records, &indexes);
     let statement = format!(
         "CREATE TABLE IF NOT EXISTS {records} (

@@ -1,5 +1,5 @@
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_runtime::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStoreError};
+use kxed_runtime::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 
@@ -40,7 +40,7 @@ async fn scalar(database: &sea_orm::DatabaseConnection, query: &str) -> i64 {
 }
 
 async fn format_index_valid(database: &sea_orm::DatabaseConnection) -> bool {
-    scalar(database, "SELECT COUNT(*) AS value FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_other_format' AND i.indisvalid AND i.indisready").await == 1
+    scalar(database, "SELECT COUNT(*) AS value FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_records_other_format' AND i.indisvalid AND i.indisready").await == 1
 }
 
 async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
@@ -55,7 +55,7 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
         .unwrap();
     let database = sea_orm::Database::connect(&url).await.unwrap();
     database
-        .execute_unprepared("DROP INDEX IF EXISTS kxed_task_other_format")
+        .execute_unprepared("DROP INDEX kxed_task_records_other_format")
         .await
         .unwrap();
     let writer = database.begin().await.unwrap();
@@ -134,7 +134,7 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
         .unwrap();
     let database = sea_orm::Database::connect(&url).await.unwrap();
     database
-        .execute_unprepared("DROP INDEX IF EXISTS kxed_task_other_format")
+        .execute_unprepared("DROP INDEX kxed_task_records_other_format")
         .await
         .unwrap();
     let writer = database.begin().await.unwrap();
@@ -145,13 +145,13 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
     let operator = sea_orm::Database::connect(&url).await.unwrap();
     let manual = tokio::spawn(async move {
         let built = operator
-            .execute_unprepared("CREATE INDEX CONCURRENTLY IF NOT EXISTS kxed_task_other_format ON kxed_task_records (namespace) WHERE format_version <> 1")
+            .execute_unprepared("CREATE INDEX CONCURRENTLY kxed_task_records_other_format ON kxed_task_records (namespace) WHERE format_version <> 1")
             .await
             .map(drop);
         operator.close().await.unwrap();
         built
     });
-    let index = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_other_format'";
+    let index = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_records_other_format'";
     let started = tokio::time::timeout(EVENT_LIMIT, async {
         while scalar(&database, &format!("SELECT COUNT(*) AS value {index}")).await == 0 {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -170,13 +170,46 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
         SqlTaskStore::connect(&truncated).await,
         Err(TaskStoreError::Unavailable)
     ));
-    let queued_drop = "SELECT COUNT(*) AS value FROM pg_catalog.pg_stat_activity WHERE pid <> pg_catalog.pg_backend_pid() AND state = 'active' AND query LIKE 'DROP INDEX CONCURRENTLY%kxed_task_other_format%'";
+    let queued_drop = "SELECT COUNT(*) AS value FROM pg_catalog.pg_stat_activity WHERE pid <> pg_catalog.pg_backend_pid() AND state = 'active' AND query LIKE 'DROP INDEX CONCURRENTLY%kxed_task_records_other_format%'";
     assert_eq!(scalar(&database, queued_drop).await, 0);
     writer.rollback().await.unwrap();
     manual.await.unwrap().unwrap();
     assert!(format_index_valid(&database).await);
     assert_eq!(scalar(&database, &oid).await, manual_index);
     let store = SqlTaskStore::connect(&config).await.unwrap();
+    store.close().await.unwrap();
+    database.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
+async fn a_failed_concurrent_index_build_is_replaced_without_losing_tasks() {
+    let url = postgres_url("invalid").await;
+    let config = SqlTaskStoreConfig::default().with_url(url.clone());
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    let first = store.admit(super::support::admission()).await.unwrap();
+    let second = store.admit(super::support::admission()).await.unwrap();
+    store.close().await.unwrap();
+    let database = sea_orm::Database::connect(&url).await.unwrap();
+    database
+        .execute_unprepared("DROP INDEX kxed_task_records_other_format")
+        .await
+        .unwrap();
+    let failed = database.execute_unprepared(
+        "CREATE UNIQUE INDEX CONCURRENTLY kxed_task_records_other_format ON kxed_task_records (namespace)"
+    ).await;
+    assert!(failed.is_err());
+    assert_eq!(scalar(&database,
+        "SELECT COUNT(*) AS value FROM pg_index WHERE indexrelid = 'kxed_task_records_other_format'::regclass AND NOT indisvalid"
+    ).await, 1);
+    let store = SqlTaskStore::connect(&config).await.unwrap();
+    assert!(format_index_valid(&database).await);
+    assert_eq!(scalar(&database,
+        "SELECT COUNT(*) AS value FROM pg_index WHERE indexrelid = 'kxed_task_records_other_format'::regclass AND NOT indisunique AND indpred IS NOT NULL"
+    ).await, 1);
+    for id in [first, second] {
+        assert!(store.get(id).await.unwrap().is_some());
+    }
     store.close().await.unwrap();
     database.close().await.unwrap();
 }

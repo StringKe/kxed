@@ -4,6 +4,62 @@ use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::time::Duration;
 
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
+async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
+    use crate::support::{connect, TemporaryDatabase};
+
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap();
+    let admin = connect(&url).await;
+    let temp = TemporaryDatabase::database(&admin, &url, "kxed_repair").await;
+    admin.close().await.unwrap();
+    let database = connect(&temp.url).await;
+    let backend = database.get_database_backend();
+    for prefix in ["kxed", "tenant_b"] {
+        let config = SqlTaskStoreConfig::default()
+            .with_url(temp.url.clone())
+            .with_table_prefix(prefix)
+            .unwrap();
+        SqlTaskStore::connect(&config)
+            .await
+            .unwrap()
+            .close()
+            .await
+            .unwrap();
+        for (table, suffix) in [("task_records", "lease"), ("cron_schedules", "declared")] {
+            let table = format!("{prefix}_{table}");
+            let name = format!("{table}_{suffix}");
+            let (drop_index, lookup) = match backend {
+                DbBackend::Postgres => (
+                    format!("DROP INDEX {name}"),
+                    format!("SELECT 1 FROM pg_indexes WHERE tablename = '{table}' AND indexname = '{name}'"),
+                ),
+                DbBackend::MySql => (
+                    format!("DROP INDEX {name} ON {table}"),
+                    format!("SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = '{table}' AND index_name = '{name}'"),
+                ),
+                _ => panic!("requires a SQL server"),
+            };
+            database.execute_unprepared(&drop_index).await.unwrap();
+            let probe = || database.query_one_raw(Statement::from_string(backend, lookup.clone()));
+            assert!(probe().await.unwrap().is_none(), "{name}");
+            let (a, b) = tokio::join!(
+                SqlTaskStore::connect(&config),
+                SqlTaskStore::connect(&config)
+            );
+            for result in [a, b] {
+                result
+                    .unwrap_or_else(|err| panic!("{name}: {err:?}"))
+                    .close()
+                    .await
+                    .unwrap();
+            }
+            assert!(probe().await.unwrap().is_some(), "{name}");
+        }
+    }
+    database.close().await.unwrap();
+}
+
 const FULL_INDEX_REPLACEMENTS: [&str; 4] = [
     "DROP INDEX kxed_task_records_lease",
     "DROP INDEX kxed_task_records_retention",
@@ -41,7 +97,7 @@ async fn plan(database: &sea_orm::DatabaseConnection, query: &str) -> String {
         .join("\n")
 }
 
-/// 部分索引 `kxed_task_other_format` 仅收录 `format_version <> 1` 的行供启动格式扫描使用，正常领取不命中该索引；缺失索引在连接时自动补建。
+/// 部分索引 `kxed_task_records_other_format` 仅收录 `format_version <> 1` 的行供启动格式扫描使用，正常领取不命中该索引；缺失索引在连接时自动补建。
 #[tokio::test]
 async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_indexes_gain_them() {
     let directory = tempfile::tempdir().unwrap();
