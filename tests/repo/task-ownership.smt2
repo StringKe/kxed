@@ -1,0 +1,85 @@
+; 固定命名空间，任务 ID 对应唯一一行。owner = -1 代表 SQL NULL。
+(set-logic ALL)
+(declare-datatypes () ((Lease (lease (instance Int) (owner Int) (generation Int)))))
+(declare-datatypes () ((Row (row (token Lease) (state Int) (until Int) (known Bool)))))
+(declare-const r Row)
+(declare-const a Lease)
+(declare-const b Lease)
+(declare-const t Int)
+(declare-const u Int)
+(assert (and (>= (owner a) 0) (>= (owner b) 0) (<= 0 t) (<= t u)))
+(define-fun accepts ((x Row) (q Lease) (now Int)) Bool
+  (and (known x) (<= 0 (state x)) (< (state x) 6)
+       (= (owner (token x)) (owner q))
+       (= (instance (token x)) (instance q))
+       (= (generation (token x)) (generation q))
+       (> (until x) now)))
+(define-fun release ((x Row) (q Lease) (now Int)) Row
+  (ite (accepts x q now)
+       (row (lease (instance q) (- 1) (generation q)) (ite (= (state x) 0) 0 1) 0 (known x))
+       x))
+
+; 同一任务没有中途重领。第一条成功后，不论第二条携带什么令牌都不能交还。
+(push)
+(assert (and (accepts r a t) (accepts (release r a t) b u)))
+(check-sat)
+(pop)
+
+; 未知格式、终态、过期或令牌任一分量不同都不能写入。
+(push)
+(assert (or (not (known r)) (< (state r) 0) (>= (state r) 6) (<= (until r) t)
+            (distinct (token r) a)))
+(assert (or (accepts r a t) (distinct (release r a t) r)))
+(check-sat)
+(pop)
+
+; 允许同一进程重领任务或删除后复用 ID。前者必须递增代次，后者必须更换实例号。
+(push)
+(assert (and (= (token r) b) (= (owner a) (owner b))
+             (or (distinct (instance a) (instance b)) (< (generation a) (generation b)))))
+(assert (accepts r a u))
+(check-sat)
+(pop)
+
+; 不同任务各自的检查时刻固定，只改变两条更新的次序。
+(push)
+(declare-const rows (Array Int Row))
+(declare-const i Int)
+(declare-const j Int)
+(assert (distinct i j))
+(define-fun step ((xs (Array Int Row)) (id Int) (q Lease) (now Int)) (Array Int Row)
+  (store xs id (release (select xs id) q now)))
+(assert (or (distinct (step (step rows i a t) j b u) (step (step rows j b u) i a t))
+            (distinct (accepts (select (step rows i a t) j) b u) (accepts (select rows j) b u))))
+(check-sat)
+(pop)
+
+; 幂等键无过期残留，或残留已清除。0 表示没有有效记录，-1 表示内容冲突。
+; 快照可以任意过时。锁定复核若命中，有效记录保持到本次决策结束。
+(declare-const snapshot Int)
+(declare-const atProbe Int)
+(declare-const atInsert Int)
+(declare-const candidate Int)
+(declare-const same Bool)
+(assert (and (>= snapshot 0) (>= atProbe 0) (>= atInsert 0) (> candidate 0)
+             (distinct candidate atInsert) (distinct candidate snapshot)))
+(define-fun checked () Int (ite (> snapshot 0) atProbe 0))
+(assert (=> (and (> snapshot 0) (> atProbe 0)) (= atInsert atProbe)))
+(define-fun answer ((id Int)) Int (ite same id (- 1)))
+(define-fun result () Int
+  (ite (> checked 0) (answer checked)
+       (ite (= atInsert 0) candidate (answer atInsert))))
+
+; 旧键被接管或已消失。不得返回失效的 ID，也不能把新任务错报为内容冲突。
+(push)
+(assert (and (> snapshot 0) (distinct snapshot atInsert)))
+(assert (distinct result (ite (= atInsert 0) candidate (ite same atInsert (- 1)))))
+(check-sat)
+(pop)
+
+; 原快照未命中，插入前竞争者提交。相同内容取回其 ID，不同内容拒绝。
+(push)
+(assert (and (= snapshot 0) (> atInsert 0)))
+(assert (or (and same (distinct result atInsert)) (and (not same) (distinct result (- 1)))))
+(check-sat)
+(pop)
