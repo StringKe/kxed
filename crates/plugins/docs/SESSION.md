@@ -229,7 +229,7 @@ Cookie 后端适合小型表单回显和短期状态。并发响应中最后写�
 
 `Session` 提取器的方法返回 `#[non_exhaustive]` 的 `SessionError`，用 `?` 转为 `AppErr` 时映射如下：存储后端故障返 503 `session_unavailable`；记录超限（`SessionError::RecordTooLarge`，`kind = record_too_large`）返 500 `session_record_too_large`；后端不支持的操作（`SessionError::Unsupported`，`kind = unsupported`）返 500 `session_unsupported`；其余编解码错误返 500 `session_invalid`。
 
-- 服务端后端以 Cookie ID 的 SHA-256 摘要作为 `SessionKey`。SQL 与 Redis 不存原始 Cookie ID。`save` 只更新现有且未过期的记录，登出后到达的并发保存无法重新创建已删除的会话。SQL 后端在新建前还会清理至多 64 条过期记录。
+- 服务端后端以 Cookie ID 的 SHA-256 摘要作为 `SessionKey`。SQL 与 Redis 不存原始 Cookie ID。`save` 只更新现有且未过期的记录，登出后到达的并发保存无法重新创建已删除的会话。SQL 记录一到期就无法读取。每个 `SqlSessionStore` 与它的克隆共享创建计数，每 32 次 `create` 调用在写入前清理一次，会话表和租约表各清理至多 64 行。
 - **超限自愈与安全轮换**：写入超过 `session.max_record_bytes` 返 500 且不下发 Cookie；读取遇到超限或损坏 JSON 时自动删除脏记录并换发新会话，避免浏览器卡死在持续报错状态。底层提供 `cycle_id_keep_old` 供认证层先建新会话、迁移成功后再删旧会话，以及只读句柄 `ctx.session_reader()?` 供 WebSocket 长连接按摘要复查会话存活性。
 
 ### 多实例集群与运维命令

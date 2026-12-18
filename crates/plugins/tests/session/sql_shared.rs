@@ -43,9 +43,13 @@ fn fresh() -> SessionKey {
 }
 
 async fn exists(database: &DatabaseConnection, id: impl ToString) -> bool {
+    exists_in(database, "kxed_session_records", id).await
+}
+
+async fn exists_in(database: &DatabaseConnection, table: &str, id: impl ToString) -> bool {
     let query = Query::select()
         .column("id")
-        .from("kxed_session_records")
+        .from(table.to_owned())
         .and_where(Expr::col("id").eq(id.to_string()))
         .to_owned();
     database.query_one(&query).await.unwrap().is_some()
@@ -89,17 +93,56 @@ async fn shared_database_session_contract() {
     assert_eq!(one.load(id, 1024).await.unwrap(), LoadedRecord::Missing);
     assert!(!exists(&first, id).await);
 
-    let expired = fresh();
+    let writer = SqlSessionStore::new(second.clone())
+        .await
+        .unwrap()
+        .with_table_prefix(format!("sweep_{:x}", Id::default().0))
+        .unwrap();
+    writer.migrate_tables().await.unwrap();
+    let reader = one.with_tables(writer.tables().clone()).unwrap();
+    let alternate = writer.clone().with_namespace("other");
+    let observer = reader.clone().with_namespace("other");
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
-    assert!(one.create(expired, &record(b"old", past)).await.unwrap());
-    assert_eq!(
-        two.load(expired, 1024).await.unwrap(),
-        LoadedRecord::Missing
-    );
-    let created = fresh();
-    assert!(two.create(created, &record(b"new", later)).await.unwrap());
-    assert!(!exists(&first, expired).await);
-    one.delete(created).await.unwrap();
+    for trigger in [1, 7, 31] {
+        let expired = fresh();
+        let live = fresh();
+        for attempt in 1..=32 {
+            if attempt == trigger {
+                assert!(reader.create(expired, &record(b"old", past)).await.unwrap());
+                assert_eq!(
+                    writer.load(expired, 1024).await.unwrap(),
+                    LoadedRecord::Missing
+                );
+            }
+            let key = if attempt == 1 { live } else { fresh() };
+            let store = if attempt % 2 == 0 {
+                &writer
+            } else {
+                &alternate
+            };
+            assert!(store.create(key, &record(b"new", later)).await.unwrap());
+            if attempt >= trigger {
+                assert_eq!(
+                    exists_in(&first, &writer.tables().records, expired).await,
+                    attempt < 32
+                );
+            }
+        }
+        assert_eq!(
+            observer.load(live, 1024).await.unwrap(),
+            LoadedRecord::Encoded(b"new".to_vec())
+        );
+        assert_eq!(
+            reader.load(live, 1024).await.unwrap(),
+            LoadedRecord::Missing
+        );
+    }
+    for table in [&writer.tables().leases, &writer.tables().records] {
+        first
+            .execute_unprepared(&format!("DROP TABLE {table}"))
+            .await
+            .unwrap();
+    }
     first.close().await.unwrap();
     second.close().await.unwrap();
 }
