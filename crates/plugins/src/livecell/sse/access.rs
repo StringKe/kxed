@@ -2,7 +2,6 @@
 
 use super::writer::SseWriter;
 use axum::http::StatusCode;
-use kxed_core::auth::IdentityRevalidation;
 use kxed_core::stream_guard::Credential;
 use kxed_core::{AppCtx, AppErr, Identity};
 use kxed_livecell::Viewer;
@@ -22,11 +21,7 @@ pub(crate) struct SseAccess(Option<Credential>);
 
 impl SseAccess {
     pub(crate) fn new(ctx: &AppCtx, viewer: &Viewer) -> Self {
-        let revalidation = ctx.state::<IdentityRevalidation>();
-        Self(
-            identity_for(ctx, viewer)
-                .map(|who| Credential::with_revalidation(who, revalidation.clone())),
-        )
+        Self(identity_for(ctx, viewer).map(|who| Credential::for_identity(ctx, who)))
     }
 
     /// 握手与周期复查：不走活动续期，直接检查凭据是否被吊销或过期。

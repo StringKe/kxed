@@ -145,6 +145,16 @@ where
             None => (None, false, false),
         };
         let initial_id = initial.as_ref().map(|payload| payload.id);
+        #[cfg(feature = "auth-session")]
+        if let (Some(context), Some(payload)) = (
+            request.extensions().get::<kxed_core::RequestContext>(),
+            initial.as_ref(),
+        ) {
+            context.attach(Arc::new(crate::session::VerifiedCookie {
+                key: crate::session::SessionKey::of(&payload.id).to_string(),
+                expires_at: payload.exp,
+            }));
+        }
         let slot = RequestSlot::new(
             spec.clone(),
             Arc::clone(&self.template.cipher),

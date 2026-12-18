@@ -187,6 +187,8 @@ backend = "cookie"
 
 Cookie 后端适合小型表单回显和短期状态。并发响应中最后写入浏览器的 Cookie 生效。服务端无法逐条撤销已经签发的 Cookie。仅切换当前密钥但保留旧密钥，旧 Cookie 仍可解密。需要即时撤销、集中统计或会话锁时，选择服务端后端。
 
+配合 `AuthPlugin` 时，退出登录会撤销服务端的认证记录。长连接在握手时保留已验证的会话 ID 摘要和 Cookie 到期时间，复查时核对认证记录、账号状态和会话绑定。原 Cookie 到期、会话 ID 轮换或对应身份退出后，旧连接需重新认证。同一个 Cookie 登录多个守卫时，轮换 ID 会把仍有效的登录一并迁到新 ID。
+
 `session_block` 依赖后端租约。Cookie 后端不支持该操作，运行时会得到 `SessionError::Unsupported`，映射为 500 `session_unsupported`。可对照[Cookie 后端操作测试](../src/session/tests/cookie_backend_ops.rs)。
 
 ## Config

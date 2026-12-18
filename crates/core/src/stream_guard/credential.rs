@@ -31,7 +31,8 @@ impl Credential {
 
     /// 身份不在 ctx 的请求上下文里时使用：Tauri 本机执行的身份由 `IdentityResolution` 取得，嵌入进程的 ctx 没有请求。
     pub fn for_identity(ctx: &AppCtx, identity: Arc<Identity>) -> Self {
-        Self::with_revalidation(identity, ctx.state::<IdentityRevalidation>())
+        let check = IdentityRevalidation::for_context(ctx, &identity);
+        Self::with_revalidation(identity, check)
     }
 
     /// 宿主只持有连接（`Ws`）时使用，复查入口取自同一份 AppState。

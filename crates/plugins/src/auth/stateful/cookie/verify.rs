@@ -79,7 +79,34 @@ impl AuthSessions {
         Ok(Some(record))
     }
 
-    /// 长连接复查无请求 Cookie 原值，按认证记录保存的 `SessionKey` 摘要回读会话存储核对指向一致。
+    /// 加密 Cookie 后端没有服务端会话行，复查握手绑定、凭据期限和最新的认证记录。
+    pub(crate) async fn recheck_cookie(
+        &self,
+        identity: &Identity,
+        cookie: &crate::session::VerifiedCookie,
+        touch: bool,
+    ) -> Result<bool, AuthError> {
+        let Some(id) = identity.auth_session() else {
+            return Ok(false);
+        };
+        let bound = |record: &StoredAuthSession| {
+            record.info.kind == AuthKind::Session
+                && record.cookie_id.as_deref() == Some(cookie.key.as_str())
+                && cookie.expires_at > time::OffsetDateTime::now_utc().unix_timestamp()
+        };
+        let Some(record) = self.load_record(id).await? else {
+            return Ok(false);
+        };
+        if !bound(&record) || !self.is_owned_and_valid(&record).await? {
+            return Ok(false);
+        }
+        let Some(record) = self.reread(record, touch).await? else {
+            return Ok(false);
+        };
+        Ok(bound(&record) && record.identity()? == *identity)
+    }
+
+    /// 服务端后端按认证记录保存的 `SessionKey` 摘要回读会话存储核对指向一致。
     pub(in crate::auth::stateful) async fn is_cookie_valid(
         &self,
         record: &StoredAuthSession,

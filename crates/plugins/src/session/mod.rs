@@ -53,8 +53,11 @@ pub use lock::{session_block, SessionBlock, SessionBlockService};
 pub use metrics::{SessionBackendOperation, SessionMetrics};
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use store::backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};
+#[cfg(feature = "auth-session")]
+pub(crate) use store::cookie::VerifiedCookie;
 pub use store::memory::MemorySessionStore;
 pub use store::reader::SessionReader;
+
 pub use store::SessionRecords;
 pub use tables::SessionTables;
 pub use topology::{SessionStoreLocality, SessionStoreScope};

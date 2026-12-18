@@ -24,6 +24,12 @@ use tower_sessions::{Expiry, SessionStore};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CookieSessionStore;
 
+#[cfg(feature = "auth-session")]
+pub(crate) struct VerifiedCookie {
+    pub(crate) key: String,
+    pub(crate) expires_at: i64,
+}
+
 impl SessionBackend for CookieSessionStore {
     async fn create(
         &self,
@@ -284,7 +290,10 @@ impl SessionStore for CookieSlotStore {
             .cloned())
     }
 
-    async fn delete(&self, _session_id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
+        if crate::session::layer::rotation::defer_delete(session_id) {
+            return Ok(());
+        }
         let mut state = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.loaded = None;
         state.sealed_token = None;

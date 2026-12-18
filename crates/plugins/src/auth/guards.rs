@@ -280,7 +280,9 @@ impl AuthGuards {
     ) -> IdentityRevalidation {
         let guards = guards.clone();
         let cookie_fallback = cookie_fallback.clone();
-        IdentityRevalidation::new(move |identity, initiator| {
+        #[cfg(feature = "auth-session")]
+        let cookie_guards = guards.clone();
+        let check = IdentityRevalidation::new(move |identity, initiator| {
             let guards = guards.clone();
             let cookie_fallback = cookie_fallback.clone();
             async move {
@@ -296,6 +298,29 @@ impl AuthGuards {
                     Initiator::Server => sessions.revalidate_for_server(&identity).await,
                 }
             }
-        })
+        });
+        #[cfg(feature = "auth-session")]
+        let check = check.with_request_binding(move |request, identity| {
+            let cookie = request.attachment::<crate::session::VerifiedCookie>()?;
+            let guard = identity.guard().as_str();
+            if !identity.is_cookie_session()
+                || identity.auth_session().is_none()
+                || request.identities()?.get(guard)?.as_ref() != identity
+            {
+                return None;
+            }
+            let sessions = cookie_guards.get(guard)?.clone();
+            Some(IdentityRevalidation::new(move |identity, initiator| {
+                let sessions = sessions.clone();
+                let cookie = cookie.clone();
+                async move {
+                    sessions
+                        .recheck_cookie(&identity, &cookie, initiator == Initiator::Client)
+                        .await
+                        .ok()
+                }
+            }))
+        });
+        check
     }
 }

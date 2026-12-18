@@ -69,7 +69,7 @@ impl AppCtx {
             return Ok(identity);
         }
         if identity.auth_session().is_some() {
-            let Some(revalidation) = self.state::<IdentityRevalidation>() else {
+            let Some(revalidation) = IdentityRevalidation::for_context(self, &identity) else {
                 return Err(AppErr::authentication_unavailable());
             };
             match revalidation

@@ -9,7 +9,7 @@
 | 方式 | 客户端凭据 | 服务端校验依据 | 登出与撤销语义 |
 | --- | --- | --- | --- |
 | token | `Authorization: Bearer kxt2_<guard>_...` | 每次查询该 guard 的 AuthStore，核对 SHA-256 摘要并调用 validator | 软删除认证记录，后续请求立即拒绝 |
-| session | HttpOnly Cookie | SessionStore 中的认证记录 ID、AuthStore 记录与 validator | 先撤销认证记录，再清理 Cookie 会话 |
+| session | HttpOnly Cookie | 服务端会话或[加密 Cookie](SESSION.md#cookie-会话后端sessionbackend--cookie) 中的认证记录 ID、AuthStore 记录与 validator | 先撤销认证记录，再清理 Cookie 会话 |
 | JWT | `Authorization: Bearer ...` | 启动期编译的签名密钥、`iss`、`aud`、`exp` 与声明规则 | 无服务端黑名单，依赖自然到期或发行方轮换 |
 
 有状态登录必须提供 `AuthSessionValidator`。核对账户是否启用、租户成员关系和安全戳。校验期间记录可能被撤销，框架会在校验后重读记录。
