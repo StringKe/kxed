@@ -24,7 +24,7 @@ export function rememberScroll(hooks: KxedHooks): void {
     // 原地址重挂由 remount 自己恢复滚动，这里只处理换到另一地址。
     const top = positions.get(current)
     positions.delete(current)
-    if (top === undefined || current === left) return
+    if (top === undefined || current === left || document.querySelector('[data-kxed-secret-reveal="once"]')) return
     if (typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => window.scrollTo(window.scrollX, top))
     } else {

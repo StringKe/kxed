@@ -42,6 +42,46 @@ async fn ungranted_custom_actions_are_hidden_and_direct_calls_are_denied() {
 }
 
 #[tokio::test]
+async fn retryable_page_checks_preserve_the_active_modal_on_every_resource_page() {
+    for path in ["/notes", "/notes/1", "/notes/1/edit", "/notes/create"] {
+        for page_permission in [true, false] {
+            let notes = Notes::seed();
+            notes.allow_action("add_note", None, true);
+            let runtime = runtime_for(&notes);
+            let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+            page.set(open_modal("add_note"), true)
+                .set(action_field("add_note"), "Still here")
+                .sync()
+                .await
+                .unwrap();
+            if page_permission {
+                notes.fail_access(1);
+            } else {
+                notes.fail_next_action_authorization(ResourceError::failed(
+                    "Temporarily unavailable",
+                ));
+            }
+            let blocked = page.submit("$resource.action.add_note").await.unwrap();
+            assert!(
+                blocked
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::Validation { .. })),
+                "{path} {page_permission}"
+            );
+            page.assert_has_errors().assert_see("Still here");
+            assert_eq!(notes.titles(), ["First note", "Second note"]);
+            page.submit("$resource.action.add_note").await.unwrap();
+            assert_eq!(
+                notes.titles(),
+                ["First note", "Second note", "Still here"],
+                "{path} {page_permission}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn failed_modal_permission_check_keeps_the_draft_and_can_retry() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);

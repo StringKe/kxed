@@ -190,6 +190,7 @@ struct ApiKeysResource {
     records: Arc<Mutex<Vec<ApiKeyRecord>>>,
     secrets: SecretRevealStore,
     submitted: Option<Arc<tokio::sync::Barrier>>,
+    fail_read: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl ApiKeysResource {
@@ -201,6 +202,7 @@ impl ApiKeysResource {
             }])),
             secrets: SecretRevealStore::new(),
             submitted: None,
+            fail_read: Arc::default(),
         }
     }
 }
@@ -255,6 +257,12 @@ impl ResourceContract for ApiKeysResource {
     }
 
     async fn find(&self, _viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
+        if self
+            .fail_read
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(ResourceError::failed("Read temporarily unavailable"));
+        }
         self.records
             .lock()
             .unwrap()

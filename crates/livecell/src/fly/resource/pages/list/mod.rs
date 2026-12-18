@@ -252,6 +252,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             Ok(true) => {}
             Ok(false) => return Ok(()),
             Err(error) => {
+                self.actions.keep_modal(&event, &error, ctx);
                 notify_error(ctx, &error);
                 return Ok(());
             }

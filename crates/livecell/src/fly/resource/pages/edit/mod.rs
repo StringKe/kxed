@@ -217,6 +217,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
+                self.actions.keep_modal(&event, &error, ctx);
                 self.form_error = Some(error.localized_message(&ctx));
                 return Ok(());
             }
@@ -244,6 +245,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             .await
         {
             if error.is_retryable() {
+                self.actions.keep_modal(&event, &error, ctx);
                 self.form_error = Some(error.localized_message(&ctx));
             } else {
                 self.fail_auth(error);

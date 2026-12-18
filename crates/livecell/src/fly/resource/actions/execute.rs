@@ -34,6 +34,41 @@ impl ActionState {
             .map(|outcome| outcome == ActionOutcome::Succeeded)
     }
 
+    fn modal_key(&self, action: &ResourceAction, params: &[Value]) -> Option<String> {
+        action.effective_modal().map(|_| {
+            let record = params
+                .first()
+                .and_then(Value::as_str)
+                .filter(|_| action.scope == ActionScope::Record);
+            self.action_key(&action.name, record)
+        })
+    }
+
+    fn called_action(&self, event: &ComponentEvent) -> Option<&ResourceAction> {
+        self.actions
+            .iter()
+            .find(|action| event.target == self.method_for(&action.name))
+    }
+
+    pub(crate) fn keep_modal(
+        &self,
+        event: &ComponentEvent,
+        error: &ResourceError,
+        ctx: &mut EventCtx<'_>,
+    ) {
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            return;
+        };
+        if error.is_retryable() {
+            if let Some(key) = self
+                .called_action(event)
+                .and_then(|action| self.modal_key(action, params))
+            {
+                ctx.add_error(modal_scope(&key), error.localized_message(&ctx));
+            }
+        }
+    }
+
     pub(crate) async fn dispatch_outcome<R: ResourceContract>(
         &mut self,
         resource: &R,
@@ -44,17 +79,8 @@ impl ActionState {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
         };
-        let action = self
-            .actions
-            .iter()
-            .find(|action| event.target == self.method_for(&action.name))?;
-        let modal_key = action.effective_modal().map(|_| {
-            let record = params
-                .first()
-                .and_then(Value::as_str)
-                .filter(|_| action.scope == ActionScope::Record);
-            self.action_key(&action.name, record)
-        });
+        let action = self.called_action(event)?;
+        let modal_key = self.modal_key(action, params);
         let outcome = match self.execute(resource, action, params, ctx, selection).await {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));

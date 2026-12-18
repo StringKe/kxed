@@ -50,6 +50,28 @@ for (const viewport of [
       assert.equal(await page.evaluate(() => scrollY), 1050)
       await render(page, 'next', 2)
       assert.equal(await visible(page), true)
+      const list = page.url()
+      await page.evaluate((html) => {
+        window.renderResult(html)
+        scrollTo(0, 940)
+        window.navigateResult('/projects/create', html)
+      }, body())
+      await nextFrame(page)
+      await page.evaluate(
+        ([url, html]) => {
+          scrollTo(0, 0)
+          window.navigateResult(url, html)
+        },
+        [list, body()],
+      )
+      await nextFrame(page)
+      assert.equal(await page.evaluate(() => scrollY), 940, 'return without a new result restores the list position')
+      await page.evaluate((html) => window.navigateResult('/projects/create', html), body())
+      await nextFrame(page)
+      await page.evaluate(([url, html]) => window.navigateResult(url, html), [list, body('after-create')])
+      await nextFrame(page)
+      await nextFrame(page)
+      assert.equal(await visible(page), true, 'new result takes precedence over the saved list position')
       assert.deepEqual(await opened.failures(), [])
     } finally {
       await opened.close()

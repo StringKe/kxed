@@ -118,6 +118,24 @@ async fn custom_action_secret_reveals_on_view_page_and_never_leaks_to_edit_schem
 }
 
 #[tokio::test]
+async fn a_retryable_reload_keeps_the_fresh_secret_instead_of_the_old_one() {
+    let keys = ApiKeysResource::new();
+    let runtime = runtime_for(&keys, AfterCreate::Index);
+    let viewer = operator("alice", "session");
+    keys.secrets
+        .put(&viewer, OneTimeSecret::new("kx_old_value"));
+    let mut page = runtime.test("/keys/1", viewer).await.unwrap();
+    page.assert_see("kx_old_value");
+    keys.fail_read
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let method = ApiKeysResource::actions()[0].method();
+    page.call(&method, [json!("1")]).await.unwrap();
+    page.assert_dont_see("kx_old_value")
+        .assert_see("kx_rotated_secret_1");
+    assert!(keys.secrets.is_empty());
+}
+
+#[tokio::test]
 async fn two_tabs_in_one_login_reveal_only_the_result_they_submitted() {
     let mut keys = ApiKeysResource::new();
     keys.submitted = Some(Arc::new(tokio::sync::Barrier::new(2)));

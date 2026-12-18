@@ -215,6 +215,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             return Ok(());
         }
         if let Err(error) = self.authorize_create(ctx.viewer()).await {
+            self.actions.keep_modal(&event, &error, ctx);
             self.handle_auth_error(error, ctx);
             return Ok(());
         }
@@ -236,6 +237,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             )
             .await
         {
+            self.actions.keep_modal(&event, &error, ctx);
             self.handle_auth_error(error, ctx);
             return Ok(());
         }

@@ -101,7 +101,6 @@ impl<R: ResourceContract> ViewPage<R> {
             .set_record_values([(id.to_string(), record.clone())]);
         self.record = record;
         self.id = Some(id);
-        self.take_revealed_secret(viewer);
         Ok(())
     }
 
@@ -240,6 +239,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         };
         match loaded {
             Ok(()) => {
+                self.take_revealed_secret(ctx.viewer());
                 if let Some(id) = self.id.clone() {
                     self.relations.mount(id, ctx).await?;
                 }
@@ -260,6 +260,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
             Err(error) => {
+                self.actions.keep_modal(&event, &error, ctx);
                 self.report_error(ctx, error);
                 return Ok(());
             }
@@ -295,6 +296,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             .refresh(&self.resource, ctx.viewer(), procedures, ids, false)
             .await
         {
+            self.actions.keep_modal(&event, &err, ctx);
             self.report_error(ctx, err);
             return Ok(());
         }
@@ -304,6 +306,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             .await
         {
             if let Some(id) = success.then(|| self.id.clone()).flatten() {
+                self.take_revealed_secret(ctx.viewer());
                 match self
                     .load(ctx.viewer(), runner_of(ctx.procedures()), id)
                     .await
