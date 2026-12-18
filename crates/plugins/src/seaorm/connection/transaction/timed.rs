@@ -1,8 +1,8 @@
 use super::begin_with_isolation;
 use super::cancel::{
-    capture_session, cleanup_leaked_handle, cleanup_transaction, cleanup_uncertain_commit,
-    GuardedTxnOp, SessionHandle,
+    cleanup_leaked_handle, cleanup_transaction, cleanup_uncertain_commit, GuardedTxnOp,
 };
+use super::session::{prepare_session, RestoreError, SessionHandle, SessionRestore};
 use super::timeout::{
     RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
     TransactionTimeoutOptions,
@@ -50,18 +50,25 @@ where
     };
 
     let backend = txn.get_database_backend();
-    let session = match run_before(deadline, capture_session(&txn)).await {
+    let mut restore = SessionRestore::clean(backend);
+    let session = match run_before(
+        deadline,
+        prepare_session(&txn, &mut restore, options.lock_wait_timeout()),
+    )
+    .await
+    {
         Ok(Ok(session)) => session,
         Ok(Err(error)) => {
             let rollback = RollbackHandle::spawn(cleanup_transaction(
                 db.clone(),
                 txn,
                 SessionHandle::Unsupported,
+                restore,
                 options.cleanup(),
                 false,
             ));
             return Err(TimedTransactionError::Failed {
-                error: error.into(),
+                error,
                 rollback: Some(rollback),
             });
         }
@@ -70,6 +77,7 @@ where
                 db.clone(),
                 txn,
                 SessionHandle::Unsupported,
+                restore,
                 options.cleanup(),
                 true,
             ));
@@ -90,6 +98,7 @@ where
                 db.clone(),
                 backend,
                 session,
+                restore,
                 options.cleanup(),
             ));
             return match outcome {
@@ -109,12 +118,33 @@ where
 
     match outcome {
         Ok(Ok(value)) => {
+            if let Err(err) = restore.restore_before(&txn, deadline).await {
+                let rollback = RollbackHandle::spawn(cleanup_transaction(
+                    db.clone(),
+                    txn,
+                    session,
+                    restore,
+                    options.cleanup(),
+                    matches!(err, RestoreError::TimedOut),
+                ));
+                return match err {
+                    RestoreError::TimedOut => Err(TimedTransactionError::TimedOut {
+                        phase: TimeoutPhase::Body,
+                        rollback,
+                    }),
+                    RestoreError::Failed(reason) => Err(TimedTransactionError::Failed {
+                        error: AppErr::internal(reason),
+                        rollback: Some(rollback),
+                    }),
+                };
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 let rollback = RollbackHandle::spawn(cleanup_transaction(
                     db.clone(),
                     txn,
                     session,
+                    restore,
                     options.cleanup(),
                     false,
                 ));
@@ -149,6 +179,7 @@ where
                 db.clone(),
                 txn,
                 session,
+                restore,
                 options.cleanup(),
                 false,
             ));
@@ -162,6 +193,7 @@ where
                 db.clone(),
                 txn,
                 session,
+                restore,
                 options.cleanup(),
                 true,
             ));

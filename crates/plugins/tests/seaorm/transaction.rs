@@ -4,11 +4,11 @@
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugins::seaorm::sea_orm::{
-    ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
+    ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait,
 };
 use kxed_plugins::seaorm::{
-    transaction, transaction_for, AppCtxDatabase, RollbackConfirmation, TimedTransactionError,
-    TimeoutPhase, TransactionTimeoutOptions,
+    dialect, transaction, transaction_for, AppCtxDatabase, CancellableTransaction,
+    RollbackConfirmation, TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -178,4 +178,61 @@ async fn transaction_for_commits_and_confirms_rollback_on_error_and_timeout() {
     assert_eq!(timed_err.code(), Some("database_transaction_timeout"));
     assert_eq!(timed_err.class(), FailureClass::NotExecuted);
     assert!(!timed_err.may_have_executed());
+}
+
+#[tokio::test]
+async fn cancellable_transaction_register_commit_rollback_and_cancel_on_sqlite() {
+    let db = database().await;
+
+    let raw = db.begin().await.unwrap();
+    let tx = CancellableTransaction::register(&db, raw).await.unwrap();
+    assert!(!tx.supports_cancel());
+    assert_eq!(
+        dialect(&tx).await.unwrap(),
+        kxed_plugins::seaorm::SqlDialect::Sqlite
+    );
+
+    // 验证 Deref 保存点、ConnectionTrait 直接调用与正常提交完全兼容。
+    let savepoint = tx.begin().await.unwrap();
+    savepoint
+        .execute_unprepared("INSERT INTO notes (body) VALUES ('sp')")
+        .await
+        .unwrap();
+    savepoint.rollback().await.unwrap();
+
+    tx.execute_unprepared("INSERT INTO notes (body) VALUES ('committed')")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(rows(&db).await, 1);
+
+    let mut rb = CancellableTransaction::begin_on(&db).await.unwrap();
+    let zero_err = rb.set_lock_wait_timeout(Duration::ZERO).await.unwrap_err();
+    assert_eq!(zero_err.status(), StatusCode::BAD_REQUEST);
+    let unsupported = rb
+        .set_lock_wait_timeout(Duration::from_secs(1))
+        .await
+        .unwrap_err();
+    assert_eq!(unsupported.code(), Some("database_backend_unsupported"));
+    rb.execute_unprepared("INSERT INTO notes (body) VALUES ('rolled')")
+        .await
+        .unwrap();
+    rb.rollback().await.unwrap();
+    assert_eq!(rows(&db).await, 1);
+
+    let raw = db.begin().await.unwrap();
+    let cancel_tx = CancellableTransaction::register(&db, raw).await.unwrap();
+    cancel_tx
+        .execute_unprepared("INSERT INTO notes (body) VALUES ('cancelled')")
+        .await
+        .unwrap();
+    let timed = tokio::time::timeout_at(
+        tokio::time::Instant::now() + Duration::from_millis(10),
+        tokio::time::sleep(Duration::from_millis(100)),
+    )
+    .await;
+    assert!(timed.is_err());
+    let confirmation = cancel_tx.cancel_and_rollback().await;
+    assert_eq!(confirmation, RollbackConfirmation::Confirmed);
+    assert_eq!(rows(&db).await, 1);
 }

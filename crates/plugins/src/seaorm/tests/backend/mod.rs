@@ -23,6 +23,10 @@ mod start_cancel;
 mod timeout;
 #[cfg(feature = "seaorm-mysql")]
 mod tx_cancel;
+#[cfg(feature = "seaorm-mysql")]
+mod tx_cancel_local_wait;
+#[cfg(feature = "seaorm-mysql")]
+mod tx_cancel_stmt;
 
 use crate::seaorm::pool::health::{probe, PoolState};
 use crate::seaorm::tests::metrics_support::Counters;

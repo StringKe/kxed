@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **SeaORM 新增自管事务单条语句超时取消守卫 `CancellableTransaction`、TiDB 悲观锁取消防残余锁保护与事务局部锁等待上限（`kxed-plugins`、`kxed`：`seaorm`）**。
+  - 新增 `CancellableTransaction`（`register(&db, txn)`、`begin_on(&db)`、`begin_with_options(&db, options)`、`set_lock_wait_timeout`、`with_cleanup`、`commit`、`rollback`、`cancel_and_rollback`、`cancel_and_rollback_within`、`transaction`、`supports_cancel`、`can_confirm_after_cancel`、`cleanup_timeout`），实现 `Deref<Target = DatabaseTransaction>`、`AsRef<DatabaseTransaction>`、`ConnectionTrait`、`AsConnection`（开启 `seaorm-stream` 时含 `StreamTrait`），独占封装事务与私有会话标识防止错配，正常 `commit`/`rollback` 保持兼容。
+  - 修复 TiDB 默认 `tidb_pessimistic_txn_fair_locking = ON`（TiKV `WakeUpModeForceLock`）下取消在途悲观锁等待后阻塞解除仍可能给已取消事务写上孤儿锁的问题：`transaction_for` 与 `CancellableTransaction` 在 TiDB 上尽力对本会话临时关闭 `tidb_pessimistic_txn_fair_locking` 并在事务结束前自动恢复原值（未恢复则由 RAII 守卫隔离连接不回池）；若目标库拒绝关闭该变量，发生语句超时取消时先释放已持锁再直接隔离连接并终止会话，绝不回报 `Confirmed` 而返回 `Isolated`。
+  - 新增事务局部锁等待上限 `TransactionTimeoutOptions::with_lock_wait_timeout` 与 `CancellableTransaction::set_lock_wait_timeout`（MySQL/TiDB 使用会话级 `innodb_lock_wait_timeout` 整秒并在事务结束前恢复原值，PostgreSQL 使用 `SET LOCAL lock_timeout`，不修改全局配置）。
 - **SeaORM 新增带超时的事务取消、可等待回滚确认与失败连接隔离（`kxed-plugins`、`kxed`：`seaorm`）**。
   - 新增 `transaction_for`（及 `AppCtxDatabase::{transaction_for, timed_transaction_of}`）、`TransactionTimeoutOptions`、`DEFAULT_TRANSACTION_CLEANUP_TIMEOUT`、`TimeoutPhase`、`RollbackHandle`、`RollbackConfirmation`（`Confirmed` / `TimedOut` / `Isolated`）与 `TimedTransactionError`（不改动全局 `statement_timeout` 等默认超时配置）。
   - 事务超时后立即返回以守住调用方预算，同时在后台任务通过独立控制连接（池满或 `max_connections = 1` 时按连接选项直连）向 TiDB/MySQL 发送 `KILL [TIDB] QUERY <session_id>`、向 PostgreSQL 发送 `pg_cancel_backend(pid)`，排空回包并校验协议流同步后确认 `ROLLBACK` 再归还连接；取消/校验/回滚失败、清理超时或句柄泄露时登记隔离票据使归还钩子立即硬关闭该连接（`kxed_database_release_close_total{reason="quarantined"}`）绝不回池，并尽力终止服务端会话释放行锁。

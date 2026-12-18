@@ -1,6 +1,7 @@
 use super::control::{
     cancel_in_flight, close_control, terminate_with_control, CancelError, ControlConn,
 };
+use super::session::{RestoreError, SessionHandle, SessionRestore};
 use super::timeout::RollbackConfirmation;
 use crate::seaorm::connection::cause::ErrorCause;
 use crate::seaorm::pool::quarantine;
@@ -15,26 +16,6 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 #[cfg(feature = "seaorm-mysql")]
 static SYNC_SEQUENCE: AtomicI64 = AtomicI64::new(1);
-
-#[derive(Clone, Copy, Debug)]
-pub(super) enum SessionHandle {
-    #[cfg(feature = "seaorm-mysql")]
-    MySql {
-        session_id: u64,
-        is_tidb: bool,
-    },
-    #[cfg(feature = "seaorm-postgres")]
-    Postgres {
-        pid: i32,
-    },
-    Unsupported,
-}
-
-impl SessionHandle {
-    pub(super) const fn supports_cancel(self) -> bool {
-        !matches!(self, Self::Unsupported)
-    }
-}
 
 /// 字段按声明顺序 drop：超时取消 `future` 时先登记隔离票据，再 drop 内部 `DatabaseTransaction`，确保 `after_release` 必见票据。
 pub(super) struct GuardedTxnOp<T> {
@@ -86,53 +67,11 @@ impl Drop for QuarantineOnDrop {
     }
 }
 
-/// 在事务刚开启、尚未持有行锁时采集服务端会话标识，供超时后通过独立控制连接取消在途语句。
-pub(super) async fn capture_session(txn: &DatabaseTransaction) -> Result<SessionHandle, DbErr> {
-    match txn.get_database_backend() {
-        #[cfg(feature = "seaorm-mysql")]
-        DbBackend::MySql => {
-            let stmt = sea_orm::Statement::from_string(
-                DbBackend::MySql,
-                "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version",
-            );
-            let row = txn
-                .query_one_raw(stmt)
-                .await?
-                .ok_or_else(|| DbErr::Custom("missing CONNECTION_ID() row".to_owned()))?;
-            let session_id = row
-                .try_get::<u64>("", "session_id")
-                .or_else(|_| row.try_get::<i64>("", "session_id").map(|id| id as u64))?;
-            let version: String = row.try_get("", "version")?;
-            let is_tidb = matches!(
-                kxed_core::audit::SqlDialect::from_mysql_version(&version),
-                kxed_core::audit::SqlDialect::TiDb
-            );
-            Ok(SessionHandle::MySql {
-                session_id,
-                is_tidb,
-            })
-        }
-        #[cfg(feature = "seaorm-postgres")]
-        DbBackend::Postgres => {
-            let stmt = sea_orm::Statement::from_string(
-                DbBackend::Postgres,
-                "SELECT pg_backend_pid() AS pid",
-            );
-            let row = txn
-                .query_one_raw(stmt)
-                .await?
-                .ok_or_else(|| DbErr::Custom("missing pg_backend_pid() row".to_owned()))?;
-            let pid: i32 = row.try_get("", "pid")?;
-            Ok(SessionHandle::Postgres { pid })
-        }
-        _ => Ok(SessionHandle::Unsupported),
-    }
-}
-
 pub(super) async fn cleanup_transaction(
     db: DatabaseConnection,
     txn: DatabaseTransaction,
     session: SessionHandle,
+    mut restore: SessionRestore,
     cleanup_timeout: Duration,
     in_flight_query: bool,
 ) -> RollbackConfirmation {
@@ -144,15 +83,13 @@ pub(super) async fn cleanup_transaction(
         match cancel_in_flight(&db, session, deadline).await {
             Ok(conn) => control = Some(conn),
             Err(CancelError::TimedOut) => {
-                quarantine::mark_for_backend(backend);
-                drop(txn);
+                isolate_txn(&mut restore, backend, txn);
                 return RollbackConfirmation::TimedOut {
                     session_terminated: false,
                 };
             }
             Err(CancelError::Failed { reason, conn }) => {
-                quarantine::mark_for_backend(backend);
-                drop(txn);
+                isolate_txn(&mut restore, backend, txn);
                 close_control(conn).await;
                 return RollbackConfirmation::Isolated {
                     reason,
@@ -166,8 +103,7 @@ pub(super) async fn cleanup_transaction(
         match drain_and_verify(&txn, session, deadline).await {
             Ok(()) => {}
             Err(DrainError::TimedOut) => {
-                quarantine::mark_for_backend(backend);
-                drop(txn);
+                isolate_txn(&mut restore, backend, txn);
                 let terminated =
                     terminate_with_control(control, &db, session, cleanup_timeout).await;
                 return RollbackConfirmation::TimedOut {
@@ -175,8 +111,7 @@ pub(super) async fn cleanup_transaction(
                 };
             }
             Err(DrainError::Failed(reason)) => {
-                quarantine::mark_for_backend(backend);
-                drop(txn);
+                isolate_txn(&mut restore, backend, txn);
                 let terminated =
                     terminate_with_control(control, &db, session, cleanup_timeout).await;
                 return RollbackConfirmation::Isolated {
@@ -187,10 +122,43 @@ pub(super) async fn cleanup_transaction(
         }
     }
 
+    // TiDB 仍开启 fair locking 时取消在途锁等待无法排除 TiKV 残余强加锁：先在 `&txn` 发 ROLLBACK 立即释放已持锁，
+    // 保留 `in_transaction` 标志后隔离丢弃连接不回池，并终止服务端会话，绝不回报 Confirmed。
+    if in_flight_query && !session.can_confirm_after_cancel() {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        if !rem.is_zero() {
+            let _ = tokio::time::timeout(rem, txn.execute_unprepared("ROLLBACK")).await;
+        }
+        isolate_txn(&mut restore, backend, txn);
+        let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
+        return RollbackConfirmation::Isolated {
+            reason: "tidb fair locking remained enabled during in-flight query cancel; residual lock wait cannot be ruled out".to_owned(),
+            session_terminated: terminated,
+        };
+    }
+
+    match restore.restore_before(&txn, deadline).await {
+        Ok(()) => {}
+        Err(RestoreError::TimedOut) => {
+            isolate_txn(&mut restore, backend, txn);
+            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
+            return RollbackConfirmation::TimedOut {
+                session_terminated: terminated,
+            };
+        }
+        Err(RestoreError::Failed(reason)) => {
+            isolate_txn(&mut restore, backend, txn);
+            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
+            return RollbackConfirmation::Isolated {
+                reason,
+                session_terminated: terminated,
+            };
+        }
+    }
+
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
-        quarantine::mark_for_backend(backend);
-        drop(txn);
+        isolate_txn(&mut restore, backend, txn);
         let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
         return RollbackConfirmation::TimedOut {
             session_terminated: terminated,
@@ -219,13 +187,21 @@ pub(super) async fn cleanup_transaction(
     }
 }
 
+fn isolate_txn(restore: &mut SessionRestore, backend: DbBackend, txn: DatabaseTransaction) {
+    restore.disarm();
+    quarantine::mark_for_backend(backend);
+    drop(txn);
+}
+
 /// 闭包把 `Arc<DatabaseTransaction>` 泄露到外部时，仍尝试终止服务端会话释放行锁，并登记隔离票据防止连接回池。
 pub(super) async fn cleanup_leaked_handle(
     db: DatabaseConnection,
     backend: DbBackend,
     session: SessionHandle,
+    mut restore: SessionRestore,
     cleanup_timeout: Duration,
 ) -> RollbackConfirmation {
+    restore.disarm();
     quarantine::mark_for_backend(backend);
     let terminated = terminate_with_control(None, &db, session, cleanup_timeout).await;
     RollbackConfirmation::Isolated {

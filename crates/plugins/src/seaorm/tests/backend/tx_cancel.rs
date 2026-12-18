@@ -17,15 +17,15 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const LOCK_WAIT_ERROR: u16 = 3572;
-const TX_BUDGET: Duration = Duration::from_millis(20);
-const SHORT_CLEANUP: Duration = Duration::from_millis(120);
-const PROMPT_RETURN_BOUND: Duration = Duration::from_millis(500);
+pub(super) const TX_BUDGET: Duration = Duration::from_millis(20);
+pub(super) const SHORT_CLEANUP: Duration = Duration::from_millis(120);
+pub(super) const PROMPT_RETURN_BOUND: Duration = Duration::from_millis(500);
 
-fn mysql_stmt(sql: impl Into<String>) -> Statement {
+pub(super) fn mysql_stmt(sql: impl Into<String>) -> Statement {
     Statement::from_string(DbBackend::MySql, sql)
 }
 
-async fn setup_lock_table(conn: &mut MySqlConnection, table: &str) {
+pub(super) async fn setup_lock_table(conn: &mut MySqlConnection, table: &str) {
     let create = format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY, v BIGINT NOT NULL)");
     let seed = format!("INSERT INTO {table} VALUES (1, 0), (2, 0)");
     sqlx::query(sqlx::AssertSqlSafe(create))
@@ -38,7 +38,7 @@ async fn setup_lock_table(conn: &mut MySqlConnection, table: &str) {
         .unwrap();
 }
 
-async fn drop_lock_table(conn: &mut MySqlConnection, table: &str) {
+pub(super) async fn drop_lock_table(conn: &mut MySqlConnection, table: &str) {
     let drop_sql = format!("DROP TABLE IF EXISTS {table}");
     sqlx::query(sqlx::AssertSqlSafe(drop_sql))
         .execute(&mut *conn)
@@ -46,15 +46,15 @@ async fn drop_lock_table(conn: &mut MySqlConnection, table: &str) {
         .unwrap();
 }
 
-async fn lock_a_is_free(conn: &mut MySqlConnection, table: &str) -> bool {
+pub(super) async fn lock_row_is_free(conn: &mut MySqlConnection, table: &str, id: i64) -> bool {
     let mut tx = conn.begin().await.unwrap();
-    let probe = format!("SELECT id FROM {table} WHERE id = 1 FOR UPDATE NOWAIT");
+    let probe = format!("SELECT id FROM {table} WHERE id = {id} FOR UPDATE NOWAIT");
     let row = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(probe))
         .fetch_one(&mut *tx)
         .await;
     tx.rollback().await.unwrap();
     match row {
-        Ok(1) => true,
+        Ok(found) if found == id => true,
         Err(sqlx::Error::Database(e))
             if e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
                 .is_some_and(|e| e.number() == LOCK_WAIT_ERROR) =>
@@ -65,7 +65,11 @@ async fn lock_a_is_free(conn: &mut MySqlConnection, table: &str) -> bool {
     }
 }
 
-async fn lock_row_b(blocker: &mut sqlx::Transaction<'_, sqlx::MySql>, table: &str) {
+pub(super) async fn lock_a_is_free(conn: &mut MySqlConnection, table: &str) -> bool {
+    lock_row_is_free(conn, table, 1).await
+}
+
+pub(super) async fn lock_row_b(blocker: &mut sqlx::Transaction<'_, sqlx::MySql>, table: &str) {
     let lock_b = format!("SELECT id FROM {table} WHERE id = 2 FOR UPDATE");
     sqlx::query(sqlx::AssertSqlSafe(lock_b))
         .fetch_one(&mut **blocker)
@@ -201,6 +205,19 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
     );
 
     blocker.rollback().await.unwrap();
+    assert!(
+        lock_row_is_free(&mut observer, &table, 2).await,
+        "after blocker rolls back, row B must be immediately free with no orphan lock from cancelled tx"
+    );
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED)"
+        )
+        .await,
+        1,
+        "pooled session fair locking variable must be restored after transaction"
+    );
     db.close().await.unwrap();
     drop_lock_table(&mut observer, &table).await;
     blocker_conn.close().await.unwrap();
@@ -344,6 +361,19 @@ async fn transaction_for_isolates_connection_and_releases_lock_when_handle_leaks
     );
 
     blocker.rollback().await.unwrap();
+    assert!(
+        lock_row_is_free(&mut observer, &table, 2).await,
+        "after blocker rolls back, row B must be immediately free with no orphan lock from cancelled tx"
+    );
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED)"
+        )
+        .await,
+        1,
+        "pooled session fair locking variable must be restored after transaction"
+    );
     db.close().await.unwrap();
     drop_lock_table(&mut observer, &table).await;
     blocker_conn.close().await.unwrap();

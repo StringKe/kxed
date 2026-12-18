@@ -16,6 +16,7 @@ pub struct TransactionTimeoutOptions {
     budget: Duration,
     cleanup: Duration,
     isolation_level: Option<IsolationLevel>,
+    lock_wait_timeout: Option<Duration>,
 }
 
 impl TransactionTimeoutOptions {
@@ -24,6 +25,7 @@ impl TransactionTimeoutOptions {
             budget,
             cleanup: DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
             isolation_level: None,
+            lock_wait_timeout: None,
         }
     }
 
@@ -39,6 +41,13 @@ impl TransactionTimeoutOptions {
         self
     }
 
+    /// 设置本次事务局部的锁等待上限（MySQL/TiDB 向上取整为 `1..=3600` 秒的会话级 `innodb_lock_wait_timeout`，
+    /// 事务结束前自动恢复原值；PostgreSQL 为 `SET LOCAL lock_timeout`）；默认 `None` 不发送。
+    pub fn with_lock_wait_timeout(mut self, timeout: Duration) -> Self {
+        self.lock_wait_timeout = Some(timeout);
+        self
+    }
+
     pub const fn budget(&self) -> Duration {
         self.budget
     }
@@ -49,6 +58,10 @@ impl TransactionTimeoutOptions {
 
     pub const fn isolation_level(&self) -> Option<IsolationLevel> {
         self.isolation_level
+    }
+
+    pub const fn lock_wait_timeout(&self) -> Option<Duration> {
+        self.lock_wait_timeout
     }
 }
 

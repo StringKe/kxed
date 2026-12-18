@@ -237,9 +237,51 @@ async fn update_within_budget(db: &kxed_plugins::seaorm::DatabaseConnection) -> 
 
 - **执行与清理流程**：`transaction_for` 超过 `options.budget()` 后立即返回 `TimedTransactionError::TimedOut { phase, rollback }` 以守住调用方延迟预算，并在后台任务中完成清理（即使丢弃 `RollbackHandle` 后台任务仍继续执行）：
   1. 优先非阻塞借用池内空闲连接，池满或 `max_connections = 1` 时按连接池配置直连建立独立控制连接，向 MySQL 发送 `KILL QUERY <session_id>`、向 TiDB 发送 `KILL TIDB QUERY <session_id>`（语法受限时回退 `KILL QUERY`）、向 PostgreSQL 发送 `pg_cancel_backend(pid)`。
-  2. 排空被取消语句的回包并在 MySQL/TiDB 上用单调序号校验协议流同步，确认未错位后执行显式 `ROLLBACK` 并等待服务端确认。
-  3. 仅当回滚确认完成（`RollbackConfirmation::Confirmed`）才把连接干净放回池里；取消失败、协议错位、回滚报错、超时或闭包泄露事务句柄时，登记隔离票据使归还钩子立即硬关闭该连接（计入 `kxed_database_release_close_total{reason="quarantined"}`，绝不回池），并尽力发送终止会话指令（`KILL [TIDB] <session_id>` / `pg_terminate_backend`）释放服务端锁。
+  2. 排空被取消语句的回包并在 MySQL/TiDB 上用单调序号校验协议流同步，恢复本事务临时修改的会话变量并执行显式 `ROLLBACK` 等待服务端确认。
+  3. **准确的 `Confirmed` 语义**：仅当服务端已确认回滚且不会在阻塞解除后继续替本事务加锁时，才返回 `RollbackConfirmation::Confirmed` 并将干净连接放回池里。TiDB 7.0+ 默认开启 `tidb_pessimistic_txn_fair_locking = ON`（TiKV `WakeUpModeForceLock`），此时仅取消查询或终止会话仍可能在原阻塞者回滚后由 TiKV 给已取消事务写上孤儿悲观锁；因此 `transaction_for` 与 `CancellableTransaction` 会在 TiDB 上尽力对本会话临时设置 `SET SESSION tidb_pessimistic_txn_fair_locking = OFF` 并在结束前恢复原值（未恢复则由 RAII 守卫隔离连接不回池）。若目标库拒绝修改该变量，不阻断正常业务，但发生语句超时取消时会在释放已持锁后隔离连接并发送 `KILL TIDB <session_id>` 终止会话，直接返回 `RollbackConfirmation::Isolated`（绝不回报 `Confirmed`）。
+  4. 取消失败、协议错位、会话恢复失败、回滚报错、超时或闭包泄露事务句柄时，登记隔离票据使归还钩子立即硬关闭该连接（计入 `kxed_database_release_close_total{reason="quarantined"}`，绝不回池），并尽力发送终止会话指令（`KILL [TIDB] <session_id>` / `pg_terminate_backend`）释放服务端锁。
+- **事务局部锁等待上限**：不改动全局配置，可通过 `TransactionTimeoutOptions::with_lock_wait_timeout(Duration)` 或 `CancellableTransaction::set_lock_wait_timeout(Duration)` 为单笔事务单独设锁等待上限：MySQL/TiDB 向上取整为 `1..=3600` 秒的 `SET SESSION innodb_lock_wait_timeout` 并在事务结束前自动恢复原值（最小粒度 1s；20ms 级短路请结合客户端 `timeout_at` + `cancel_and_rollback()` 或语句级 `FOR UPDATE NOWAIT`）；PostgreSQL 使用事务级 `SET LOCAL lock_timeout`（毫秒级）；SQLite 返回 `database_backend_unsupported`。生产使用托管库（如 TiDB Cloud Essential）前，须先在只读连接上用 `SHOW VARIABLES` 与一次 `SET SESSION` 核对 `tidb_pessimistic_txn_fair_locking` 与 `innodb_lock_wait_timeout` 是否放行。
 - **`AppErr` 映射**：`Begin`/`Body` 阶段超时转 `AppErr` 为 503 `database_transaction_timeout`（`FailureClass::NotExecuted`，`may_have_executed() == false`）；`Commit` 阶段超时为 504 `database_transaction_timeout`（`FailureClass::Indeterminate`，`may_have_executed() == true`）。
+- **自管事务的单条语句超时取消（`CancellableTransaction`）**：若整笔事务由业务自行持有（含排队、多阶段读写与提交，不能用同一短预算框死整笔事务），仅需为其中某一步设独立语句预算（如 20ms `tokio::time::timeout_at`），可用 `CancellableTransaction::register(&db, txn).await?` 在已开启的事务上提前登记会话（或用 `CancellableTransaction::begin_on(&db)` / `begin_with_options(&db, options)` 一步开启并登记）；不要在 `transaction_for` 闭包内自行 `timeout_at` 后直接 `return Err`，否则外层按普通业务错误走无取消回滚路径：
+  - **防错配**：`CancellableTransaction` 独占持有 `DatabaseTransaction` 与私有服务端会话标识，不暴露 `session_id`、不支持克隆或拆出裸事务；`register` 校验后端一致（须传入开启 `txn` 的同一连接池），取消只作用于登记时的同一条未归还连接。
+  - **兼容正常读写与提交**：实现 `Deref<Target = DatabaseTransaction>`、`AsRef<DatabaseTransaction>`、`ConnectionTrait` 与 `AsConnection`（开启 `seaorm-stream` 时含 `StreamTrait`），正常执行 `commit().await` / `rollback().await` 与 `DatabaseTransaction` 完全一致，并在结束前自动恢复临时修改的会话变量。
+  - **单条语句超时取消**：语句 `timeout_at` 超时后调用 `tx.cancel_and_rollback()`（或 `cancel_and_rollback_within(cleanup)`）消耗事务，同步立即返回 `RollbackHandle`，后台按与 `transaction_for` 相同的流程执行 `KILL [TIDB] QUERY` / `pg_cancel_backend`、排空校验、会话变量恢复、回滚确认与失败连接隔离。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_core::AppErr;
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, IsolationLevel, Statement, TransactionOptions, TransactionTrait};
+use kxed_plugins::seaorm::CancellableTransaction;
+use std::time::Duration;
+
+async fn self_managed_step_timeout(
+    db: &kxed_plugins::seaorm::DatabaseConnection,
+    step_stmt: Statement,
+) -> Result<(), AppErr> {
+    let raw = db
+        .begin_with_options(TransactionOptions {
+            isolation_level: Some(IsolationLevel::ReadCommitted),
+            ..TransactionOptions::default()
+        })
+        .await?;
+    let tx = CancellableTransaction::register(db, raw).await?;
+
+    tx.execute_unprepared("UPDATE accounts SET balance = balance - 10 WHERE id = 1").await?;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(20);
+    match tokio::time::timeout_at(deadline, tx.execute_raw(step_stmt)).await {
+        Ok(res) => {
+            res?;
+            tx.commit().await?;
+            Ok(())
+        }
+        Err(_) => {
+            let rollback = tx.cancel_and_rollback();
+            let _confirmation = rollback.await;
+            Err(AppErr::service_unavailable("admission step timed out"))
+        }
+    }
+}
+```
 - **不支持的边界**：
   - **SQLite**：`sqlx-sqlite` 不暴露跨连接 `sqlite3_interrupt`，无法取消已在 worker 线程上执行的阻塞语句；超时后仅做有界回滚与连接隔离，业务侧应避免在 SQLite 事务内执行长耗时操作。
   - **`COMMIT` 阶段超时**：`COMMIT` 已发往网络后超时无法确认服务端是否已提交，返回 `TimeoutPhase::Commit` 与 `RollbackConfirmation::Isolated` 且永不回报 `Confirmed`；应用侧须用幂等键查结果后再决定重试。

@@ -56,8 +56,8 @@ pub use connection::startup_schema::{
     ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current,
 };
 pub use connection::transaction::{
-    begin_transaction, transaction, transaction_for, RollbackConfirmation, RollbackHandle,
-    TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
+    begin_transaction, transaction, transaction_for, CancellableTransaction, RollbackConfirmation,
+    RollbackHandle, TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
     DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
 };
 pub use connection::AsConnection;

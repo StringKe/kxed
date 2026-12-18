@@ -1,4 +1,4 @@
-use super::cancel::SessionHandle;
+use super::session::SessionHandle;
 use sea_orm::DatabaseConnection;
 use std::time::{Duration, Instant};
 
@@ -51,6 +51,7 @@ pub(super) async fn cancel_in_flight(
         SessionHandle::MySql {
             session_id,
             is_tidb,
+            ..
         } => {
             let mut conn = acquire_mysql_control(db, deadline).await?;
             let rem = deadline.saturating_duration_since(Instant::now());
@@ -136,6 +137,7 @@ pub(super) async fn terminate_with_control(
                     SessionHandle::MySql {
                         session_id,
                         is_tidb,
+                        ..
                     } => tokio::time::timeout(rem, mysql_kill_session(conn, session_id, is_tidb))
                         .await
                         .is_ok_and(|res| res.is_ok()),

@@ -1,8 +1,11 @@
 mod cancel;
+mod cancellable;
 mod control;
+mod session;
 mod timed;
 mod timeout;
 
+pub use cancellable::CancellableTransaction;
 pub use timed::transaction_for;
 pub use timeout::{
     RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
