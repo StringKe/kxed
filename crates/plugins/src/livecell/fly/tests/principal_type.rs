@@ -1,7 +1,8 @@
-//! 回归测试：配置 `principal_type = "Employee"`（经 `FlyAccounts::with_principal_type` 或 `auth.principal_type`）后，
-//! `/account/impersonate` 的 `Auth::Action::"Impersonate"` 请求主体与资源均为 `Employee::"<id>"`，
-//! 且 `enrich_viewer` / Livecell 页面入口产出的 `Viewer.principal()` 为 `Employee::"<id>"`（不退化为 `user::"<id>"`）。
+//! 代登录、首屏与 Livecell 命令使用同一主体类型，保留被代登录账户和操作者的 ID。
 
+use super::principal_fixture::{
+    assert_admin_command, assert_admin_event, principal_types, PrincipalPage,
+};
 use super::roster::Roster;
 use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
@@ -13,22 +14,23 @@ use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, EntityUid,
     FilterPlan, FilterRequest, PrincipalUid,
 };
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::Viewer;
+use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 const PASSWORD: &str = "correct-horse-battery-staple";
 
-type RecordedRequests = Arc<Mutex<Vec<(PrincipalUid, Option<EntityUid>)>>>;
+type RecordedRequests = Mutex<Vec<(PrincipalUid, Option<EntityUid>)>>;
 
-#[derive(Clone, Default)]
-struct RecordingEmployeeAuthorizer {
+struct RecordingAuthorizer {
+    principal_type: String,
     requests: RecordedRequests,
 }
 
-impl Authorizer for RecordingEmployeeAuthorizer {
+impl Authorizer for RecordingAuthorizer {
     fn inspect<'a>(
         &'a self,
         request: &'a AuthzRequest,
@@ -40,14 +42,14 @@ impl Authorizer for RecordingEmployeeAuthorizer {
                 .push((request.principal.clone(), request.resource.clone()));
         }
         let allowed = request.action == "Auth::Action::\"Impersonate\""
-            && request.principal.entity_type() == "Employee"
+            && request.principal.entity_type() == self.principal_type
             && request
                 .resource
                 .as_ref()
-                .is_some_and(|r| r.entity_type() == "Employee");
+                .is_some_and(|r| r.entity_type() == self.principal_type);
         Box::pin(async move {
             Ok(if allowed {
-                AuthzDecision::allow(vec!["employee-impersonate".to_owned()], 0)
+                AuthzDecision::allow(vec!["impersonate".to_owned()], 0)
             } else {
                 AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
             })
@@ -62,25 +64,35 @@ impl Authorizer for RecordingEmployeeAuthorizer {
     }
 }
 
-#[tokio::test]
-async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal_type() {
-    let authorizer = RecordingEmployeeAuthorizer::default();
+async fn login(
+    principal_type: &str,
+    authorizer: Option<Arc<dyn Authorizer>>,
+) -> (RunningPluginHarness, Browser, String) {
     let accounts = Arc::new(
         FlyAccounts::new("/account", "/admin", Roster::default())
             .unwrap()
-            .with_principal_type("Employee"),
+            .with_principal_type(principal_type),
     );
-    let auth_store = MemoryAuthStore::new(64).unwrap();
-    let mut running = PluginHarness::new()
+    let mut auth = AuthPlugin::new()
+        .with_store(MemoryAuthStore::new(64).unwrap(), accounts.as_ref().clone())
+        .with_sessions();
+    if let Some(authorizer) = authorizer {
+        auth = auth.with_authorizer(authorizer);
+    }
+    let livecell = LivecellPlugin::new();
+    let runtime = livecell.runtime();
+    let running = PluginHarness::new()
         .plugin(SessionPlugin::new())
+        .plugin(auth)
         .plugin(
-            AuthPlugin::new()
-                .with_store(auth_store, accounts.as_ref().clone())
-                .with_sessions()
-                .with_authorizer(Arc::new(authorizer.clone())),
+            FlyAccountPlugin::new(accounts.clone()).with_panels_ctx(move |accounts, _ctx| {
+                kxed_livecell::fly::Panel::new("admin", "/admin", accounts)
+                    .page("", "Admin Home", || PrincipalPage)
+                    .register(&runtime)?;
+                Ok(())
+            }),
         )
-        .plugin(LivecellPlugin::new())
-        .plugin(FlyAccountPlugin::new(accounts.clone()))
+        .plugin(livecell)
         .boot_http(Router::new(), None)
         .await
         .unwrap();
@@ -95,16 +107,6 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
         .await
         .unwrap()
         .to_string();
-    let alice_id = admin
-        .create_user(NewAccount {
-            username: "alice",
-            password: PASSWORD,
-            display_name: "alice",
-        })
-        .await
-        .unwrap()
-        .to_string();
-
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,
@@ -118,6 +120,34 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
         )
         .await;
     assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
+
+    (running, browser, root_id)
+}
+
+#[tokio::test]
+async fn fly_impersonate_and_enrich_viewer_respect_configured_principal_type() {
+    for principal_type in principal_types() {
+        check_impersonation(&principal_type).await;
+    }
+}
+
+async fn check_impersonation(principal_type: &str) {
+    let authorizer = Arc::new(RecordingAuthorizer {
+        principal_type: principal_type.to_owned(),
+        requests: Default::default(),
+    });
+    let (mut running, mut browser, root_id) = login(principal_type, Some(authorizer.clone())).await;
+    let accounts = running.state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let alice_id = admin
+        .create_user(NewAccount {
+            username: "alice",
+            password: PASSWORD,
+            display_name: "alice",
+        })
+        .await
+        .unwrap()
+        .to_string();
 
     let confirm = browser
         .get(&format!("/account/impersonate?user={alice_id}"))
@@ -144,36 +174,29 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
         3,
         "confirm (1) + submit admitted (1) + AuthSessions::impersonate (1) must all inspect Auth::Action::\"Impersonate\""
     );
-    let expected_principal = PrincipalUid::new("Employee", root_id.as_str()).unwrap();
-    let expected_resource = Some(EntityUid::new("Employee", alice_id.as_str()).unwrap());
+    let expected_principal = PrincipalUid::new(principal_type, root_id.as_str()).unwrap();
+    let target = EntityUid::new(principal_type, alice_id.as_str()).unwrap();
     for (principal, resource) in recorded {
         assert_eq!(principal, expected_principal);
-        assert_eq!(resource, expected_resource);
+        assert_eq!(resource.as_ref(), Some(&target));
     }
+    assert_admin_event(&mut browser, &target, Some(&root_id)).await;
 
-    // enrich_viewer（含 HTTP / WS / SSE 与 forward inbound 无 identity 路径）均产出 Employee::"<id>"
     let state = running.app_state();
     let identity =
         Identity::new(GuardName::new("user").unwrap(), root_id.as_str(), "session").unwrap();
     let base_viewer = Viewer::authenticated(root_id.as_str()).with_guard("user");
 
-    let enriched_with_id =
-        crate::livecell::viewer_grants::enrich_viewer(&state, base_viewer.clone(), Some(&identity))
-            .await;
-    assert_eq!(
-        enriched_with_id.principal(),
-        Some(expected_principal.clone())
-    );
-
-    let enriched_without_id =
-        crate::livecell::viewer_grants::enrich_viewer(&state, base_viewer, None).await;
-    assert_eq!(
-        enriched_without_id.principal(),
-        Some(expected_principal.clone())
-    );
-
-    // ctx_enriched_viewer 即使上游 RequestContext 挂的是 user::"<id>" 也不得退化
-    let req = RequestContext::new("req", state.clone());
+    for authenticated in [Some(&identity), None] {
+        let viewer = crate::livecell::viewer_grants::enrich_viewer(
+            &state,
+            base_viewer.clone(),
+            authenticated,
+        )
+        .await;
+        assert_eq!(viewer.principal().as_ref(), Some(&expected_principal));
+    }
+    let req = RequestContext::new("req", state);
     req.set_identity(Arc::new(identity)).unwrap();
     req.set_principal(PrincipalUid::new("user", root_id.as_str()).unwrap())
         .unwrap();
@@ -182,9 +205,11 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
         crate::livecell::viewer_grants::ctx_enriched_viewer(&ctx, Some("user"), &HeaderMap::new())
             .await
             .unwrap();
-    assert_eq!(page_viewer.principal(), Some(expected_principal.clone()));
+    assert_eq!(page_viewer.principal().as_ref(), Some(&expected_principal));
     let cmd_viewer = crate::livecell::ctx_viewer(&ctx, Some("user")).unwrap();
     assert_eq!(cmd_viewer.principal(), Some(expected_principal));
+    let other = crate::livecell::ctx_viewer(&ctx, Some("api")).unwrap();
+    assert!(!other.is_authenticated() && other.principal().is_none());
     assert_eq!(
         cmd_viewer, page_viewer,
         "POST /_livecell ctx_viewer must match GET /admin ctx_enriched_viewer"
@@ -193,154 +218,53 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
     running.shutdown().await.unwrap();
 }
 
-fn html_attr<'a>(html: &'a str, name: &str) -> &'a str {
-    let needle = format!("{name}=\"");
-    let start = html
-        .find(&needle)
-        .unwrap_or_else(|| panic!("missing {name} attribute in html"))
-        + needle.len();
-    let end = html[start..].find('"').unwrap();
-    &html[start..start + end]
-}
-
-struct AdminHome;
-
-impl kxed_livecell::LiveComponent for AdminHome {
-    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
-        "home"
-    }
-}
-
 #[tokio::test]
-async fn fly_employee_principal_type_allows_post_livecell_after_get_admin() {
-    let accounts = Arc::new(
-        FlyAccounts::new("/account", "/admin", Roster::default())
-            .unwrap()
-            .with_principal_type("Employee"),
-    );
-    let auth_store = MemoryAuthStore::new(64).unwrap();
-    let livecell = LivecellPlugin::new();
-    let runtime = livecell.runtime();
-    let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::new())
-        .plugin(
-            AuthPlugin::new()
-                .with_store(auth_store, accounts.as_ref().clone())
-                .with_sessions(),
-        )
-        .plugin(
-            FlyAccountPlugin::new(accounts.clone()).with_panels_ctx(move |accounts, _ctx| {
-                kxed_livecell::fly::Panel::new("admin", "/admin", accounts)
-                    .page("", "Admin Home", || AdminHome)
-                    .register(&runtime)?;
-                Ok(())
+async fn configured_principal_survives_navigation_after_get_admin() {
+    for principal_type in principal_types() {
+        let (mut running, mut browser, root_id) = login(&principal_type, None).await;
+        let expected = PrincipalUid::new(principal_type.as_str(), root_id.as_str()).unwrap();
+        let body = assert_admin_command(
+            &mut browser,
+            &expected,
+            json!({
+                "kind": "navigate", "target": "/admin", "event_id": "nav-1", "payload": {}
             }),
         )
-        .plugin(livecell)
-        .boot_http(Router::new(), None)
-        .await
-        .unwrap();
-
-    let admin = accounts.admin().unwrap();
-    let _root_id = admin
-        .create_user(NewAccount {
-            username: "root",
-            password: PASSWORD,
-            display_name: "root",
-        })
-        .await
-        .unwrap();
-
-    let mut browser = Browser {
-        router: running.http().unwrap(),
-        cookie: None,
-    };
-    let login_page = browser.get("/account/login").await;
-    let signed_in = browser
-        .post(
-            "/account/login",
-            &login_page.csrf(),
-            &[("username", "root"), ("password", PASSWORD)],
-        )
         .await;
-    assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
-
-    let admin_page = browser.get("/admin").await;
-    assert_eq!(
-        admin_page.status,
-        StatusCode::OK,
-        "GET /admin must return 200; html={}",
-        admin_page.html
-    );
-    let page = html_attr(&admin_page.html, "data-livecell-page");
-    let revision: u64 = html_attr(&admin_page.html, "data-livecell-revision")
-        .parse()
-        .unwrap();
-    let connection = html_attr(&admin_page.html, "data-livecell-connection");
-    let csrf = html_attr(&admin_page.html, "data-livecell-csrf");
-
-    let payload = serde_json::json!({
-        "version": kxed_livecell::PROTOCOL_VERSION,
-        "kind": "navigate",
-        "page": page,
-        "connection": connection,
-        "csrf": csrf,
-        "revision": revision,
-        "event_id": "nav-1",
-        "guard": "user",
-        "target": "/admin",
-        "payload": {}
-    });
-    let mut builder = axum::http::Request::builder()
-        .method("POST")
-        .uri("/_livecell")
-        .header("content-type", "application/json")
-        .header("host", "localhost")
-        .header("origin", "http://localhost");
-    if let Some(cookie) = &browser.cookie {
-        builder = builder.header("cookie", cookie.as_str());
+        assert!(body["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|effect| effect["html"]
+                .as_str()
+                .is_some_and(|html| html.contains(&format!("[{principal_type}#{root_id}]")))));
+        running.shutdown().await.unwrap();
     }
-    let request = builder
-        .body(axum::body::Body::from(payload.to_string()))
-        .unwrap();
-    let response = tower::ServiceExt::oneshot(browser.router.clone(), request)
-        .await
-        .unwrap();
-    let post_status = response.status();
-    let post_body = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let post_body = String::from_utf8_lossy(&post_body);
-    assert_eq!(
-        post_status,
-        StatusCode::OK,
-        "POST /_livecell after GET /admin must return 200, not 403; body={post_body}"
-    );
-
-    running.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn enrich_viewer_uses_auth_config_principal_type_without_fly_accounts() {
-    let mut running = PluginHarness::new()
-        .config_override("auth.default_policy", "anonymous")
-        .config_override("auth.principal_type", "Employee")
-        .plugin(AuthPlugin::new())
-        .plugin(LivecellPlugin::new())
-        .boot()
-        .await
-        .unwrap();
+    for principal_type in principal_types() {
+        let mut running = PluginHarness::new()
+            .config_override("auth.default_policy", "anonymous")
+            .config_override("auth.principal_type", principal_type.as_str())
+            .plugin(AuthPlugin::new())
+            .plugin(LivecellPlugin::new())
+            .boot()
+            .await
+            .unwrap();
 
-    let state = running.app_state();
-    let identity = Identity::new(GuardName::new("user").unwrap(), "42", "session").unwrap();
-    let viewer = Viewer::authenticated("42").with_guard("user");
-    let enriched =
-        crate::livecell::viewer_grants::enrich_viewer(&state, viewer, Some(&identity)).await;
-    assert_eq!(
-        enriched.principal(),
-        Some(PrincipalUid::new("Employee", "42").unwrap())
-    );
-    running.shutdown().await.unwrap();
+        let state = running.app_state();
+        let identity = Identity::new(GuardName::new("user").unwrap(), "42", "session").unwrap();
+        let viewer = Viewer::authenticated("42").with_guard("user");
+        let enriched =
+            crate::livecell::viewer_grants::enrich_viewer(&state, viewer, Some(&identity)).await;
+        assert_eq!(
+            enriched.principal(),
+            Some(PrincipalUid::new(principal_type.as_str(), "42").unwrap())
+        );
+        running.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

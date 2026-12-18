@@ -1,5 +1,6 @@
-use super::{test_spoke_sso, SPOKE_BIZ_ACTIONS};
-use crate::auth::{EntityStore, MemoryEntityStore, StoredEdge, StoredEntity};
+use super::employee_principal_cases::{employee_authsync_schema, seed_employee_graph};
+use super::test_spoke_sso;
+use crate::auth::MemoryEntityStore;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, LivecellPlugin, Tenancy};
@@ -10,8 +11,6 @@ use axum::Router;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
-use kxed_core::audit::Actor;
-use kxed_core::auth::{ActionSchema, EntityTypeSchema, EntityUid, SchemaFragment};
 use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::{AppErr, ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
 
@@ -109,17 +108,6 @@ fn ws_upgrade_router(handler_slot: Arc<OnceLock<WsHandler>>) -> Router {
     )
 }
 
-fn employee_schema() -> SchemaFragment {
-    let mut fragment = SchemaFragment::new(None)
-        .with_entity(EntityTypeSchema::new("Employee").with_member_of(["Group", "AppRole", "Role"]))
-        .with_entity(EntityTypeSchema::new("Group").with_member_of(["AppRole"]))
-        .with_entity(EntityTypeSchema::new("AppRole"));
-    for meta in SPOKE_BIZ_ACTIONS {
-        fragment = fragment.with_action(ActionSchema::from_meta(*meta));
-    }
-    fragment
-}
-
 const EMPLOYEE_POLICY: &str = r#"
 permit(
     principal in AppRole::"gw_isobay:operator",
@@ -127,27 +115,6 @@ permit(
     resource == Resource::"admin:/admin"
 );
 "#;
-
-async fn seed_employee(store: &MemoryEntityStore) {
-    let sys = Actor::system();
-    let aping = EntityUid::new("Employee", "aping").unwrap();
-    let ops = EntityUid::new("Group", "ops").unwrap();
-    let role = EntityUid::new("AppRole", "gw_isobay:operator").unwrap();
-    for uid in [&aping, &ops, &role] {
-        store
-            .upsert_entity(StoredEntity::new(uid.clone()), &sys, "ws seed")
-            .await
-            .unwrap();
-    }
-    store
-        .grant_edge(StoredEdge::new(aping, ops.clone(), &sys, "g1"), &sys, "g1")
-        .await
-        .unwrap();
-    store
-        .grant_edge(StoredEdge::new(ops, role, &sys, "g2"), &sys, "g2")
-        .await
-        .unwrap();
-}
 
 struct WsSpokePage {
     clicks: u32,
@@ -207,7 +174,7 @@ async fn next_json_frame(
 #[tokio::test]
 async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized_on_revocation() {
     let store = Arc::new(MemoryEntityStore::new());
-    seed_employee(&store).await;
+    seed_employee_graph(&store, "Employee").await;
     let revoked = Arc::new(AtomicBool::new(false));
     let revoked_flag = revoked.clone();
     let sso = test_spoke_sso(97).with_revocation_check(move |_claims| {
@@ -226,7 +193,7 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         .with_tenancy(Tenancy::Single)
         .with_sso(sso)
         .with_entity_store(store)
-        .with_schema_fragment(employee_schema())
+        .with_schema_fragment(employee_authsync_schema("Employee"))
         .with_schema_fragment(fly_access_schema_fragment())
         .with_policies(EMPLOYEE_POLICY)
         .with_principal_type("Employee");
@@ -360,7 +327,7 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
 #[tokio::test]
 async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_frame() {
     let store = Arc::new(MemoryEntityStore::new());
-    seed_employee(&store).await;
+    seed_employee_graph(&store, "Employee").await;
     let sso = test_spoke_sso(98);
     let cookie = seal_cookie(&sso, "aping", 2);
 
@@ -374,7 +341,7 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
         .with_tenancy(Tenancy::Single)
         .with_sso(sso)
         .with_entity_store(store)
-        .with_schema_fragment(employee_schema())
+        .with_schema_fragment(employee_authsync_schema("Employee"))
         .with_schema_fragment(fly_access_schema_fragment())
         .with_policies(EMPLOYEE_POLICY)
         .with_principal_type("Employee");

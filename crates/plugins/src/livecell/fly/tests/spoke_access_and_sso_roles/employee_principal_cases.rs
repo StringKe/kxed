@@ -1,7 +1,13 @@
+//! 无状态 SSO 的授权图、首屏与命令使用同一主体。
+
 use super::{biz_router, test_spoke_sso, SPOKE_BIZ_ACTIONS};
 use crate::auth::{EntityStore, MemoryEntityStore, StoredEdge, StoredEntity};
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
+use crate::livecell::fly::tests::principal_fixture::{
+    assert_admin_event, principal_types, PrincipalPage,
+};
 use crate::livecell::fly::tests::sso::{b64_key, send};
+use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, Tenancy};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use kxed_core::audit::Actor;
@@ -12,9 +18,11 @@ use kxed_livecell::fly::PanelAccess;
 use std::sync::Arc;
 use std::time::Duration;
 
-fn employee_authsync_schema() -> SchemaFragment {
+pub(super) fn employee_authsync_schema(principal_type: &str) -> SchemaFragment {
     let mut fragment = SchemaFragment::new(None)
-        .with_entity(EntityTypeSchema::new("Employee").with_member_of(["Group", "AppRole", "Role"]))
+        .with_entity(
+            EntityTypeSchema::new(principal_type).with_member_of(["Group", "AppRole", "Role"]),
+        )
         .with_entity(EntityTypeSchema::new("Group").with_member_of(["AppRole"]))
         .with_entity(EntityTypeSchema::new("AppRole"));
     for meta in SPOKE_BIZ_ACTIONS {
@@ -39,10 +47,10 @@ permit(
 );
 "#;
 
-async fn seed_employee_graph(store: &MemoryEntityStore) {
+pub(super) async fn seed_employee_graph(store: &MemoryEntityStore, principal_type: &str) {
     let sys = Actor::system();
-    let aping = EntityUid::new("Employee", "aping").unwrap();
-    let bob = EntityUid::new("Employee", "bob").unwrap();
+    let aping = EntityUid::new(principal_type, "aping").unwrap();
+    let bob = EntityUid::new(principal_type, "bob").unwrap();
     let ops_group = EntityUid::new("Group", "ops").unwrap();
     let app_role = EntityUid::new("AppRole", "gw_isobay:operator").unwrap();
 
@@ -92,6 +100,12 @@ fn seal_claims_cookie(
 
 #[tokio::test]
 async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal_type() {
+    for principal_type in ["Employee", "AdminUser", "User"] {
+        check_role_graph(principal_type).await;
+    }
+}
+
+async fn check_role_graph(principal_type: &str) {
     #[derive(Clone, Copy)]
     enum Mode {
         SpokeBuilder,
@@ -109,11 +123,11 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
         ("emp_claims", Mode::ClaimsHeader),
     ] {
         let store = Arc::new(MemoryEntityStore::new());
-        seed_employee_graph(&store).await;
+        seed_employee_graph(&store, principal_type).await;
 
         let mut sso = test_spoke_sso(91);
         if matches!(mode, Mode::SsoConfig) {
-            sso = sso.with_principal_type("Employee");
+            sso = sso.with_principal_type(principal_type);
         }
 
         let mut fly = FlyAccountPlugin::stateless_spoke("/account", "/admin/work")
@@ -121,14 +135,14 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
             .with_tenancy(Tenancy::Single)
             .with_sso(sso.clone())
             .with_entity_store(store)
-            .with_schema_fragment(employee_authsync_schema())
+            .with_schema_fragment(employee_authsync_schema(principal_type))
             .with_schema_fragment(fly_access_schema_fragment())
             .with_policies(EMPLOYEE_APPROLE_POLICY);
         if matches!(mode, Mode::SpokeBuilder) {
-            fly = fly.with_principal_type("Employee");
+            fly = fly.with_principal_type(principal_type);
         }
-        if matches!(mode, Mode::ClaimsHeader) {
-            // 同时包含 user 实体以关闭 Schema 自动推断，纯测试 Cookie 载荷携带 principal_type。
+        if !matches!(mode, Mode::SchemaAutoInfer) {
+            // 没有 user 时自动推断会掩盖显式配置丢失。
             fly = fly.with_schema_fragment(
                 SchemaFragment::new(None).with_entity(EntityTypeSchema::new("user")),
             );
@@ -139,7 +153,7 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
             .config_override("app.key", b64_key(92).as_str())
             .config_override("session.cookie.secure", false);
         if matches!(mode, Mode::AuthConfig) {
-            harness = harness.config_override("auth.principal_type", "Employee");
+            harness = harness.config_override("auth.principal_type", principal_type);
         }
 
         let mut running = harness
@@ -150,8 +164,8 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
         let router = running.http().unwrap();
         let accounts = running.state::<FlyAccounts>().unwrap();
 
-        let claim_pt = matches!(mode, Mode::ClaimsHeader).then_some("Employee");
-        // 普通员工 aping：无 superadmin/owner 角色，仅通过 Employee -> Group -> AppRole 链授权。
+        let claim_pt = matches!(mode, Mode::ClaimsHeader).then_some(principal_type);
+        // 普通员工 aping：无 superadmin/owner 角色，仅通过主体到 Group 再到 AppRole 的关联授权。
         let aping_cookie = seal_claims_cookie(&sso, "aping", claim_pt);
         let (status, _, _, body) = send(
             &router,
@@ -165,7 +179,7 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
         assert_eq!(
             status,
             StatusCode::OK,
-            "{slug}: non-superadmin Employee aping must pass SpokeBiz::View: {body}"
+            "{slug} {principal_type}: non-superadmin aping must pass SpokeBiz::View: {body}"
         );
 
         let now = now_unix().unwrap();
@@ -180,14 +194,14 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
                 .allows("admin", &aping_viewer, "/admin/work")
                 .await
                 .unwrap(),
-            "{slug}: Employee::aping must be allowed Fly::Panel.Access on /admin/work"
+            "{slug} {principal_type}: aping must be allowed Fly::Panel.Access on /admin/work"
         );
         assert!(
             !accounts
                 .allows("admin", &aping_viewer, "/admin/secret")
                 .await
                 .unwrap(),
-            "{slug}: Employee::aping must still be denied on unauthorized path"
+            "{slug} {principal_type}: aping must still be denied on unauthorized path"
         );
 
         // 未获授 AppRole 的普通员工 bob 仍被拒绝。
@@ -204,7 +218,7 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
         assert_eq!(
             status,
             StatusCode::FORBIDDEN,
-            "{slug}: unauthorized Employee bob must get 403"
+            "{slug} {principal_type}: unauthorized bob must get 403"
         );
         let bob_viewer = StatelessSsoClaims::new("bob", now, now + 3600)
             .with_tenant("default")
@@ -214,7 +228,7 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
                 .allows("admin", &bob_viewer, "/admin/work")
                 .await
                 .unwrap(),
-            "{slug}: unauthorized Employee bob must be denied Fly::Panel.Access"
+            "{slug} {principal_type}: unauthorized bob must be denied Fly::Panel.Access"
         );
 
         running.shutdown().await.unwrap();
@@ -223,7 +237,13 @@ async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal
 
 #[tokio::test]
 async fn stateless_sso_claims_principal_type_unit_and_entity_store_sync() {
-    let sso = test_spoke_sso(95).with_principal_type("Employee");
+    for principal_type in principal_types() {
+        check_synced_roles(&principal_type).await;
+    }
+}
+
+async fn check_synced_roles(principal_type: &str) {
+    let sso = test_spoke_sso(95).with_principal_type(principal_type);
     let store = Arc::new(MemoryEntityStore::new());
     let rt = StatelessSsoRuntime::from_config(
         &sso,
@@ -236,14 +256,13 @@ async fn stateless_sso_claims_principal_type_unit_and_entity_store_sync() {
 
     let now = now_unix().unwrap();
     let claims = StatelessSsoClaims::new("aping", now, now + 300)
-        .with_principal_type("Employee")
+        .with_principal_type(principal_type)
         .with_roles(["AppRole::\"gw_isobay:operator\""]);
     let viewer = claims.to_viewer("user");
     assert_eq!(viewer.guard(), Some("user"));
-    assert_eq!(
-        viewer.principal().map(|p| p.to_string()).as_deref(),
-        Some("Employee::\"aping\"")
-    );
+    let emp_uid = EntityUid::new(principal_type, "aping").unwrap();
+    assert_eq!(viewer.principal().as_ref(), Some(&emp_uid));
+    assert_eq!(emp_uid.to_string(), format!("{principal_type}::\"aping\""));
 
     let token = rt.seal(&claims).unwrap();
     let mut headers = HeaderMap::new();
@@ -252,9 +271,7 @@ async fn stateless_sso_claims_principal_type_unit_and_entity_store_sync() {
         HeaderValue::from_str(&format!("kxed_sso={token}")).unwrap(),
     );
     let verified = rt.verify_headers(&headers).await.expect("valid token");
-    assert_eq!(verified.principal_type.as_deref(), Some("Employee"));
-
-    let emp_uid = EntityUid::new("Employee", "aping").unwrap();
+    assert_eq!(verified.principal_type.as_deref(), Some(principal_type));
     let closure = store
         .load_closure(std::slice::from_ref(&emp_uid), now * 1_000_000)
         .await
@@ -273,40 +290,38 @@ async fn stateless_sso_claims_principal_type_unit_and_entity_store_sync() {
     assert!(emp_after.parents.is_empty());
 }
 
-struct SpokeLivePage;
-
-impl kxed_livecell::LiveComponent for SpokeLivePage {
-    async fn event(
-        &mut self,
-        _event: kxed_livecell::ComponentEvent,
-        _ctx: &mut kxed_livecell::EventCtx<'_>,
-    ) -> kxed_livecell::LiveResult {
-        Ok(())
-    }
-
-    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
-        "spoke-admin-ok"
+#[tokio::test]
+async fn stateless_spoke_preserves_typed_principal_in_livecell_command() {
+    for principal_type in principal_types().filter(|pt| !pt.contains("::")) {
+        for from_cookie in [false, true] {
+            check_command(&principal_type, from_cookie).await;
+        }
     }
 }
 
-#[tokio::test]
-async fn stateless_spoke_employee_post_livecell_command_returns_200() {
+async fn check_command(principal_type: &str, from_cookie: bool) {
     let store = Arc::new(MemoryEntityStore::new());
-    seed_employee_graph(&store).await;
+    seed_employee_graph(&store, principal_type).await;
     let sso = test_spoke_sso(96);
-    let cookie = seal_claims_cookie(&sso, "aping", None);
+    let cookie = seal_claims_cookie(&sso, "aping", from_cookie.then_some(principal_type));
 
     let livecell = crate::livecell::LivecellPlugin::new();
-    livecell.runtime().page("/admin", || SpokeLivePage).unwrap();
+    livecell.runtime().page("/admin", || PrincipalPage).unwrap();
     let fly = FlyAccountPlugin::stateless_spoke("/account", "/admin")
         .unwrap()
         .with_tenancy(Tenancy::Single)
-        .with_sso(sso.clone())
+        .with_sso(sso)
         .with_entity_store(store)
-        .with_schema_fragment(employee_authsync_schema())
+        .with_schema_fragment(employee_authsync_schema(principal_type))
         .with_schema_fragment(fly_access_schema_fragment())
-        .with_policies(EMPLOYEE_APPROLE_POLICY)
-        .with_principal_type("Employee");
+        .with_policies(EMPLOYEE_APPROLE_POLICY);
+    let fly = if from_cookie {
+        fly.with_schema_fragment(
+            SchemaFragment::new(None).with_entity(EntityTypeSchema::new("user")),
+        )
+    } else {
+        fly.with_principal_type(principal_type)
+    };
     let mut running = PluginHarness::new()
         .config_override("app.slug", "emp_livecell_post")
         .config_override("app.key", b64_key(96).as_str())
@@ -316,52 +331,11 @@ async fn stateless_spoke_employee_post_livecell_command_returns_200() {
         .boot_http(axum::Router::new(), None)
         .await
         .unwrap();
-    let router = running.http().unwrap();
-
-    let (status, _, _, html) = send(
-        &router,
-        "GET",
-        "/admin",
-        Some(cookie.as_str()),
-        &[],
-        String::new(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "GET /admin failed: {html}");
-
-    let attr = |name: &str| {
-        let needle = format!("{name}=\"");
-        let start = html
-            .find(&needle)
-            .unwrap_or_else(|| panic!("missing {name} in {html}"))
-            + needle.len();
-        html[start..].split('"').next().unwrap().to_string()
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: Some(cookie),
     };
-    let payload = serde_json::json!({
-        "version": 1,
-        "connection": attr("data-livecell-connection"),
-        "page": attr("data-livecell-page"),
-        "csrf": attr("data-livecell-csrf"),
-        "guard": attr("data-livecell-guard"),
-        "revision": 0,
-        "event_id": "evt-1",
-        "kind": "event",
-        "target": "ping",
-        "calls": [{"method": "ping", "params": []}],
-    });
-    let (post_status, _, _, post_body) = send(
-        &router,
-        "POST",
-        "/_livecell",
-        Some(cookie.as_str()),
-        &[(header::CONTENT_TYPE, "application/json")],
-        payload.to_string(),
-    )
-    .await;
-    assert_eq!(
-        post_status,
-        StatusCode::OK,
-        "POST /_livecell must succeed (not 403) for Employee principal: {post_body}"
-    );
+    let expected = EntityUid::new(principal_type, "aping").unwrap();
+    assert_admin_event(&mut browser, &expected, None).await;
     running.shutdown().await.unwrap();
 }
