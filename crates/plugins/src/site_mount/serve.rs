@@ -3,6 +3,7 @@ use crate::site_mount::hook::SiteMountHtmlRequest;
 use crate::site_mount::host::request_host;
 use crate::site_mount::manifest::load_manifest;
 use crate::site_mount::path::parse_path;
+use crate::site_mount::registry::Resolved;
 use crate::site_mount::response::respond_static;
 use crate::site_mount::SiteMountState;
 use axum::extract::{Request, State};
@@ -34,10 +35,14 @@ async fn serve(
     let headers = request.headers().clone();
     let raw_path = request.uri().path().to_owned();
     let request_host = request_host(&headers, request.uri());
-    let (routed_host, artifact) = request_host
+    let resolved = request_host
         .as_deref()
         .and_then(|host| state.registry.resolve(host))
         .ok_or_else(AppErr::not_found)?;
+    let (routed_host, artifact) = match resolved {
+        Resolved::Live(host, artifact) => (host, artifact),
+        Resolved::Gone => return Err(site_gone()),
+    };
     let parsed = parse_path(&raw_path)?;
     let root = artifact.root_key();
     let manifest = load_manifest(&state, &root).await?;
@@ -64,6 +69,10 @@ async fn serve(
         bytes,
         StatusCode::OK,
     ))
+}
+
+fn site_gone() -> AppErr {
+    AppErr::new(StatusCode::GONE, "site is offline").with_code("site_mount_closed")
 }
 
 async fn serve_not_found(

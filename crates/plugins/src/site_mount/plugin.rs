@@ -5,8 +5,8 @@ use crate::site_mount::serve::router;
 use crate::site_mount::SiteMountHtmlHook;
 use crate::site_mount::SiteMountState;
 use kxed_core::plugin::{
-    CapabilityHint, HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError,
-    PluginResult, PluginRun, ProcessLocalProbe,
+    CapabilityHint, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult,
+    PluginRun, ProcessLocalProbe,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -116,8 +116,6 @@ impl Plugin for SiteMountPlugin {
         ));
         let fallback_router = router(state);
         ctx.provide(self.registry.clone())?;
-        ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-            graphs.merge_main(fallback_router)
-        })
+        ctx.http_fallback_route(fallback_router)
     }
 }

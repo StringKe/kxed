@@ -62,9 +62,20 @@ fn validate_segments(label: &str, value: &str) -> Result<(), SiteMountError> {
     Ok(())
 }
 
+#[derive(Clone)]
+enum Binding {
+    Live(SiteMountArtifact),
+    Gone,
+}
+
+pub(crate) enum Resolved {
+    Live(String, SiteMountArtifact),
+    Gone,
+}
+
 #[derive(Default)]
 struct RegistryInner {
-    hosts: RwLock<BTreeMap<String, SiteMountArtifact>>,
+    hosts: RwLock<BTreeMap<String, Binding>>,
     fallback: RwLock<Option<String>>,
 }
 
@@ -82,20 +93,44 @@ impl SiteMountRegistry {
     /// 登记或替换主机映射；主机名归一化为小写裸域名，产物路径校验在构造 `SiteMountArtifact` 时完成。
     pub fn set(&self, host: &str, artifact: SiteMountArtifact) -> Result<(), SiteMountError> {
         let host = normalize_binding_host(host)?;
-        self.inner.hosts.write().insert(host, artifact);
+        self.inner
+            .hosts
+            .write()
+            .insert(host, Binding::Live(artifact));
         Ok(())
     }
 
+    /// 把主机标为已下线：之后的请求一律返回 410，不走兜底主机；再次 `set` 即恢复上线。
+    pub fn set_gone(&self, host: &str) -> Result<(), SiteMountError> {
+        let host = normalize_binding_host(host)?;
+        self.inner.hosts.write().insert(host, Binding::Gone);
+        Ok(())
+    }
+
+    /// 删除主机登记（上线或已下线），之后按未登记主机处理（兜底主机或 404）。返回删除前的产物，已下线的返回 `None`。
     pub fn remove(&self, host: &str) -> Option<SiteMountArtifact> {
         let host = normalize_binding_host(host).ok()?;
-        self.inner.hosts.write().remove(&host)
+        match self.inner.hosts.write().remove(&host)? {
+            Binding::Live(artifact) => Some(artifact),
+            Binding::Gone => None,
+        }
     }
 
+    /// 上线主机的产物；未登记或已下线返回 `None`。
     pub fn get(&self, host: &str) -> Option<SiteMountArtifact> {
         let host = normalize_binding_host(host).ok()?;
-        self.inner.hosts.read().get(&host).cloned()
+        match self.inner.hosts.read().get(&host)? {
+            Binding::Live(artifact) => Some(artifact.clone()),
+            Binding::Gone => None,
+        }
     }
 
+    pub fn is_gone(&self, host: &str) -> bool {
+        normalize_binding_host(host)
+            .is_ok_and(|host| matches!(self.inner.hosts.read().get(&host), Some(Binding::Gone)))
+    }
+
+    /// 已登记的主机名，包含已下线的。
     pub fn hosts(&self) -> Vec<String> {
         self.inner.hosts.read().keys().cloned().collect()
     }
@@ -114,15 +149,20 @@ impl SiteMountRegistry {
         self.inner.fallback.read().clone()
     }
 
-    pub(crate) fn resolve(&self, host: &str) -> Option<(String, SiteMountArtifact)> {
+    pub(crate) fn resolve(&self, host: &str) -> Option<Resolved> {
         let hosts = self.inner.hosts.read();
-        if let Some(artifact) = hosts.get(host) {
-            return Some((host.to_owned(), artifact.clone()));
+        match hosts.get(host) {
+            Some(Binding::Live(artifact)) => {
+                return Some(Resolved::Live(host.to_owned(), artifact.clone()))
+            }
+            Some(Binding::Gone) => return Some(Resolved::Gone),
+            None => {}
         }
         let fallback = self.inner.fallback.read();
         let fallback = fallback.as_deref()?;
-        hosts
-            .get(fallback)
-            .map(|artifact| (fallback.to_owned(), artifact.clone()))
+        match hosts.get(fallback)? {
+            Binding::Live(artifact) => Some(Resolved::Live(fallback.to_owned(), artifact.clone())),
+            Binding::Gone => Some(Resolved::Gone),
+        }
     }
 }

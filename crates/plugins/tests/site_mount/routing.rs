@@ -352,3 +352,56 @@ async fn ctx_switches_version_and_app_routes_take_precedence() {
     assert_eq!(body, b"a-v2");
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn gone_host_answers_410_without_fallback_and_set_brings_it_back() {
+    let (stores, _store_dir) = local_stores();
+    put_site(&stores, "sites/demo", "v1", &demo_files()).await;
+    let registry = SiteMountRegistry::new();
+    registry
+        .set("demo.test", artifact("sites/demo", "v1"))
+        .unwrap();
+    registry
+        .set("fallback.test", artifact("sites/demo", "v1"))
+        .unwrap();
+    registry.set_fallback_host(Some("fallback.test")).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let http = running.http().unwrap();
+
+    registry.set_gone("Demo.Test").unwrap();
+    assert!(registry.is_gone("demo.test"));
+    assert_eq!(registry.get("demo.test"), None);
+    assert!(registry.hosts().contains(&"demo.test".to_owned()));
+    for (method, path) in [
+        (Method::GET, "/"),
+        (Method::GET, "/assets/app-abc123.js"),
+        (Method::HEAD, "/en/"),
+    ] {
+        let (status, _, body) = send(&http, method.clone(), path, Some("demo.test"), &[]).await;
+        assert_eq!(status, StatusCode::GONE, "{method} {path}");
+        if method == Method::GET {
+            assert_eq!(error_code(&body), "site_mount_closed");
+        }
+    }
+    let (status, _, _) = send(&http, Method::GET, "/", Some("other.test"), &[]).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "unregistered host still uses the fallback"
+    );
+
+    registry
+        .set("demo.test", artifact("sites/demo", "v1"))
+        .unwrap();
+    assert!(!registry.is_gone("demo.test"));
+    let (status, _, body) = send(&http, Method::GET, "/", Some("demo.test"), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, INDEX);
+
+    registry.set_gone("demo.test").unwrap();
+    assert_eq!(registry.remove("demo.test"), None);
+    let (status, _, _) = send(&http, Method::GET, "/", Some("demo.test"), &[]).await;
+    assert_eq!(status, StatusCode::OK, "removed host falls back again");
+    running.shutdown().await.expect("shutdown");
+}

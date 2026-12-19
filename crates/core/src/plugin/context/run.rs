@@ -243,6 +243,17 @@ impl PluginRun {
             .while_open(|| self.http.register(self.plugin, self.rank, stage, transform))
     }
 
+    /// 把 `router` 合并为主路由的最内层：应用路由与其他插件路由优先，未命中的请求才交给它；
+    /// 按 Host 分发后台的 Livecell 包在外层。`router` 可带 fallback，主路由已有 fallback 时启动失败并指名插件。
+    pub fn http_fallback_route(&self, router: axum::Router) -> PluginResult {
+        self.gate.while_open(|| {
+            self.http
+                .register_fallback_route(self.plugin, self.rank, move |graphs| {
+                    graphs.merge_main(router)
+                })
+        })
+    }
+
     /// 注册位于 `Authorization` 之后、`HostDispatch` 之前的全 Host 请求级钩子（如 `TemplatesPlugin` 请求上下文采集）。
     #[doc(hidden)]
     pub fn http_request_hook<F>(&self, transform: F) -> PluginResult

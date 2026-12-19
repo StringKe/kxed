@@ -114,6 +114,20 @@ impl HttpPipelineRegistry {
         self.register_with_substage(owner, 1, rank, stage, transform)
     }
 
+    /// 兜底路由最先套用、位于最内层：其余 `ApplicationHooks`（如按 Host 分发后台的 Livecell）包在它外面，
+    /// 未命中的请求最后才落到这里。
+    pub(crate) fn register_fallback_route<F>(
+        &self,
+        owner: &'static str,
+        rank: usize,
+        transform: F,
+    ) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.register_with_substage(owner, 2, rank, HttpStage::ApplicationHooks, transform)
+    }
+
     pub(crate) fn register_request_hook<F>(
         &self,
         owner: &'static str,
@@ -142,7 +156,9 @@ impl HttpPipelineRegistry {
             return Err(PluginError::HttpPipelineSealed { plugin: owner });
         }
         let duplicate = state.registrations.iter().find(|registration| {
-            registration.stage == stage && (stage.is_singleton() || registration.owner == owner)
+            registration.stage == stage
+                && (stage.is_singleton()
+                    || (registration.owner == owner && registration.substage == substage))
         });
         if let Some(previous) = duplicate {
             return if stage.is_singleton() {

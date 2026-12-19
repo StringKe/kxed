@@ -23,6 +23,7 @@
 
 ### 新增
 
+- **站点挂载下线返回 410（`kxed-plugins`、`kxed`：`site-mount`）**。`SiteMountRegistry` 新增 `set_gone(host)` 与 `is_gone(host)`，已下线主机返回 410 `site_mount_closed` 且不走兜底主机；再次 `set` 恢复上线。
 - **QuickJS 渲染库 `SsrRenderer`（`kxed-plugins`、`kxed`：`web-ssr`）**。
   - 新增 `SsrRenderer`、`SsrRenderConfig`、`SsrTemplate`，传入模板 bundle 与 `KxedSsrRequest` 返回 `KxedSsrResult`；编译一次可连续渲染多页多语言，共用 web-ssr 的 Worker 池、白名单沙箱、内存/栈上限与超时，示例见 `crates/kxed/examples/ssr-render`。
 #### 数据库、事务和迁移
@@ -1160,6 +1161,7 @@
 
 ### 修复
 
+- **站点挂载与 Livecell 按主机分发可同时注册（`kxed-core`、`kxed-plugins`）**。同一应用注册 `LivecellPlugin::with_hosts` 与 `SiteMountPlugin` 时启动报「Cannot merge two `Router`s that both have a fallback」，结果与注册顺序有关。新增 `PluginRun::http_fallback_route`，站点挂载改为主路由最内层兜底：后台主机先走 Livecell，其他主机按注册表出页，应用路由仍优先。
 #### HTTP 协议层
 
 - **兜底错误页的卡片在浏览器扩展往 body 插节点后跳到视口上部（`kxed`：`protocol::http`）**。400 到 5xx 与维护页的 body 网格改为按内容高度排行再整体居中，插进来的空节点不再分走剩余高度；没有扩展时版式不变。

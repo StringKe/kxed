@@ -68,7 +68,9 @@ async fn main() -> kxed::Result<()> {
 
 ## 路由与响应
 
-服务按请求 `Host`（缺失时用 URI authority）定位主机，忽略大小写、端口和末尾的点。未登记的主机名返回 404；配置了 `fallback_host` 且该主机已登记时改用它的产物。主机之间按各自的键根隔离。
+服务按请求 `Host`（缺失时用 URI authority）定位主机，忽略大小写、端口和末尾的点。未登记的主机名返回 404；配置了 `fallback_host` 且该主机已登记时改用它的产物。已下线的主机一律返回 410，不走兜底。主机之间按各自的键根隔离。
+
+站点挂载是主路由的最内层兜底：应用路由和其他插件路由先匹配，都没命中才按主机出页。与 `LivecellPlugin::with_hosts` 同时注册时，两者的注册顺序不影响结果。后台主机上的请求先交给 Livecell，Livecell 未命中的路径再回到应用路由与站点挂载；其他主机名跳过 Livecell，`/account`、`/_livecell` 等后台路径在这些主机上不可达。后台主机通常不在注册表里，配置了 `fallback_host` 时，后台主机上 Livecell 与应用都未命中的路径会落到兜底站点。主路由已有别的 fallback（如应用自行设置的兜底路由）时启动失败，并在错误里指出 `SiteMountPlugin`。
 
 | 请求 | 匹配规则 |
 | --- | --- |
@@ -95,12 +97,16 @@ async fn main() -> kxed::Result<()> {
 
 | 方法 | 行为 |
 | --- | --- |
-| `set(host, artifact)` | 登记或替换主机映射，立即对后续请求生效 |
-| `remove(host)` | 删除映射并返回旧值 |
-| `get(host)` | 查询当前映射 |
-| `hosts()` | 列出已登记主机 |
+| `set(host, artifact)` | 登记或替换主机映射，立即对后续请求生效；对已下线主机调用即恢复上线 |
+| `set_gone(host)` | 把主机标为已下线，后续请求返回 410 `site_mount_closed` |
+| `is_gone(host)` | 主机是否已下线 |
+| `remove(host)` | 删除登记（上线或已下线），返回原产物；已下线的返回 `None`。之后按未登记主机处理 |
+| `get(host)` | 查询上线主机的产物，未登记或已下线返回 `None` |
+| `hosts()` | 列出已登记主机，包含已下线的 |
 | `set_fallback_host(Some(host))` | 设置未登记主机使用的兜底主机；传入 `None` 清除 |
 | `fallback_host()` | 读取当前兜底主机 |
+
+下线域名用 `set_gone`，访客和爬虫看到 410，知道页面已永久移除；只有确实要把域名交给兜底站点或让它变成未登记状态时才用 `remove`。下线状态和映射一样由应用持久化，节点启动时一并恢复。
 
 切换版本就是调用 `set` 替换指针。新请求按新键根读取清单与缓存；旧版本的本机缓存仍在，切回旧版本时直接复用。应用负责持久化映射，例如把主机、前缀和版本存进业务表，在启动时和变更后调用注册表；框架不保存映射本身。
 
@@ -156,6 +162,7 @@ fn plugin(registry: SiteMountRegistry) -> SiteMountPlugin {
 | --- | --- |
 | 路径含 `..`、编码后的 `%2e%2e`、`%2f`、反斜杠、NUL 或空段 | 400 `invalid_path` |
 | 未登记主机名且无兜底、找不到文件且无 `404.html`、Host 缺失 | 404 `not_found` |
+| 主机已用 `set_gone` 下线 | 410 `site_mount_closed` |
 | `release.json` 缺失、格式不合法，或清单列出的对象不存在 | 502 `invalid_release` |
 | 拉取文件的 sha256 与清单不符 | 502 `invalid_checksum` |
 | 非 `GET` 或 `HEAD` | 405，带 `Allow: GET, HEAD` |

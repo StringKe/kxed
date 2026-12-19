@@ -135,7 +135,7 @@ mod tests {
 | `register_trace_contributor(..)` | 可用 | 可用 | 可用 | 无 |
 | `require_state::<T>()`、`app_state()` | 可用 | 可用 | 可用 | 可用 |
 | `config::<T>()`、`config_repository()` | 可用 | 可用 | 可用 | 可用 |
-| `health()`、`activation()`、`tasks()`、`spawn(..)`、`spawn_worker(..)`、`spawn_batch_worker(..)`、`http_transform(..)` | 无 | 可用 | 可用 | 无 |
+| `health()`、`activation()`、`tasks()`、`spawn(..)`、`spawn_worker(..)`、`spawn_batch_worker(..)`、`http_transform(..)`、`http_fallback_route(..)` | 无 | 可用 | 可用 | 无 |
 | `seal_http_pipeline()` | 无 | 返回 `WrongPhase` | 可用 | 无 |
 | `stop_token()` | 无 | 可用 | 可用 | 可用（`drain`/`shutdown` 期已取消） |
 | `deadline()`、`remaining()`、`total_budget()`、`slice(..)`、`abandoned()` | 无 | 无 | 无 | 可用 |
@@ -181,7 +181,7 @@ async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
 
 ## 5. 注册 HTTP 路由
 
-主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
+主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。要接住所有未命中请求的兜底路由（例如按主机出站点页）用 `ctx.http_fallback_route(router)`：它合并在主路由最内层，应用路由、其他插件路由和按 Host 分发后台的 Livecell 都在它外面，不受插件注册顺序影响；主路由已有 fallback 时启动失败并指名插件。需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
 
 ```rust
 use axum::routing::{get, post};
