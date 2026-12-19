@@ -120,6 +120,12 @@ impl LivecellLimits {
         }
     }
 
+    /// HTTP 命令、上传与首屏挂载从进入 runtime 到返回响应的最坏耗时：等页锁与执行共用 `command_timeout`，超时摘页后再留判定余量。
+    /// HTTP handler 时限必须不小于它，否则浏览器会先收到 504，而服务端命令可能已经提交。
+    pub fn command_response_bound(&self) -> Duration {
+        self.command_timeout + super::dispatch::MOUNT_VERDICT_GRACE
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         for (name, value) in [
             ("max_pages", self.max_pages),

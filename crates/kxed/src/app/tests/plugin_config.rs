@@ -303,3 +303,58 @@ fn plaintext_http_with_secure_session_cookie_emits_an_actionable_hint() {
         "{local_http}"
     );
 }
+
+/// Livecell 的 HTTP 命令与上传受 `command_timeout` 约束，外层 `server.http.handler_timeout` 更短时
+/// 浏览器会先收到 504，而服务端命令可能已经提交；预检与 start 必须报同一条。
+#[cfg(feature = "livecell")]
+#[tokio::test]
+async fn the_config_check_rejects_a_handler_timeout_below_the_livecell_command_bound() {
+    use crate::plugins::livecell::{LivecellLimits, LivecellPlugin};
+    use std::time::Duration;
+    let expected = "is below the Livecell command response bound";
+    let plugin = |command_timeout: Duration| {
+        LivecellPlugin::with_limits(LivecellLimits {
+            command_timeout,
+            ..LivecellLimits::default()
+        })
+        .expect("limits")
+    };
+    let app = |overrides: &[(&str, serde_json::Value)], command_timeout: Duration| {
+        let mut all = vec![("server.http.bind", json!("127.0.0.1:0"))];
+        all.extend_from_slice(overrides);
+        App::new()
+            .config(runtime_with(&all))
+            .plugin(plugin(command_timeout))
+    };
+
+    let too_long = [Duration::from_secs(120)];
+    let report = app(&[], too_long[0]).check_config();
+    assert!(
+        report.errors.iter().any(|error| error.contains(expected)),
+        "{report}"
+    );
+    let started = start_outcome(app(&[], too_long[0])).await.unwrap_err();
+    assert!(started.contains(expected), "{started}");
+
+    let tight = [("server.http.handler_timeout", json!("20s"))];
+    let report = app(&tight, Duration::from_secs(20)).check_config();
+    assert!(
+        report.errors.iter().any(|error| error.contains(expected)),
+        "{report}"
+    );
+    let started = start_outcome(app(&tight, Duration::from_secs(20)))
+        .await
+        .unwrap_err();
+    assert!(started.contains(expected), "{started}");
+
+    let exact = [("server.http.handler_timeout", json!("20100ms"))];
+    assert!(app(&exact, Duration::from_secs(20)).check_config().is_ok());
+    start_outcome(app(&exact, Duration::from_secs(20)))
+        .await
+        .expect("handler_timeout equal to the command bound starts");
+
+    assert!(app(&[], Duration::from_secs(20)).check_config().is_ok());
+    start_outcome(app(&[], Duration::from_secs(20)))
+        .await
+        .expect("default limits start under the default handler timeout");
+}

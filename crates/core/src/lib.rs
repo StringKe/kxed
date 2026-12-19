@@ -41,7 +41,7 @@ mod wire_shape;
 /// capability 与 plugin 不必另加 `http` 依赖就能构造 [`AppErr`]。
 pub use axum::http::StatusCode;
 pub use capability::{ProcessCapabilities, ProcessRole};
-pub use http_limit::HttpBodyLimit;
+pub use http_limit::{HttpBodyLimit, HttpHandlerTimeout};
 pub use push_error::PushError;
 pub use topology::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 pub use trace::TraceContext;

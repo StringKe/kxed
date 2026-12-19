@@ -168,7 +168,7 @@
 - `AuthPlugin` 与 `FlyAccountPlugin`：启用会话认证时要求 Session Cookie 开启 HTTP-only 且 `path=/`；校验登录页、插件登记的匿名路径与账户公开路由未被 `auth.required_paths` 锁死，并在挂接内置 Cedar 授权时核对策略与存储配置。
 - `CachePlugin` 与 `SearchPlugin`：Cache 选 `redis` 后端时要求至少配置 `cache.time_to_live` 或 `cache.time_to_idle` 之一；`search.sync.enabled = true` 时要求注册 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin`：校验默认存储（`object_store.local` 与 `object_store.s3` 二选一）及具名 `object_store.disks.<name>.*` 的名称、前缀、读写缓冲区范围与 `mirror_to` 镜像目标合法性。
-- `LivecellPlugin`、`TemplatesPlugin` 与 `I18nPlugin`：检查模板目录、多语言 FTL 目录与静态覆盖目录存在且合法；校验 CSP 安全头、多语言列表以及 `server.http.max_body_bytes` / `security.max_body_bytes` 不小于上传体积上限 `max_upload_bytes`；开启对象存储上传时校验 `livecell.uploads` 与密钥。
+- `LivecellPlugin`、`TemplatesPlugin` 与 `I18nPlugin`：检查模板目录、多语言 FTL 目录与静态覆盖目录存在且合法；校验 CSP 安全头、多语言列表、`server.http.max_body_bytes` / `security.max_body_bytes` 不小于上传体积上限 `max_upload_bytes`，以及 `server.http.handler_timeout` 不小于 Livecell 的 `command_timeout` 加 100ms；开启对象存储上传时校验 `livecell.uploads` 与密钥。
 
 ### 进程内数据面的集群判定
 
@@ -265,6 +265,7 @@
 
 - Resident 托管依赖后台任务执行面：二进制包含 `#[resident]` 声明且 `residents.hosting.enabled = true`（默认）时，必须保持 `tasks.execution.enabled = true`；否则预检与启动均失败，错误信息以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。纯网关转发节点若不托管实体，请显式设 `residents.hosting.enabled = false`。
 - 请求体与上传体积、HTTP/2 流式 gRPC：`server.http.max_body_bytes` 与 `security.max_body_bytes` 都不能小于 Livecell 的 `max_upload_bytes`；开启 `server.http.grpc.streaming = true` 时必须同时开启 `server.http.h2.enabled = true`。
+- Livecell 超时层次：`server.http.handler_timeout` 不能小于 Livecell 的 `command_timeout` 加 100ms（超时摘页的判定余量），否则 `config check` 与启动都失败；反向代理的读超时应大于 `server.http.handler_timeout`。见 [Livecell 宿主超时层次](../../crates/plugins/docs/LIVECELL.md#超时层次)。
 - 任务并发、接管超时与 Redis 地址：`tasks.map.per_root_in_flight` 不能超过 `tasks.concurrency`；`residents.placement.release_timeout` 必须小于 `call_timeout` 与接管窗口；Session、Cache 或限流任一后端设为 `redis` 时必须配置非空的 `redis.url`。
 
 ## 来源与优先级
@@ -467,7 +468,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`，不得大于 `body_timeout` |
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围 `> 0` 且 `<= 1h`；读取完整请求体的总时限 |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围 `> 0` 且 `<= 1h`；向客户端写响应的空闲超时 |
-| `server.http.handler_timeout` | `KXED__SERVER__HTTP__HANDLER_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`；业务 handler 返回响应头的时限（不含读请求体耗时），超时返回 504 并断开连接、累加 `kxed_http_handler_timeout_total` |
+| `server.http.handler_timeout` | `KXED__SERVER__HTTP__HANDLER_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`；业务 handler 返回响应头的时限（不含读请求体耗时），超时返回 504 并断开连接、累加 `kxed_http_handler_timeout_total`；不得小于 Livecell 的 `command_timeout` 加 100ms |
 | `server.http.access_log.enabled` | `KXED__SERVER__HTTP__ACCESS_LOG__ENABLED` | `true`；为每个业务请求打印一条 `target: "kxed::access"` 的访问日志（探针与 `/metrics` 不打） |
 | `server.http.slow_request_threshold` | `KXED__SERVER__HTTP__SLOW_REQUEST_THRESHOLD` | `0s`（关闭），范围 `1ms..=60s`；耗时超过此阈值的业务请求打印 WARN 慢请求日志（同一路由每 10 秒最多打一条） |
 | `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；设为 `true` 允许绑定非回环地址时不注册 `SecurityPlugin`（启动仍会打印 warn，详见 [SECURITY.md](../../SECURITY.md)） |

@@ -777,7 +777,7 @@
 | Fabric | 多节点内部网格通信与一致性视图底座（非插件，直接作为核心传输层运行） | [FABRIC-TRANSPORT](../../crates/runtime/docs/FABRIC-TRANSPORT.md) |
 | generation | 同一 `NodeId` 每次进程重启时递增的实例代次号，用于立即作废重启前残留的旧连接消息 | [FABRIC-TRANSPORT](../../crates/runtime/docs/FABRIC-TRANSPORT.md#成员面与放置视图) |
 | HRW | Rendezvous Hashing（最高随机权重哈希）：节点增减时仅迁移约 `1/N` 的有状态实体，其余实体原地不动 | [RESIDENT 第 5.1 节](../../crates/runtime/docs/RESIDENT.md#51-候选集与-hrw) |
-| HttpBodyLimit、ProcessCapabilities、ProcessRole | 宿主注入框架状态的请求体上限标记 `HttpBodyLimit`（供 Livecell 核对上传大小）、进程角色枚举 `ProcessRole`（`all`/`web`/`worker`）与进程角色能力位集 `ProcessCapabilities` | [PLUGIN 第 12 节](../../crates/core/docs/PLUGIN.md#12-挂进应用) |
+| HttpBodyLimit、HttpHandlerTimeout、ProcessCapabilities、ProcessRole | 宿主注入框架状态的请求体上限标记 `HttpBodyLimit`（供 Livecell 核对上传大小）、handler 时限 `HttpHandlerTimeout`（供 Livecell 核对命令超时）、进程角色枚举 `ProcessRole`（`all`/`web`/`worker`）与进程角色能力位集 `ProcessCapabilities` | [PLUGIN 第 12 节](../../crates/core/docs/PLUGIN.md#12-挂进应用) |
 | incarnation | 同一条 Cron 计划被取消后又按相同内容重建时递增的计划代次号，防止迟到的旧取消指令误杀新计划 | [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence) |
 | LivecellForward、LivecellInbound | Livecell 跨节点透明代理的收发两端：接入节点通过 `LivecellForward` 转发请求，页面所在节点通过 `LivecellInbound`（返回 `InboxFuture`）接收处理 | [跨节点透明代理](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | membership、MembershipBackend、ChitchatMembership、StaticMembership | 集群存活成员面抽象 `MembershipBackend`（配置枚举 `FabricMembershipBackend`，停机控制 `MembershipTermination`）：默认 `ChitchatMembership` 维护加密 UDP gossip 与 `GossipMetricsSnapshot`，另内置静态节点表 `StaticMembership`（条目 `StaticPeer`）并产出 `LivePeer` / `LivePeerSnapshot` | [FABRIC 第 2 节](../../crates/runtime/docs/FABRIC.md#2-成员和-mesh) |

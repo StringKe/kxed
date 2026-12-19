@@ -149,6 +149,9 @@ impl App {
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,
         ))?;
+        plugins.provide_framework_state(kxed_core::HttpHandlerTimeout::new(
+            transport.http_timeouts.handler,
+        ))?;
         let (membership, membership_termination) = match self.fabric_membership.take() {
             Some((membership, termination)) => (Some(membership), termination),
             None => (None, None),

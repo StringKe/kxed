@@ -108,6 +108,22 @@ async fn main() -> kxed::Result<()> {
 - **多语言协商**：通过 `with_messages(&MESSAGES)` 合并应用与内置文案，或用 `with_catalog` 替换完整目录，与 `I18nPlugin` 共用 `i18n.default_locale`、`i18n.supported` 及 `RequestLanguage` 提取器；首屏按 `kxed_locale` cookie -> `Accept-Language` 协商，并通过 `POST {endpoint}/locale` 切换语言。
 - **调用框架能力**：`LivecellAppCtx::call` 将后台 Task、Event、Resident 等调用错误按 `CallFailure` 分类映射为页面 `LiveError`（`into_live_error`）或 Fly `ResourceError`（`into_resource_error`，见 [页面动作调用 kxed 能力](../../livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）。
 
+### 超时层次
+
+Livecell 命令默认走 HTTP（`livecell.command_transport = "http"`），切到 `"websocket"` 后未建连或 `ack` 超时的命令仍回落 POST；上传与首屏挂载同样走 HTTP handler。这些请求都受 `server.http.handler_timeout` 约束。
+
+单个 HTTP 命令、上传与首屏挂载从进入 runtime 到返回响应，最坏耗时是 `command_timeout` 加 100ms：等页锁与执行共享 `command_timeout`，超时摘页后再留 100ms 判定余量。`LivecellPlugin` 在 `config check` 与启动期校验 `server.http.handler_timeout` 不小于这个上界，不足时拒绝启动，错误信息给出两个值。默认 `command_timeout = 20s` 对应 `handler_timeout >= 20.1s`，`server.http.handler_timeout` 默认 `30s` 满足。不注入 handler 时限的自建宿主跳过这项判定。
+
+三层超时从外到内应满足：
+
+```text
+反向代理读超时 > server.http.handler_timeout >= command_timeout + 100ms
+```
+
+- 反向代理先超时，浏览器先收到 504，服务端命令仍可能在 `command_timeout` 内完成并提交。需要更长的命令时同时调大 `LivecellLimits::command_timeout`（经 `LivecellPlugin::with_limits`）、`server.http.handler_timeout` 和反向代理超时。
+- 已建立 WebSocket 连接上的命令不经过 HTTP handler，不受 `handler_timeout` 约束；由于默认传输与回落路径都会走 HTTP，这项校验始终生效。
+- 耗时超过命令期限的业务应改为立即返回并交给持久任务，不要靠放大三层超时硬等。
+
 ## 调用 procedure
 
 `LivecellPlugin::start` 自动为运行时注入 `ProcedureRunner`。组件在 `MountCtx`、`EventCtx` 与 `QueryCtx` 中引入 `LiveProcedures` 后，可直接写 `ctx.call(rename_note, input).await?`（SDUI 的 `ActionSet` 与 Fly 的 `ResourceAction::run` 共用同一通道，不支持流式 procedure）：

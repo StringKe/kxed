@@ -25,6 +25,9 @@ impl App {
             .with_http_body_limit(kxed_core::HttpBodyLimit::new(
                 parts.server.limits.http_max_body_bytes,
             ))
+            .with_http_handler_timeout(kxed_core::HttpHandlerTimeout::new(
+                parts.server.limits.http_timeouts.handler,
+            ))
             .with_published(self.plugins.published());
         let task =
             DefaultAssembly::task_plugin(parts.task, parts.task_storage, self.task_store.clone());

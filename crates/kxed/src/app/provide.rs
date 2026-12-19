@@ -179,7 +179,7 @@ fn provided_type<T: 'static>() -> ProvidedType {
 }
 
 /// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 12] {
+fn framework_states() -> [ProvidedType; 13] {
     [
         provided_type::<ConfigRepository>(),
         provided_type::<kxed_core::crypto::AppKey>(),
@@ -192,6 +192,7 @@ fn framework_states() -> [ProvidedType; 12] {
         provided_type::<kxed_core::plugin::BackgroundDrain>(),
         provided_type::<WebhookSources>(),
         provided_type::<kxed_core::HttpBodyLimit>(),
+        provided_type::<kxed_core::HttpHandlerTimeout>(),
         provided_type::<kxed_core::ProcessTopology>(),
     ]
 }

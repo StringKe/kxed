@@ -90,6 +90,7 @@ impl Plugin for LivecellPlugin {
         let section = probe.config::<LivecellConfig>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
         hardening::validate_body_limits(probe, &self.runtime.config())?;
+        hardening::validate_command_timeout(probe, &self.runtime.config())?;
         let (default_locale, supported) = probe
             .config::<I18nConfig>()?
             .locales()

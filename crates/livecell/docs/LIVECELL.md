@@ -479,6 +479,8 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 锁与执行期限 | 共享 `command_timeout`（+100ms）。获锁余量不足一半回 Busy（`kxed_livecell_command_lock_timeout_total`），超时计 `command_timeout_total` / `mount_timeout_total` |
 | Panic 捕获 | 所有组件入口均拦截 panic：命令期 panic 摘页回组件错误（重发得 `page_gone`）。`mount`/首屏/remount 渲染 panic 不登记页面。`drop_component` panic 照常清索引 |
 
+`command_timeout` 是引擎侧的响应上界：等页锁与执行共享它，超时摘页再加 100ms 判定余量。宿主经 HTTP 返回时，`server.http.handler_timeout` 与反向代理读超时都要更大，见 [Livecell 宿主超时层次](../../plugins/docs/LIVECELL.md#超时层次)。
+
 - **保留 Effect** 内置 `morph`、`redirect`、`navigate`、`validation`、`event`、`append`、`stream_insert`、`stream_delete` 与 `remount`。第三方用 `Effect::custom`（交 `$kxed.effect` 或 `kxed:effect`）。
 - **请求 Guard** 可选 `guard` 字段（1-32B）仅在请求已认证的身份集合间选择对应 guard。
 

@@ -1,5 +1,5 @@
 use super::{AppState, Plugin, PluginError, PluginId, PluginResult};
-use crate::{ConfigLoader, ConfigRepository, ConfigSection, HttpBodyLimit};
+use crate::{ConfigLoader, ConfigRepository, ConfigSection, HttpBodyLimit, HttpHandlerTimeout};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ pub struct ProcessLocalProbe {
     plugins: Arc<[PluginId]>,
     published: Published,
     http_body_limit: Option<HttpBodyLimit>,
+    http_handler_timeout: Option<HttpHandlerTimeout>,
 }
 
 /// 各注册实例在 `declare` 里发布的值，按注册顺序排列。
@@ -27,6 +28,7 @@ impl ProcessLocalProbe {
             plugins: plugins.into(),
             published: Published::default(),
             http_body_limit: None,
+            http_handler_timeout: None,
         }
     }
 
@@ -34,6 +36,13 @@ impl ProcessLocalProbe {
     #[must_use]
     pub fn with_http_body_limit(mut self, limit: HttpBodyLimit) -> Self {
         self.http_body_limit = Some(limit);
+        self
+    }
+
+    /// host 在预检里按 start 注入的同一个值设置，plugin 才能在预检与 start 里做同一个 handler 时限判定。
+    #[must_use]
+    pub fn with_http_handler_timeout(mut self, timeout: HttpHandlerTimeout) -> Self {
+        self.http_handler_timeout = Some(timeout);
         self
     }
 
@@ -59,11 +68,13 @@ impl ProcessLocalProbe {
             .map(|registered| registered.1.clone())
             .unwrap_or_default();
         let http_body_limit = state.get::<HttpBodyLimit>().map(|limit| *limit);
+        let http_handler_timeout = state.get::<HttpHandlerTimeout>().map(|timeout| *timeout);
         Ok(Self {
             config,
             plugins,
             published,
             http_body_limit,
+            http_handler_timeout,
         })
     }
 
@@ -78,6 +89,11 @@ impl ProcessLocalProbe {
     /// 核心 HTTP 准入层的请求体上限；`None` 表示 host 没有注入，本进程没有已知的核心上限。
     pub fn http_body_limit(&self) -> Option<HttpBodyLimit> {
         self.http_body_limit
+    }
+
+    /// 核心 HTTP 准入层的单次 handler 时限；`None` 表示 host 没有注入，本进程没有已知的 handler 时限。
+    pub fn http_handler_timeout(&self) -> Option<HttpHandlerTimeout> {
+        self.http_handler_timeout
     }
 
     pub fn config<T>(&self) -> PluginResult<Arc<T>>

@@ -175,7 +175,7 @@ crates/core/src/
   ctx_tests.rs             AppCtxAccess 在各类上下文上的行为测试
   execution.rs             防循环放大的执行来源标记 ExecutionOrigin
   fs_watch.rs              目录指纹扫描与停机轮询基础工具
-  http_limit.rs            宿主注入的核心 HTTP 请求体上限 HttpBodyLimit
+  http_limit.rs            宿主注入的核心 HTTP 请求体上限 HttpBodyLimit 与 handler 时限 HttpHandlerTimeout
   kind.rs                  基于 blake3 的跨进程声明 64 位标识派生工具
   push_error.rs            在线推送错误分类 PushError
   push_spi/                按 uid 在线推送与通知刷新的宿主反向注入接口

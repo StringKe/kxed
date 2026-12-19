@@ -1162,6 +1162,7 @@
 ### 修复
 
 - **Fly SSO 只作用在后台主机（`kxed-plugins`：`livecell-fly`、`auth`）**。`LivecellPlugin::with_hosts` 限定后台主机后，SSO 的 CSP `form-action` 追加、`/account/*` 路由、登录跳转与账户 Cookie 原先会出现在所有主机上，C 端站点的 CSP 带上总台域名，`/account/login` 303 到总台。现在只在后台主机生效：其他主机保留应用自己的 CSP，`/account/login` 交给应用路由或返回 404，未登录导航返回 401。
+- **Livecell `command_timeout` 大于 `server.http.handler_timeout` 时预检与启动拒绝（`kxed-plugins`、`kxed-core`、`kxed`：`livecell`）**。HTTP 命令、上传与首屏挂载在 `command_timeout + 100ms` 内收尾，handler 时限更短时浏览器先收到 504，而服务端命令可能已提交。`LivecellPlugin` 在 `config check` 与启动期校验 `server.http.handler_timeout >= command_timeout + 100ms`，宿主经框架状态 `HttpHandlerTimeout` 注入生效值。见 [超时层次](crates/plugins/docs/LIVECELL.md#超时层次)。
 - **Web SSR 渲染失败带异常类型、message 与 JS 堆栈（`kxed-plugins`：`web-ssr`）**。渲染脚本抛错、Promise 拒绝或模块求值失败时，`WebSsrError::Runtime` 文本与 `kxed::web_ssr` 的 `error` 日志都保留 `name`、`message`、`stack` 与 `cause` 链；`throw {}`、`throw "str"` 和跨 realm 错误对象不再退化成空文本。读取 `location`、`navigator`、`history` 等沙箱缺失的浏览器全局时，`ReferenceError` 后附诊断提示；`typeof window` / `typeof document` 仍为 `"undefined"`。`console.*` 转发 Error 对象时展开堆栈。见 [Web SSR 沙箱与诊断](crates/plugins/docs/WEB-SSR.md#浏览器全局)。
 - **站点挂载与 Livecell 按主机分发可同时注册（`kxed-core`、`kxed-plugins`）**。同一应用注册 `LivecellPlugin::with_hosts` 与 `SiteMountPlugin` 时启动报「Cannot merge two `Router`s that both have a fallback」，结果与注册顺序有关。新增 `PluginRun::http_fallback_route`，站点挂载改为主路由最内层兜底：后台主机先走 Livecell，其他主机按注册表出页，应用路由仍优先。
 #### HTTP 协议层

@@ -36,6 +36,28 @@ pub(crate) fn csp_layer(
     ))
 }
 
+/// Livecell 的 HTTP 命令、上传与首屏挂载都在 `command_timeout` 内收尾，超时摘页再加判定余量；handler 时限更短时浏览器先拿到 504，服务端命令却可能已经提交。
+/// 预检与 build 走同一判定，`server.http.handler_timeout` 由宿主经框架状态注入。
+pub(super) fn validate_command_timeout(
+    probe: &ProcessLocalProbe,
+    limits: &LivecellLimits,
+) -> PluginResult {
+    let Some(handler) = probe.http_handler_timeout() else {
+        return Ok(());
+    };
+    let handler = handler.handler_timeout();
+    let bound = limits.command_response_bound();
+    if handler < bound {
+        return Err(format!(
+            "server.http.handler_timeout {handler:?} is below the Livecell command response bound {bound:?} (command_timeout {:?} plus {:?}): raise server.http.handler_timeout to at least {bound:?} or lower LivecellLimits::command_timeout",
+            limits.command_timeout,
+            bound - limits.command_timeout
+        )
+        .into());
+    }
+    Ok(())
+}
+
 const CORE_BODY_LIMIT_ERROR: &str = "server.http.max_body_bytes is below the Livecell max_upload_bytes: raise server.http.max_body_bytes to at least LivecellLimits::max_upload_bytes or lower the Livecell upload limit";
 
 /// 全站 CSP 不覆盖路由自带的值，Livecell 路由下发 `livecell.content_security_policy`，因此只需将 SecurityPlugin 的 body 上限与上传限额交叉校验。
