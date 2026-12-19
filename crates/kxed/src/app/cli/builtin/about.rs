@@ -189,6 +189,7 @@ features!(
     "delivery-sql",
     "consensus",
     "debug-bar",
+    "cloudfront",
     "dns",
     "dns-verify",
     "domain-events",

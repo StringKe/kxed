@@ -1,0 +1,208 @@
+//! CloudFront 租户客户端对本地替身的端到端用例：请求形状与签名、ETag 并发、参数切换、停用后删除、证书、连接组、清缓存与错误分类。
+
+mod mock;
+
+use axum::http::StatusCode;
+use kxed_plugins::aws_sigv4::AwsCredentials;
+use kxed_plugins::cloudfront::{
+    CloudFrontClient, CloudFrontErrorKind, ManagedCertificateRequest, TenantSpec, TenantUpdate,
+    ValidationTokenHost,
+};
+use mock::{between, MockState, Shared};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+async fn start() -> (CloudFrontClient, Shared) {
+    let state: Shared = Arc::new(Mutex::new(MockState::default()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = mock::router(state.clone());
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let client = CloudFrontClient::new(AwsCredentials::new("AKIDEXAMPLE", "secret"))
+        .unwrap()
+        .with_api_base_url(format!("http://{addr}"))
+        .with_intervals(Duration::from_millis(5), Duration::from_millis(5));
+    (client, state)
+}
+
+fn spec() -> TenantSpec {
+    TenantSpec::new("EDIST", "site-a", ["lp.example.com"])
+        .with_connection_group("cg-1")
+        .with_parameter("website_code", "w1")
+        .with_parameter("release_code", "r1")
+        .with_managed_certificate(ManagedCertificateRequest {
+            primary_domain: "lp.example.com".to_owned(),
+            validation_token_host: ValidationTokenHost::CloudFront,
+        })
+        .with_tag("owner", "gw-websites:d1")
+}
+
+#[tokio::test]
+async fn creating_a_tenant_sends_a_signed_xml_request_and_reads_back_the_tenant() {
+    let (client, state) = start().await;
+    let (tenant, etag) = client.create_tenant(&spec()).await.unwrap();
+    assert_eq!(tenant.id, "dt-site-a");
+    assert_eq!(tenant.parameter("release_code"), Some("r1"));
+    assert_eq!(tenant.domains[0].domain, "lp.example.com");
+    assert_eq!(etag.0, "E1");
+
+    let guard = state.lock().unwrap();
+    let (method, _, headers, body) = &guard.requests[0];
+    assert_eq!(method, "POST");
+    let auth = &headers["authorization"];
+    assert!(
+        auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/"),
+        "{auth}"
+    );
+    assert!(
+        auth.contains("/us-east-1/cloudfront/aws4_request"),
+        "{auth}"
+    );
+    assert!(body.contains("xmlns=\"http://cloudfront.amazonaws.com/doc/2020-05-31/\""));
+    assert!(body
+        .contains("<Domains><DomainItem><Domain>lp.example.com</Domain></DomainItem></Domains>"));
+    assert!(body.contains("<ManagedCertificateRequest><PrimaryDomainName>lp.example.com</PrimaryDomainName><ValidationTokenHost>cloudfront</ValidationTokenHost></ManagedCertificateRequest>"));
+    assert!(body.contains("<OnDomainTakeover>reject</OnDomainTakeover>"));
+    assert!(body.contains(
+        "<Tags><Items><Tag><Key>owner</Key><Value>gw-websites:d1</Value></Tag></Items></Tags>"
+    ));
+}
+
+#[tokio::test]
+async fn switching_parameters_keeps_other_keys_and_retries_a_stale_etag() {
+    let (client, state) = start().await;
+    let (tenant, _) = client.create_tenant(&spec()).await.unwrap();
+    state.lock().unwrap().bump_etag_before_put = 1;
+
+    let (updated, etag) = client
+        .set_tenant_parameters(&tenant.id, &[("release_code", "r2")])
+        .await
+        .unwrap();
+    assert_eq!(updated.parameter("release_code"), Some("r2"));
+    assert_eq!(updated.parameter("website_code"), Some("w1"));
+    assert_eq!(
+        updated.domains.len(),
+        1,
+        "domains are resubmitted, not dropped"
+    );
+    assert_eq!(etag.0, "E3");
+    let guard = state.lock().unwrap();
+    let puts: Vec<_> = guard.requests.iter().filter(|r| r.0 == "PUT").collect();
+    assert_eq!(
+        puts.len(),
+        2,
+        "first PUT hits a stale ETag, the second succeeds"
+    );
+    assert_eq!(puts[0].2["if-match"], "E1");
+    assert_eq!(puts[1].2["if-match"], "E2");
+}
+
+#[tokio::test]
+async fn an_explicit_update_with_a_stale_etag_reports_a_conflict() {
+    let (client, _) = start().await;
+    let (tenant, _) = client.create_tenant(&spec()).await.unwrap();
+    let stale = kxed_plugins::cloudfront::CloudFrontETag("E0".to_owned());
+    let error = client
+        .update_tenant(&tenant, &stale, &TenantUpdate::default().enabled(false))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), CloudFrontErrorKind::Conflict);
+    assert_eq!(error.code(), "cloudfront_conflict");
+    assert!(error.is_stale_etag());
+    assert_eq!(error.request_id(), Some("req-PreconditionFailed"));
+}
+
+#[tokio::test]
+async fn deleting_requires_a_disabled_tenant_and_the_helper_disables_waits_and_deletes() {
+    let (client, state) = start().await;
+    let (tenant, etag) = client.create_tenant(&spec()).await.unwrap();
+    let error = client.delete_tenant(&tenant.id, &etag).await.unwrap_err();
+    assert_eq!(error.aws_code(), Some("ResourceNotDisabled"));
+
+    client
+        .disable_and_delete_tenant(&tenant.id, Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(state.lock().unwrap().tenants.is_empty());
+    assert!(client
+        .get_tenant_by_domain("lp.example.com")
+        .await
+        .unwrap()
+        .is_none());
+    client
+        .disable_and_delete_tenant(&tenant.id, Duration::from_secs(5))
+        .await
+        .expect("deleting a missing tenant is a no-op");
+}
+
+#[tokio::test]
+async fn certificate_connection_group_and_invalidation_round_trip() {
+    let (client, state) = start().await;
+    let (tenant, _) = client.create_tenant(&spec()).await.unwrap();
+    let (found, _) = client
+        .get_tenant_by_domain("lp.example.com")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.id, tenant.id);
+
+    let cert = client.get_managed_certificate(&tenant.id).await.unwrap();
+    assert_eq!(cert.status, "pending-validation");
+    assert!(!cert.is_issued());
+    assert_eq!(
+        cert.validation_token_host,
+        Some(ValidationTokenHost::CloudFront)
+    );
+    assert_eq!(cert.validation_tokens[0].domain, "lp.example.com");
+
+    let (group, _) = client.get_connection_group("cg-1").await.unwrap();
+    assert_eq!(group.routing_endpoint, "d1abcdef.cloudfront.net");
+
+    let paths = vec!["/*".to_owned()];
+    let invalidation = client
+        .create_tenant_invalidation(&tenant.id, &paths, "deploy-42")
+        .await
+        .unwrap();
+    assert!(!invalidation.is_completed());
+    let done = client
+        .wait_invalidation(&tenant.id, &invalidation.id, Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(done.is_completed());
+    let guard = state.lock().unwrap();
+    let body = &guard
+        .requests
+        .iter()
+        .find(|r| r.1.ends_with("/invalidation"))
+        .unwrap()
+        .3;
+    assert_eq!(
+        between(body, "<CallerReference>", "</CallerReference>"),
+        ["deploy-42"]
+    );
+    assert!(body.contains("<Paths><Items><Path>/*</Path></Items><Quantity>1</Quantity></Paths>"));
+}
+
+#[tokio::test]
+async fn throttling_is_retried_and_other_errors_keep_the_aws_code() {
+    let (client, state) = start().await;
+    state.lock().unwrap().throttle_next = 2;
+    client
+        .create_tenant(&spec())
+        .await
+        .expect("retried past throttling");
+    assert_eq!(state.lock().unwrap().requests.len(), 3);
+
+    state.lock().unwrap().throttle_next = 10;
+    let error = client.get_tenant("dt-site-a").await.unwrap_err();
+    assert_eq!(error.kind(), CloudFrontErrorKind::RateLimited);
+    assert_eq!(error.aws_code(), Some("Throttling"));
+
+    state.lock().unwrap().throttle_next = 0;
+    let missing = client.get_tenant("nope").await.unwrap_err();
+    assert_eq!(missing.code(), "cloudfront_not_found");
+    assert_eq!(missing.aws_code(), Some("EntityNotFound"));
+    let _ = StatusCode::OK;
+}

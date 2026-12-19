@@ -77,6 +77,9 @@ pub mod batch_ingest;
 pub mod cache;
 #[cfg(any(feature = "client-meta-ip", feature = "client-meta-device"))]
 pub mod client_meta;
+#[cfg(feature = "cloudfront")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cloudfront")))]
+pub mod cloudfront;
 #[cfg(feature = "consensus")]
 pub mod consensus;
 #[cfg(feature = "debug-bar")]

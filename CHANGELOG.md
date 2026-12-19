@@ -23,6 +23,7 @@
 
 ### 新增
 
+- **CloudFront 多租户客户端（`kxed-plugins`、`kxed`：`cloudfront`）**。`CloudFrontClient` 基于 `AwsSigner` 管理多租户分配下的租户：建租户（域名、参数、连接组、托管证书、标签）、按 `ETag` 改租户与自动重读的参数切换、停用后删除、托管证书状态与验证令牌、连接组 `routing_endpoint`、按租户清缓存与轮询；限流与 5xx 自动退避重试，错误保留 AWS 原始错误码与请求号。用法见 `crates/plugins/docs/CLOUDFRONT.md`。
 - **增量汇总支持只靠打标的来源（`kxed-plugins`、`kxed`：`rollups`）**。`RollupSourceSpec::marked_only()` 声明没有游标列的来源表：引擎不扫表，只重算同事务 `rollup_mark` 登记的切片，夜间重扫兜底；写入护栏对未打标的 UPDATE 与 DELETE 报 `MissingRollupMark`。`RollupSource::cursor_column_name` 改为返回 `Option<&str>`，`WatchedTableRule::cursor_column` 改为 `Option<String>`，自行实现 `RollupSource` 的要同步改。
 - **DNS 记录写入与对方 DNS 核验（`kxed-plugins`、`kxed`：`dns`、`dns-verify`、`aws-sigv4`）**。
   - 新增 `DnsRecordClient` 与 `CloudflareConfig`、`Route53Config`、`AliDnsConfig`：建改删 A、AAAA、CNAME、TXT（Route53 另支持别名记录，Cloudflare 支持 `proxied` 与自动 TTL），按调用方 owner 标记只改自家记录，同名他人记录返回 `dns_conflict` 且不动，同 owner 重复写幂等；阿里云用 ACS3-HMAC-SHA256 与 `Remark` 标记，需实名的环节见[手册](crates/plugins/docs/DNS.md#待实名)。

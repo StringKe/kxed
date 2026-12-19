@@ -228,6 +228,15 @@ delivery-sql = [
     "kxed-core/sea-orm",
 ]
 
+cloudfront = [
+    "aws-sigv4",
+    "dep:kxed-runtime",
+    "kxed-runtime/http-client",
+    "dep:percent-encoding",
+    "dep:quick-xml",
+    "dep:tokio",
+]
+
 dns = [
     "aws-sigv4",
     "dep:const-hex",
@@ -939,6 +948,7 @@ notify-fs = { workspace = true, default-features = true, optional = true }
 object_store = { workspace = true, features = ["cloud-base", "fs"], optional = true }
 parking_lot = { workspace = true, default-features = true, optional = true }
 percent-encoding = { workspace = true, default-features = true, optional = true }
+quick-xml = { workspace = true, optional = true }
 postcard = { workspace = true, optional = true }
 prost = { workspace = true, default-features = true, optional = true }
 prost-reflect = { workspace = true, default-features = true, optional = true }
@@ -1387,6 +1397,11 @@ required-features = ["settings-fly", "seaorm-sqlite"]
 name = "aws_sigv4"
 path = "tests/aws_sigv4/main.rs"
 required-features = ["aws-sigv4"]
+
+[[test]]
+name = "cloudfront"
+path = "tests/cloudfront/main.rs"
+required-features = ["cloudfront"]
 
 [[test]]
 name = "dns_records"

@@ -27,6 +27,9 @@ pub mod debug_bar;
 #[cfg(feature = "delivery")]
 pub mod delivery;
 
+#[cfg(feature = "cloudfront")]
+pub mod cloudfront;
+
 #[cfg(feature = "dns")]
 pub mod dns;
 

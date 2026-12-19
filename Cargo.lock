@@ -4762,6 +4762,7 @@ dependencies = [
  "prost",
  "prost-reflect",
  "prost-types",
+ "quick-xml",
  "regex",
  "reqwest",
  "ring",

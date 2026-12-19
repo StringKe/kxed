@@ -18,6 +18,7 @@ pub const DOCUMENTS: &[&str] = &[
     "crates/livecell/docs/LIVECELL.md",
     "crates/livecell/docs/FLY.md",
     "docs/reference/ERRORS.md",
+    "crates/plugins/docs/CLOUDFRONT.md",
     "crates/plugins/docs/DNS.md",
     "crates/plugins/docs/HTTP-CLIENT.md",
     "crates/plugins/docs/OTP.md",
