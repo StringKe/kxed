@@ -1,3 +1,4 @@
+use super::fallback::{close, direct, Poisoned};
 use super::reply::{rejected, settle, Commit, Outcome};
 use super::{GroupCommit, GroupMode, Write};
 use crate::task::storage::sql::outbox::On;
@@ -9,15 +10,13 @@ use sea_orm::{
     DatabaseTransaction, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
 };
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
 /// 与自建池会话设置的锁等待上限（MySQL `innodb_lock_wait_timeout`、PostgreSQL `lock_timeout`）一致。
 const STATEMENT_WAIT: Duration = Duration::from_secs(5);
-
-/// savepoint 无法释放或回滚，或单条写入遇到数据库错误时，本批状态不可信，整批回滚。
-pub(super) struct Poisoned;
 
 /// `Serial` 的写闸与 IMMEDIATE 事务一起持有到批次结束；`Server` 的事务由池连接与行锁隔离。
 enum Open {
@@ -65,7 +64,7 @@ impl SqlTaskStore {
                 Some(Ok(true)) => outcomes.resize_with(batch.len(), || Outcome::Flag(Ok(true))),
                 Some(_) => {
                     let _ = bounded(limit, open.end(false)).await;
-                    return self.redo(batch, outcomes).await;
+                    return self.redo(batch, outcomes, false).await;
                 }
                 None => return settle(batch, outcomes, Commit::RolledBack),
             }
@@ -79,11 +78,14 @@ impl SqlTaskStore {
                 return settle(batch, outcomes, Commit::RolledBack);
             };
             outcomes.push(outcome);
-            if closed.is_err() {
+            if let Err(poisoned) = closed {
                 let _ = bounded(limit, open.end(false)).await;
                 return match mode {
                     GroupMode::Serial => settle(batch, outcomes, Commit::RolledBack),
-                    GroupMode::Server { .. } => self.redo(batch, outcomes).await,
+                    GroupMode::Server { .. } => {
+                        self.redo(batch, outcomes, poisoned == Poisoned::Deadlock)
+                            .await
+                    }
                 };
             }
         }
@@ -177,8 +179,12 @@ impl SqlTaskStore {
         match write {
             // 撞键的接纳是插入、清理过期行、再插入与读回多条语句；逻辑错误时前面的清理只删改已过期的行，与任何后续接纳的清理相同，随批提交无害。
             Write::Admit(task, by, ..) => {
-                let (result, closed) =
-                    direct(self.admit_on(transaction, task, by, On::Store).await);
+                let deadlock = AtomicBool::new(false);
+                let (result, closed) = direct(
+                    self.admit_checked(transaction, task, by, On::Store, &deadlock)
+                        .await,
+                    deadlock.load(Ordering::Relaxed),
+                );
                 (Outcome::Admit(result), closed)
             }
             // 任一条失败时回滚到 savepoint，这一批一条不留，同批其他写入不受影响。
@@ -186,20 +192,27 @@ impl SqlTaskStore {
                 let Ok(savepoint) = transaction.begin().await else {
                     return (
                         Outcome::Admitted(Err(TaskStoreError::Unavailable)),
-                        Err(Poisoned),
+                        Err(Poisoned::Failed),
                     );
                 };
-                let result = self.admit_rows(&savepoint, &all.tasks, &all.stamps).await;
-                let (result, closed) = close(savepoint, result).await;
+                let deadlock = AtomicBool::new(false);
+                let result = self
+                    .admit_rows_checked(&savepoint, &all.tasks, &all.stamps, &deadlock)
+                    .await;
+                let (result, closed) =
+                    close(savepoint, result, deadlock.load(Ordering::Relaxed)).await;
                 (Outcome::Admitted(result), closed)
             }
             Write::Release(lease, _) => {
-                let (result, closed) = direct(self.release_on(&[*lease], Some(transaction)).await);
+                let (result, closed) =
+                    direct(self.release_on(&[*lease], Some(transaction)).await, false);
                 (Outcome::Flag(result), closed)
             }
             Write::Checkpoint(lease, checkpoint, _) => {
-                let (result, closed) =
-                    direct(self.checkpoint_on(transaction, *lease, checkpoint).await);
+                let (result, closed) = direct(
+                    self.checkpoint_on(transaction, *lease, checkpoint).await,
+                    false,
+                );
                 (Outcome::Flag(result), closed)
             }
             // 图 root 的结算会连带关闭子任务，领取会写多条租约，多条语句必须一起生效或一起撤销。
@@ -221,13 +234,13 @@ impl SqlTaskStore {
                     },
                 };
                 if let Some(result) = single {
-                    let (result, closed) = direct(result);
+                    let (result, closed) = direct(result, false);
                     return (Outcome::Flag(result), closed);
                 }
                 let Ok(savepoint) = transaction.begin().await else {
                     return (
                         Outcome::Flag(Err(TaskStoreError::Unavailable)),
-                        Err(Poisoned),
+                        Err(Poisoned::Failed),
                     );
                 };
                 let result = self
@@ -239,18 +252,18 @@ impl SqlTaskStore {
                         finish.retention,
                     )
                     .await;
-                let (result, closed) = close(savepoint, result).await;
+                let (result, closed) = close(savepoint, result, false).await;
                 (Outcome::Flag(result), closed)
             }
             Write::Claim(claim, _) => {
                 let Ok(savepoint) = transaction.begin().await else {
                     return (
                         Outcome::Claim(Err(TaskStoreError::Unavailable)),
-                        Err(Poisoned),
+                        Err(Poisoned::Failed),
                     );
                 };
                 let result = self.claim_on(&savepoint, claim).await;
-                let (result, closed) = close(savepoint, result).await;
+                let (result, closed) = close(savepoint, result, false).await;
                 (Outcome::Claim(result), closed)
             }
         }
@@ -308,41 +321,5 @@ pub(super) fn lock_order(write: &Write) -> (bool, Option<[u8; 32]>, TaskId) {
         Write::Checkpoint(lease, ..) | Write::Release(lease, _) => (false, None, lease.id),
         Write::Finish(finish, _) => (false, None, finish.lease.id),
         Write::Claim(..) => (false, None, TaskId::from_bytes([0; 16])),
-    }
-}
-
-/// 失败的单条语句由数据库撤销，逻辑错误只作用于本项；数据库错误后事务状态不可信。
-fn direct<T>(
-    result: Result<T, TaskStoreError>,
-) -> (Result<T, TaskStoreError>, Result<(), Poisoned>) {
-    match result {
-        Err(TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) => {
-            (Err(TaskStoreError::Unavailable), Err(Poisoned))
-        }
-        result => (result, Ok(())),
-    }
-}
-
-/// 成功项释放 savepoint，失败项回滚到 savepoint；回滚后的写入确定没有生效。
-async fn close<T>(
-    savepoint: DatabaseTransaction,
-    result: Result<T, TaskStoreError>,
-) -> (Result<T, TaskStoreError>, Result<(), Poisoned>) {
-    match result {
-        Ok(value) => match savepoint.commit().await {
-            Ok(()) => (Ok(value), Ok(())),
-            Err(error) => (
-                Err(crate::task::storage::backend::unavailable(error)),
-                Err(Poisoned),
-            ),
-        },
-        Err(error) => {
-            let error = match error {
-                TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
-                other => other,
-            };
-            let closed = savepoint.rollback().await.map_err(|_| Poisoned);
-            (Err(error), closed)
-        }
     }
 }

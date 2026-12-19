@@ -3,6 +3,7 @@ use super::{outbox::On, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ConnectionTrait, DbErr, SqlErr};
+use std::sync::atomic::AtomicBool;
 
 /// 一条多行 INSERT 的行数：每行约 30 个绑定参数，256 行低于 SQLite 32766 与 PostgreSQL、MySQL 65535 的单语句上限。
 const BATCH_ROWS: usize = 256;
@@ -74,16 +75,30 @@ impl SqlTaskStore {
         tasks: &[TaskAdmission],
         stamps: &[Stamp],
     ) -> Result<Vec<TaskId>, TaskStoreError> {
+        self.admit_rows_checked(connection, tasks, stamps, &AtomicBool::new(false))
+            .await
+    }
+
+    pub(super) async fn admit_rows_checked<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        tasks: &[TaskAdmission],
+        stamps: &[Stamp],
+        deadlock: &AtomicBool,
+    ) -> Result<Vec<TaskId>, TaskStoreError> {
         let plain = tasks
             .iter()
             .all(|task| task.unique.is_none() && task.idempotency.is_none());
         if plain {
-            self.insert_batch(connection, tasks, stamps).await?;
+            self.insert_batch(connection, tasks, stamps, deadlock)
+                .await?;
             return Ok(tasks.iter().map(|task| task.id).collect());
         }
         let mut ids = Vec::with_capacity(tasks.len());
         for (task, by) in tasks.iter().zip(stamps) {
-            let admitted = self.admit_on(connection, task, by, On::Store).await;
+            let admitted = self
+                .admit_checked(connection, task, by, On::Store, deadlock)
+                .await;
             ids.push(admitted.map_err(|error| match error {
                 TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
                 error => error,
@@ -98,6 +113,7 @@ impl SqlTaskStore {
         connection: &C,
         tasks: &[TaskAdmission],
         stamps: &[Stamp],
+        deadlock: &AtomicBool,
     ) -> Result<(), TaskStoreError> {
         let plain_insert = self.driver.inserts_plain();
         for (tasks, stamps) in tasks.chunks(BATCH_ROWS).zip(stamps.chunks(BATCH_ROWS)) {
@@ -116,7 +132,10 @@ impl SqlTaskStore {
                 Ok(done) if done.rows_affected() == tasks.len() as u64 => {}
                 Ok(_) => return Err(TaskStoreError::IdempotencyConflict),
                 Err(error) if duplicate(&error) => return Err(TaskStoreError::IdempotencyConflict),
-                Err(error) => return Err(self.acquire_or_unavailable(error)),
+                Err(error) => {
+                    super::admission::note_deadlock(&error, deadlock);
+                    return Err(self.acquire_or_unavailable(error));
+                }
             }
         }
         Ok(())

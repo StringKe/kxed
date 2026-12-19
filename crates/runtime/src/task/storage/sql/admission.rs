@@ -4,6 +4,17 @@ use super::{
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, SqlErr};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// MySQL、TiDB 死锁（1213）与 PostgreSQL 序列化冲突的 SQLSTATE 同为 `40001`，PostgreSQL 死锁为 `40P01`。
+pub(super) fn note_deadlock(error: &DbErr, deadlock: &AtomicBool) {
+    if matches!(
+        kxed_core::database::ErrorCause::of(error).code.as_deref(),
+        Some("40001" | "40P01")
+    ) {
+        deadlock.store(true, Ordering::Relaxed);
+    }
+}
 
 impl SqlTaskStore {
     pub(super) async fn admit_record(
@@ -86,13 +97,25 @@ impl SqlTaskStore {
         by: &Stamp,
         on: On,
     ) -> Result<TaskId, TaskStoreError> {
+        self.admit_checked(connection, task, by, on, &AtomicBool::new(false))
+            .await
+    }
+
+    pub(super) async fn admit_checked<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+        by: &Stamp,
+        on: On,
+        deadlock: &AtomicBool,
+    ) -> Result<TaskId, TaskStoreError> {
         if let Some(unique) = &task.unique {
             if let Some(holder) = self.take_unique(connection, task, unique, by, on).await? {
                 return Ok(holder);
             }
         }
         // 先直接尝试插入；仅在命中相同 ID 或幂等键冲突时才清理已过期记录并比对（避免常规路径在 MySQL REPEATABLE READ 事务中引入间隙锁）。
-        if self.insert_new(connection, task, by, on).await? {
+        if self.insert_new(connection, task, by, on, deadlock).await? {
             return Ok(task.id);
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
@@ -113,33 +136,26 @@ impl SqlTaskStore {
                 .and_where(Expr::col("idempotency").eq(key))
                 .and_where(Expr::col("id").ne(task.id.to_string()))
                 .to_owned();
-            connection
-                .execute(&released)
-                .await
-                .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
+            connection.execute(&released).await.map_err(|error| {
+                note_deadlock(&error, deadlock);
+                on.failed(error, |error| self.acquire_or_unavailable(error))
+            })?;
         }
         let replaced = Query::delete()
             .from_table(self.records_table())
             .cond_where(expired)
             .and_where(Expr::col("id").eq(task.id.to_string()))
             .to_owned();
-        connection
-            .execute(&replaced)
-            .await
-            .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
-        if self.insert_new(connection, task, by, on).await? {
+        connection.execute(&replaced).await.map_err(|error| {
+            note_deadlock(&error, deadlock);
+            on.failed(error, |error| self.acquire_or_unavailable(error))
+        })?;
+        if self.insert_new(connection, task, by, on, deadlock).await? {
             return Ok(task.id);
         }
-        let mut query = self.select().cond_where(identity).to_owned();
-        if connection.get_database_backend() == DbBackend::MySql {
-            query.lock(LockType::Update);
-        }
-        let rows = connection.query_all(&query).await.map_err(|error| {
-            on.failed(error, |error| {
-                crate::task::storage::backend::commit_unknown(error);
-                TaskStoreError::CommitUnknown(task.id)
-            })
-        })?;
+        let rows = self
+            .read_identity(connection, task, identity, on, deadlock)
+            .await?;
         if rows.len() != 1 {
             return Err(if rows.is_empty() {
                 TaskStoreError::CommitUnknown(task.id)
@@ -162,12 +178,63 @@ impl SqlTaskStore {
         Ok(stored.admission.id)
     }
 
+    /// 撞键后读回占用者。MySQL 快照可能看不到快照后提交或接管的行，须用加锁读取最新版本；
+    /// 只按唯一列逐个点查加锁，命中时只锁记录本身，避免 `id OR idempotency` 的范围扫描与并发插入互等。
+    async fn read_identity<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+        identity: Cond,
+        on: On,
+        deadlock: &AtomicBool,
+    ) -> Result<Vec<sea_orm::QueryResult>, TaskStoreError> {
+        let failed = |error: DbErr| {
+            note_deadlock(&error, deadlock);
+            on.failed(error, |error| {
+                crate::task::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(task.id)
+            })
+        };
+        let mysql = connection.get_database_backend() == DbBackend::MySql;
+        let Some(key) = task.idempotency.filter(|_| mysql) else {
+            let mut query = self.select().cond_where(identity).to_owned();
+            if mysql {
+                query.lock(LockType::Update);
+            }
+            return connection.query_all(&query).await.map_err(failed);
+        };
+        let mut keyed = self
+            .select()
+            .and_where(Expr::col("idempotency").eq(const_hex::encode(key)))
+            .to_owned();
+        keyed.lock(LockType::Update);
+        let mut rows = connection.query_all(&keyed).await.map_err(failed)?;
+        let mut by_id = self
+            .select()
+            .and_where(Expr::col("id").eq(task.id.to_string()))
+            .to_owned();
+        if rows.is_empty() {
+            by_id.lock(LockType::Update);
+        }
+        let id = task.id.to_string();
+        let keyed_ids = rows
+            .iter()
+            .map(|row| row.try_get::<String>("", "id"))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        if !keyed_ids.contains(&id) {
+            rows.extend(connection.query_all(&by_id).await.map_err(failed)?);
+        }
+        Ok(rows)
+    }
+
     async fn insert_new<C: ConnectionTrait>(
         &self,
         connection: &C,
         task: &TaskAdmission,
         by: &Stamp,
         on: On,
+        deadlock: &AtomicBool,
     ) -> Result<bool, TaskStoreError> {
         let mut statement = self.insert_task(task, *uuid::Uuid::new_v4().as_bytes(), by)?;
         let plain = self.driver.inserts_plain();
@@ -181,6 +248,7 @@ impl SqlTaskStore {
             return Ok(false);
         }
         let outcome = executed.map_err(|error| {
+            note_deadlock(&error, deadlock);
             on.failed(error, |error| {
                 // 连接都没取到时语句没有发出，结果确定未写入。
                 if matches!(error, DbErr::ConnectionAcquire(_)) {

@@ -3,17 +3,73 @@ use super::reply::Outcome;
 use super::Write;
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::TaskStoreError;
+use sea_orm::DatabaseTransaction;
+
+/// savepoint 无法释放或回滚，或单条写入遇到数据库错误时，本批状态不可信，整批回滚。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Poisoned {
+    Failed,
+    Deadlock,
+}
+
+/// 失败的单条语句由数据库撤销，逻辑错误只作用于本项；数据库错误后事务状态不可信。
+pub(super) fn direct<T>(
+    result: Result<T, TaskStoreError>,
+    deadlock: bool,
+) -> (Result<T, TaskStoreError>, Result<(), Poisoned>) {
+    match result {
+        Err(TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) => {
+            let reason = if deadlock {
+                Poisoned::Deadlock
+            } else {
+                Poisoned::Failed
+            };
+            (Err(TaskStoreError::Unavailable), Err(reason))
+        }
+        result => (result, Ok(())),
+    }
+}
+
+/// 成功项释放 savepoint，失败项回滚到 savepoint；回滚后的写入确定没有生效。
+pub(super) async fn close<T>(
+    savepoint: DatabaseTransaction,
+    result: Result<T, TaskStoreError>,
+    deadlock: bool,
+) -> (Result<T, TaskStoreError>, Result<(), Poisoned>) {
+    match result {
+        Ok(value) => match savepoint.commit().await {
+            Ok(()) => (Ok(value), Ok(())),
+            Err(error) => (
+                Err(crate::task::storage::backend::unavailable(error)),
+                Err(Poisoned::Failed),
+            ),
+        },
+        Err(error) => {
+            let error = match error {
+                TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
+                other => other,
+            };
+            let reason = if deadlock {
+                Poisoned::Deadlock
+            } else {
+                Poisoned::Failed
+            };
+            let closed = savepoint.rollback().await.map_err(|_| reason);
+            (Err(error), closed)
+        }
+    }
+}
 
 impl SqlTaskStore {
-    /// 回滚后，已知失败项直接返回对应错误，其余未放弃项按原顺序独立重做。合批交还时没有单项结论，全部重做。
-    pub(super) async fn redo(&self, batch: Vec<Write>, outcomes: Vec<Outcome>) {
+    /// 回滚后，已知失败项直接返回对应错误（死锁受害的接纳按 ID 与幂等键可重入，单独重做一次），其余未放弃项按原顺序独立重做。
+    pub(super) async fn redo(&self, batch: Vec<Write>, outcomes: Vec<Outcome>, retry_failed: bool) {
         let failed = outcomes.len().checked_sub(1);
         let error = Outcome::error(outcomes.last());
         let limit = self.server_item_limit();
         for (index, write) in batch.into_iter().enumerate() {
             match write {
                 Write::Admit(task, by, reply, ..) => {
-                    let result = if Some(index) == failed {
+                    let result = if Some(index) == failed && !retry_failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
@@ -25,7 +81,7 @@ impl SqlTaskStore {
                 }
                 Write::AdmitAll(all, reply, _) => {
                     let witness = all.witness;
-                    let result = if Some(index) == failed {
+                    let result = if Some(index) == failed && !retry_failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
