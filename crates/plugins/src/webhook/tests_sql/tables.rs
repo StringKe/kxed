@@ -41,10 +41,14 @@ fn webhook_tables_validation_and_dialect_ddl() {
             .any(|sql| sql.contains("acme_webhook_outbox_owner")));
     }
     let custom_migs = webhook_outbox_migrations_with_tables(custom);
-    assert_eq!(custom_migs.len(), 1);
+    assert_eq!(custom_migs.len(), 2);
     assert_eq!(
         custom_migs[0].name(),
         "m20261206_000001_acme_webhook_outbox"
+    );
+    assert_eq!(
+        custom_migs[1].name(),
+        "m20261220_000008_acme_webhook_outbox_comments"
     );
 }
 

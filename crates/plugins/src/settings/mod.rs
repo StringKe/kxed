@@ -27,6 +27,7 @@
 //! }
 //! ```
 
+mod comments;
 mod config;
 pub mod flags;
 #[cfg(any(

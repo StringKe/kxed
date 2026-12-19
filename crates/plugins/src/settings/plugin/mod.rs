@@ -112,9 +112,12 @@ impl SettingsPlugin {
         Self::migrations_with(SettingsTables::default())
     }
 
-    /// 自定义 [`SettingsTables`] 的单条干净建表迁移。
+    /// 自定义 [`SettingsTables`] 的建表迁移与存量注释补齐迁移。
     pub fn migrations_with(tables: SettingsTables) -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(SettingsSchemaMigration::new(tables))]
+        vec![
+            Box::new(SettingsSchemaMigration::new(tables.clone())),
+            crate::settings::comments::comments_migration(tables),
+        ]
     }
 
     fn uses_sql_store(&self) -> bool {

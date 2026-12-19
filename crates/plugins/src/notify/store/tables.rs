@@ -88,15 +88,22 @@ impl NotifyTables {
                     (d, "failed"),
                 ],
             );
+        use super::comments::{
+            CHANNEL_INDEX_COMMENT, CLAIM_INDEX_COMMENT, CREATED_INDEX_COMMENT,
+            DEAD_CHANNEL_INDEX_COMMENT, FAILED_INDEX_COMMENT, INBOX_INDEX_COMMENT,
+            OWNER_INDEX_COMMENT, UNREAD_INDEX_COMMENT,
+        };
         [
-            Index::new(n, inbox, "recipient_kind, recipient_id, id"),
-            Index::new(n, unread, "recipient_kind, recipient_id, read_at, id"),
-            Index::new(n, created, "created_at"),
-            Index::new(o, claim, "id, lease_until"),
-            Index::new(o, owner, "lease_owner"),
-            Index::new(o, channel, "channel, created_at"),
-            Index::new(d, dead_channel, "channel, id"),
-            Index::new(d, failed, "failed_at"),
+            Index::new(n, inbox, "recipient_kind, recipient_id, id")
+                .with_comment(INBOX_INDEX_COMMENT),
+            Index::new(n, unread, "recipient_kind, recipient_id, read_at, id")
+                .with_comment(UNREAD_INDEX_COMMENT),
+            Index::new(n, created, "created_at").with_comment(CREATED_INDEX_COMMENT),
+            Index::new(o, claim, "id, lease_until").with_comment(CLAIM_INDEX_COMMENT),
+            Index::new(o, owner, "lease_owner").with_comment(OWNER_INDEX_COMMENT),
+            Index::new(o, channel, "channel, created_at").with_comment(CHANNEL_INDEX_COMMENT),
+            Index::new(d, dead_channel, "channel, id").with_comment(DEAD_CHANNEL_INDEX_COMMENT),
+            Index::new(d, failed, "failed_at").with_comment(FAILED_INDEX_COMMENT),
         ]
     }
 
@@ -217,6 +224,7 @@ mod tests {
             vec![
                 "m20261013_000001_kxed_notify_tables",
                 "m20261211_000001_kxed_notify_unread_index",
+                "m20261220_000005_kxed_notify_comments",
             ]
         );
 
@@ -228,6 +236,7 @@ mod tests {
             vec![
                 "m20261013_000001_kxed_notify_tables_acme",
                 "m20261211_000001_kxed_notify_unread_index_acme",
+                "m20261220_000005_kxed_notify_comments_acme",
             ]
         );
 
@@ -240,6 +249,7 @@ mod tests {
             NotifyStore::migrations_for(NotifyTables::new("n_a", "o_b", "d_b").unwrap()).unwrap();
         assert_ne!(custom_a[0].name(), custom_b[0].name());
         assert_ne!(custom_a[1].name(), custom_b[1].name());
+        assert_ne!(custom_a[2].name(), custom_b[2].name());
     }
 
     #[cfg(feature = "seaorm-sqlite")]
@@ -252,7 +262,7 @@ mod tests {
         let db = Database::connect("sqlite::memory:").await.unwrap();
         let manager = SchemaManager::new(&db);
         let migrations = NotifyStore::migrations();
-        assert_eq!(migrations.len(), 2);
+        assert_eq!(migrations.len(), 3);
         for migration in &migrations {
             migration.up(&manager).await.unwrap();
         }

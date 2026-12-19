@@ -1,6 +1,7 @@
 //! SQL 缓存后端：基于 `SeaOrmPlugin` 连接，兼容 SQLite / PostgreSQL / MySQL，支持自定义 [`CacheTables`]。
 
 mod backend;
+mod comments;
 mod counter;
 mod lock;
 mod ops;

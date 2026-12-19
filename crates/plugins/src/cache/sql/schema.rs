@@ -1,6 +1,12 @@
+use super::comments::{
+    ensure_comments, CacheCommentsMigration, ENTRIES_EXPIRY_INDEX_COMMENT, ENTRIES_TABLE_COMMENT,
+    LOCKS_EXPIRY_INDEX_COMMENT, LOCKS_TABLE_COMMENT, META_TABLE_COMMENT,
+    SORTED_EXPIRY_INDEX_COMMENT, SORTED_RANK_INDEX_COMMENT, SORTED_SETS_TABLE_COMMENT,
+};
 use super::sorted_indexes::{ensure_sorted_sets_indexes, CacheSortedSetsIndexesMigration};
 use super::unavailable;
 use crate::cache::{CacheError, CacheTables};
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
@@ -31,7 +37,9 @@ pub(super) async fn migrate(
         .await
         .map_err(unavailable)?
     {
-        return Ok(());
+        return ensure_comments(database, sql_dialect, tables)
+            .await
+            .map_err(unavailable);
     }
     if sql_dialect == SqlDialect::Postgres {
         let transaction = database.begin().await.map_err(unavailable)?;
@@ -52,10 +60,13 @@ pub(super) async fn migrate(
 pub(super) fn specs(tables: &CacheTables, dialect: SqlDialect) -> [Index<'_>; 4] {
     let [entries, locks, rank, expiry] = tables.index_names(dialect);
     [
-        Index::new(&tables.entries, entries, "expires_at"),
-        Index::new(&tables.locks, locks, "expires_at"),
-        Index::new(&tables.sorted_sets, rank, "set_key, score DESC, member ASC"),
-        Index::new(&tables.sorted_sets, expiry, "set_key, expires_at"),
+        Index::new(&tables.entries, entries, "expires_at")
+            .with_comment(ENTRIES_EXPIRY_INDEX_COMMENT),
+        Index::new(&tables.locks, locks, "expires_at").with_comment(LOCKS_EXPIRY_INDEX_COMMENT),
+        Index::new(&tables.sorted_sets, rank, "set_key, score DESC, member ASC")
+            .with_comment(SORTED_RANK_INDEX_COMMENT),
+        Index::new(&tables.sorted_sets, expiry, "set_key, expires_at")
+            .with_comment(SORTED_EXPIRY_INDEX_COMMENT),
     ]
 }
 
@@ -69,6 +80,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
         SqlDialect::Postgres => (r#""key" TEXT"#, "BYTEA", "TEXT"),
         SqlDialect::Sqlite => (r#""key" TEXT"#, "BLOB", "TEXT"),
     };
+    let c = |text| column_comment(sql_dialect, text);
     let indexes = specs(tables, sql_dialect);
     let inline = |table: &str| -> String {
         indexes
@@ -80,43 +92,63 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
     let mut statements = vec![
         format!(
             "CREATE TABLE IF NOT EXISTS {} (
-            {key} NOT NULL PRIMARY KEY,
-            kind SMALLINT NOT NULL DEFAULT 0,
-            value {value} NOT NULL,
-            counter BIGINT NULL,
-            expires_at BIGINT NULL,
-            deadline_at BIGINT NULL,
-            generation BIGINT NOT NULL DEFAULT 0{}
-        ){options}",
+            {key} NOT NULL PRIMARY KEY{},
+            kind SMALLINT NOT NULL DEFAULT 0{},
+            value {value} NOT NULL{},
+            counter BIGINT NULL{},
+            expires_at BIGINT NULL{},
+            deadline_at BIGINT NULL{},
+            generation BIGINT NOT NULL DEFAULT 0{}{}
+        ){options}{}",
             tables.entries,
-            inline(&tables.entries)
+            c("缓存键，按字节比较"),
+            c("条目类型，0 普通值 1 计数器"),
+            c("普通值原始字节"),
+            c("计数器当前值，仅计数器条目有值"),
+            c("过期时刻，Unix 毫秒 UTC，NULL 表示永不过期"),
+            c("写入时按 TTL 计算的硬过期时刻，Unix 毫秒 UTC"),
+            c("写入时的命名空间代数，与元数据代数不一致即失效"),
+            inline(&tables.entries),
+            table_comment(sql_dialect, ENTRIES_TABLE_COMMENT)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (
-            {key} NOT NULL PRIMARY KEY,
-            owner VARCHAR(64) NOT NULL,
-            expires_at BIGINT NOT NULL{}
-        ){options}",
+            {key} NOT NULL PRIMARY KEY{},
+            owner VARCHAR(64) NOT NULL{},
+            expires_at BIGINT NOT NULL{}{}
+        ){options}{}",
             tables.locks,
-            inline(&tables.locks)
+            c("锁键，按字节比较"),
+            c("持有者标识，解锁与续期时校验"),
+            c("锁到期时刻，Unix 毫秒 UTC"),
+            inline(&tables.locks),
+            table_comment(sql_dialect, LOCKS_TABLE_COMMENT)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (
-            namespace VARCHAR(128) NOT NULL PRIMARY KEY,
-            generation BIGINT NOT NULL DEFAULT 0
-        ){options}",
-            tables.meta
+            namespace VARCHAR(128) NOT NULL PRIMARY KEY{},
+            generation BIGINT NOT NULL DEFAULT 0{}
+        ){options}{}",
+            tables.meta,
+            c("缓存命名空间"),
+            c("命名空间代数，清空命名空间时递增使旧条目失效"),
+            table_comment(sql_dialect, META_TABLE_COMMENT)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (
-            set_key {member} NOT NULL,
-            member {member} NOT NULL,
-            score BIGINT NOT NULL,
-            expires_at BIGINT NULL,
+            set_key {member} NOT NULL{},
+            member {member} NOT NULL{},
+            score BIGINT NOT NULL{},
+            expires_at BIGINT NULL{},
             PRIMARY KEY (set_key, member){}
-        ){options}",
+        ){options}{}",
             tables.sorted_sets,
-            inline(&tables.sorted_sets)
+            c("有序集合键，按字节比较"),
+            c("集合成员，按字节比较"),
+            c("成员分值，按分值排序"),
+            c("成员过期时刻，Unix 毫秒 UTC，NULL 表示不过期"),
+            inline(&tables.sorted_sets),
+            table_comment(sql_dialect, SORTED_SETS_TABLE_COMMENT)
         ),
     ];
     if !mysql {
@@ -133,7 +165,8 @@ async fn execute_create(
     crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
         .await?;
     indexes::repair(connection, &specs(tables, sql_dialect)[..2]).await?;
-    ensure_sorted_sets_indexes(connection, sql_dialect, tables).await
+    ensure_sorted_sets_indexes(connection, sql_dialect, tables).await?;
+    ensure_comments(connection, sql_dialect, tables).await
 }
 
 /// 返回默认 SQL 缓存表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`）的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()` 统一执行。
@@ -152,7 +185,10 @@ pub(crate) fn cache_migrations_unchecked(tables: CacheTables) -> Vec<Box<dyn Mig
         Box::new(CacheTablesMigration {
             tables: tables.clone(),
         }),
-        Box::new(CacheSortedSetsIndexesMigration { tables }),
+        Box::new(CacheSortedSetsIndexesMigration {
+            tables: tables.clone(),
+        }),
+        Box::new(CacheCommentsMigration { tables }),
     ]
 }
 

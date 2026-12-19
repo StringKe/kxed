@@ -2,6 +2,7 @@
 
 mod backend;
 mod backlog;
+mod comments;
 pub(crate) mod dead_letter;
 mod dead_prune;
 pub(crate) mod notifications;

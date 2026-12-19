@@ -55,6 +55,16 @@ fn quote_ident(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
+/// TiDB 与 MySQL 不允许在 `MODIFY COLUMN` 里重复主键约束（TiDB 报 8200），去掉列内 `PRIMARY KEY` 后原主键保持不变。
+fn without_primary_key(definition: &str) -> String {
+    let trimmed = definition.trim();
+    let upper = trimmed.to_ascii_uppercase();
+    match upper.strip_suffix("PRIMARY KEY") {
+        Some(stripped) => trimmed[..stripped.len()].trim_end().to_string(),
+        None => trimmed.to_string(),
+    }
+}
+
 /// 为已存在的 MySQL / TiDB 表补齐表、列与索引注释；其余方言直接返回，注释已一致时不发 DDL。
 pub(crate) async fn ensure(
     db: &impl ConnectionTrait,
@@ -91,7 +101,7 @@ pub(crate) async fn ensure(
         db.execute_unprepared(&format!(
             "ALTER TABLE {quoted} MODIFY COLUMN {} {} COMMENT '{}'",
             quote_ident(column.name),
-            column.definition,
+            without_primary_key(&column.definition),
             escape(column.comment)
         ))
         .await?;

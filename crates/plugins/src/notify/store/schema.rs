@@ -1,15 +1,21 @@
+use super::comments::{
+    DEAD_LETTER_TABLE_COMMENT, NOTIFICATIONS_TABLE_COMMENT, OUTBOX_TABLE_COMMENT,
+};
 use super::{NotifyStore, NotifyTables};
 use crate::notify::{NotifyError, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::SqlDialect;
 
-fn recipient_columns() -> String {
+fn recipient_columns(dialect: SqlDialect) -> String {
     format!(
-        "recipient_kind VARCHAR({MAX_RECIPIENT_KIND_BYTES}) NOT NULL, \
-         recipient_id VARCHAR({MAX_RECIPIENT_ID_BYTES}) NOT NULL"
+        "recipient_kind VARCHAR({MAX_RECIPIENT_KIND_BYTES}) NOT NULL{}, \
+         recipient_id VARCHAR({MAX_RECIPIENT_ID_BYTES}) NOT NULL{}",
+        column_comment(dialect, "收件人类型（如 user、email）"),
+        column_comment(dialect, "收件人标识")
     )
 }
 
@@ -39,14 +45,22 @@ pub(super) fn migrations_unchecked(tables: NotifyTables) -> Vec<Box<dyn Migratio
         Some(tag) => format!("m20261211_000001_kxed_notify_unread_index_{tag}"),
         None => "m20261211_000001_kxed_notify_unread_index".to_owned(),
     };
+    let comments_name = match &suffix {
+        Some(tag) => format!("m20261220_000005_kxed_notify_comments_{tag}"),
+        None => "m20261220_000005_kxed_notify_comments".to_owned(),
+    };
     vec![
         Box::new(NotifyTablesMigration {
             tables: tables.clone(),
             migration_name: tables_name,
         }),
         Box::new(NotifyUnreadIndexMigration {
-            tables,
+            tables: tables.clone(),
             migration_name: index_name,
+        }),
+        Box::new(super::comments::NotifyCommentsMigration {
+            tables,
+            migration_name: comments_name,
         }),
     ]
 }
@@ -67,9 +81,7 @@ impl MigrationTrait for NotifyTablesMigration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        crate::seaorm::sql::execute_statements(db, &create_statements(dialect, &self.tables))
-            .await?;
-        indexes::repair(db, &self.tables.indexes(dialect)).await
+        super::comments::ensure_tables(db, dialect, &self.tables).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -168,10 +180,15 @@ async fn replace_unread(
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
 pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> Vec<String> {
     let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
-    let recipient = recipient_columns();
+    let recipient = recipient_columns(dialect);
+    let c = |text| column_comment(dialect, text);
     let row = format!(
-        "notification_id VARCHAR(32) NOT NULL, channel VARCHAR(32) NOT NULL, {recipient}, \
-         name VARCHAR(128) NOT NULL, body TEXT NOT NULL"
+        "notification_id VARCHAR(32) NOT NULL{}, channel VARCHAR(32) NOT NULL{}, {recipient}, \
+         name VARCHAR(128) NOT NULL{}, body TEXT NOT NULL{}",
+        c("关联的通知 ID"),
+        c("投递通道名称"),
+        c("通知模板名称"),
+        c("通知正文")
     );
     let mysql = dialect.is_mysql_family();
     let indexes = tables.indexes(dialect);
@@ -188,21 +205,38 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> V
 
     let mut statements = vec![
         format!(
-            "CREATE TABLE IF NOT EXISTS {notifications_table} (id VARCHAR(32) NOT NULL PRIMARY KEY, \
-             {recipient}, name VARCHAR(128) NOT NULL, body TEXT NOT NULL, read_at BIGINT NULL, \
-             created_at BIGINT NOT NULL{}){options}",
-            inline(notifications_table)
+            "CREATE TABLE IF NOT EXISTS {notifications_table} (id VARCHAR(32) NOT NULL PRIMARY KEY{}, \
+             {recipient}, name VARCHAR(128) NOT NULL{}, body TEXT NOT NULL{}, read_at BIGINT NULL{}, \
+             created_at BIGINT NOT NULL{}{}){options}{}",
+            c("通知 ID（雪花编号字符串）"),
+            c("通知模板名称"),
+            c("通知正文"),
+            c("已读时刻，Unix 毫秒 UTC，NULL 表示未读"),
+            c("创建时刻，Unix 毫秒 UTC"),
+            inline(notifications_table),
+            table_comment(dialect, NOTIFICATIONS_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {outbox_table} ({id}, {row}, created_at BIGINT NOT NULL, \
-             lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
-             attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline(outbox_table)
+            "CREATE TABLE IF NOT EXISTS {outbox_table} ({id}, {row}, created_at BIGINT NOT NULL{}, \
+             lease_owner VARCHAR(96) NULL{}, lease_until BIGINT NOT NULL DEFAULT 0{}, \
+             attempts INT NOT NULL DEFAULT 0{}, last_error VARCHAR(512) NULL{}{}){options}{}",
+            c("创建时刻，Unix 毫秒 UTC"),
+            c("当前领取投递的实例标识"),
+            c("领取租约到期时刻，Unix 毫秒 UTC"),
+            c("已尝试投递次数"),
+            c("最近一次投递错误"),
+            inline(outbox_table),
+            table_comment(dialect, OUTBOX_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {dead_letter_table} ({id}, outbox_id BIGINT NOT NULL, {row}, \
-             reason VARCHAR(512) NOT NULL, attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline(dead_letter_table)
+            "CREATE TABLE IF NOT EXISTS {dead_letter_table} ({id}, outbox_id BIGINT NOT NULL{}, {row}, \
+             reason VARCHAR(512) NOT NULL{}, attempts INT NOT NULL{}, failed_at BIGINT NOT NULL{}{}){options}{}",
+            c("原 outbox 记录 ID"),
+            c("进入死信的原因"),
+            c("最终投递尝试次数"),
+            c("最终失败时刻，Unix 毫秒 UTC"),
+            inline(dead_letter_table),
+            table_comment(dialect, DEAD_LETTER_TABLE_COMMENT)
         ),
     ];
     if !mysql {

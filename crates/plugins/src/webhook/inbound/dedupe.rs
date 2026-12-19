@@ -113,7 +113,7 @@ impl SqlInboundDedupeStore {
         let sql_dialect = dialect(database).await?;
         let ddl = create_dedupe_table_ddl(sql_dialect, table);
         database.execute_unprepared(&ddl).await?;
-        Ok(())
+        super::super::sql_comments::ensure_dedupe_comments(database, sql_dialect, table).await
     }
 }
 
@@ -176,15 +176,50 @@ pub async fn claim_inbound_dedupe_in_tx<C: ConnectionTrait>(
     }
 }
 
-/// 返回入站去重表的 SeaORM 迁移，可并入应用 `Migrator::migrations()`。
+/// 返回入站去重表的 SeaORM 建表与注释补齐迁移，可并入应用 `Migrator::migrations()`。
 #[cfg(feature = "webhook-sql")]
 pub fn inbound_dedupe_migrations(table: Option<&str>) -> Vec<Box<dyn MigrationTrait>> {
     let table = table.unwrap_or(WEBHOOK_INBOUND_DEDUPE_TABLE).to_owned();
     let migration_name = format!("m20261216_000001_{table}");
-    vec![Box::new(InboundDedupeMigration {
-        table,
-        migration_name,
-    })]
+    let comments_name = format!("m20261220_000009_{table}_comments");
+    vec![
+        Box::new(InboundDedupeMigration {
+            table: table.clone(),
+            migration_name,
+        }),
+        Box::new(InboundDedupeComments {
+            table,
+            migration_name: comments_name,
+        }),
+    ]
+}
+
+#[cfg(feature = "webhook-sql")]
+struct InboundDedupeComments {
+    table: String,
+    migration_name: String,
+}
+
+#[cfg(feature = "webhook-sql")]
+impl MigrationName for InboundDedupeComments {
+    fn name(&self) -> &str {
+        &self.migration_name
+    }
+}
+
+#[cfg(feature = "webhook-sql")]
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for InboundDedupeComments {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        validate_dedupe_table(&self.table).map_err(|err| DbErr::Custom(err.to_string()))?;
+        let db = manager.get_connection();
+        let sql_dialect = dialect(db).await?;
+        super::super::sql_comments::ensure_dedupe_comments(db, sql_dialect, &self.table).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
+    }
 }
 
 #[cfg(feature = "webhook-sql")]
@@ -209,7 +244,7 @@ impl MigrationTrait for InboundDedupeMigration {
         let sql_dialect = dialect(db).await?;
         db.execute_unprepared(&create_dedupe_table_ddl(sql_dialect, &self.table))
             .await?;
-        Ok(())
+        super::super::sql_comments::ensure_dedupe_comments(db, sql_dialect, &self.table).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -225,15 +260,25 @@ impl MigrationTrait for InboundDedupeMigration {
 #[cfg(feature = "webhook-sql")]
 fn create_dedupe_table_ddl(sql_dialect: SqlDialect, table: &str) -> String {
     if sql_dialect.is_mysql_family() {
+        use crate::seaorm::sql::comments::{column_comment, table_comment};
         format!(
             "CREATE TABLE IF NOT EXISTS {table} (\
-                scope VARCHAR(128) NOT NULL, \
-                event_id VARCHAR(191) NOT NULL, \
-                received_at_ms BIGINT NOT NULL, \
-                expires_at_ms BIGINT NOT NULL, \
+                scope VARCHAR(128) NOT NULL{}, \
+                event_id VARCHAR(191) NOT NULL{}, \
+                received_at_ms BIGINT NOT NULL{}, \
+                expires_at_ms BIGINT NOT NULL{}, \
                 PRIMARY KEY (scope, event_id), \
-                INDEX idx_{table}_expires (expires_at_ms)\
-            ){MYSQL_OPTIONS}"
+                INDEX idx_{table}_expires (expires_at_ms){}\
+            ){MYSQL_OPTIONS}{}",
+            column_comment(sql_dialect, "去重范围，区分不同来源或接入点"),
+            column_comment(sql_dialect, "外部事件 ID"),
+            column_comment(sql_dialect, "首次接收时刻，Unix 毫秒 UTC"),
+            column_comment(sql_dialect, "去重记录过期时刻，Unix 毫秒 UTC"),
+            column_comment(sql_dialect, "按过期时刻清理入站去重记录"),
+            table_comment(
+                sql_dialect,
+                super::super::sql_comments::DEDUPE_TABLE_COMMENT
+            )
         )
     } else {
         format!(

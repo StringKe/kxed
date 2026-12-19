@@ -1,11 +1,14 @@
+mod comments;
+#[cfg(feature = "seaorm-migration")]
+mod migration;
 mod ops;
 mod ops_blobs;
 mod ops_releases;
 mod schema;
 
-pub(crate) use schema::ensure_schema_with_dialect;
 #[cfg(feature = "seaorm-migration")]
-pub use schema::{delivery_migrations, delivery_migrations_with_tables};
+pub use migration::{delivery_migrations, delivery_migrations_with_tables};
+pub(crate) use schema::ensure_schema_with_dialect;
 
 use super::DeliveryTables;
 use crate::delivery::{BundleFormat, BundleRelease, DeliveryError, PackRelease, RuntimeRelease};

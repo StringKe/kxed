@@ -1,12 +1,19 @@
 use super::NAME_BYTES;
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::SqlDialect;
+use crate::settings::comments::SETTINGS_TABLE_COMMENT;
 
 pub(crate) fn create_settings_statement(dialect: SqlDialect, table: &str) -> String {
     let options = crate::seaorm::sql::table_options(dialect);
     format!(
-        "CREATE TABLE IF NOT EXISTS {table} (name VARCHAR({NAME_BYTES}) NOT NULL, \
-         payload TEXT NOT NULL, version BIGINT NOT NULL, updated_at BIGINT NOT NULL, \
-         PRIMARY KEY (name)){options}"
+        "CREATE TABLE IF NOT EXISTS {table} (name VARCHAR({NAME_BYTES}) NOT NULL{}, \
+         payload TEXT NOT NULL{}, version BIGINT NOT NULL{}, updated_at BIGINT NOT NULL{}, \
+         PRIMARY KEY (name)){options}{}",
+        column_comment(dialect, "设置组名称，主键"),
+        column_comment(dialect, "设置组 JSON 内容"),
+        column_comment(dialect, "乐观锁版本号，每次保存递增"),
+        column_comment(dialect, "最近保存时刻，Unix 毫秒 UTC"),
+        table_comment(dialect, SETTINGS_TABLE_COMMENT)
     )
 }
 
@@ -30,7 +37,7 @@ mod tests {
                 "{statement}"
             );
             assert_eq!(
-                statement.ends_with("utf8mb4_bin"),
+                statement.contains("utf8mb4_bin"),
                 dialect.is_mysql_family(),
                 "{dialect:?}"
             );

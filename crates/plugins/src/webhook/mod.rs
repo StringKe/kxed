@@ -12,6 +12,8 @@ mod signer;
 #[cfg(feature = "webhook-sql")]
 mod sql;
 #[cfg(feature = "webhook-sql")]
+mod sql_comments;
+#[cfg(feature = "webhook-sql")]
 mod sql_decode;
 #[cfg(feature = "webhook-sql")]
 mod sql_schema;

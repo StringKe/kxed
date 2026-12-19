@@ -12,11 +12,16 @@ use crate::seaorm::SqlDialect;
     feature = "notify",
     feature = "domain-events-sql",
     feature = "reliable-push-sql",
+    feature = "rollups",
     feature = "search",
     feature = "session",
     feature = "state-machine",
     feature = "webhook-sql",
 ))]
+#[cfg_attr(
+    not(any(feature = "auth", feature = "cache-sql", feature = "notify")),
+    allow(dead_code)
+)]
 pub(crate) mod indexes;
 
 #[allow(dead_code)]

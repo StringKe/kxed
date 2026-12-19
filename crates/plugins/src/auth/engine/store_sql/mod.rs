@@ -1,6 +1,7 @@
 //! SQL `EntityStore` 后端（基于 SeaORM，全表接入标准 9 列审计字段与独立 `metadata_json` 列）。
 
 mod admin;
+mod comments;
 mod delta_apply;
 mod delta_sql;
 mod edges_policies;

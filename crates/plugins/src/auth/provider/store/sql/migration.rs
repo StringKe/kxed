@@ -17,11 +17,45 @@ pub fn oauth_provider_migrations_with_tables(
     actor_id: ActorIdKind,
 ) -> Vec<Box<dyn MigrationTrait>> {
     let migration_name = format!("m20261216_000001_{}", tables.clients);
-    vec![Box::new(OAuthProviderSchemaMigration {
-        tables,
-        actor_id,
-        migration_name,
-    })]
+    let comments_name = format!("m20261220_000011_{}_comments", tables.clients);
+    vec![
+        Box::new(OAuthProviderSchemaMigration {
+            tables: tables.clone(),
+            actor_id,
+            migration_name,
+        }),
+        Box::new(OAuthProviderCommentsMigration {
+            tables,
+            migration_name: comments_name,
+        }),
+    ]
+}
+
+struct OAuthProviderCommentsMigration {
+    tables: OAuthProviderTables,
+    migration_name: String,
+}
+
+impl MigrationName for OAuthProviderCommentsMigration {
+    fn name(&self) -> &str {
+        &self.migration_name
+    }
+}
+
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for OAuthProviderCommentsMigration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        self.tables
+            .validate()
+            .map_err(|err| DbErr::Custom(err.to_string()))?;
+        let db = manager.get_connection();
+        let sql_dialect = dialect(db).await?;
+        super::comments::ensure_comments(db, sql_dialect, &self.tables).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
+    }
 }
 
 struct OAuthProviderSchemaMigration {

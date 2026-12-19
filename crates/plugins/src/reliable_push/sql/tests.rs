@@ -316,7 +316,7 @@ fn ddl_statements_cover_all_four_sql_dialects() {
             .iter()
             .any(|sql| sql.contains(&default_tables.events)));
     }
-    assert_eq!(reliable_push_migrations().len(), 1);
+    assert_eq!(reliable_push_migrations().len(), 2);
 
     let custom = ReliablePushTables::with_prefix("acme").unwrap();
     for dialect in [
@@ -336,7 +336,7 @@ fn ddl_statements_cover_all_four_sql_dialects() {
             .iter()
             .any(|sql| sql.contains("acme_reliable_push_events_expiry")));
     }
-    assert_eq!(reliable_push_migrations_with_tables(custom).len(), 1);
+    assert_eq!(reliable_push_migrations_with_tables(custom).len(), 2);
 }
 
 #[test]

@@ -224,6 +224,7 @@ impl SqlEntityStore {
             self.ensure_index(backend, table, idx, cols).await?;
         }
         self.ensure_sync_state_column(backend).await?;
+        super::comments::ensure_comments(self).await?;
         Ok(())
     }
 

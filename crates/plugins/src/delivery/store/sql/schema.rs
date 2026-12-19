@@ -1,7 +1,7 @@
-use super::DeliveryTables;
+use super::super::DeliveryTables;
+use super::comments::ensure_comments;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, Value};
-#[cfg(feature = "seaorm-migration")]
-use crate::seaorm::sea_orm_migration;
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::{execute_statements, snowflake_pk, statement};
 use crate::seaorm::SqlDialect;
 use kxed_core::database::derived_index_name;
@@ -9,6 +9,7 @@ use kxed_core::database::derived_index_name;
 pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
     let (id_col, options) = snowflake_pk(dialect);
+    let c = |text| column_comment(dialect, text);
     let text_col = if mysql { "MEDIUMTEXT" } else { "TEXT" };
     let blob_col = match dialect {
         SqlDialect::MySql | SqlDialect::TiDb => "LONGBLOB",
@@ -21,17 +22,26 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
     let idx_pack = derived_index_name(&tables.packs, "app_channel_pack_build");
 
     let bundle_inline = if mysql {
-        format!(", UNIQUE INDEX {idx_bundle} (app_id, channel, build)")
+        format!(
+            ", UNIQUE INDEX {idx_bundle} (app_id, channel, build){}",
+            c("同一应用与通道下构建号唯一")
+        )
     } else {
         String::new()
     };
     let runtime_inline = if mysql {
-        format!(", UNIQUE INDEX {idx_runtime} (app_id, channel, build)")
+        format!(
+            ", UNIQUE INDEX {idx_runtime} (app_id, channel, build){}",
+            c("同一应用与通道下底座构建号唯一")
+        )
     } else {
         String::new()
     };
     let pack_inline = if mysql {
-        format!(", UNIQUE INDEX {idx_pack} (app_id, channel, pack_id, build)")
+        format!(
+            ", UNIQUE INDEX {idx_pack} (app_id, channel, pack_id, build){}",
+            c("同一应用、通道与分包下构建号唯一")
+        )
     } else {
         String::new()
     };
@@ -40,79 +50,129 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
                 {id_col}, \
-                app_id VARCHAR(128) NOT NULL, \
-                channel VARCHAR(64) NOT NULL, \
-                bundle_format VARCHAR(32) NOT NULL DEFAULT 'web_bundle', \
-                version VARCHAR(64) NOT NULL, \
-                build BIGINT NOT NULL, \
-                min_runtime VARCHAR(64) NOT NULL, \
-                sha256 VARCHAR(64) NOT NULL, \
-                size_bytes BIGINT NOT NULL, \
-                file_name VARCHAR(191) NOT NULL, \
-                release_key_id VARCHAR(128) NULL, \
-                notes {text_col} NULL, \
-                localized_notes_json {text_col} NOT NULL, \
-                created_at_ms BIGINT NOT NULL\
+                app_id VARCHAR(128) NOT NULL{}, \
+                channel VARCHAR(64) NOT NULL{}, \
+                bundle_format VARCHAR(32) NOT NULL DEFAULT 'web_bundle'{}, \
+                version VARCHAR(64) NOT NULL{}, \
+                build BIGINT NOT NULL{}, \
+                min_runtime VARCHAR(64) NOT NULL{}, \
+                sha256 VARCHAR(64) NOT NULL{}, \
+                size_bytes BIGINT NOT NULL{}, \
+                file_name VARCHAR(191) NOT NULL{}, \
+                release_key_id VARCHAR(128) NULL{}, \
+                notes {text_col} NULL{}, \
+                localized_notes_json {text_col} NOT NULL{}, \
+                created_at_ms BIGINT NOT NULL{}\
                 {bundle_inline}\
-            ){options}",
-            tables.bundles
+            ){options}{}",
+            tables.bundles,
+            c("应用标识"),
+            c("发布通道（如 stable）"),
+            c("包格式（web_bundle/nsh_package 等）"),
+            c("版本号"),
+            c("递增构建号"),
+            c("要求的最低底座版本"),
+            c("资产内容 SHA-256 摘要"),
+            c("资产字节大小"),
+            c("资产文件名"),
+            c("签名使用的发布密钥 ID"),
+            c("发布说明"),
+            c("多语言发布说明 JSON"),
+            c("创建时刻，Unix 毫秒 UTC"),
+            table_comment(dialect, "热更新包发布：按应用与通道登记热更新包版本元数据")
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
                 {id_col}, \
-                app_id VARCHAR(128) NOT NULL, \
-                channel VARCHAR(64) NOT NULL, \
-                version VARCHAR(64) NOT NULL, \
-                build BIGINT NOT NULL, \
-                notes {text_col} NULL, \
-                localized_notes_json {text_col} NOT NULL, \
-                platforms_json {text_col} NOT NULL, \
-                created_at_ms BIGINT NOT NULL\
+                app_id VARCHAR(128) NOT NULL{}, \
+                channel VARCHAR(64) NOT NULL{}, \
+                version VARCHAR(64) NOT NULL{}, \
+                build BIGINT NOT NULL{}, \
+                notes {text_col} NULL{}, \
+                localized_notes_json {text_col} NOT NULL{}, \
+                platforms_json {text_col} NOT NULL{}, \
+                created_at_ms BIGINT NOT NULL{}\
                 {runtime_inline}\
-            ){options}",
-            tables.runtimes
+            ){options}{}",
+            tables.runtimes,
+            c("应用标识"),
+            c("发布通道（如 stable）"),
+            c("底座版本号"),
+            c("递增构建号"),
+            c("发布说明"),
+            c("多语言发布说明 JSON"),
+            c("支持的平台清单 JSON"),
+            c("创建时刻，Unix 毫秒 UTC"),
+            table_comment(dialect, "原生底座发布：按应用与通道登记底座版本与平台支持")
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
                 {id_col}, \
-                app_id VARCHAR(128) NOT NULL, \
-                channel VARCHAR(64) NOT NULL, \
-                pack_id VARCHAR(128) NOT NULL, \
-                version VARCHAR(64) NOT NULL, \
-                build BIGINT NOT NULL, \
-                min_shell_build BIGINT NOT NULL, \
-                sha256 VARCHAR(64) NOT NULL, \
-                size_bytes BIGINT NOT NULL, \
-                file_name VARCHAR(191) NOT NULL, \
-                release_key_id VARCHAR(128) NULL, \
-                entry VARCHAR(256) NULL, \
-                permissions_json {text_col} NOT NULL, \
-                notes {text_col} NULL, \
-                created_at_ms BIGINT NOT NULL\
+                app_id VARCHAR(128) NOT NULL{}, \
+                channel VARCHAR(64) NOT NULL{}, \
+                pack_id VARCHAR(128) NOT NULL{}, \
+                version VARCHAR(64) NOT NULL{}, \
+                build BIGINT NOT NULL{}, \
+                min_shell_build BIGINT NOT NULL{}, \
+                sha256 VARCHAR(64) NOT NULL{}, \
+                size_bytes BIGINT NOT NULL{}, \
+                file_name VARCHAR(191) NOT NULL{}, \
+                release_key_id VARCHAR(128) NULL{}, \
+                entry VARCHAR(256) NULL{}, \
+                permissions_json {text_col} NOT NULL{}, \
+                notes {text_col} NULL{}, \
+                created_at_ms BIGINT NOT NULL{}\
                 {pack_inline}\
-            ){options}",
-            tables.packs
+            ){options}{}",
+            tables.packs,
+            c("应用标识"),
+            c("发布通道（如 stable）"),
+            c("分包标识"),
+            c("分包版本号"),
+            c("递增构建号"),
+            c("要求的最低底座构建号"),
+            c("资产内容 SHA-256 摘要"),
+            c("资产字节大小"),
+            c("资产文件名"),
+            c("签名使用的发布密钥 ID"),
+            c("分包入口文件"),
+            c("所需权限清单 JSON"),
+            c("发布说明"),
+            c("创建时刻，Unix 毫秒 UTC"),
+            table_comment(dialect, "按需分包发布：登记子应用或资源分包版本元数据")
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
-                app_id VARCHAR(128) NOT NULL PRIMARY KEY, \
-                sequence BIGINT NOT NULL, \
-                revoked_keys_json {text_col} NOT NULL, \
-                revoked_packages_json {text_col} NOT NULL, \
-                revoked_packs_json {text_col} NOT NULL, \
-                updated_at_ms BIGINT NOT NULL\
-            ){options}",
-            tables.revocations
+                app_id VARCHAR(128) NOT NULL PRIMARY KEY{}, \
+                sequence BIGINT NOT NULL{}, \
+                revoked_keys_json {text_col} NOT NULL{}, \
+                revoked_packages_json {text_col} NOT NULL{}, \
+                revoked_packs_json {text_col} NOT NULL{}, \
+                updated_at_ms BIGINT NOT NULL{}\
+            ){options}{}",
+            tables.revocations,
+            c("应用标识，主键"),
+            c("吊销列表版本序号，单调递增"),
+            c("已吊销签名密钥 ID 列表 JSON"),
+            c("已吊销包版本列表 JSON"),
+            c("已吊销分包版本列表 JSON"),
+            c("最近更新时刻，Unix 毫秒 UTC"),
+            table_comment(dialect, "签名吊销列表：每个应用维护已吊销的密钥与包版本")
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
-                app_id VARCHAR(128) NOT NULL, \
-                channel VARCHAR(64) NOT NULL, \
-                file_name VARCHAR(191) NOT NULL, \
-                payload {blob_col} NOT NULL, \
+                app_id VARCHAR(128) NOT NULL{}, \
+                channel VARCHAR(64) NOT NULL{}, \
+                file_name VARCHAR(191) NOT NULL{}, \
+                payload {blob_col} NOT NULL{}, \
                 PRIMARY KEY (app_id, channel, file_name)\
-            ){options}",
-            tables.blobs
+            ){options}{}",
+            tables.blobs,
+            c("应用标识"),
+            c("发布通道"),
+            c("资产文件名"),
+            c("资产原始字节"),
+            table_comment(dialect, "发布资产：按应用、通道与文件名存放二进制内容")
         ),
     ];
 
@@ -162,7 +222,7 @@ pub(crate) async fn ensure_schema_with_dialect<C: ConnectionTrait>(
         rev_packs_def,
     )
     .await?;
-    Ok(())
+    ensure_comments(conn, dialect, tables).await
 }
 
 async fn ensure_column_exists<C: ConnectionTrait>(
@@ -215,71 +275,4 @@ async fn ensure_column_exists<C: ConnectionTrait>(
         }
     }
     Ok(())
-}
-
-/// 返回使用默认 `kxed_delivery_*` 表名的 SeaORM 迁移条目。
-#[cfg(feature = "seaorm-migration")]
-pub fn delivery_migrations() -> Vec<Box<dyn sea_orm_migration::MigrationTrait>> {
-    delivery_migrations_with_tables(DeliveryTables::default())
-}
-
-/// 返回使用自定义 [`DeliveryTables`] 的 SeaORM 迁移条目。
-#[cfg(feature = "seaorm-migration")]
-pub fn delivery_migrations_with_tables(
-    tables: DeliveryTables,
-) -> Vec<Box<dyn sea_orm_migration::MigrationTrait>> {
-    vec![Box::new(DeliverySchemaMigration { tables })]
-}
-
-#[cfg(feature = "seaorm-migration")]
-struct DeliverySchemaMigration {
-    tables: DeliveryTables,
-}
-
-#[cfg(feature = "seaorm-migration")]
-impl sea_orm_migration::MigrationName for DeliverySchemaMigration {
-    fn name(&self) -> &str {
-        "m20261214_000001_kxed_delivery_tables"
-    }
-}
-
-#[cfg(feature = "seaorm-migration")]
-#[sea_orm_migration::async_trait::async_trait]
-impl sea_orm_migration::MigrationTrait for DeliverySchemaMigration {
-    async fn up(&self, manager: &sea_orm_migration::SchemaManager) -> Result<(), DbErr> {
-        let conn = manager.get_connection();
-        let sql_dialect = match conn.get_database_backend() {
-            DbBackend::Postgres => SqlDialect::Postgres,
-            DbBackend::Sqlite => SqlDialect::Sqlite,
-            DbBackend::MySql => {
-                let row = conn
-                    .query_one_raw(Statement::from_string(
-                        DbBackend::MySql,
-                        kxed_core::audit::MYSQL_VERSION_QUERY,
-                    ))
-                    .await?;
-                let ver: String = row
-                    .and_then(|r| r.try_get("", "version").ok())
-                    .unwrap_or_default();
-                SqlDialect::from_mysql_version(&ver)
-            }
-            _ => SqlDialect::Sqlite,
-        };
-        ensure_schema_with_dialect(conn, sql_dialect, &self.tables).await
-    }
-
-    async fn down(&self, manager: &sea_orm_migration::SchemaManager) -> Result<(), DbErr> {
-        let conn = manager.get_connection();
-        for table in [
-            &self.tables.blobs,
-            &self.tables.revocations,
-            &self.tables.packs,
-            &self.tables.runtimes,
-            &self.tables.bundles,
-        ] {
-            conn.execute_unprepared(&format!("DROP TABLE IF EXISTS {table}"))
-                .await?;
-        }
-        Ok(())
-    }
 }

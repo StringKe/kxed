@@ -175,6 +175,7 @@ impl MigrationTrait for SettingsSchemaMigration {
         for stmt in create_write_lock_statements(dialect, &self.tables.features_write_lock) {
             db.execute_unprepared(&stmt).await?;
         }
+        crate::settings::comments::ensure_comments(db, dialect, &self.tables).await?;
         Ok(())
     }
 

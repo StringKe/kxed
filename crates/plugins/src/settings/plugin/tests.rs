@@ -130,13 +130,21 @@ async fn a_run_of_failures_logs_once_and_a_recovery_clears_it() {
 #[test]
 fn migrations_is_consolidated_into_a_single_clean_migration() {
     let default_migs = SettingsPlugin::migrations();
-    assert_eq!(default_migs.len(), 1);
+    assert_eq!(default_migs.len(), 2);
     assert_eq!(default_migs[0].name(), "m20261023_000001_kxed_settings");
+    assert_eq!(
+        default_migs[1].name(),
+        "m20261220_000002_kxed_settings_comments"
+    );
 
     let custom = SettingsTables::with_prefix("acme").unwrap();
     let custom_migs = SettingsPlugin::migrations_with(custom);
-    assert_eq!(custom_migs.len(), 1);
+    assert_eq!(custom_migs.len(), 2);
     assert_eq!(custom_migs[0].name(), "m20261023_000001_acme_settings");
+    assert_eq!(
+        custom_migs[1].name(),
+        "m20261220_000002_acme_settings_comments"
+    );
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

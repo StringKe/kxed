@@ -1,6 +1,12 @@
+use super::comments::{
+    ensure_comments, DEAD_LETTER_INDEX_COMMENT, DEAD_LETTER_TABLE_COMMENT,
+    OUTBOX_CLAIM_INDEX_COMMENT, OUTBOX_KEY_INDEX_COMMENT, OUTBOX_OWNER_INDEX_COMMENT,
+    OUTBOX_TABLE_COMMENT, PROGRESS_TABLE_COMMENT,
+};
 use super::sql::{begin, failed};
 use super::tables::SearchSyncTables;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::SqlDialect;
 use crate::search::SearchError;
@@ -18,7 +24,12 @@ pub async fn migrate_tables(
 ) -> Result<(), SearchError> {
     tables.validate()?;
     if current(db, tables).await? {
-        return Ok(());
+        let dialect = crate::seaorm::dialect(db)
+            .await
+            .map_err(failed("search sync dialect detection"))?;
+        return ensure_comments(db, dialect, tables)
+            .await
+            .map_err(failed("search sync comments"));
     }
     let dialect = crate::seaorm::dialect(db)
         .await
@@ -51,33 +62,41 @@ async fn create(
     }
     indexes::repair(db, &specs(tables))
         .await
-        .map_err(failed("search sync index repair"))
+        .map_err(failed("search sync index repair"))?;
+    ensure_comments(db, dialect, tables)
+        .await
+        .map_err(failed("search sync comments"))
 }
 
-fn specs(tables: &SearchSyncTables) -> [Index<'_>; 4] {
+pub(super) fn specs(tables: &SearchSyncTables) -> [Index<'_>; 4] {
     [
         Index::new(
             &tables.outbox,
             tables.outbox_claim_index(),
             "id, lease_until",
-        ),
+        )
+        .with_comment(OUTBOX_CLAIM_INDEX_COMMENT),
         Index::new(
             &tables.outbox,
             tables.outbox_key_index(),
             "index_name, item_key, id",
-        ),
-        Index::new(&tables.outbox, tables.outbox_owner_index(), "lease_owner"),
+        )
+        .with_comment(OUTBOX_KEY_INDEX_COMMENT),
+        Index::new(&tables.outbox, tables.outbox_owner_index(), "lease_owner")
+            .with_comment(OUTBOX_OWNER_INDEX_COMMENT),
         Index::new(
             &tables.dead_letter,
             tables.dead_letter_index_name(),
             "index_name, id",
-        ),
+        )
+        .with_comment(DEAD_LETTER_INDEX_COMMENT),
     ]
 }
 
 pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) -> Vec<String> {
     let (id, options) = (dialect.snowflake_pk(), dialect.table_options());
     let mysql = dialect.is_mysql_family();
+    let c = |text| column_comment(dialect, text);
     let indexes = specs(tables);
     let inline = |table: &str| -> String {
         indexes
@@ -92,23 +111,47 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) 
 
     let mut statements = vec![
         format!(
-            "CREATE TABLE IF NOT EXISTS {outbox} ({id}, index_name VARCHAR(128) NOT NULL, \
-             item_key VARCHAR(255) NOT NULL, created_at BIGINT NOT NULL, \
-             lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
-             attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline(outbox)
+            "CREATE TABLE IF NOT EXISTS {outbox} ({id}, index_name VARCHAR(128) NOT NULL{}, \
+             item_key VARCHAR(255) NOT NULL{}, created_at BIGINT NOT NULL{}, \
+             lease_owner VARCHAR(96) NULL{}, lease_until BIGINT NOT NULL DEFAULT 0{}, \
+             attempts INT NOT NULL DEFAULT 0{}, last_error VARCHAR(512) NULL{}{}){options}{}",
+            c("目标索引名称"),
+            c("被同步条目的业务键"),
+            c("入队时刻，Unix 毫秒 UTC"),
+            c("当前领取同步任务的实例标识"),
+            c("领取租约到期时刻，Unix 毫秒 UTC"),
+            c("已尝试同步次数"),
+            c("最近一次同步错误"),
+            inline(outbox),
+            table_comment(dialect, OUTBOX_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {dead_letter} ({id}, index_name VARCHAR(128) NOT NULL, \
-             item_key VARCHAR(255) NOT NULL, seq BIGINT NOT NULL, reason VARCHAR(512) NOT NULL, \
-             attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline(dead_letter)
+            "CREATE TABLE IF NOT EXISTS {dead_letter} ({id}, index_name VARCHAR(128) NOT NULL{}, \
+             item_key VARCHAR(255) NOT NULL{}, seq BIGINT NOT NULL{}, reason VARCHAR(512) NOT NULL{}, \
+             attempts INT NOT NULL{}, failed_at BIGINT NOT NULL{}{}){options}{}",
+            c("目标索引名称"),
+            c("被同步条目的业务键"),
+            c("原 outbox 记录序号"),
+            c("进入死信的原因"),
+            c("最终尝试次数"),
+            c("最终失败时刻，Unix 毫秒 UTC"),
+            inline(dead_letter),
+            table_comment(dialect, DEAD_LETTER_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {progress} (target_index VARCHAR(160) NOT NULL PRIMARY KEY, \
-             index_name VARCHAR(128) NOT NULL, last_key VARCHAR(255) NULL, \
-             started_seq BIGINT NOT NULL, rows_done BIGINT NOT NULL, state VARCHAR(16) NOT NULL, \
-             updated_at BIGINT NOT NULL, previous_index VARCHAR(160) NULL){options}"
+            "CREATE TABLE IF NOT EXISTS {progress} (target_index VARCHAR(160) NOT NULL PRIMARY KEY{}, \
+             index_name VARCHAR(128) NOT NULL{}, last_key VARCHAR(255) NULL{}, \
+             started_seq BIGINT NOT NULL{}, rows_done BIGINT NOT NULL{}, state VARCHAR(16) NOT NULL{}, \
+             updated_at BIGINT NOT NULL{}, previous_index VARCHAR(160) NULL{}){options}{}",
+            c("本次重建的目标索引名称，主键"),
+            c("数据来源索引名称"),
+            c("最近导入到的业务键，用于断点续导"),
+            c("重建开始时的 outbox 序号"),
+            c("已导入的行数"),
+            c("导入状态（running/completed 等）"),
+            c("最近更新时刻，Unix 毫秒 UTC"),
+            c("切换前使用的旧索引名称"),
+            table_comment(dialect, PROGRESS_TABLE_COMMENT)
         ),
     ];
     if !mysql {

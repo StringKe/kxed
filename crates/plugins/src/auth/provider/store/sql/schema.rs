@@ -1,68 +1,8 @@
 use super::ddl::{audit_cols_sql, cc, push_table};
-use super::unavailable;
-use crate::auth::provider::{OAuthProviderError, OAuthProviderTables};
-use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
+use crate::auth::provider::OAuthProviderTables;
+use crate::seaorm::SqlDialect;
 use kxed_core::audit::{timestamp_type, ActorIdKind};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
-
-/// 幂等建表与探针：表结构就绪时跳过 DDL，PostgreSQL 下用 advisory lock 串行建表。
-pub(super) async fn migrate(
-    database: &DatabaseConnection,
-    tables: &OAuthProviderTables,
-    actor_id: ActorIdKind,
-) -> Result<(), OAuthProviderError> {
-    tables.validate()?;
-    let probes = [
-        format!(
-            "SELECT id, client_id, client_secret_hash, client_type, description, logo_uri, \
-             client_uri, policy_uri, allowed_claims_json, allowed_app_roles_json, secrets_json, \
-             last_used_at, created_at FROM {} WHERE 1 = 0",
-            tables.clients
-        ),
-        format!(
-            "SELECT id, code_hash, grant_id, expires_at, consumed_at FROM {} WHERE 1 = 0",
-            tables.auth_codes
-        ),
-        format!(
-            "SELECT id, token_hash, token_kind, family_id, revoked_at FROM {} WHERE 1 = 0",
-            tables.tokens
-        ),
-        format!(
-            "SELECT id, subject, client_id, granted_scopes FROM {} WHERE 1 = 0",
-            tables.consents
-        ),
-        format!(
-            "SELECT id, device_code_hash, user_code_hash, status FROM {} WHERE 1 = 0",
-            tables.device_codes
-        ),
-        format!(
-            "SELECT id, jti, status, next_attempt_at FROM {} WHERE 1 = 0",
-            tables.logout_deliveries
-        ),
-    ];
-    if schema_current(database, &probes, &[] as &[&str])
-        .await
-        .map_err(unavailable)?
-    {
-        return Ok(());
-    }
-    let sql_dialect = dialect(database).await.map_err(unavailable)?;
-    if sql_dialect == SqlDialect::Postgres {
-        let txn = database.begin().await.map_err(unavailable)?;
-        let lock_key = format!("auth_oauth_provider:{}", tables.clients);
-        lock_for_ddl_named(&txn, &lock_key)
-            .await
-            .map_err(unavailable)?;
-        ensure_schema(&txn, sql_dialect, tables, actor_id)
-            .await
-            .map_err(unavailable)?;
-        txn.commit().await.map_err(unavailable)
-    } else {
-        ensure_schema(database, sql_dialect, tables, actor_id)
-            .await
-            .map_err(unavailable)
-    }
-}
+use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) async fn ensure_schema(
     connection: &impl ConnectionTrait,
@@ -75,7 +15,8 @@ pub(super) async fn ensure_schema(
         &create_statements(sql_dialect, tables, actor_id),
     )
     .await?;
-    super::evolve::evolve_schema(connection, sql_dialect, tables).await
+    super::evolve::evolve_schema(connection, sql_dialect, tables).await?;
+    super::comments::ensure_comments(connection, sql_dialect, tables).await
 }
 
 /// 生成 6 张表的 DDL：每表带中文表/列注释、标准 9 审计列、UTC `DATETIME(6)` / `TIMESTAMPTZ` 及跨方言索引。
@@ -135,7 +76,7 @@ pub(crate) fn create_statements(
             cc(mysql, "多密钥哈希与宽限期列表 JSON"),
             cc(mysql, "客户端最近使用时刻 UTC"),
         ),
-        &[(true, format!("uk_{}_cid", tables.clients), "client_id")],
+        &[(true, format!("uk_{}_cid", tables.clients), "client_id", "客户端标识全局唯一")],
     );
     push_table(
         &mut stmts,
@@ -161,7 +102,7 @@ pub(crate) fn create_statements(
             cc(mysql, "授予 scope"),
             cc(mysql, "PKCE 挑战串"),
             cc(mysql, "PKCE 方法 S256"),
-            cc(mysql, "OIDC nonce"),
+            cc(mysql, "OIDC 登录请求携带的 nonce"),
             cc(mysql, "认证时刻 UTC"),
             cc(mysql, "认证等级 acr"),
             cc(mysql, "认证方式 amr JSON"),
@@ -170,8 +111,18 @@ pub(crate) fn create_statements(
             cc(mysql, "原子消费时刻 UTC"),
         ),
         &[
-            (true, format!("uk_{}_hash", tables.auth_codes), "code_hash"),
-            (false, format!("idx_{}_exp", tables.auth_codes), "expires_at"),
+            (
+                true,
+                format!("uk_{}_hash", tables.auth_codes),
+                "code_hash",
+                "授权码哈希唯一，兑换时按它查码",
+            ),
+            (
+                false,
+                format!("idx_{}_exp", tables.auth_codes),
+                "expires_at",
+                "按到期时刻清理过期授权码",
+            ),
         ],
     );
     push_table(
@@ -209,15 +160,41 @@ pub(crate) fn create_statements(
             cc(mysql, "吊销时刻 UTC"),
         ),
         &[
-            (true, format!("uk_{}_hash", tables.tokens), "token_hash"),
-            (false, format!("idx_{}_family", tables.tokens), "family_id"),
-            (false, format!("idx_{}_grant", tables.tokens), "grant_id"),
-            (false, format!("idx_{}_sub", tables.tokens), "subject, sid"),
-            (false, format!("idx_{}_cid", tables.tokens), "client_id"),
+            (
+                true,
+                format!("uk_{}_hash", tables.tokens),
+                "token_hash",
+                "令牌哈希唯一，校验时按它查令牌",
+            ),
+            (
+                false,
+                format!("idx_{}_family", tables.tokens),
+                "family_id",
+                "按刷新链族吊销整族令牌",
+            ),
+            (
+                false,
+                format!("idx_{}_grant", tables.tokens),
+                "grant_id",
+                "按授权链路查询令牌",
+            ),
+            (
+                false,
+                format!("idx_{}_sub", tables.tokens),
+                "subject, sid",
+                "按主体与会话查询令牌",
+            ),
+            (
+                false,
+                format!("idx_{}_cid", tables.tokens),
+                "client_id",
+                "按客户端查询令牌",
+            ),
             (
                 false,
                 format!("idx_{}_cid_sub", tables.tokens),
                 "client_id, subject",
+                "按客户端与主体查询令牌",
             ),
         ],
     );
@@ -241,8 +218,14 @@ pub(crate) fn create_statements(
                 true,
                 format!("uk_{}_sub_cid", tables.consents),
                 "subject, client_id",
+                "同一主体对同一客户端只保留一条同意记录",
             ),
-            (false, format!("idx_{}_cid", tables.consents), "client_id"),
+            (
+                false,
+                format!("idx_{}_cid", tables.consents),
+                "client_id",
+                "按客户端查询同意记录",
+            ),
         ],
     );
     push_table(
@@ -276,8 +259,18 @@ pub(crate) fn create_statements(
             cc(mysql, "消费时刻 UTC"),
         ),
         &[
-            (true, format!("uk_{}_dev", tables.device_codes), "device_code_hash"),
-            (true, format!("uk_{}_usr", tables.device_codes), "user_code_hash"),
+            (
+                true,
+                format!("uk_{}_dev", tables.device_codes),
+                "device_code_hash",
+                "设备码哈希唯一，轮询时按它查",
+            ),
+            (
+                true,
+                format!("uk_{}_usr", tables.device_codes),
+                "user_code_hash",
+                "用户码哈希唯一，批准时按它查",
+            ),
         ],
     );
     push_table(
@@ -305,8 +298,18 @@ pub(crate) fn create_statements(
             cc(mysql, "最近错误摘要"),
         ),
         &[
-            (true, format!("uk_{}_jti", tables.logout_deliveries), "jti"),
-            (false, format!("idx_{}_due", tables.logout_deliveries), "status, next_attempt_at"),
+            (
+                true,
+                format!("uk_{}_jti", tables.logout_deliveries),
+                "jti",
+                "logout_token jti 唯一，防止重复入队",
+            ),
+            (
+                false,
+                format!("idx_{}_due", tables.logout_deliveries),
+                "status, next_attempt_at",
+                "按状态与下次尝试时刻领取到期投递",
+            ),
         ],
     );
     stmts

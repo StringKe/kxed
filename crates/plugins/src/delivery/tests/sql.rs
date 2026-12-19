@@ -142,12 +142,15 @@ async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
         mig.up(&manager).await.unwrap();
     }
     let custom_tables = DeliveryTables::with_prefix("mig").unwrap();
-    for mig in delivery_migrations_with_tables(custom_tables.clone()) {
+    let custom_migrations = delivery_migrations_with_tables(custom_tables.clone());
+    for mig in &custom_migrations {
         mig.up(&manager).await.unwrap();
-        assert!(manager.has_table(&custom_tables.bundles).await.unwrap());
-        mig.down(&manager).await.unwrap();
-        assert!(!manager.has_table(&custom_tables.bundles).await.unwrap());
     }
+    assert!(manager.has_table(&custom_tables.bundles).await.unwrap());
+    for mig in custom_migrations.iter().rev() {
+        mig.down(&manager).await.unwrap();
+    }
+    assert!(!manager.has_table(&custom_tables.bundles).await.unwrap());
 
     // 2. 文件型 SQLite 并发写包与吊销列表防回滚/防重放竞态校验
     let dir = tempfile::tempdir().unwrap();

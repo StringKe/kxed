@@ -184,7 +184,7 @@ async fn single_clean_webhook_outbox_migration_includes_lease_and_trace_columns(
         }
     }
 
-    assert_eq!(webhook_outbox_migrations().len(), 1);
+    assert_eq!(webhook_outbox_migrations().len(), 2);
     assert_eq!(
         webhook_outbox_migrations()[0].name(),
         "m20261206_000001_kxed_webhook_outbox"

@@ -1,5 +1,6 @@
 mod client_admin;
 mod clients;
+mod comments;
 mod ddl;
 mod device;
 mod evolve;
@@ -7,6 +8,7 @@ mod logout;
 #[cfg(feature = "seaorm-migration")]
 mod migration;
 mod schema;
+mod startup;
 mod store_impl;
 mod tokens;
 
@@ -61,7 +63,7 @@ impl SqlOAuthProviderStore {
 
     /// 幂等创建 6 张核心表及增量列/索引（表与列带中文注释、标准 9 审计列、UTC `DATETIME(6)`）。
     pub async fn ensure_schema(&self) -> Result<(), OAuthProviderError> {
-        schema::migrate(&self.db, &self.tables, self.actor_id).await
+        startup::migrate(&self.db, &self.tables, self.actor_id).await
     }
 }
 

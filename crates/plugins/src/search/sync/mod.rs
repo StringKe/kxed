@@ -2,6 +2,7 @@
 //! 机制、状态机与保证见 crate 目录下的 SYNC.md。
 
 mod batch;
+mod comments;
 mod config;
 mod dead_letter;
 mod handle;
