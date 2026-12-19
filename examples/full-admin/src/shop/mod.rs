@@ -13,7 +13,7 @@ pub mod stock;
 
 pub use clock::{iso, now};
 use kxed::plugins::livecell::fly::{into_resource_error, ResourceError};
-use kxed::plugins::livecell::{FlyAccounts, Viewer};
+use kxed::plugins::livecell::{FlyAccounts, LivecellRuntime, Viewer};
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -35,6 +35,7 @@ pub struct Shop {
     db: Db,
     low_stock_default: Arc<AtomicI64>,
     market_rules: market_rules::MarketRuleStore,
+    live: Option<LivecellRuntime>,
 }
 
 impl Shop {
@@ -43,7 +44,18 @@ impl Shop {
             db,
             low_stock_default: Arc::new(AtomicI64::new(settings::defaults().low_stock_default)),
             market_rules: market_rules::MarketRuleStore::new(),
+            live: None,
         }
+    }
+
+    /// 写入订单后经它向在线后台页面发变化信号；测试里不接 Livecell 时不推送。
+    pub fn with_live(mut self, live: LivecellRuntime) -> Self {
+        self.live = Some(live);
+        self
+    }
+
+    pub(crate) fn live(&self) -> Option<&LivecellRuntime> {
+        self.live.as_ref()
     }
 
     pub fn db(&self) -> &Db {

@@ -29,6 +29,7 @@ impl Panel {
             cluster_root: None,
             has_inner_page: false,
             clear_on_forbidden_event: false,
+            badge: None,
         });
         self
     }

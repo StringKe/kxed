@@ -1,6 +1,7 @@
-//! 原生 HTTP 页面（导入页、导入结果页、登录后账户中心）复用 Panel 静态外壳：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
+//! 原生 HTTP 页面（导入页、导入结果页、登录后账户中心）复用 Panel 静态外壳：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示，导航角标只在渲染时取一次；
 //! 配合 `Layout::static_document` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠、租户切换与配色切换照常可用。
 
+use super::badges::Badges;
 use super::hook_runtime::{matches_panel_path, panel_layout_kind, with_frame_ctx};
 use super::page::{viewer_apps, viewer_profile, Shell};
 use super::resource::tenant_admits;
@@ -199,9 +200,10 @@ pub(super) fn framer(shared: Arc<Shared>, runtime: LivecellRuntime) -> PanelFram
             else {
                 return Ok(None);
             };
-            let (profile, apps) = futures_util::join!(
+            let (profile, apps, navigation) = futures_util::join!(
                 viewer_profile(&shared, &visit.viewer),
                 viewer_apps(&shared, &visit.viewer),
+                Badges::snapshot(&shared, &visit.viewer, &navigation, &visit.language, param),
             );
             let api_tokens_url = shared
                 .api_tokens

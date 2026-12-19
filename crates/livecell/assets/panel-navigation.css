@@ -208,6 +208,31 @@ a.kxed-nav-item:hover {
   display: none;
 }
 
+/* 分组入口的状态点：侧栏分组展开时条目自己的角标可见，点只在分组收起时出现；顶栏下拉入口一直显示。 */
+.kxed-nav-pending {
+  flex: none;
+  width: var(--kxed-dot-size-sm);
+  min-width: 0;
+  height: var(--kxed-dot-size-sm);
+  margin-inline-start: var(--kxed-space-1);
+  padding: 0;
+}
+
+.kxed-nav-group[data-kxed-group-open='true'] .kxed-nav-pending {
+  display: none;
+}
+
+/* 状态点角标：数字留在节点里给读屏，视觉上与折叠侧栏的圆点同一尺寸。 */
+.kxed-nav-badge.kxed-nav-badge-dot {
+  align-self: center;
+  width: var(--kxed-dot-size-sm);
+  min-width: 0;
+  height: var(--kxed-dot-size-sm);
+  padding: 0;
+  overflow: hidden;
+  color: transparent;
+}
+
 /* 桌面折叠只留图标列：图标按 12px 内边距落在 64px 栏正中，展开与折叠同一列，收窄途中不跳动；文字先淡出再被侧栏裁掉，展开时等宽度到位才淡入，仍留在可访问树里提供链接名称。 */
 @media (width >= 48rem) {
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item {

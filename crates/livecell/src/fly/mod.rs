@@ -33,10 +33,10 @@ pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
 pub use pages::{FlyPage, PageBody, PageContract, PageGrid, PageState};
 pub use panel::{
     collect_shells, AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel,
-    Label, Layout, Panel, PanelAccess, PanelFrame, PanelFrameView, PanelFramer, PanelNotification,
-    PanelNotificationPage, PanelNotificationSource, PanelShellHandle, PanelShellLayout, PanelTheme,
-    Radius, TimezoneConfig, TimezoneError, TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone,
-    NAVIGATION_DECISION_TIMEOUT,
+    Label, Layout, Panel, PanelAccess, PanelBadge, PanelFrame, PanelFrameView, PanelFramer,
+    PanelNotification, PanelNotificationPage, PanelNotificationSource, PanelShellHandle,
+    PanelShellLayout, PanelTheme, Radius, TimezoneConfig, TimezoneError, TimezoneSwitcher,
+    TopbarCtx, UtcRange, ViewerTimezone, NAVIGATION_DECISION_TIMEOUT,
 };
 pub use parts::{
     merge_schema_states, parse_tab_query, with_tab_query, DraftVersion, FlyForm, FlyFormOutcome,

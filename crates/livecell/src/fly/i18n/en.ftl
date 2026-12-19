@@ -111,6 +111,11 @@ fly-notifications-empty-detail = New notifications for you appear here
 fly-notifications-failed = Notifications could not be loaded. Try again
 fly-notifications-update-failed = Could not update notifications. Try again
 
+## Navigation badges
+
+fly-badge-alert = { $label }: { $added } new, { $count } in total
+fly-badge-alert-open = View
+
 ## Export and import
 
 fly-export = Export

@@ -365,6 +365,12 @@
 
 #### 后台页面与表单
 
+- **后台导航条目显示待处理数量并实时提醒（`kxed-livecell`、`kxed`：`livecell-fly`）**。注册页面后接 `.badge(PanelBadge::count(..))`，按当前管理员取数，只为侧栏里可见的条目取数。见 [Fly 菜单角标与提醒](crates/livecell/docs/FLY.md#菜单角标与提醒)。
+  - 业务写入成功后 `publish` 条目的 topic，在线后台页面各自重算，集群下经 Livecell Mesh 扇出。`refresh_every` 按间隔重取兜底。
+  - `alert_on_increase()` 在计数上升时弹出带「查看」链接的常驻提醒。首次进入、换页与重挂不提醒。
+  - 首屏不等计数，结果经 `load_async` 补上。取数失败或超时隐藏角标，不显示成 0。
+  - `NavigationBadge::dot()` 只显示状态点，`PanelBadge::dot()` 用它。角标藏在顶栏下拉、混合布局的其他业务域或收起的侧栏分组里时，入口显示同色状态点。
+
 - **Fly 一等公民自定义页面契约 `PageContract` 与四大可组合积木（`kxed-livecell`、`kxed`：`livecell-fly`）**。
   - 新增 `PageContract`、`FlyPage<P>`、`PageBody`、`PageGrid`（12 列响应式栅格，`--kxed-span` 窄屏自动单列降级）与 `PageState`，以及 `Panel::fly_page` / `Panel::fly_page_at`、`Cluster::fly_page` / `Cluster::fly_page_at`，统一托管侧栏可见性、mount/event/query 实时鉴权、403/503 结果页与 `ResourcePage` 页头。
   - 新增四大正交积木并在 `kxed::plugins::livecell::fly::*` 扁平导出：`FlyForm`（含 `FlyFormRender`、`FlyFormOutcome`、`FlyFormSubmitRejection`、`DraftVersion`、乐观锁与重挂恢复、异步选项、服务端 `on_change` 与离开确认）、`PageTabs`（`PageTabItem`、URL query 同步、单维度隐藏与 `reset_query_keys`）、`PageActions`（复用 `ResourceAction::page(name)`、fail-closed 授权、Popconfirm 与 Modal 校验）与 `FlyTable`（封装 `TableState`、`PanelDefaults`、URL 同步与联动重载），辅以 `merge_schema_states`。

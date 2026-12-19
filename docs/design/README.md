@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 同一页面接入浏览器、服务端渲染和原生宿主 | [跨端调用、资源更新与回退](KXED-CLIENTS.md) | [Web SSR](../../crates/plugins/docs/WEB-SSR.md) · [Solid](../../clients/solid/README.md) · [更新分发](../../crates/plugins/docs/DELIVERY.md) |
 | 把一次页面交互与服务端记录对应起来 | [调试会话、权限与页面注入](KXED-DEBUG.md) | [调试条配置和端点](../../crates/plugins/docs/DEBUG-BAR.md) · [排错](../guide/troubleshooting.md) |
+| 后台导航条目显示待处理数量并实时提醒 | [菜单角标与新事项提醒](FLY-NAV-BADGES.md) | [Fly 菜单角标](../../crates/livecell/docs/FLY.md#菜单角标与提醒) · [完整后台示例](../../examples/full-admin/README.md) |
 | 选择后台外壳、表单和移动端布局 | [布局源文件](kxed-layouts.pen) | [Fly 页面规范](../../crates/livecell/docs/FLY-DESIGN.md) · [完整后台示例](../../examples/full-admin/README.md) |
 
 ## 布局画板目录

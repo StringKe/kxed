@@ -69,6 +69,29 @@ impl ResolvedNavigation {
         self.groups.iter().any(|group| group_has_path(group, path))
     }
 
+    /// 给地址等于 `path` 的每个条目挂上角标，覆盖原有角标；没有这个条目时不变。
+    /// 宿主在 render 前把组件状态里的计数挂到已解析导航的副本上，解析结果本身不必重算。
+    #[cfg(feature = "fly")]
+    pub(crate) fn set_badge(&mut self, path: &str, badge: NavigationBadge) {
+        fn walk(items: &mut [ResolvedItem], path: &str, badge: &NavigationBadge) {
+            for item in items {
+                if item.url == path {
+                    item.badge = Some(badge.clone());
+                }
+                walk(&mut item.children, path, badge);
+            }
+        }
+        fn walk_group(group: &mut ResolvedGroup, path: &str, badge: &NavigationBadge) {
+            walk(&mut group.items, path, badge);
+            for sub in &mut group.groups {
+                walk_group(sub, path, badge);
+            }
+        }
+        for group in &mut self.groups {
+            walk_group(group, path, &badge);
+        }
+    }
+
     /// 导航里排在最前的站内可见条目，是面板的首页（多标签页栏据此固定首页标签）。
     pub(crate) fn first_item(&self, ctx: &ClosureCtx<'_>) -> Option<&ResolvedItem> {
         self.groups

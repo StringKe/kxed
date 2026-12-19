@@ -3,6 +3,7 @@
 mod account_menu;
 mod apps;
 mod authorized_page;
+mod badges;
 mod cluster;
 mod concurrency;
 mod deadlines;

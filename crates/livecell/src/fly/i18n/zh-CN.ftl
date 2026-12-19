@@ -105,6 +105,11 @@ fly-notifications-empty-detail = 发给你的新通知会出现在这里
 fly-notifications-failed = 通知加载失败，请重试
 fly-notifications-update-failed = 无法更新通知，请重试
 
+## 导航角标
+
+fly-badge-alert = { $label }{ $label_gap }新增 { $added } 条，共 { $count } 条
+fly-badge-alert-open = 查看
+
 ## 导出与导入
 
 fly-export = 导出

@@ -21,7 +21,7 @@ mod stock;
 mod workbench;
 
 use crate::shop::{Members, Shop};
-use kxed::plugins::livecell::fly::{Label, Layout, Panel};
+use kxed::plugins::livecell::fly::{Label, Layout, Panel, PanelBadge};
 use kxed::plugins::livecell::sdui::{Brand, ContentWidth, RouteSkeleton};
 use kxed::plugins::livecell::{FlyPanels, LivecellRuntime};
 
@@ -73,7 +73,7 @@ pub const VARIANTS: [Variant; 4] = [
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 pub fn register(ready: &FlyPanels, runtime: &LivecellRuntime) -> Result<(), Failure> {
-    let shop = Shop::new(ready.connection());
+    let shop = Shop::new(ready.connection()).with_live(runtime.clone());
     let members = Members::new(ready.accounts());
     for variant in &VARIANTS {
         panel(variant, &shop, &members, ready).register(runtime)?;
@@ -83,6 +83,17 @@ pub fn register(ready: &FlyPanels, runtime: &LivecellRuntime) -> Result<(), Fail
 
 fn label(text: &'static str, icon: &'static str) -> Label {
     Label::new(move |_page| text).icon(icons::svg(icon))
+}
+
+/// 「订单」条目上的待发货数：订单写入后经 `shop::orders::TOPIC` 实时刷新，数量上升时提醒。
+fn awaiting_shipment(shop: &Shop) -> PanelBadge {
+    let shop = shop.clone();
+    PanelBadge::count(move |_viewer| {
+        let shop = shop.clone();
+        async move { shop.awaiting_shipment().await }
+    })
+    .topic(crate::shop::orders::TOPIC)
+    .alert_on_increase()
 }
 
 fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -> Panel {
@@ -127,6 +138,7 @@ fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -
         .group(label("订单管理", "receipt"), |panel| {
             panel
                 .resource(orders::Orders::new(ctx.clone()))
+                .badge(awaiting_shipment(shop))
                 .hidden_page(orders::DETAIL, move || {
                     orders::detail::OrderDetail::new(detail.clone())
                 })

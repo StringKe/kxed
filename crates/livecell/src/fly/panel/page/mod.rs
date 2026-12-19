@@ -7,6 +7,7 @@ pub(in crate::fly::panel) use render::{
     host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
 };
 
+use super::badges::Badges;
 use super::notifications::Inbox;
 use super::{navigation, search, AppLink, Crumb, Factory, Shared, ViewerTimezone};
 use crate::sdui::panel::SubNavigation;
@@ -45,27 +46,15 @@ pub(super) struct PanelPage {
     timezone: ViewerTimezone,
     search: Option<GlobalSearchState>,
     inbox: Option<Inbox>,
+    badges: Option<Badges>,
+    /// 内层组件 mount 时订阅的 topic：同名 topic 也驱动角标时，消息仍要交给内层组件。
+    inner_topics: Vec<String>,
     api_tokens_url: Option<String>,
     missing: bool,
     catch_all: bool,
     has_inner_page: bool,
     clear_on_forbidden_event: bool,
     forbidden_subtitle: Option<String>,
-}
-
-impl PanelPage {
-    fn warn_denied(&self, viewer: &Viewer, reason: &'static str) {
-        tracing::warn!(
-            target: "kxed::livecell::access",
-            guard = viewer.guard().unwrap_or(""),
-            reason,
-            panel = self.shared.id.as_str(),
-            path = %self.path,
-            subject = viewer.subject().unwrap_or(""),
-            tenant = viewer.tenant().unwrap_or(""),
-            "panel page denied"
-        );
-    }
 }
 
 impl LiveComponent for PanelPage {
@@ -140,6 +129,7 @@ impl LiveComponent for PanelPage {
         }
         self.missing = false;
         self.forbidden_subtitle = None;
+        let subscribed = ctx.subscribed_topics().len();
         let inner = self.inner.insert(context::scope_sync(
             &self.shared.defaults,
             &self.timezone,
@@ -159,6 +149,9 @@ impl LiveComponent for PanelPage {
             inner.drop_component().await?;
             self.show_missing(ctx, &error);
         }
+        self.inner_topics = ctx.subscribed_topics()[subscribed..].to_vec();
+        // 内层组件先订阅：角标订阅同名 topic 时 `subscribe` 去重，内层的那份因此仍记在 `inner_topics` 里。
+        self.badges = Badges::mount(&self.shared, ctx, &self.navigation, &self.language).await;
         Ok(())
     }
 
@@ -223,17 +216,8 @@ impl LiveComponent for PanelPage {
     /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，停止向它推送渲染。
     /// 空 topic 是内层页面 mount 期 `load_async` 的结果：取数在 mount 的授权之下发起，与在 mount 里取完同一回事，不逐条重跑导航裁决，一批结果因此不会把页锁占成「条数 × 裁决期限」。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if !message.topic.is_empty() {
-            let Some(resolved) = self.resolve(ctx.viewer()).await? else {
-                self.clear().await?;
-                return Err(self.denied());
-            };
-            self.navigation = resolved;
-            if let Some(inbox) = &mut self.inbox {
-                if inbox.info(message, ctx.viewer()).await {
-                    return Ok(());
-                }
-            }
+        if self.shell_info(message, ctx).await? {
+            return Ok(());
         }
         match &mut self.inner {
             Some(inner) => inner.info(message, ctx).await,
@@ -246,13 +230,21 @@ impl LiveComponent for PanelPage {
 
     /// 内层页面的流：procedure 流在流期间由 core 复查授权，不再逐项重跑导航裁决。
     fn streams(&self) -> Vec<StreamSpec> {
-        self.inner
+        let mut streams = self
+            .inner
             .as_ref()
             .map(ComponentBox::streams)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        streams.extend(self.badges.as_ref().and_then(Badges::stream));
+        streams
     }
 
     async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if let Some(badges) = &mut self.badges {
+            if badges.tick(item.key(), &self.navigation, ctx).await {
+                return Ok(());
+            }
+        }
         match &mut self.inner {
             Some(inner) => inner.on_stream(item, ctx).await,
             None => {

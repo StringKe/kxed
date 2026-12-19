@@ -1,6 +1,7 @@
 mod access;
 mod api_tokens;
 mod apps;
+mod badges;
 mod cluster;
 mod config;
 mod dashboard;
@@ -29,6 +30,7 @@ mod topbar;
 pub use crate::page::{DocumentLayout, PanelTheme, Radius};
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use apps::{AppLink, AppSwitcherMode};
+pub use badges::PanelBadge;
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub use frame::{
@@ -83,6 +85,8 @@ struct Entry {
     has_inner_page: bool,
     /// 内页事件返回 `LiveError::forbidden` 时是否清空内页并展示 `ResultView::forbidden`（同时保留拒绝回执）。
     clear_on_forbidden_event: bool,
+    /// 导航条目上的业务角标，只对带 `label` 的条目生效。
+    badge: Option<Arc<PanelBadge>>,
 }
 
 struct Shared {

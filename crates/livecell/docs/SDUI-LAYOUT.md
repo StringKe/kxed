@@ -105,7 +105,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | `Brand` 与骨架 | `Brand` 含 `logo_image*`、`wordmark_image*`。`NavigationItem`/`Link::skeleton`、`Table::route_skeleton()` 写 `data-kxed-skeleton`（`RouteSkeleton`） |
 | `tabs_bar()` 多标签栏 | 由 `kxedTabsBar` 在 `TABS_STORAGE_KEY`（`kxed-tabs` 或 `tabs_bar_scope`）记录访问路径并切换（不保活实例）。已登录时记录按登录身份分开保存，key 为 `<data-kxed-tabs-key>:<viewer>`，读回地址时只接受同源的站内路径，首个导航项固定为不可关闭的首页，溢出显示横向滚动箭头 |
 | `Navigation` 裁决 | `NavigationAccess`（并发 `NAVIGATION_CONCURRENCY` = 8，`navigation_access`/`AllowAllNavigation`）配 `authorize_with`（`data-kxed-active`/`trail`） |
-| `NavigationBadge` | 支持同步计数，或调 `deferred()` 后通过 `navigation_badge_target`、`navigation_badge_html`、`navigation_badge_name_target`、`navigation_badge_name_html` 异步 morph 推送 |
+| `NavigationBadge` | 支持同步计数，`dot()` 只显示状态点（文字留给读屏）。条目在顶栏下拉、混合布局的其他业务域或收起的分组里时，入口显示同色状态点。或调 `deferred()` 后通过 `navigation_badge_target`、`navigation_badge_html`、`navigation_badge_name_target`、`navigation_badge_name_html` 异步 morph 推送 |
 | `Breadcrumb` / `SubNavigation` | `Breadcrumb::from_navigation` 自动提取路径（超 5 段折叠中间层至 Tooltip，`link_at` 可改写链接）。`SubNavigation` 在内容区顶部渲染二级页签导航 |
 | `GlobalSearch` | `GlobalSearchState`（`MAX_SEARCH_CHARS`、`DEFAULT_MIN_LENGTH`）调 `GlobalSearchSource::search`/`search_loader`（`SearchResult`），`kxedSearch` 响应 `⌘K` |
 | `Group` / `Stack` | 把 `.schema(..)` 里的组件排成一行或一列，不带 chrome。`Group` 默认换行、竖向居中、靠起始端；`Stack` 默认子组件横向拉伸、靠顶端；两者间距默认 md（16px）。`gap(Size)` 取 `--kxed-spacing-*` 同名档（xs 10、sm 12、md 16、lg 20、xl 32），`justify(FlexJustify)`、`align(FlexAlign)` 改两条轴的对齐；`Group` 另有 `nowrap()` 与 `grow()`（子组件等分整行，每个不超过等分宽）、`title(text)`（悬停说明，输出 `title` 属性）与 `max_width("24rem")`（最大宽度，只放行数字加单位的 CSS 长度）。都支持 `column_span*`、`visible` / `hidden_if` |

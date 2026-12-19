@@ -2,7 +2,10 @@
 //! 每次流转写一条操作记录；发货另写物流轨迹，取消把已扣的库存退回。
 
 mod place;
+mod signal;
 mod transitions;
+
+pub use signal::TOPIC;
 
 use super::entity::{customer, order, order_event, order_line};
 use super::{clock, iso, iso_opt, yuan, Shop};

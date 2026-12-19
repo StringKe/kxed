@@ -111,6 +111,11 @@ fly-notifications-empty-detail = आपके लिए नई सूचना�
 fly-notifications-failed = सूचनाएं लोड नहीं हो सकीं। फिर से प्रयास करें
 fly-notifications-update-failed = सूचनाएं अपडेट नहीं हो सकीं। फिर से प्रयास करें
 
+## नेविगेशन बैज
+
+fly-badge-alert = { $label }: { $added } नए, कुल { $count }
+fly-badge-alert-open = देखें
+
 ## निर्यात और आयात
 
 fly-export = निर्यात करें

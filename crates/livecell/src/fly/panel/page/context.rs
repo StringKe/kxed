@@ -6,8 +6,8 @@ use crate::fly::panel::{
 };
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
-    ComponentBox, ComponentEvent, Language, LiveError, LiveResult, LiveResultExt, MountCtx,
-    ResolvedNavigation, Viewer,
+    ComponentBox, ComponentEvent, EventCtx, Language, LiveError, LiveResult, LiveResultExt,
+    MountCtx, ResolvedNavigation, TopicMessage, Viewer,
 };
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -40,11 +40,58 @@ impl PanelPage {
         self.missing = true;
     }
 
+    pub(super) fn warn_denied(&self, viewer: &Viewer, reason: &'static str) {
+        tracing::warn!(
+            target: "kxed::livecell::access",
+            guard = viewer.guard().unwrap_or(""),
+            reason,
+            panel = self.shared.id.as_str(),
+            path = %self.path,
+            subject = viewer.subject().unwrap_or(""),
+            tenant = viewer.tenant().unwrap_or(""),
+            "panel page denied"
+        );
+    }
+
+    /// 外壳自己的消息：角标的异步取数结果、通知中心与角标订阅的 topic。返回 `true` 时消息已处理完，不再交给内层页面；
+    /// 角标与内层页面订阅了同一个 topic 时两边都处理。非空 topic 先复核当前页与导航，被拒时清空并返回 forbidden。
+    pub(super) async fn shell_info(
+        &mut self,
+        message: &TopicMessage,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult<bool> {
+        if let Some(badges) = &mut self.badges {
+            if badges.loaded(message) {
+                return Ok(true);
+            }
+        }
+        if message.topic.is_empty() {
+            return Ok(false);
+        }
+        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
+            self.clear().await?;
+            return Err(self.denied());
+        };
+        self.navigation = resolved;
+        if let Some(inbox) = &mut self.inbox {
+            if inbox.info(message, ctx.viewer()).await {
+                return Ok(true);
+            }
+        }
+        if let Some(badges) = &mut self.badges {
+            if badges.info(message, &self.navigation, ctx).await {
+                return Ok(!self.inner_topics.contains(&message.topic));
+            }
+        }
+        Ok(false)
+    }
+
     pub(super) async fn clear(&mut self) -> LiveResult {
         self.navigation = ResolvedNavigation::default();
         self.sub_navigation = None;
         self.search = None;
         self.inbox = None;
+        self.badges = None;
         self.missing = false;
         self.forbidden_subtitle = None;
         let Some(inner) = &mut self.inner else {
@@ -209,6 +256,8 @@ impl super::PanelPage {
             timezone: ViewerTimezone::utc(),
             search: None,
             inbox: None,
+            badges: None,
+            inner_topics: Vec::new(),
             api_tokens_url: None,
             missing: false,
         }

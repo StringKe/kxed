@@ -126,9 +126,13 @@ impl PanelPage {
             );
             live.extend(self.inbox.as_ref().map(|inbox| inbox.render(&ctx)));
         }
+        let decorated = self
+            .badges
+            .as_ref()
+            .map(|badges| badges.decorate(&self.navigation));
         Shell {
             shared: &self.shared,
-            navigation: &self.navigation,
+            navigation: decorated.as_ref().unwrap_or(&self.navigation),
             sub_navigation: self.sub_navigation.as_ref(),
             profile: &self.profile,
             apps: &self.apps,

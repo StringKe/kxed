@@ -14,8 +14,9 @@ const NAME_TARGET_PREFIX: &str = "nav-name-";
 #[derive(Clone)]
 pub struct NavigationBadge {
     value: Option<Closure<String>>,
-    color: Closure<Color>,
+    pub(super) color: Closure<Color>,
     tooltip: Option<Closure<String>>,
+    dot: bool,
 }
 
 impl NavigationBadge {
@@ -25,6 +26,7 @@ impl NavigationBadge {
             value: Some(value.into_closure()),
             color: Closure::value(Color::Primary),
             tooltip: None,
+            dot: false,
         }
     }
 
@@ -35,11 +37,18 @@ impl NavigationBadge {
             value: None,
             color: Closure::value(Color::Primary),
             tooltip: None,
+            dot: false,
         }
     }
 
     pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
         self.color = color.into_closure();
+        self
+    }
+
+    /// 只显示状态点：文字仍在节点里供读屏与折叠侧栏的名称说明使用，视觉上收成圆点。
+    pub fn dot(mut self) -> Self {
+        self.dot = true;
         self
     }
 
@@ -63,7 +72,7 @@ impl NavigationBadge {
         let Some(text) = self.text(ctx) else {
             return false;
         };
-        render_badge_element(None, &text, self.color.get(ctx), sink);
+        render_badge_element(None, &text, self.color.get(ctx), self.dot, sink);
         true
     }
 
@@ -88,13 +97,14 @@ impl NavigationBadge {
         };
         match &self.tooltip {
             Some(tooltip) => {
+                let dot = self.dot;
                 let badge_html =
-                    render_to_string(|s| render_badge_element(target_key, &text, color, s));
+                    render_to_string(|s| render_badge_element(target_key, &text, color, dot, s));
                 Tooltip::raw_html(tooltip.get(ctx), badge_html)
                     .key(format!("{BADGE_TARGET_PREFIX}{}", slug(key)))
                     .render_schema(ctx, sink);
             }
-            None => render_badge_element(target_key, &text, color, sink),
+            None => render_badge_element(target_key, &text, color, self.dot, sink),
         }
         true
     }
@@ -109,7 +119,7 @@ pub fn navigation_badge_target(key: &str) -> String {
 /// 计数在 event 或 realtime 推送里算好再调用，render 仍然是同步的。
 pub fn navigation_badge_html(key: &str, text: &str, color: Color) -> PreEscaped<String> {
     PreEscaped(render_to_string(|sink| {
-        render_badge_element(Some(key), text, color, sink);
+        render_badge_element(Some(key), text, color, false, sink);
     }))
 }
 
@@ -160,13 +170,22 @@ fn count_arg(count: &str) -> MessageArg {
 }
 
 /// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。
-fn render_badge_element(key: Option<&str>, text: &str, color: Color, sink: &mut RenderSink<'_>) {
+fn render_badge_element(
+    key: Option<&str>,
+    text: &str,
+    color: Color,
+    dot: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let mut attrs = AttrBag::new()
         .class(ElementKind::NAV_BADGE.default_classes())
         .class("kxed-badge")
         .class(color.class())
         .data("kxed-size", "sm")
         .data("variant", "filled");
+    if dot {
+        attrs = attrs.class("kxed-nav-badge-dot");
+    }
     if let Some(key) = key {
         let target = navigation_badge_target(key);
         attrs = attrs.id(format!("lc-{target}")).data("livecell-id", target);

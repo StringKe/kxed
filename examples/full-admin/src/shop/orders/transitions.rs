@@ -64,6 +64,7 @@ impl Shop {
         )
         .await?;
         txn.commit().await?;
+        self.orders_changed().await;
         Ok(())
     }
 
@@ -104,6 +105,7 @@ impl Shop {
         )
         .await?;
         txn.commit().await?;
+        self.orders_changed().await;
         Ok(())
     }
 
@@ -148,6 +150,7 @@ impl Shop {
         }
         record(&txn, id, "operation", "取消订单", reason.trim(), actor, at).await?;
         txn.commit().await?;
+        self.orders_changed().await;
         Ok(())
     }
 }

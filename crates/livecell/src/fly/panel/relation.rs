@@ -29,6 +29,7 @@ impl Panel {
                         cluster_root: None,
                         has_inner_page: true,
                         clear_on_forbidden_event: false,
+                        badge: None,
                         factory: Arc::new(move |_, _| Ok(ComponentBox::new(page()))),
                     });
                 }

@@ -98,6 +98,7 @@ impl Panel {
                 cluster_root: None,
                 has_inner_page: true,
                 clear_on_forbidden_event: false,
+                badge: None,
                 factory: Arc::new(move |ctx, _| {
                     let bound = routes.bind(ctx).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")

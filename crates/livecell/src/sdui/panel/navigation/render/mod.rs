@@ -138,6 +138,7 @@ fn render_group_header(
     let header_class = ElementKind::NAV_GROUP_HEADER.default_classes();
     let label_class = ElementKind::NAV_GROUP_LABEL.default_classes();
     let label_ref = label.as_str();
+    let pending = super::pending::group_badge_color(group, ctx);
     let header_html = render_to_string(|s| {
         if group.is_collapsible() {
             let attrs = AttrBag::new()
@@ -149,6 +150,9 @@ fn render_group_header(
             view! {
                 <button ..&attrs>
                     <span class={label_class}>{label_ref}</span>
+                    @if let Some(color) = pending {
+                        {Lazy::new(move |s| super::pending::render_pending_dot(color, s))}
+                    }
                 </button>
             }
             .render_to(s);

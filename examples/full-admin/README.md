@@ -44,6 +44,8 @@ cargo run --locked -p kxed-example-full-admin
 
 在 `/admin/products` 新增一个名称容易识别的商品。到 `/top/products` 搜索并修改价格，再从 `/mix/products` 打开同一记录核对新值。最后在 `/compact/products` 只删除刚创建的商品，确认后回到第一种布局搜索，结果应已消失。四个入口共用同一份业务数据，布局配置见[面板注册](src/admin/mod.rs)。
 
+侧栏「订单」条目显示待发货订单数。在两个标签页分别打开 `/admin/products` 和 `/admin/place-order`，在第二个标签页代客下单，第一个标签页的「订单」角标随即加一，并弹出带「查看」链接的提醒。发货或取消一笔已付款订单后，两个页面的角标同时减一，不弹提醒。实现见[角标注册](src/admin/mod.rs)与[订单信号](src/shop/orders/signal.rs)。
+
 还可检查低库存设置、市场规则自定义页与带顶层标签页的优惠券表单。保存默认阈值后，新建商品表单应带入该值，编辑已有商品时保留该记录自己的阈值。在 `/admin/market-rules` 可切换销售市场（URL 同步 `?market=`）、修改配送税费规则触发字段校验与乐观锁保存、通过页头「立即刷新预览」重算下方落地价表。在 `/admin/coupons/create` 可查看顶层 `Tabs` 包裹 `Section` 的单层卡片表单。测试验证各布局的页面告警、市场规则页、商品增删改查和库存流水。
 
 ```bash

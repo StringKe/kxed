@@ -113,6 +113,11 @@ a.kxed-topnav-link:hover,
   min-width: var(--kxed-pill-height-sm);
 }
 
+/* 业务域入口的状态点不是计数，保持圆点尺寸。 */
+.kxed-topnav-link > .kxed-nav-pending {
+  min-width: 0;
+}
+
 /* 下拉面板与 Menu 同一种外观：4px 内距、md 阴影，条目占满面板宽度。 */
 .kxed-topnav-panel {
   position: absolute;

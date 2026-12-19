@@ -95,6 +95,7 @@ impl Shop {
         )
         .await?;
         txn.commit().await?;
+        self.orders_changed().await;
         Ok((created.id, number))
     }
 }

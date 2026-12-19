@@ -212,6 +212,17 @@ fn render_section_body(
         ),
     };
     let active = entry.contains_active(ctx);
+    // 当前业务域的条目已在侧栏里带着角标，只给别的业务域留状态点。
+    let pending = match entry {
+        TopEntry::Group(_) if !active => super::pending::items_badge_color(entry.children(), ctx),
+        _ => None,
+    };
+    let content = |s: &mut RenderSink<'_>| {
+        render_content(&label, icon, badge, ctx, s);
+        if let Some(color) = pending {
+            super::pending::render_pending_dot(color, s);
+        }
+    };
     match entry.landing(ctx) {
         Some(url) => {
             let mut attrs = AttrBag::new()
@@ -232,20 +243,18 @@ fn render_section_body(
                     .aria("current", if current { "page" } else { "true" })
                     .data("kxed-active", "true");
             }
-            let label_ref = label.as_str();
             view! {
                 <a ..&attrs>
-                    {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+                    {Lazy::new(content)}
                 </a>
             }
             .render_to(sink);
         }
         None => {
             let link_class = ElementKind::TOPNAV_LINK.default_classes();
-            let label_ref = label.as_str();
             view! {
                 <span class={link_class}>
-                    {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+                    {Lazy::new(content)}
                 </span>
             }
             .render_to(sink);
@@ -306,10 +315,17 @@ fn render_top_entry(entry: &TopEntry<'_>, ctx: &ClosureCtx<'_>, sink: &mut Rende
 
     let label_ref = label.as_str();
     let own_link = own.filter(|item| !item.url_path().is_empty());
+    let pending = own.map_or_else(
+        || super::pending::items_badge_color(entry.children(), ctx),
+        |item| super::pending::items_badge_color(std::slice::from_ref(item), ctx),
+    );
     view! {
         <li ..&li_attrs>
             <button ..&trigger_attrs>
                 {Lazy::new(|s| render_content(label_ref, icon, None, ctx, s))}
+                @if let Some(color) = pending {
+                    {Lazy::new(move |s| super::pending::render_pending_dot(color, s))}
+                }
             </button>
             <ul ..&panel_attrs>
                 @if let Some(item) = own_link {

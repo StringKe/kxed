@@ -151,6 +151,12 @@ impl<'a> MountCtx<'a> {
         }
     }
 
+    /// 到目前为止本页登记的 topic，按首次登记的先后排列。外层组件据此区分哪些 topic 属于内层组件。
+    #[cfg(feature = "fly")]
+    pub(crate) fn subscribed_topics(&self) -> &[String] {
+        &self.topics
+    }
+
     /// 首屏不等这个 future：页面登记成功后它在后台执行，完成时结果以 `name` 等于 `key`、`topic` 为空串的 `TopicMessage` 交给本页 `info`，在页锁内执行并按 `info` 的结论重渲染。
     /// 同一个 key 只采用最后一次登记；页面卸载时尚未完成的 future 被取消；`MountReason::Remount` 下不登记，future 直接丢弃。
     pub fn load_async<T: Serialize>(

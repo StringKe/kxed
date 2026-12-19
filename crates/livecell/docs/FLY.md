@@ -4,7 +4,7 @@
 
 | 任务 | 参考 |
 | --- | --- |
-| 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [仪表盘](#仪表盘) |
+| 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [菜单角标](#菜单角标与提醒) · [仪表盘](#仪表盘) |
 | 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) · [切换应用](#侧栏多应用切换器) |
 | 定义业务页 | [资源](#resource-与页面) · [自定义页面](#自定义页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
 | 读写数据 | [SeaORM](#可选-seaorm-数据服务) · [批量写入](#批量写入) · [关联数据](#关联-crud-页面) · [租户隔离](#租户权限与数据条件) |
@@ -120,6 +120,44 @@
 | 加载 | 挂载时查未读数，每次打开重取首页 20 条。超时记警告，失败可重试。无未读或读取失败时隐藏数字，超过 99 显示 `99+` |
 | 实时更新 | 挂载时订阅 `private:kxed.notifications.<guard>:<subject>`。`push` 或非事务数据库通知触发重取。纯数据库通知用 `.within(&txn)` 时，下次打开页面或抽屉可见 |
 | 键盘 | 「全部已读」后按钮保留焦点。按 Esc 关闭并回到铃铛，异步更新不抢焦点 |
+
+### 菜单角标与提醒
+
+在注册页面后紧接 `.badge(PanelBadge::count(..))`，给该页的导航条目挂上按当前管理员计算的数量。`resource` 挂在列表条目上，`page`、`dashboard`、`fly_page` 挂在该页条目上。之前没有注册带导航的页面时记录警告并忽略。设计取舍见[菜单角标与新事项提醒](../../../docs/design/FLY-NAV-BADGES.md)。
+
+<!-- 不编译：shop 是应用的 service，完整写法在 examples/full-admin/src/admin/mod.rs -->
+```rust,ignore
+panel
+    .resource(Orders::new(ctx.clone()))
+    .badge(
+        PanelBadge::count(move |viewer| {
+            let shop = shop.clone();
+            async move { shop.orders_awaiting_shipment(&viewer).await }
+        })
+        .topic("shop.orders")
+        .alert_on_increase(),
+    );
+
+// 订单写入成功后：
+runtime.publish("shop.orders", "changed", json!({})).await?;
+```
+
+| 方法 | 行为 |
+| --- | --- |
+| `PanelBadge::count(f)` | `f(Viewer)` 返回 `Result<u64, ResourceError>`。`0` 不显示，超过上限显示 `99+`，失败或超过 `navigation_timeout` 时隐藏并合并记录 warn |
+| `topic(name)` / `topic_for(f)` | 页面 mount 时订阅。收到消息后先复核当前页与导航权限，再只重取订阅了它的角标。payload 不参与计数 |
+| `color(Color)` / `dot()` / `max(n)` | 缺省 `Color::Danger`。`dot()` 只显示状态点，数字留给读屏和折叠侧栏的名称说明 |
+| `alert_on_increase()` | 实时更新后计数比上次大时，在当前页弹出常驻提醒「订单新增 2 条，共 5 条」，带「查看」链接。首次进入、换页、重挂和故障恢复后的第一次计数不提醒 |
+| `refresh_every(duration)` | 按间隔重取，最短 5 秒，作为没有 topic 或断线漏推送的兜底 |
+
+| 场景 | 行为 |
+| --- | --- |
+| 首次进入与站内跳转 | 首屏不带角标，计数经 `load_async` 并发取（最多 8 个），到达后重绘。重挂时直接取完 |
+| 权限 | 只给已登录管理员取数，只为侧栏里可见的条目调用 `count`。条目被收回后角标清空 |
+| 多实例 | `publish` 经 Livecell Mesh 扇出，各节点的页面在自己的 `Viewer` 下重算 |
+| 内层页面订阅同一个 topic | 角标更新后消息照常交给内层页面 |
+| 角标在顶栏下拉、其他业务域或收起的分组里 | 一级入口或分组标题显示同色状态点 |
+| 导入页和账户中心等原生 HTTP 页面 | 渲染外壳时取一次，不实时更新 |
 
 ### 界面语言
 
