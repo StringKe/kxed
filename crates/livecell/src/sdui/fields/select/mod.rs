@@ -3,6 +3,7 @@
 #[cfg(feature = "fly")]
 pub(crate) mod async_options;
 mod option;
+mod stale;
 mod unique;
 
 #[cfg(feature = "fly")]
@@ -40,6 +41,7 @@ pub struct Select {
     pub(super) option_label_wrap: Closure<bool>,
     pub(super) option_html: bool,
     unique_across_items: bool,
+    clear_when_not_in_options: bool,
 }
 
 impl Select {
@@ -69,6 +71,7 @@ impl Select {
             option_label_wrap: Closure::value(true),
             option_html: false,
             unique_across_items: false,
+            clear_when_not_in_options: false,
         }
     }
 
@@ -92,6 +95,7 @@ impl Select {
 
     pub fn options(mut self, options: impl IntoIterator<Item = SelectOption>) -> Self {
         self.options.extend(options);
+        self.sync_option_values();
         self
     }
 
@@ -100,6 +104,7 @@ impl Select {
         options: impl Fn(&ClosureCtx<'_>) -> Vec<SelectOption> + Send + Sync + 'static,
     ) -> Self {
         self.options_resolver = Closure::new(options);
+        self.sync_option_values();
         self
     }
 
@@ -116,6 +121,7 @@ impl Select {
     {
         self.field.async_options =
             Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self.sync_option_values();
         self
     }
 
@@ -176,6 +182,7 @@ impl Select {
         self.field.bind_options(procedure.into());
         self.searchable = Closure::value(true);
         self.remote_search = Closure::value(true);
+        self.sync_option_values();
         self
     }
 
@@ -278,6 +285,26 @@ impl Select {
     }
 
     fn resolved_options(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
+        let mut options = self.option_source().collect(name, ctx);
+        if let Some(limit) = &self.options_limit {
+            options.truncate(limit.get(ctx));
+        }
+        options
+    }
+}
+
+/// 静态选项、`options_with` 与 `options_async` 三路来源合并后的选项，同值后出现的覆盖先出现的并保留位置。
+/// 渲染与 `clear_when_not_in_options` 的取值过滤共用它，过滤闭包持有一份克隆，因此不依赖 builder 调用顺序。
+#[derive(Clone)]
+struct OptionSource {
+    options: Vec<SelectOption>,
+    resolver: Closure<Vec<SelectOption>>,
+    #[cfg(feature = "fly")]
+    has_async: bool,
+}
+
+impl OptionSource {
+    fn collect(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
         let mut options: Vec<SelectOption> = Vec::with_capacity(self.options.len());
         let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut push_unique = |option: SelectOption| {
@@ -292,20 +319,17 @@ impl Select {
         for option in self.options.iter().cloned() {
             push_unique(option);
         }
-        for option in self.options_resolver.get(ctx) {
+        for option in self.resolver.get(ctx) {
             push_unique(option);
         }
         #[cfg(feature = "fly")]
-        if self.field.async_options.is_some() {
+        if self.has_async {
             for option in async_options::loaded(name, ctx) {
                 push_unique(option);
             }
         }
         #[cfg(not(feature = "fly"))]
         let _ = name;
-        if let Some(limit) = &self.options_limit {
-            options.truncate(limit.get(ctx));
-        }
         options
     }
 }

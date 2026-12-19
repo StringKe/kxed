@@ -65,17 +65,21 @@ impl Field {
         declared: impl FnOnce(&ClosureCtx<'_>) -> Vec<String>,
     ) -> (PreparedField<'a>, Vec<String>) {
         let prepared = self.prepare(ctx);
-        let values = match stored_values(&prepared) {
+        let mut values = match stored_values(&prepared) {
             Some(values) => values,
             None => declared(&prepared.ctx()),
         };
+        if let Some(known) = &self.option_values {
+            let known = known.get(&prepared.ctx());
+            values.retain(|value| value.is_empty() || known.contains(value));
+        }
         (prepared.with_state(values.join(",")), values)
     }
 
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。`required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。不可见的字段不渲染，错误无处显示，因此不参与校验。
     pub fn validate(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let prepared = self.prepare(ctx);
-        let value = prepared.ctx().get(&prepared.name).cloned();
+        let value = self.known_option_value(prepared.ctx().get(&prepared.name), &prepared.ctx());
         let prepared = prepared.with_state(cell_text(value.as_ref()));
         let ctx = prepared.ctx();
         if !self.is_visible(&ctx) {
@@ -120,6 +124,8 @@ impl Field {
     /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：disabled 与 readonly 只是浏览器属性，攻击者去掉属性改值就能写进 store，因此默认排除；不可见字段里隐藏前写入的值同样默认排除。显式 `saved` 覆盖这三条。
     pub fn dehydrated(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Option<Value> {
         let prepared = self.prepare(ctx);
+        let value = self.known_option_value(value, &prepared.ctx());
+        let value = value.as_ref();
         let prepared = prepared.with_state(cell_text(value));
         let ctx = prepared.ctx();
         let saved = match &self.dehydrate.saved {
@@ -127,6 +133,25 @@ impl Field {
             None => self.is_visible(&ctx) && !self.disabled.get(&ctx) && !self.readonly.get(&ctx),
         };
         saved.then(|| self.dehydrate.apply(value, &ctx))
+    }
+
+    /// 按 `option_values` 过滤 store 取值：单值不在选项里变成空串，数组只留选项里的项。没有声明时原样返回。
+    fn known_option_value(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Option<Value> {
+        let Some(known) = &self.option_values else {
+            return value.cloned();
+        };
+        let known = known.get(ctx);
+        let listed = |value: &Value| {
+            scalar_text(value).is_some_and(|text| text.is_empty() || known.contains(&text))
+        };
+        Some(match value? {
+            Value::Array(items) => {
+                Value::Array(items.iter().filter(|item| listed(item)).cloned().collect())
+            }
+            Value::Null => Value::Null,
+            item if listed(item) => item.clone(),
+            _ => Value::String(String::new()),
+        })
     }
 
     pub(super) fn message_for(&self, key: &str, default: &str, ctx: &ClosureCtx<'_>) -> String {
@@ -157,16 +182,19 @@ fn bind_text(prepared: &PreparedField<'_>, authored: String) -> String {
     }
 }
 
-fn stored_values(prepared: &PreparedField<'_>) -> Option<Vec<String>> {
-    let text = |value: &Value| match value {
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),
         Value::Bool(flag) => Some(flag.to_string()),
         _ => None,
-    };
+    }
+}
+
+fn stored_values(prepared: &PreparedField<'_>) -> Option<Vec<String>> {
     match prepared.ctx().get(&prepared.name)? {
-        Value::Array(values) => Some(values.iter().filter_map(text).collect()),
-        value => text(value).map(|value| vec![value]),
+        Value::Array(values) => Some(values.iter().filter_map(scalar_text).collect()),
+        value => scalar_text(value).map(|value| vec![value]),
     }
 }
 

@@ -455,6 +455,10 @@
   - 新增 `AccountForm::render_card_to(key, hook, sink)`，在 `AccountHook` 槽位的渲染闭包里输出 `section.kxed-account-card`，内含原生 POST 表单、字段 label、required 标记与 CSRF，应用不用再手抄 `kxed-account-card`、`kxed-field` 等 class。
   - `key` 在页面内须唯一；非 `AccountHook` 槽位调用会 panic。
 
+- **联动下拉换了上游字段后不再留着旧值（`kxed-livecell`：`sdui::fields`）**。
+  - 新增 `Select::clear_when_not_in_options()`，默认关闭。开启后，已选值不在本次 `options`、`options_with` 与 `options_async` 合并出的选项里时按未选处理：单选当作空，多选去掉不在选项里的项。渲染、`required` 等校验与提交面都读过滤后的取值，Repeater 各条目按自己的上游字段分别判断。
+  - 字段存储里的原值不改写，换回原上游时仍可恢复。`remote` 选项每次只加载一页，开启后不过滤。
+
 - **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限（`kxed-livecell`：`sdui::fields`）**。
   - 新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀。
   - 新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰。

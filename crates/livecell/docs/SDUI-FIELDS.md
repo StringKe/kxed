@@ -188,6 +188,17 @@ fn pickers() {
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
 - **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航、加载与空状态（`role="status"`）的 `role="listbox"`。
 
+### 上游字段变化后清掉失效的选择
+
+`options_with` 按上游字段算选项时，换了上游，字段存储里仍可能留着旧值。给下游 `Select` 加 `.clear_when_not_in_options()`：已选值不在本次选项里时按未选处理，单选显示占位文字，多选去掉失效的项。渲染、`required` 等校验与提交面读的都是过滤后的取值。编辑页回填的值仍在选项里时保持不变。在 `Repeater` 里每个条目按自己的上游字段判断。字段存储里的原值不改写，`remote` 选项开启后不过滤。可对照[联动清值测试](../src/sdui/fields/tests/select_stale.rs)。
+
+<!-- 不编译：作为页面 Schema 的一部分，依赖外层的 currencies_for 查询 -->
+```rust,ignore
+Select::make("currency")
+    .options_with(|ctx: &ClosureCtx<'_>| currencies_for(ctx.get("target_ref")))
+    .clear_when_not_in_options()
+```
+
 ### 为重复条目限制选项
 
 给 `Repeater` 内的 `Select` 加 `.unique_across_items()`。如果第一行选了 A，第二行选了 B，第一行可继续选 A 或 C，B 置灰。只在声明里提供、还没进入字段存储的值不参与判断。提交时还要在服务端检查唯一性。

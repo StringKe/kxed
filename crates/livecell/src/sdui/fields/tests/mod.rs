@@ -12,6 +12,7 @@ mod number_input;
 mod readonly;
 mod secret;
 mod select;
+mod select_stale;
 mod size;
 mod stored;
 

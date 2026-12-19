@@ -107,6 +107,8 @@ pub struct Field {
     /// 展示格式化：`bind` 取到值之后应用，值来自 store 还是 default 都生效。
     pub format_state: Option<Closure<String>>,
     pub after_state_hydrated: Option<Closure<String>>,
+    /// 选项类字段当前可选的取值。设置后渲染、校验与提交面只认其中的取值，其余按未选处理。
+    pub(crate) option_values: Option<Closure<Vec<String>>>,
     pub slots: FieldSlots,
     pub(crate) after_label_component: Option<super::SchemaNode>,
     pub column_span: ColumnSpan,
@@ -182,6 +184,7 @@ impl Field {
             dehydrate: Dehydrate::default(),
             format_state: None,
             after_state_hydrated: None,
+            option_values: None,
             slots: FieldSlots::default(),
             after_label_component: None,
             column_span: ColumnSpan::default(),
