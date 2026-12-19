@@ -59,7 +59,8 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
         .unwrap();
     let remind = icon_tag_of(detail.html(), "Remind");
     assert!(remind.contains("class=\"kxed-action-icon "), "{remind}");
-    assert!(remind.contains("kxed-button-default"), "{remind}");
+    assert!(remind.contains("kxed-color-primary"), "{remind}");
+    assert!(remind.contains("kxed-button-filled"), "{remind}");
     assert!(remind.contains("data-kxed-size=\"input-sm\""), "{remind}");
 
     let detail = runtime

@@ -287,7 +287,7 @@ async fn the_switch_action_writes_the_cookie_and_a_remount_keeps_the_locale() {
     // 原地重挂不重画 page root，响应带回新语言的提示文案由浏览器写回。
     assert_eq!(switched["notices"]["expired-title"], "页面已失效", "{body}");
     assert_eq!(switched["notices"]["leave-stay"], "留在此页", "{body}");
-    assert_eq!(switched["notices"].as_object().unwrap().len(), 19, "{body}");
+    assert_eq!(switched["notices"].as_object().unwrap().len(), 21, "{body}");
     let cookie = cookies
         .iter()
         .find(|cookie| cookie.starts_with("kxed_locale=zh-CN;"))
