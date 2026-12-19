@@ -80,6 +80,19 @@ fn authorization_start_includes_pkce_state_nonce_and_blocks_reserved_overrides()
     assert!(matches!(overridden, Err(OAuthError::InvalidInput { .. })));
 }
 
+/// 换 token 要能放进 `tokio::spawn` 与 axum handler：future 必须是 `Send`，编译通过即合同成立。
+#[test]
+fn code_exchange_future_is_send() {
+    fn assert_send<T: Send>(_: T) {}
+    let client = OAuthClient::new(HttpClient::fake(&HttpFake::new()));
+    let provider = google_provider();
+    let started = client
+        .begin_authorization(&provider, OAuthAuthorizationOptions::new())
+        .unwrap();
+    let state = started.pending.state.clone();
+    assert_send(client.exchange_code(&provider, "code", &state, started.pending));
+}
+
 #[tokio::test]
 async fn code_exchange_sends_pkce_verifier_and_parses_tokens() {
     let fake = HttpFake::new().route(

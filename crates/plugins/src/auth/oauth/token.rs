@@ -60,28 +60,32 @@ pub(crate) async fn exchange_code(
         expected_redirect_uri,
         allow_insecure_http,
     )?;
-    // 使用发起阶段锁定的 redirect_uri，防止回调参数篡改导致授权码重定向泄露。
-    let mut form = form_urlencoded::Serializer::new(String::new());
-    form.append_pair("grant_type", "authorization_code");
-    form.append_pair("code", code);
-    form.append_pair("redirect_uri", &locked_redirect_uri);
-    form.append_pair("client_id", &provider.client_id);
     let dynamic_secret = provider
         .apple_client_secret
         .as_ref()
         .map(|config| generate_apple_client_secret_at(&provider.client_id, config, now_unix))
         .transpose()?;
-    if let Some(secret) = dynamic_secret.as_ref().or(provider.client_secret.as_ref()) {
-        form.append_pair("client_secret", secret.expose_secret());
-    }
-    if let Some(verifier) = &pending.code_verifier {
-        form.append_pair("code_verifier", verifier);
-    }
+    // Serializer 不是 Send，必须在 await 之前构造完 body，否则整个换 token 的 future 进不了 tokio::spawn。
+    let body = {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        form.append_pair("grant_type", "authorization_code");
+        form.append_pair("code", code);
+        // 使用发起阶段锁定的 redirect_uri，防止回调参数篡改导致授权码重定向泄露。
+        form.append_pair("redirect_uri", &locked_redirect_uri);
+        form.append_pair("client_id", &provider.client_id);
+        if let Some(secret) = dynamic_secret.as_ref().or(provider.client_secret.as_ref()) {
+            form.append_pair("client_secret", secret.expose_secret());
+        }
+        if let Some(verifier) = &pending.code_verifier {
+            form.append_pair("code_verifier", verifier);
+        }
+        form.finish()
+    };
     let response = http
         .post(token_url.as_str())
         .header("content-type", "application/x-www-form-urlencoded")
         .header("accept", "application/json")
-        .body(form.finish())
+        .body(body)
         .send()
         .await?;
     let response = if response.is_success() {
