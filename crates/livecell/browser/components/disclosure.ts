@@ -5,6 +5,21 @@ import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenSh
 // 懒渲染弹窗承载开合的隐藏 input 的 x-ref 名，与 sdui modal 渲染一致。
 const STATE = 'kxedModalState'
 
+// 懒渲染面板打开时各控件的值，关闭时比对判断改没改过。不靠脏标记：live 字段回传后标记就被确认清掉，草稿却已在服务端；
+// 不靠 input 事件：有的选择器直接写 store。挂在面板元素上而不是组件闭包里：打开后的重绘会重新初始化组件，morph 保留面板元素。
+const baselines = new WeakMap<HTMLElement, string>()
+
+function panelValues(panel: HTMLElement): string {
+  const controls = panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
+  return JSON.stringify(
+    Array.from(controls, (control) => {
+      if (control instanceof HTMLSelectElement) return Array.from(control.selectedOptions, (option) => option.value)
+      if (control instanceof HTMLInputElement && (control.type === 'checkbox' || control.type === 'radio')) return [control.value, control.checked]
+      return control.value
+    }),
+  )
+}
+
 function isFloatingDisclosure(panel: HTMLElement | undefined): boolean {
   if (!panel?.classList) return false
   return panel.classList.contains('kxed-light-filter-panel') || panel.classList.contains('kxed-topnav-panel') || panel.classList.contains('kxed-overlay-panel')
@@ -50,12 +65,23 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   // 懒渲染面板随 morph 进出，可能在 Portal 里才挂上，不用 x-ref，按根的直接子元素现取。
   const resolvePanel = () => (path ? (modalRoot?.querySelector<HTMLElement>(':scope > .kxed-modal-panel') ?? undefined) : self.$refs[panel] || panelEl || undefined)
   const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
+  const formDirty = () => {
+    const el = resolvePanel()
+    const baseline = el && baselines.get(el)
+    return baseline !== undefined && panelValues(el!) !== baseline
+  }
+  // 打开要向服务端取面板，必须立即回传；没改过就关掉只在本地收起，开合随下一次动作批次或重挂送达。
+  // 改过的表单关掉照旧回传，服务端借这次关闭丢掉草稿，下次打开不会带着取消掉的改动。
   const syncStore = (open: boolean) => {
     if (!path) return
     const stored = self.$get?.(path)
     if ((stored === true || stored === 'true') === open) return
+    const dirty = !open && formDirty()
     self.$set?.(path, open)
-    emitInput(self.$refs[STATE])
+    // 面板已在 DOM 里（服务端仍记着打开）就从此刻起比对，否则等 panelReady 挂上面板。
+    const current = open ? resolvePanel() : undefined
+    if (current) baselines.set(current, panelValues(current))
+    if (open || dirty) emitInput(self.$refs[STATE])
   }
   const syncFloating = (open: boolean) => {
     const target = resolvePanel()
@@ -182,6 +208,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       const focus = pendingFocus || 'entry'
       pendingFocus = null
       const el = resolvePanel()
+      if (self.open && el && !baselines.has(el)) baselines.set(el, panelValues(el))
       if (!self.open || !el || el.contains(document.activeElement)) return
       queueMicrotask(() => focusWhenShown(() => (self.open ? resolveFocus(focus) : null)))
     },

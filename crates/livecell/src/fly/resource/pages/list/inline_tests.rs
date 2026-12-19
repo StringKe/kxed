@@ -437,8 +437,9 @@ async fn contract_inline_edit_inline_action_and_reorder_enforce_auth_and_table_f
     );
 
     *res.action_allowed.lock().unwrap() = false;
+    // 种子里这一行仍是 false（桩动作不落库），写 true 才是一次真实改动。
     assert_denied(
-        p2.set("field:$table.note.$edit.flag:1", false)
+        p2.set("field:$table.note.$edit.flag:1", true)
             .sync()
             .await
             .unwrap(),

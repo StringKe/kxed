@@ -26,7 +26,7 @@ async function openRename(page, index) {
   // 行操作不超过平铺名额，Rename 直接平铺在行上。
   const trigger = row.getByRole('button', { name: 'Rename', exact: true })
   await trigger.click()
-  const dialog = page.locator('.kxed-modal-panel[role="dialog"]')
+  const dialog = page.locator('.kxed-modal-panel[role="dialog"]:visible')
   await dialog.waitFor()
   return { id, trigger, dialog, title: dialog.locator('input[name$=".title"]') }
 }
@@ -43,8 +43,8 @@ function underBackdrop(locator) {
 // 离场过渡结束、根被 x-show 藏起后，页面上不再有可见的弹窗根。
 const closedAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.kxed-modal')].every((root) => root.getClientRects().length === 0))
 
-test('a row modal mounts only the clicked row panel, traps focus, blocks the page and unmounts on close', async () => {
-  await within(await open(browser, '/notes', LIGHT), async (page) => {
+test('a row modal mounts only the clicked row panel, traps focus, blocks the page and closes locally when untouched', async () => {
+  await within(await open(browser, '/notes', LIGHT), async (page, opened) => {
     assert.ok((await page.locator('.kxed-table .kxed-modal').count()) >= 2, 'every row keeps an empty modal shell')
     assert.equal(await panels(page).count(), 0, 'closed row modals mount no panel')
     const heading = page.locator('.kxed-table th').first()
@@ -55,11 +55,25 @@ test('a row modal mounts only the clicked row panel, traps focus, blocks the pag
     assert.equal(await dialog.evaluate((panel) => Boolean(panel.closest('body > [data-kxed-portal]'))), true, 'the fetched panel is mounted in the portal')
     await page.waitForFunction(() => document.activeElement?.closest('.kxed-modal-panel') !== null)
     assert.equal(await underBackdrop(heading), true, 'the open modal intercepts clicks on the page')
+    const beforeClose = opened.sent.length
     await page.keyboard.press('Escape')
-    await page.waitForFunction(() => document.querySelectorAll('.kxed-modal-panel').length === 0)
-    assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'focus returns to the row button that opened the modal')
     await closedAll(page)
+    assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'focus returns to the row button that opened the modal')
     assert.equal(await underBackdrop(heading), false, 'after closing nothing covers the page')
+    // 没改过就关：只在本地收起，不回传；开合随下一次动作批次或重挂送达。
+    assert.deepEqual(
+      opened.sent.slice(beforeClose).filter((message) => message.includes('$modal')),
+      [],
+      'closing an untouched modal sends nothing',
+    )
+    // 打开另一行会整页重绘：服务端此时仍记着前一行打开，前一行的面板随重绘回到 DOM，但浏览器侧已收起，不会再弹出来。
+    const other = await openRename(page, 0)
+    assert.notEqual(other.id, id)
+    assert.match(await other.title.getAttribute('name'), new RegExp(`rename%3A${other.id}\\.title$`), 'the visible panel belongs to the newly opened row')
+    const visible = await page.evaluate(() => [...document.querySelectorAll('.kxed-modal-panel')].filter((panel) => panel.getClientRects().length > 0).length)
+    assert.equal(visible, 1, 'the closed row stays closed through the morph')
+    await page.keyboard.press('Escape')
+    await closedAll(page)
   })
 })
 
@@ -112,6 +126,7 @@ test('a page modal receives server field writes while it stays open', async () =
     await page.locator('[role="option"][data-kxed-value="us"]').click()
     await page.waitForFunction(() => window.$kxed.fields.get('$modal:relocate.city') === 'sf')
     assert.equal(await dialog.isVisible(), true, 'the write-back morph keeps the modal open')
+    // 改过 live 字段再取消：关闭立即回传，服务端丢掉这次草稿并卸下面板。
     await dialog.locator('.kxed-modal-footer button').first().click()
     await page.waitForFunction(() => document.querySelectorAll('.kxed-modal-panel').length === 0)
     await closedAll(page)

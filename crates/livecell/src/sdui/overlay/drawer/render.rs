@@ -144,7 +144,7 @@ impl Ids {
 }
 
 /// 承载开合的隐藏 input。live 时带 model 绑定，`input` 事件让 runtime 立即回传这次开合。
-fn write_state_input(path: &str, open: bool, live: bool, sink: &mut RenderSink<'_>) {
+pub(crate) fn write_state_input(path: &str, open: bool, live: bool, sink: &mut RenderSink<'_>) {
     let marker = format!("field:{path}");
     let value = if open { "true" } else { "false" };
     let model = live.then_some(marker.as_str());

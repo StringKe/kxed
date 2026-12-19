@@ -100,6 +100,10 @@ impl<R: ResourceContract> ListPage<R> {
             notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Invalid));
             return;
         };
+        // 选回同一个值不写库：不调 patch、不重载、不提示「已保存」，也不多出一条审计记录。
+        if self.unchanged_inline_value(&edit) {
+            return;
+        }
         let slots = R::procedures();
         let inline_proc = table_def.column_inline_procedure(&edit.column).or_else(|| {
             slots
@@ -183,6 +187,19 @@ impl<R: ResourceContract> ListPage<R> {
                 denied::report::<R>(&error, "update", [id.to_string()]).await;
             }
         }
+    }
+
+    /// 行内编辑提交的值与列表加载时这一行的值相同。下拉提交的是选项字符串，数字与布尔列按文本形式比较。
+    fn unchanged_inline_value(&self, edit: &TableEdit) -> bool {
+        let Some(current) = self
+            .table
+            .find_record(&edit.key)
+            .and_then(|record| crate::store::get_path(record.value(), &edit.column).cloned())
+        else {
+            return false;
+        };
+        current == edit.value
+            || scalar_text(&current).is_some_and(|text| Some(text) == scalar_text(&edit.value))
     }
 
     async fn build_inline_patch(
@@ -319,4 +336,13 @@ async fn call_slot_with_id<I: std::fmt::Display>(
     let input = slots::with_id(patch, id);
     ctx.procedures()?.call(procedure, input).await?;
     Ok(())
+}
+
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
 }

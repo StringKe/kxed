@@ -202,6 +202,15 @@ async fn list_page_persists_inline_edits_and_rejects_unauthorized_or_invalid_val
         ]
     );
 
+    // 选回同一个值不写库：不调 update、不提示「已保存」。
+    let same = page
+        .set("field:$table.editable-orders.$edit.status:1", "closed")
+        .sync()
+        .await
+        .unwrap();
+    assert!(!morphed(same, "Order saved"));
+    assert_eq!(orders.updates.lock().unwrap().len(), 2);
+
     // 反例 1：非法选项被 Table::edit 拒绝，提示无效且不调用 update，DOM 保持已持久化值。
     let invalid = page
         .set("field:$table.editable-orders.$edit.status:1", "hacked")

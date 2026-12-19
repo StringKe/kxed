@@ -4,7 +4,7 @@ use super::{
     filter_advanced_style, write_action_button, write_field, write_submit_button, FilterArea,
 };
 use crate::sdui::icons;
-use crate::sdui::overlay::drawer_field;
+use crate::sdui::overlay::{drawer_field, write_state_input};
 use crate::sdui::schema::{Color, ElementKind, Variant};
 use crate::sdui::table::filter::TableFilter;
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation};
@@ -14,7 +14,6 @@ use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
-const STATE_REF: &str = "kxedDrawerState";
 
 const MODAL_TRANSITION: [(&str, &str); 4] = [
     ("x-transition:enter", "kxed-filter-modal-enter"),
@@ -63,18 +62,13 @@ pub(crate) fn render_with(
     let is_drawer = search.current_presentation() == AdvancedSearchPresentation::Drawer;
     let path = modal_path(area);
     let open = modal_open(area);
-    let options = serde_json::json!({"path": path, "open": open, "live": true});
+    // 开合只暂存在浏览器，随「搜索」「重置」这类真实请求送达；只开合不回传服务端。
+    let options = serde_json::json!({"path": path, "open": open});
     let scope_attrs = AttrBag::new()
         .class("kxed-filter-modal-scope")
         .attr("x-data", format!("kxedDrawer({options})"))
         .attr("x-effect", "kxedSync()");
-
-    let state_attrs = AttrBag::new()
-        .attr("type", "hidden")
-        .attr("value", if open { "true" } else { "false" })
-        .attr("x-ref", STATE_REF)
-        .data("livecell-model", format!("field:{path}"))
-        .data("livecell-debounce", "0");
+    let state_view = Lazy::new(|s: &mut RenderSink<'_>| write_state_input(&path, open, false, s));
 
     let active_count = area.advanced_active_count()
         + leading
@@ -186,7 +180,7 @@ pub(crate) fn render_with(
 
     sink.render(crate::view! {
         <div ..&scope_attrs>
-            <input ..&state_attrs>
+            {&state_view}
             <button ..&trigger_attrs>
                 {&trigger_icon}
                 <span>{&label}</span>

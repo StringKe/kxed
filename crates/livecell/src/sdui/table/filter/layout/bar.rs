@@ -1,6 +1,6 @@
 //! 顶部单行筛选栏：和搜索框、列设置同在工具条一行，基础筛选常显，次高频筛选与业务高级搜索共用一个右侧抽屉。
 
-use super::query_drawer::{scope_attrs, write_scope_state};
+use super::query_drawer::{drawer_scope_attrs, write_scope_state};
 use super::{
     filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
     write_hinted_field, write_submit_button, FilterArea,
@@ -72,7 +72,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     let has_drawer = !advanced_filters.is_empty() && merged.is_none();
     let mut scope = AttrBag::new().class("kxed-bar-filter-scope");
     if has_drawer {
-        scope = scope_attrs(area, scope);
+        scope = drawer_scope_attrs(area, scope, None);
     }
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         if has_drawer {

@@ -1,14 +1,13 @@
 //! 顶部查询卡片窄屏底部抽屉的开合作用域、标题栏、触发入口与遮罩。
 
 use super::{filter_layout_style, FilterArea};
-use crate::sdui::overlay::drawer_field;
+use crate::sdui::overlay::{drawer_field, write_state_input};
 use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::value::boolean_state;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 pub(super) const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
-const STATE_REF: &str = "kxedDrawerState";
 const OPEN_ATTRIBUTE: &str = "kxedOpen() ? 'true' : 'false'";
 /// 表单收成底部抽屉的视口宽度，与 filter-layout.css 里窄屏段的断点一致；只有这时 Escape 与 Tab 才按模态处理。
 const SHEET_MEDIA: &str = "(width < 36rem)";
@@ -41,12 +40,22 @@ pub(super) fn sheet_open(area: &FilterArea<'_>) -> bool {
     boolean_state(area.ctx.get(&sheet_path(area))).unwrap_or(false)
 }
 
-/// 窄屏抽屉的开合作用域属性。
+/// 窄屏抽屉的开合作用域属性：只在窄屏按模态处理 Escape 与 Tab。
 pub(crate) fn scope_attrs(area: &FilterArea<'_>, attrs: AttrBag) -> AttrBag {
-    let path = sheet_path(area);
-    let open = sheet_open(area);
-    let options =
-        serde_json::json!({"path": path, "open": open, "live": true, "media": SHEET_MEDIA});
+    drawer_scope_attrs(area, attrs, Some(SHEET_MEDIA))
+}
+
+/// 抽屉开合作用域。开合和通用 Drawer 一样只暂存在浏览器、随下一次真实请求送达，只开合不回传服务端；
+/// `media` 为空时任何宽度都按模态处理（Bar 的高级抽屉在宽屏也有遮罩）。
+pub(super) fn drawer_scope_attrs(
+    area: &FilterArea<'_>,
+    attrs: AttrBag,
+    media: Option<&str>,
+) -> AttrBag {
+    let mut options = serde_json::json!({"path": sheet_path(area), "open": sheet_open(area)});
+    if let Some(media) = media {
+        options["media"] = media.into();
+    }
     let action = serde_json::to_string(&area.state.filters_action()).expect("action serializes");
     attrs
         .attr("x-data", format!("kxedDrawer({options})"))
@@ -59,17 +68,7 @@ pub(crate) fn scope_attrs(area: &FilterArea<'_>, attrs: AttrBag) -> AttrBag {
 
 /// 窄屏抽屉作用域内的隐藏状态 `<input>`，必须作为作用域元素的直接子元素写入。
 pub(crate) fn write_scope_state(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
-    let path = sheet_path(area);
-    let open = sheet_open(area);
-    let attrs = AttrBag::new()
-        .attr("type", "hidden")
-        .attr("value", if open { "true" } else { "false" })
-        .attr("x-ref", STATE_REF)
-        .data("livecell-model", format!("field:{path}"))
-        .data("livecell-debounce", "0");
-    sink.render(crate::view! {
-        <input ..&attrs>
-    });
+    write_state_input(&sheet_path(area), sheet_open(area), false, sink);
 }
 
 /// 窄屏工具条里的「筛选」入口，按钮上的数字是已经生效的筛选条数。宽屏下 CSS 把它收起。

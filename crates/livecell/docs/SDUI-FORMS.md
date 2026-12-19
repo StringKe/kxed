@@ -141,7 +141,7 @@ impl LiveComponent for Removal {
 - **默认标题** `requires_confirmation()` 纯确认框默认取「执行这个操作？」（文案键 `sdui-modal-heading`）。带 `schema`（`modal_schema` 或 `Modal::schema`）的表单弹窗默认取触发按钮文字。显式指定 `modal_heading` 或 `Modal::make` 标题时以指定值为准。
 - **字段隔离** Modal 内的表单字段写入 `$modal:<action key>` 命名空间，同名字段互不串值，服务端通过 `modal_field(key, field)` 读取。
 - **打开** 关闭的确认弹窗只渲染开合状态的隐藏输入和遮罩外壳。点击后写入 `$ui:modal:<action key> = true` 并立即回传。`$ui:` 只更新界面状态并触发整页重绘，不交给组件 `event`。表格只挂载被点那一行的面板和表单，位置在 `body > [data-kxed-portal]`。`slide_over()` 仍预渲染。
-- **等待和恢复** 加载时遮罩阻止重复点击，显示加载圈。回传失败时仍可按 Esc 或点遮罩关闭。重挂时按回传的状态恢复弹窗与允许恢复的未提交输入。关闭写回 `false`，下次重绘卸载面板。
+- **等待和恢复** 加载时遮罩阻止重复点击，显示加载圈。回传失败时仍可按 Esc 或点遮罩关闭。重挂时按回传的状态恢复弹窗与允许恢复的未提交输入。没改过表单就关闭时只在浏览器收起，`false` 随下一次动作批次或重挂送达，在那之前重绘仍会带回隐藏的面板，但不会再弹出来；控件值与打开时不同（含已回传的 live 字段）再关闭会立即回传，服务端借此丢掉这次草稿并卸载面板。
 - **无障碍与焦点** 面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角关闭按钮与首尾焦点陷阱。按 Escape、点取消、关闭或遮罩后焦点归还触发按钮。
 - **记录预填与提交错误处理** `Modal::fill_from_record()` 打开普通弹窗或 `slide_over()` 时，尚未在 `$modal:<key>` store 中改写的字段自动回落到当前记录值（用户已修改字段以 store 为准）。服务端提交时同样以记录快照垫底未改字段并按弹窗 `Schema` 脱水（非 schema 字段不进提交面）；校验失败或服务端返回 `field_errors` 时写入 `modal_field(key, field)`，弹窗级错误写入 `modal_scope(key)`（渲染 `.kxed-modal-error`），弹窗保持打开并保留用户输入。
 - **关闭时机** 提交按钮用 `data-kxed-modal-path` 标记弹窗的开合字段。浏览器收到 `message.completed` 时，`kxedDisclosure` 核对动作名、弹窗路径和校验结果。提交通过后只关闭本次提交的弹窗，同一动作在其他记录上的弹窗保留原来的输入。操作失败或校验不通过时保持打开。自行监听 `kxed:message.completed` 时，可从 `detail.modalPath` 读取提交时的路径。

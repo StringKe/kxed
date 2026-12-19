@@ -85,6 +85,14 @@ impl<R: ResourceContract> ListPage<R> {
         true
     }
 
+    /// 不是行内编辑的字段回写（例如抽屉开合）既不改行也不触发动作，`action` 对它什么都不做，事件之后不必重新授权行。
+    pub(super) fn passive_update(&self, event: &ComponentEvent) -> bool {
+        matches!(event.operation, ComponentOperation::Update { .. })
+            && !self.trash
+            && !self.has_transfer_action(event)
+            && self.table.parse_edit(event).is_none()
+    }
+
     pub(super) async fn action(
         &mut self,
         event: &ComponentEvent,

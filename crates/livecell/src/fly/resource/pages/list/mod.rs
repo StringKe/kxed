@@ -285,11 +285,14 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                     need_row_auth = false;
                     Ok(())
                 }
-                TableEvent::Unchanged => {
+                TableEvent::Ignored if !self.passive_update(&event) => {
+                    self.action(&event, ctx).await
+                }
+                // 查询没变，或只是抽屉开合这类不改行的字段回写：不必重新授权行。
+                TableEvent::Unchanged | TableEvent::Ignored => {
                     need_row_auth = false;
                     Ok(())
                 }
-                TableEvent::Ignored => self.action(&event, ctx).await,
             }
         };
         if need_row_auth {

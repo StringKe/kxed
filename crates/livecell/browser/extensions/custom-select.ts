@@ -25,6 +25,11 @@ function handleClick(root: HTMLElement, event: Event) {
   const input = ownedBy(root.querySelector<HTMLInputElement>('input[type="hidden"][data-kxed-select-input]'), root)
   if (input?.disabled) return
   const value = option.dataset.kxedValue ?? ''
+  // 选回当前值只收起下拉，不派发：派发会让 runtime 回传一次没有变化的字段。
+  if (input && input.value === value) {
+    closePicker(root)
+    return
+  }
   const label = option.dataset.kxedLabel ?? (option.textContent || '').trim()
   if (input) input.value = value
   const display = ownedBy(root.querySelector<HTMLElement>('[data-kxed-select-label]'), root)
