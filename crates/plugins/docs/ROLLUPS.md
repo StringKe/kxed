@@ -260,10 +260,26 @@ async fn main() -> kxed::Result<()> {
 | `#[derive(RollupKey)]` | 绑定汇总表唯一键，需标注 `#[rollup(entity = ...)]` 及每字段 `#[rollup(column = "...")]` |
 | `#[derive(RollupSlice)]` | 绑定重算切片范围，自动生成按 200 片分批的 SeaQuery `Condition`；`Option<T>` 字段为 `None` 时匹配整段范围；日期列加 `day` 标记 |
 | `#[derive(RollupMeasures)]` | 绑定指标列与零值（`#[rollup(column = "...", default = 0)]`），供引擎做逐格 Diff 与归零清理 |
-| `RollupSourceSpec` | 声明来源表的游标列、回看窗口（`.with_lookback(Duration)`，默认 `2m`）、延迟成熟时长（`.with_delayed_by(Duration)`）、MySQL/TiDB 索引提示（`.with_index_hint(...)`）与落桶监视列（`.with_watched_columns(...)`） |
+| `RollupSourceSpec` | 声明来源表的游标列、回看窗口（`.with_lookback(Duration)`，默认 `2m`）、延迟成熟时长（`.with_delayed_by(Duration)`）、MySQL/TiDB 索引提示（`.with_index_hint(...)`）与落桶监视列（`.with_watched_columns(...)`）；来源表没有游标列时用 `RollupSourceSpec::marked_only()`，见[只靠打标的来源](#只靠打标的来源) |
 | `RollupSpec` | 声明 `NAME`、`VERSION`（默认 `1`，口径升级时递增触发自动按天回填）、`SLICES_PER_CALL`（默认 `500`）及 `sources`、`recompute`、`day_slices`、`rebuildable_from` |
 
 在 `recompute` 内判断业务截止或延迟成熟时，应统一读取 `snapshot.moment()` 作为快照时刻 `C`，不要直接调用系统当前时钟，确保任意时间重跑结果一致。
+
+### 只靠打标的来源
+
+来源表没有 `updated_at` 这类游标列，又不能给事实行加列时（如财务流水），用 `RollupSourceSpec::marked_only()` 声明。引擎不扫这张表，每个刻度只重算写路径同事务登记的切片，每晚按 `rescan_days` 重扫兜底。
+
+<!-- 不编译：沿用快速接入的实体与切片类型 -->
+```rust,ignore
+fn sources(&self) -> Vec<Box<dyn RollupSource<Self::Slice>>> {
+    vec![Box::new(RollupSourceSpec::<deposit::Entity, Self::Slice>::marked_only())]
+}
+```
+
+- 新增、改值、改分组和硬删除都要在同一事务调用 `ctx.rollup_mark::<R>(&txn, &slice)`。改分组时同时登记旧切片和新切片。
+- 写入护栏对这张表的 UPDATE 与 DELETE 未打标时报 `MissingRollupMark`，不再要求刷游标列。`.with_watched_columns(...)` 可把 UPDATE 检查收窄到落桶与指标列，`register_untracked_column` 登记的列仍然豁免。
+- 护栏不检查 INSERT。新增行漏打标时，要等每晚重扫才会补上。
+- 同一张汇总表可以混用游标来源和只靠打标的来源。
 
 ### 同事务打标与写入护栏
 

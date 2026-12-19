@@ -23,6 +23,7 @@
 
 ### 新增
 
+- **增量汇总支持只靠打标的来源（`kxed-plugins`、`kxed`：`rollups`）**。`RollupSourceSpec::marked_only()` 声明没有游标列的来源表：引擎不扫表，只重算同事务 `rollup_mark` 登记的切片，夜间重扫兜底；写入护栏对未打标的 UPDATE 与 DELETE 报 `MissingRollupMark`。`RollupSource::cursor_column_name` 改为返回 `Option<&str>`，`WatchedTableRule::cursor_column` 改为 `Option<String>`，自行实现 `RollupSource` 的要同步改。
 - **DNS 记录写入与对方 DNS 核验（`kxed-plugins`、`kxed`：`dns`、`dns-verify`、`aws-sigv4`）**。
   - 新增 `DnsRecordClient` 与 `CloudflareConfig`、`Route53Config`、`AliDnsConfig`：建改删 A、AAAA、CNAME、TXT（Route53 另支持别名记录，Cloudflare 支持 `proxied` 与自动 TTL），按调用方 owner 标记只改自家记录，同名他人记录返回 `dns_conflict` 且不动，同 owner 重复写幂等；阿里云用 ACS3-HMAC-SHA256 与 `Remark` 标记，需实名的环节见[手册](crates/plugins/docs/DNS.md#待实名)。
   - 新增 `DnsVerifier`：从可配置上游逐跳解析 CNAME 链（最多跳数、防环、不缓存），按期望目标或地址集合给出链路与结论。

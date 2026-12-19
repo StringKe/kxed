@@ -173,7 +173,7 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
             .map(|src| WatchedTableRule {
                 rollup: R::NAME.to_owned(),
                 table: src.table_name().to_owned(),
-                cursor_column: src.cursor_column_name().to_owned(),
+                cursor_column: src.cursor_column_name().map(str::to_owned),
                 watched_columns: src.watched_column_names(),
             })
             .collect()

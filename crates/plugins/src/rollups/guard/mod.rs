@@ -99,7 +99,7 @@ impl WriteGuard {
     /// 登记一条来源表监视规则。
     pub fn register_rule(&self, mut rule: WatchedTableRule) {
         rule.table = normalize_ident(&rule.table);
-        rule.cursor_column = normalize_ident(&rule.cursor_column);
+        rule.cursor_column = rule.cursor_column.as_deref().map(normalize_ident);
         rule.watched_columns = rule
             .watched_columns
             .into_iter()

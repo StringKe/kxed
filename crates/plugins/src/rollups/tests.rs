@@ -41,7 +41,7 @@ fn inv21_write_guard_blocks_leading_comment_and_cte_mutations() {
     guard.register_rule(WatchedTableRule {
         rollup: "daily_sales".to_owned(),
         table: "orders".to_owned(),
-        cursor_column: "updated_at".to_owned(),
+        cursor_column: Some("updated_at".to_owned()),
         watched_columns: vec!["bucket_day".to_owned()],
     });
     let empty_marks = BTreeSet::new();

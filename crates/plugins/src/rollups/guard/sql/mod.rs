@@ -43,10 +43,28 @@ pub(super) fn evaluate_violation(
                 return None;
             }
             for rule in rules {
-                if !columns.contains(&rule.cursor_column) {
+                let Some(cursor_column) = &rule.cursor_column else {
+                    if marked.contains(&rule.rollup) {
+                        continue;
+                    }
+                    let touched = if rule.watched_columns.is_empty() {
+                        columns.iter().find(|col| !ignored.contains(*col))
+                    } else {
+                        rule.watched_columns.iter().find(|w| columns.contains(*w))
+                    };
+                    if columns.is_empty() || touched.is_some() {
+                        return Some(UnmarkedSourceWriteError::MissingRollupMark {
+                            table: parsed.table.clone(),
+                            rollup: rule.rollup.clone(),
+                            reason: "UPDATE on a mark-only source table".to_owned(),
+                        });
+                    }
+                    continue;
+                };
+                if !columns.contains(cursor_column) {
                     return Some(UnmarkedSourceWriteError::MissingCursorUpdate {
                         table: parsed.table.clone(),
-                        cursor_column: rule.cursor_column.clone(),
+                        cursor_column: cursor_column.clone(),
                     });
                 }
                 let touched = rule

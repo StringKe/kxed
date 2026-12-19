@@ -113,7 +113,8 @@ impl<K, M> RollupRow<K, M> {
 pub struct WatchedTableRule {
     pub rollup: String,
     pub table: String,
-    pub cursor_column: String,
+    /// 来源表的游标列；`None` 表示只靠打标的来源，任何影响汇总的写入都要同事务打标。
+    pub cursor_column: Option<String>,
     pub watched_columns: Vec<String>,
 }
 
@@ -123,8 +124,8 @@ pub trait RollupSource<S: RollupSlice>: Send + Sync {
     /// 来源表名。
     fn table_name(&self) -> &str;
 
-    /// 游标列名（如 `updated_at` / `created_at`）。
-    fn cursor_column_name(&self) -> &str;
+    /// 游标列名（如 `updated_at` / `created_at`）；只靠打标的来源返回 `None`，引擎不扫这张表。
+    fn cursor_column_name(&self) -> Option<&str>;
 
     /// 需要写入护栏监督落桶变更的列名集合。
     fn watched_column_names(&self) -> Vec<String>;
@@ -146,7 +147,7 @@ where
     SrcEntity: EntityTrait,
     S: RollupSlice,
 {
-    cursor_column: SrcEntity::Column,
+    cursor_column: Option<SrcEntity::Column>,
     index_hint: Option<String>,
     lookback: Duration,
     delayed_by: Duration,
@@ -167,7 +168,7 @@ where
         map_row: impl Fn(&SrcEntity::Model) -> Vec<S> + Send + Sync + 'static,
     ) -> Self {
         Self {
-            cursor_column,
+            cursor_column: Some(cursor_column),
             index_hint: None,
             lookback: Duration::from_secs(120),
             delayed_by: Duration::ZERO,
@@ -185,6 +186,20 @@ where
         Self::new(cursor_column, move |model| {
             map_row(model).into_iter().collect()
         })
+    }
+
+    /// 声明只靠打标的来源表：不扫游标，引擎只重算写路径用 `ctx.rollup_mark` 同事务登记的切片，夜间重扫兜底。
+    /// 写入护栏对这张表的 UPDATE 与硬删除都要求同事务打标，`with_watched_columns` 可收窄为只监视落桶与指标列。
+    pub fn marked_only() -> Self {
+        Self {
+            cursor_column: None,
+            index_hint: None,
+            lookback: Duration::ZERO,
+            delayed_by: Duration::ZERO,
+            watched_columns: Vec::new(),
+            map_row: Arc::new(|_| Vec::new()),
+            _marker: PhantomData,
+        }
     }
 
     value_builders! {
@@ -230,8 +245,8 @@ where
         SrcEntity::default().table_name()
     }
 
-    fn cursor_column_name(&self) -> &str {
-        self.cursor_column.as_str()
+    fn cursor_column_name(&self) -> Option<&str> {
+        self.cursor_column.as_ref().map(IdenStatic::as_str)
     }
 
     fn watched_column_names(&self) -> Vec<String> {
@@ -247,11 +262,14 @@ where
         window_start: DateTimeUtc,
         window_end: DateTimeUtc,
     ) -> Result<Vec<S>, RollupError> {
+        let Some(cursor_column) = self.cursor_column else {
+            return Ok(Vec::new());
+        };
         let lower = sub_duration(sub_duration(window_start, self.lookback), self.delayed_by);
         let upper = sub_duration(window_end, self.delayed_by);
         let rows = SrcEntity::find()
-            .filter(self.cursor_column.gte(lower))
-            .filter(self.cursor_column.lt(upper))
+            .filter(cursor_column.gte(lower))
+            .filter(cursor_column.lt(upper))
             .all(snapshot.txn())
             .await
             .map_err(|error| RollupError::database("rollup source scan", &error))?;

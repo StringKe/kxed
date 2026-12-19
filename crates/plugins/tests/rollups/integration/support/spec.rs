@@ -93,6 +93,7 @@ pub struct EventRollupSpec<const V: i32 = 1> {
     pub fail_recompute: Arc<AtomicBool>,
     pub recompute_calls: Arc<AtomicUsize>,
     pub use_fine_day_slices: bool,
+    pub marked_only: bool,
 }
 
 impl<const V: i32> EventRollupSpec<V> {
@@ -103,6 +104,7 @@ impl<const V: i32> EventRollupSpec<V> {
             fail_recompute: Arc::new(AtomicBool::new(false)),
             recompute_calls: Arc::new(AtomicUsize::new(0)),
             use_fine_day_slices: false,
+            marked_only: false,
         }
     }
 }
@@ -117,6 +119,12 @@ impl<const V: i32> RollupSpec for EventRollupSpec<V> {
     const VERSION: i32 = V;
 
     fn sources(&self) -> Vec<Box<dyn RollupSource<Self::Slice>>> {
+        if self.marked_only {
+            return vec![Box::new(RollupSourceSpec::<
+                raw_event::Entity,
+                EventRollupSlice,
+            >::marked_only())];
+        }
         let mut primary = RollupSourceSpec::<raw_event::Entity, EventRollupSlice>::one(
             raw_event::Column::UpdatedAt,
             |row| {
