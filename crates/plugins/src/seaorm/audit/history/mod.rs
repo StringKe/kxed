@@ -3,6 +3,7 @@
 #[cfg(any(feature = "seaorm-migration", test))]
 pub(crate) mod append_only;
 mod atomic;
+mod comments;
 mod diff;
 mod encrypted;
 #[cfg(feature = "seaorm-migration")]

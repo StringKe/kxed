@@ -212,7 +212,7 @@
 | --- | --- | --- |
 | AccessPrincipal、AccessResource、EntityUid、PrincipalUid、AttrValue、ActionMeta、ColumnMapping、ActionSchema、AttrSchema、AttrType、EntityTypeSchema、RouteAuthDecl、SchemaFragment、SchemaRegistry | Cedar 强类型实体、属性与 Schema 声明原语：通过 `AccessPrincipal`、`AccessResource`、`EntityUid`、`PrincipalUid`、`AttrValue`、`ActionMeta`、`ColumnMapping` 与 `RouteAuthDecl` 声明主体、资源及路由动作，汇总为 `SchemaFragment`（含 `ActionSchema`、`AttrSchema`、`AttrType`、`EntityTypeSchema`）并注册到 `SchemaRegistry` | [Cedar 授权统一设计](../concepts/AUTHZ-CEDAR-REDESIGN.md) |
 | AppAuthzManifest、RoleTemplateManifest | 应用上报的动作、角色和可选作用域模板 | [多站点授权](../concepts/AUTHZ-MULTI-SITE-MANIFEST.md) |
-| audit、#[audit]、Actor | 数据库表自动记录创建人、修改人、软删除时间的宏：实体加 `#[kxed::audit]` 后自动从当前登录者提取 `Actor` 并按 `ActorIdValue`（`Int`、`Uuid`、`Text`）生成 `Stamp` 写入 9 个审计列 | [AUDIT](AUDIT.md) |
+| audit、#[audit]、Actor、AuditColumnPart | 数据库表自动记录创建人、修改人、软删除时间的宏：实体加 `#[kxed::audit]` 后自动从当前登录者提取 `Actor` 并按 `ActorIdValue`（`Int`、`Uuid`、`Text`）生成 `Stamp` 写入 9 个审计列；`AuditColumnPart` 是 9 个审计列的名称、建表定义与中文注释拆解，供建表和存量表补注释共用 | [AUDIT](AUDIT.md) |
 | #[audit(history)]、#[audit(redact)]、kxed_audit_log、AuditLogEntry | 数据行变更历史追踪：实体加 `#[audit(history)]` 后每次增删改同事务写入 `kxed_audit_log`（标 `#[audit(redact)]` 或 `Encrypted` 的敏感列只记列名不记明文），用 `audit::history` 查出 `AuditLogEntry` 列表 | [AUDIT 的变更历史](AUDIT.md#变更历史) |
 | Authorizer、AuthHandle、AuthContext、AuthzRequest、AuthzDecision、DenyReason、AuthzError | 按主体、动作、资源与上下文作出授权判断。策略拒绝和引擎错误分别处理 | [授权](../../crates/plugins/docs/AUTHZ.md) |
 | AuthSyncHub、AuthSyncSpoke、AuthSyncConfig、AuthSyncMode | 权威总台、同步子站和运行模式 | [授权同步](../../crates/plugins/docs/AUTH-SYNC.md) |

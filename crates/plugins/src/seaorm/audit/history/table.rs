@@ -103,15 +103,9 @@ pub async fn create_with(
     // 四个文本列在 utf8mb4 下合计 2360 字节，低于 InnoDB 索引键的 3072 字节上限。
     // MySQL 与 TiDB 没有 CREATE INDEX IF NOT EXISTS，索引随建表语句一起写，表已存在时整条跳过。
     if dialect.is_mysql_family() {
-        create
-            .index(&mut index)
-            .index(&mut created_at_id)
-            .index(&mut actor_created_at_id)
-            .engine("InnoDB")
-            .character_set("utf8mb4")
-            .collate("utf8mb4_bin");
-        db.execute(&create).await?;
-        return Ok(());
+        let ddl = super::comments::create_statement(dialect, tables);
+        db.execute_unprepared(&ddl).await?;
+        return super::comments::ensure(db, dialect, tables).await;
     }
     db.execute(&create).await?;
     db.execute(index.if_not_exists()).await?;
@@ -294,4 +288,18 @@ pub async fn drop_table_with(db: &impl ConnectionTrait, tables: &AuditTables) ->
     db.execute(Table::drop().table(tables.audit_log_iden()).if_exists())
         .await?;
     Ok(())
+}
+
+/// 为已存在的 MySQL / TiDB 审计日志表补齐表、列与索引中文注释；其余方言直接返回。
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
+pub async fn ensure_comments_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    super::comments::ensure(db, dialect, tables).await
 }

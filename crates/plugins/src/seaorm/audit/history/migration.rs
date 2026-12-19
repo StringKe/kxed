@@ -25,6 +25,11 @@ pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrai
     } else {
         format!("m20261211_000002_{}_actor_created_at_id", tables.audit_log)
     };
+    let comments_name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+        "m20261220_000001_kxed_audit_log_comments".to_owned()
+    } else {
+        format!("m20261220_000001_{}_comments", tables.audit_log)
+    };
     vec![
         Box::new(AuditLogTable {
             tables: tables.clone(),
@@ -35,8 +40,12 @@ pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrai
             name: index_name,
         }),
         Box::new(AuditLogActorCreatedAtIdIndex {
-            tables,
+            tables: tables.clone(),
             name: actor_index_name,
+        }),
+        Box::new(AuditLogComments {
+            tables,
+            name: comments_name,
         }),
     ]
 }
@@ -156,5 +165,29 @@ impl MigrationTrait for AppendOnly {
         let db = manager.get_connection();
         let dialect = crate::seaorm::connection::dialect::detect(db).await?;
         append_only::drop_triggers_with(db, dialect, &self.tables).await
+    }
+}
+
+struct AuditLogComments {
+    tables: AuditTables,
+    name: String,
+}
+
+impl MigrationName for AuditLogComments {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for AuditLogComments {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        table::ensure_comments_with(db, dialect, &self.tables).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
     }
 }

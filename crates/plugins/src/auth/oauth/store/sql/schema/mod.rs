@@ -11,6 +11,8 @@ use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
 use sea_orm::TransactionTrait;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
 
+mod comments;
+use comments::{ensure_comments, OAuthIdentitiesComments, IDENTITIES_TABLE_COMMENT};
 mod scope;
 use scope::{scope_indexes, ScopeIndex};
 
@@ -26,6 +28,9 @@ pub(super) async fn migrate(
         .map_err(unavailable)?
         && scope_indexes(database, tables).await.map_err(unavailable)? == [ScopeIndex::Current; 2]
     {
+        ensure_comments(database, sql_dialect, tables)
+            .await
+            .map_err(unavailable)?;
         return Ok(());
     }
     if matches!(sql_dialect, SqlDialect::Postgres | SqlDialect::Sqlite) {
@@ -50,6 +55,9 @@ pub(super) async fn migrate(
     } else {
         ensure_schema(database, sql_dialect, tables)
             .await
+            .map_err(unavailable)?;
+        ensure_comments(database, sql_dialect, tables)
+            .await
             .map_err(unavailable)
     }
 }
@@ -62,8 +70,9 @@ fn specs(tables: &OAuthTables) -> [Index<'_>; 2] {
     );
     external.unique = true;
     [
-        external,
-        Index::new(&tables.identities, tables.subject_index(), "scope, subject"),
+        external.with_comment("同一作用域与外部提供方下的外部账号只绑定一次本地主体"),
+        Index::new(&tables.identities, tables.subject_index(), "scope, subject")
+            .with_comment("按作用域与本地主体查询其外部账号绑定"),
     ]
 }
 
@@ -71,25 +80,37 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &OAuthTables) -
     let table = &tables.identities;
     let mysql = sql_dialect.is_mysql_family();
     let (id_column, options) = crate::seaorm::sql::snowflake_pk(sql_dialect);
+    let c = |text: &str| crate::seaorm::sql::comments::column_comment(sql_dialect, text);
+    let id_column = format!("{id_column}{}", c("雪花主键，身份绑定记录内部身份"));
     let indexes = specs(tables);
     let inline_indexes: String = indexes
         .iter()
         .filter(|_| mysql)
         .map(Index::inline)
         .collect();
+    let table_suffix =
+        crate::seaorm::sql::comments::table_comment(sql_dialect, IDENTITIES_TABLE_COMMENT);
     let mut statements = vec![format!(
         "CREATE TABLE IF NOT EXISTS {table} (\
             {id_column}, \
-            scope VARCHAR({MAX_SCOPE_BYTES}) NOT NULL DEFAULT '', \
-            provider VARCHAR({MAX_PROVIDER_BYTES}) NOT NULL, \
-            external_sub VARCHAR({MAX_EXTERNAL_SUB_BYTES}) NOT NULL, \
-            subject VARCHAR({MAX_SUBJECT_BYTES}) NOT NULL, \
-            email VARCHAR({MAX_EMAIL_BYTES}) NULL, \
-            email_verified SMALLINT NOT NULL DEFAULT 0, \
-            profile TEXT NOT NULL, \
-            linked_at BIGINT NOT NULL\
+            scope VARCHAR({MAX_SCOPE_BYTES}) NOT NULL DEFAULT ''{c_scope}, \
+            provider VARCHAR({MAX_PROVIDER_BYTES}) NOT NULL{c_provider}, \
+            external_sub VARCHAR({MAX_EXTERNAL_SUB_BYTES}) NOT NULL{c_external_sub}, \
+            subject VARCHAR({MAX_SUBJECT_BYTES}) NOT NULL{c_subject}, \
+            email VARCHAR({MAX_EMAIL_BYTES}) NULL{c_email}, \
+            email_verified SMALLINT NOT NULL DEFAULT 0{c_verified}, \
+            profile TEXT NOT NULL{c_profile}, \
+            linked_at BIGINT NOT NULL{c_linked}\
             {inline_indexes}\
-        ){options}"
+        ){options}{table_suffix}",
+        c_scope = c("身份所属作用域，空字符串表示全局"),
+        c_provider = c("外部 OAuth 提供方名称"),
+        c_external_sub = c("外部提供方返回的用户唯一标识"),
+        c_subject = c("绑定的本地账户主体标识"),
+        c_email = c("外部账号邮箱，NULL 表示未提供"),
+        c_verified = c("外部邮箱是否已验证，1 已验证 0 未验证"),
+        c_profile = c("外部账号资料 JSON"),
+        c_linked = c("绑定创建时刻，Unix 秒 UTC"),
     )];
     if !mysql {
         statements.extend(indexes.iter().map(Index::separate));
@@ -207,14 +228,19 @@ pub fn oauth_migrations_with_tables(
 ) -> Vec<Box<dyn sea_orm_migration::MigrationTrait>> {
     let create_name = format!("m20261130_000001_{}", tables.identities);
     let scope_name = format!("m20261216_000002_{}_scope", tables.identities);
+    let comments_name = format!("m20261220_000001_{}_comments", tables.identities);
     vec![
         Box::new(OAuthIdentitiesTable {
             tables: tables.clone(),
             migration_name: create_name,
         }),
         Box::new(OAuthIdentitiesScopeColumn {
-            tables,
+            tables: tables.clone(),
             migration_name: scope_name,
+        }),
+        Box::new(OAuthIdentitiesComments {
+            tables,
+            migration_name: comments_name,
         }),
     ]
 }

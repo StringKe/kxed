@@ -1,4 +1,8 @@
 #[cfg(feature = "domain-events-sql")]
+mod columns;
+#[cfg(feature = "domain-events-sql")]
+mod comments;
+#[cfg(feature = "domain-events-sql")]
 mod history_migration;
 mod memory;
 #[cfg(feature = "domain-events-sql")]

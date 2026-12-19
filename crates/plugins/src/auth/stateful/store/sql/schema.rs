@@ -1,6 +1,8 @@
+use super::comments::{ensure_comments, RECORDS_TABLE_COMMENT, SUBJECTS_TABLE_COMMENT};
 use super::{begin_detached, dialect, unavailable, AuthError, AuthTables};
 use crate::auth::UnavailableCause;
 use crate::seaorm::lock_for_ddl_named;
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
 use kxed_core::database::ErrorCause;
@@ -81,6 +83,7 @@ pub(super) async fn migrate(
         .await
         .map_err(unavailable)?
     {
+        ensure_comments(database, kind, tables).await?;
         return Ok(());
     }
     if let Some(mismatch) = mismatch(database, tables).await? {
@@ -96,7 +99,9 @@ pub(super) async fn migrate(
         create(&transaction, dialect, kind, tables).await?;
         Ok(transaction.commit().await.map_err(unavailable)?)
     } else {
-        Ok(create(database, dialect, kind, tables).await?)
+        create(database, dialect, kind, tables).await?;
+        ensure_comments(database, kind, tables).await?;
+        Ok(())
     }
 }
 
@@ -168,18 +173,20 @@ async fn selects(database: &DatabaseConnection, sql: &str) -> Result<bool, AuthE
     }
 }
 
-fn specs(tables: &AuthTables) -> [Index<'_>; 2] {
+pub(super) fn specs(tables: &AuthTables) -> [Index<'_>; 2] {
     [
         Index::new(
             &tables.records,
             tables.account_index(),
             "namespace, account",
-        ),
+        )
+        .with_comment("按命名空间与账号查询该账号的全部会话"),
         Index::new(
             &tables.records,
             tables.expiry_index(),
             "namespace, expires_at",
-        ),
+        )
+        .with_comment("按命名空间与过期时刻清理过期会话"),
     ]
 }
 
@@ -198,10 +205,13 @@ async fn create(
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS {subjects} (
-    namespace VARCHAR(64) NOT NULL, account VARCHAR(64) NOT NULL,
+    namespace VARCHAR(64) NOT NULL{c_namespace}, account VARCHAR(64) NOT NULL{c_account},
     {audit},
     PRIMARY KEY (namespace, account)
-){options}"
+){options}{t_subjects}",
+            c_namespace = column_comment(dialect, "账户所属命名空间"),
+            c_account = column_comment(dialect, "登录账号名"),
+            t_subjects = table_comment(dialect, SUBJECTS_TABLE_COMMENT)
         ))
         .await
         .map_err(unavailable)?;
@@ -213,12 +223,22 @@ async fn create(
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS {records} (
-    namespace VARCHAR(64) NOT NULL, id VARCHAR(32) NOT NULL, account VARCHAR(64) NOT NULL,
-    device VARCHAR(128) NOT NULL, expires_at BIGINT NOT NULL, idle_secs BIGINT NOT NULL,
-    last_seen_at BIGINT NOT NULL, cookie_id VARCHAR(256) NULL, body TEXT NOT NULL,
+    namespace VARCHAR(64) NOT NULL{c_namespace}, id VARCHAR(32) NOT NULL{c_id}, account VARCHAR(64) NOT NULL{c_account},
+    device VARCHAR(128) NOT NULL{c_device}, expires_at BIGINT NOT NULL{c_expires}, idle_secs BIGINT NOT NULL{c_idle},
+    last_seen_at BIGINT NOT NULL{c_last_seen}, cookie_id VARCHAR(256) NULL{c_cookie}, body TEXT NOT NULL{c_body},
     {audit},
     PRIMARY KEY (namespace, id){inline}
-){options}"
+){options}{t_records}",
+            c_namespace = column_comment(dialect, "会话所属命名空间"),
+            c_id = column_comment(dialect, "会话 ID"),
+            c_account = column_comment(dialect, "会话所属登录账号名"),
+            c_device = column_comment(dialect, "登录设备标识"),
+            c_expires = column_comment(dialect, "会话绝对过期时刻，Unix 秒 UTC"),
+            c_idle = column_comment(dialect, "会话空闲超时秒数"),
+            c_last_seen = column_comment(dialect, "会话最近活跃时刻，Unix 秒 UTC"),
+            c_cookie = column_comment(dialect, "会话 Cookie 标识，NULL 表示未绑定"),
+            c_body = column_comment(dialect, "会话业务数据 JSON"),
+            t_records = table_comment(dialect, RECORDS_TABLE_COMMENT)
         ))
         .await
         .map_err(unavailable)?;

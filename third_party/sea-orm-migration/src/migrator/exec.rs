@@ -91,11 +91,71 @@ where
 {
     let builder = db.get_database_backend();
     let schema = Schema::new(builder);
+    let table_name = migration_table_name.to_string();
     let mut stmt = schema
         .create_table_from_entity(seaql_migrations::Entity)
         .table_name(migration_table_name);
     stmt.if_not_exists();
     db.execute(&stmt).await?;
+    ensure_mysql_comments(db, &table_name).await?;
+    Ok(())
+}
+
+const MIGRATION_TABLE_COMMENT: &str =
+    "迁移记录表：每行记录一个已执行的数据库迁移名称与执行时刻";
+const VERSION_COLUMN_COMMENT: &str = "已执行的迁移名称，主键唯一标识一次迁移";
+const APPLIED_AT_COLUMN_COMMENT: &str = "迁移执行时刻，Unix 秒 UTC";
+
+async fn ensure_mysql_comments<C: ConnectionTrait>(db: &C, table: &str) -> Result<(), DbErr> {
+    let builder = db.get_database_backend();
+    if builder != DbBackend::MySql {
+        return Ok(());
+    }
+    let quoted = format!("`{}`", table.replace('`', "``"));
+    let row = db
+        .query_one_raw(Statement::from_sql_and_values(
+            builder,
+            "SELECT TABLE_COMMENT FROM information_schema.TABLES \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+            [table.into()],
+        ))
+        .await?;
+    if let Some(row) = row {
+        let existing: String = row.try_get_by_index(0)?;
+        if existing != MIGRATION_TABLE_COMMENT {
+            let comment = MIGRATION_TABLE_COMMENT.replace('\\', "\\\\").replace('\'', "''");
+            db.execute_unprepared(&format!(
+                "ALTER TABLE {quoted} COMMENT = '{comment}'"
+            ))
+            .await?;
+        }
+    }
+    let rows = db
+        .query_all_raw(Statement::from_sql_and_values(
+            builder,
+            "SELECT COLUMN_NAME, COLUMN_COMMENT FROM information_schema.COLUMNS \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+            [table.into()],
+        ))
+        .await?;
+    let mut existing = std::collections::HashMap::new();
+    for row in rows {
+        let name: String = row.try_get_by_index(0)?;
+        let comment: String = row.try_get_by_index(1)?;
+        existing.insert(name, comment);
+    }
+    for (name, definition, comment) in [
+        ("version", "varchar(255) NOT NULL", VERSION_COLUMN_COMMENT),
+        ("applied_at", "bigint NOT NULL", APPLIED_AT_COLUMN_COMMENT),
+    ] {
+        if existing.get(name).map(String::as_str) == Some(comment) {
+            continue;
+        }
+        db.execute_unprepared(&format!(
+            "ALTER TABLE {quoted} MODIFY COLUMN `{name}` {definition} COMMENT '{comment}'"
+        ))
+        .await?;
+    }
     Ok(())
 }
 

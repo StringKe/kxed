@@ -19,6 +19,9 @@ use crate::seaorm::SqlDialect;
 ))]
 pub(crate) mod indexes;
 
+#[allow(dead_code)]
+pub(crate) mod comments;
+
 pub(crate) async fn schema_name(db: &impl ConnectionTrait) -> Result<String, DbErr> {
     if db.get_database_backend() == DbBackend::Sqlite {
         return Ok("main".into());
@@ -144,3 +147,14 @@ pub(crate) async fn begin_cancel_safe<E>(
         Err(_) => Err(on_cancelled()),
     }
 }
+
+#[cfg(all(
+    test,
+    feature = "seaorm-mysql",
+    feature = "auth-sql",
+    feature = "auth-oauth",
+    feature = "domain-events-sql",
+    feature = "state-machine-sql",
+    feature = "seaorm-migration",
+))]
+mod comments_tests;

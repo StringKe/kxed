@@ -32,6 +32,7 @@ pub(crate) struct Index<'a> {
     pub name: String,
     pub columns: &'static str,
     pub unique: bool,
+    pub comment: Option<&'static str>,
 }
 
 impl<'a> Index<'a> {
@@ -41,7 +42,13 @@ impl<'a> Index<'a> {
             name,
             columns,
             unique: false,
+            comment: None,
         }
+    }
+
+    pub(crate) fn with_comment(mut self, comment: &'static str) -> Self {
+        self.comment = Some(comment);
+        self
     }
 
     fn kind(&self) -> &'static str {
@@ -52,8 +59,24 @@ impl<'a> Index<'a> {
         }
     }
 
+    fn mysql_comment(&self) -> String {
+        match self.comment {
+            Some(comment) => format!(
+                " COMMENT '{}'",
+                comment.replace('\\', "\\\\").replace('\'', "''")
+            ),
+            None => String::new(),
+        }
+    }
+
     pub(crate) fn inline(&self) -> String {
-        format!(", {} {} ({})", self.kind(), self.name, self.columns)
+        format!(
+            ", {} {} ({}){}",
+            self.kind(),
+            self.name,
+            self.columns,
+            self.mysql_comment()
+        )
     }
 
     pub(crate) fn separate(&self) -> String {
@@ -63,6 +86,18 @@ impl<'a> Index<'a> {
             self.name,
             self.table,
             self.columns
+        )
+    }
+
+    /// MySQL / TiDB 上单独补建索引的语句，带索引中文注释。
+    pub(crate) fn separate_mysql(&self) -> String {
+        format!(
+            "CREATE {} {} ON {} ({}){}",
+            self.kind(),
+            self.name,
+            self.table,
+            self.columns,
+            self.mysql_comment()
         )
     }
 }
@@ -279,14 +314,15 @@ pub(crate) async fn repair(db: &impl ConnectionTrait, indexes: &[Index<'_>]) -> 
             continue;
         }
         let sql = if tidb {
-            index.separate()
+            index.separate_mysql()
         } else {
             format!(
-                "CREATE {} {} ON {} ({}) ALGORITHM=INPLACE LOCK=NONE",
+                "CREATE {} {} ON {} ({}){} ALGORITHM=INPLACE LOCK=NONE",
                 index.kind(),
                 index.name,
                 index.table,
-                index.columns
+                index.columns,
+                index.mysql_comment()
             )
         };
         if let Err(error) = db.execute_unprepared(&sql).await {

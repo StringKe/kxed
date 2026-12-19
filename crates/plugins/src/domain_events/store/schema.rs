@@ -1,3 +1,5 @@
+pub(super) use super::comments::ensure_comments;
+use super::comments::{self, create_statements, DomainEventsCommentsMigration};
 pub use crate::domain_events::tables::{
     DomainEventTables, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
 };
@@ -25,12 +27,14 @@ pub fn domain_events_migrations_with_tables(
         crate::domain_events::store::history_migration::DomainEventsHistoryIndexMigration::new(
             tables.clone(),
         );
+    let comments_migration = DomainEventsCommentsMigration::new(tables.clone());
     vec![
         Box::new(DomainEventsTablesMigration {
             migration_name,
             tables,
         }),
         Box::new(history_migration),
+        Box::new(comments_migration),
     ]
 }
 
@@ -74,16 +78,22 @@ impl MigrationTrait for DomainEventsTablesMigration {
 }
 
 pub(super) fn specs(tables: &DomainEventTables) -> [Index<'_>; 5] {
+    let index_comments = [
+        "按状态与到期时刻扫描可投递事件",
+        "按租约持有者查询该实例正在处理的事件",
+        "按事件名与发生时刻重放尚未处理完的事件",
+        "按事件名与发生时刻查询历史事件",
+    ];
     let [claim, owner, replay, history] = tables
         .outbox_indexes()
         .map(|(name, cols)| Index::new(&tables.outbox, name, cols));
     let [(name, cols)] = tables.inbox_indexes();
     [
-        claim,
-        owner,
-        replay,
-        history,
-        Index::new(&tables.inbox, name, cols),
+        claim.with_comment(index_comments[0]),
+        owner.with_comment(index_comments[1]),
+        replay.with_comment(index_comments[2]),
+        history.with_comment(index_comments[3]),
+        Index::new(&tables.inbox, name, cols).with_comment("按消费组与处理时刻清理过期幂等记录"),
     ]
 }
 
@@ -93,7 +103,8 @@ pub(super) async fn create(
     tables: &DomainEventTables,
 ) -> Result<(), DbErr> {
     crate::seaorm::sql::execute_statements(db, &create_statements(dialect, tables)).await?;
-    indexes::repair(db, &specs(tables)).await
+    indexes::repair(db, &specs(tables)).await?;
+    comments::ensure_comments(db, dialect, tables).await
 }
 
 pub(super) async fn ensure_missing(
@@ -110,98 +121,6 @@ pub(super) async fn ensure_missing(
         }
     }
     Ok(())
-}
-
-/// MySQL 与 TiDB 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联。
-pub(crate) fn create_statements(dialect: SqlDialect, tables: &DomainEventTables) -> Vec<String> {
-    let mysql = dialect.is_mysql_family();
-    let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
-    let payload_col = if mysql {
-        "payload_json MEDIUMTEXT NOT NULL"
-    } else {
-        "payload_json TEXT NOT NULL"
-    };
-    let outbox_uq_name = tables.outbox_event_id_unique();
-    let outbox_unique = if mysql {
-        format!(", UNIQUE KEY {outbox_uq_name} (event_id)")
-    } else {
-        ", UNIQUE (event_id)".to_owned()
-    };
-    let inbox_uq_name = tables.inbox_dedup_unique();
-    let inbox_unique = if mysql {
-        format!(", UNIQUE KEY {inbox_uq_name} (consumer_group, source_service, event_id)")
-    } else {
-        ", UNIQUE (consumer_group, source_service, event_id)".to_owned()
-    };
-    let indexes = specs(tables);
-    let inline = |table: &str| -> String {
-        indexes
-            .iter()
-            .filter(|index| mysql && index.table == table)
-            .map(Index::inline)
-            .collect()
-    };
-    let outbox = &tables.outbox;
-    let inbox = &tables.inbox;
-    let watermark = &tables.watermark;
-
-    let mut statements = vec![
-        format!(
-            "CREATE TABLE IF NOT EXISTS {outbox} (\
-                {id}, \
-                event_id VARCHAR(128) NOT NULL, \
-                source_service VARCHAR(128) NOT NULL, \
-                event_name VARCHAR(255) NOT NULL, \
-                schema_version INT NOT NULL DEFAULT 1, \
-                idempotency_key VARCHAR(128) NOT NULL, \
-                partition_key VARCHAR(128) NOT NULL, \
-                entity_key VARCHAR(255) NULL, \
-                {payload_col}, \
-                occurred_at_ms BIGINT NOT NULL, \
-                source_updated_at_ms BIGINT NOT NULL, \
-                status VARCHAR(32) NOT NULL DEFAULT 'pending', \
-                attempts INT NOT NULL DEFAULT 0, \
-                max_attempts INT NOT NULL DEFAULT 8, \
-                next_attempt_at_ms BIGINT NOT NULL DEFAULT 0, \
-                lease_owner VARCHAR(128) NULL, \
-                lease_until_ms BIGINT NOT NULL DEFAULT 0, \
-                last_error VARCHAR(512) NULL, \
-                created_at_ms BIGINT NOT NULL, \
-                sent_at_ms BIGINT NULL, \
-                request_id VARCHAR(128) NULL, \
-                traceparent VARCHAR(128) NULL\
-                {outbox_unique}{}\
-            ){options}",
-            inline(outbox)
-        ),
-        format!(
-            "CREATE TABLE IF NOT EXISTS {inbox} (\
-                {id}, \
-                consumer_group VARCHAR(128) NOT NULL, \
-                source_service VARCHAR(128) NOT NULL, \
-                event_id VARCHAR(128) NOT NULL, \
-                event_name VARCHAR(255) NOT NULL, \
-                status VARCHAR(32) NOT NULL, \
-                processed_at_ms BIGINT NOT NULL\
-                {inbox_unique}{}\
-            ){options}",
-            inline(inbox)
-        ),
-        format!(
-            "CREATE TABLE IF NOT EXISTS {watermark} (\
-                consumer_group VARCHAR(128) NOT NULL, \
-                entity_key VARCHAR(255) NOT NULL, \
-                schema_version INT NOT NULL, \
-                source_updated_at_ms BIGINT NOT NULL, \
-                updated_at_ms BIGINT NOT NULL, \
-                PRIMARY KEY (consumer_group, entity_key)\
-            ){options}"
-        ),
-    ];
-    if !mysql {
-        statements.extend(indexes.iter().map(Index::separate));
-    }
-    statements
 }
 
 pub(crate) fn probes(tables: &DomainEventTables) -> [String; 3] {
@@ -228,7 +147,8 @@ pub(crate) fn probes(tables: &DomainEventTables) -> [String; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{create_statements, domain_events_migrations, DomainEventTables};
+    use super::comments::create_statements;
+    use super::{domain_events_migrations, DomainEventTables};
     use crate::seaorm::SqlDialect;
 
     #[test]
@@ -240,16 +160,20 @@ mod tests {
             assert!(stmts[0].contains("INDEX kxed_domain_outbox_claim"));
             assert!(stmts[0].contains("UNIQUE KEY kxed_domain_outbox_event_id_uq"));
             assert!(stmts[1].contains("UNIQUE KEY kxed_domain_inbox_dedup_uq"));
+            assert!(stmts[0].contains("COMMENT = '领域事件事务 Outbox"));
+            assert!(stmts[0].contains("COMMENT '事件唯一编号"));
+            assert!(stmts[1].contains("COMMENT '按消费组与处理时刻清理过期幂等记录'"));
             assert!(!stmts.iter().any(|s| s.contains("CREATE INDEX")));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let stmts = create_statements(dialect, &defaults);
             assert_eq!(stmts.len(), 8, "{dialect:?}");
+            assert!(!stmts.iter().any(|s| s.contains("COMMENT")));
             assert!(stmts[3..]
                 .iter()
                 .all(|s| s.starts_with("CREATE INDEX IF NOT EXISTS")));
         }
-        assert_eq!(domain_events_migrations().len(), 2);
+        assert_eq!(domain_events_migrations().len(), 3);
     }
 
     #[test]

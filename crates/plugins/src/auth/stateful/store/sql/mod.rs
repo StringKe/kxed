@@ -5,6 +5,7 @@ use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType};
 
 mod audit;
+mod comments;
 mod health;
 mod locality;
 mod query;

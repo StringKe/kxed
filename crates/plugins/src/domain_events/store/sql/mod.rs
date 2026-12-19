@@ -67,7 +67,9 @@ impl SqlDomainEventStore {
             .validate()
             .map_err(|err| DbErr::Custom(err.to_string()))?;
         if schema_current(db, &probes(tables), &[] as &[&str]).await? {
-            return schema::ensure_missing(db, &schema::specs(tables)).await;
+            schema::ensure_missing(db, &schema::specs(tables)).await?;
+            let dialect = dialect(db).await?;
+            return crate::domain_events::store::schema::ensure_comments(db, dialect, tables).await;
         }
         schema::create(db, dialect(db).await?, tables).await
     }

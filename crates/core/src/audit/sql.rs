@@ -116,8 +116,32 @@ pub fn actor_id_zero(dialect: SqlDialect, kind: ActorIdKind) -> &'static str {
     }
 }
 
-/// 九个审计列的建表定义，以逗号分隔，可直接拼进 `CREATE TABLE`。
-pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> String {
+/// 单个审计列的名称、不含 `COMMENT` 的列定义与中文注释。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditColumnPart {
+    pub name: &'static str,
+    pub definition: String,
+    pub comment: &'static str,
+}
+
+/// 返回标准九个审计列的默认简体中文注释。
+pub fn audit_column_comment(column: &str) -> Option<&'static str> {
+    match column {
+        "created_at" => Some("创建时间"),
+        "created_by_id" => Some("创建人 ID"),
+        "created_by_type" => Some("创建人类型"),
+        "updated_at" => Some("更新时间"),
+        "updated_by_id" => Some("更新人 ID"),
+        "updated_by_type" => Some("更新人类型"),
+        "deleted_at" => Some("软删除时间"),
+        "deleted_by_id" => Some("删除人 ID"),
+        "deleted_by_type" => Some("删除人类型"),
+        _ => None,
+    }
+}
+
+/// 九个审计列的拆解定义，供建表拼接与存量表补注释共用。
+pub fn audit_column_parts(dialect: SqlDialect, kind: ActorIdKind) -> Vec<AuditColumnPart> {
     let time = timestamp_type(dialect);
     let id = actor_id_type(dialect, kind);
     let zero = actor_id_zero(dialect, kind);
@@ -126,20 +150,47 @@ pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> Strin
         SqlDialect::TiDb => now_expr(dialect).to_owned(),
         SqlDialect::MySql | SqlDialect::Sqlite => format!("({})", now_expr(dialect)),
     };
-    let mut columns = Vec::with_capacity(AUDIT_COLUMNS.len());
-    for prefix in ["created", "updated"] {
-        columns.push(format!("{prefix}_at {time} NOT NULL DEFAULT {now}"));
-        columns.push(format!("{prefix}_by_id {id} NOT NULL DEFAULT {zero}"));
-        columns.push(format!(
-            "{prefix}_by_type VARCHAR({MAX_ACTOR_TYPE_BYTES}) NOT NULL DEFAULT ''"
-        ));
-    }
-    columns.push(format!("deleted_at {time} NULL"));
-    columns.push(format!("deleted_by_id {id} NULL"));
-    columns.push(format!(
-        "deleted_by_type VARCHAR({MAX_ACTOR_TYPE_BYTES}) NULL"
-    ));
-    columns.join(",\n    ")
+    let mut parts = Vec::with_capacity(AUDIT_COLUMNS.len());
+    let mut push = |name: &'static str, definition: String| {
+        parts.push(AuditColumnPart {
+            name,
+            definition,
+            comment: audit_column_comment(name).unwrap_or_default(),
+        });
+    };
+    let [c_at, c_id, c_ty, u_at, u_id, u_ty, d_at, d_id, d_ty] = AUDIT_COLUMNS;
+    push(c_at, format!("{time} NOT NULL DEFAULT {now}"));
+    push(c_id, format!("{id} NOT NULL DEFAULT {zero}"));
+    push(
+        c_ty,
+        format!("VARCHAR({MAX_ACTOR_TYPE_BYTES}) NOT NULL DEFAULT ''"),
+    );
+    push(u_at, format!("{time} NOT NULL DEFAULT {now}"));
+    push(u_id, format!("{id} NOT NULL DEFAULT {zero}"));
+    push(
+        u_ty,
+        format!("VARCHAR({MAX_ACTOR_TYPE_BYTES}) NOT NULL DEFAULT ''"),
+    );
+    push(d_at, format!("{time} NULL"));
+    push(d_id, format!("{id} NULL"));
+    push(d_ty, format!("VARCHAR({MAX_ACTOR_TYPE_BYTES}) NULL"));
+    parts
+}
+
+/// 九个审计列的建表定义，以逗号分隔，可直接拼进 `CREATE TABLE`；MySQL / TiDB 附带中文列注释。
+pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> String {
+    audit_column_parts(dialect, kind)
+        .into_iter()
+        .map(|part| {
+            let comment = if dialect.is_mysql_family() {
+                format!(" COMMENT '{}'", part.comment.replace('\'', "''"))
+            } else {
+                String::new()
+            };
+            format!("{} {}{comment}", part.name, part.definition)
+        })
+        .collect::<Vec<_>>()
+        .join(",\n    ")
 }
 
 #[cfg(test)]

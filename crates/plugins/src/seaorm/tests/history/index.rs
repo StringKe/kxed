@@ -40,7 +40,7 @@ async fn explain_plan(db: &DatabaseConnection, sql: &str) -> Vec<String> {
 async fn created_at_id_index_exists_is_idempotent_and_avoids_temp_btree() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
     let migrations = history_migrations();
-    assert_eq!(migrations.len(), 3);
+    assert_eq!(migrations.len(), 4);
     assert_eq!(migrations[0].name(), "m20261022_000001_kxed_audit_log");
     assert_eq!(
         migrations[1].name(),
@@ -49,6 +49,10 @@ async fn created_at_id_index_exists_is_idempotent_and_avoids_temp_btree() {
     assert_eq!(
         migrations[2].name(),
         "m20261211_000002_kxed_audit_log_actor_created_at_id"
+    );
+    assert_eq!(
+        migrations[3].name(),
+        "m20261220_000001_kxed_audit_log_comments"
     );
 
     let manager = SchemaManager::new(&db);
@@ -194,7 +198,7 @@ async fn custom_table_prefix_derives_created_at_id_index_and_uses_it() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
     let tables = AuditTables::with_prefix("corp").unwrap();
     let migrations = history_migrations_with(tables.clone());
-    assert_eq!(migrations.len(), 3);
+    assert_eq!(migrations.len(), 4);
     assert_eq!(
         migrations[1].name(),
         "m20261211_000001_corp_audit_log_created_at_id"
@@ -202,6 +206,10 @@ async fn custom_table_prefix_derives_created_at_id_index_and_uses_it() {
     assert_eq!(
         migrations[2].name(),
         "m20261211_000002_corp_audit_log_actor_created_at_id"
+    );
+    assert_eq!(
+        migrations[3].name(),
+        "m20261220_000001_corp_audit_log_comments"
     );
 
     let manager = SchemaManager::new(&db);

@@ -17,8 +17,9 @@ pub use scope::{
     within_request,
 };
 pub use sql::{
-    actor_id_type, actor_id_zero, audit_column_definitions, now_expr, timestamp_type, SqlDialect,
-    AUDIT_COLUMNS, MYSQL_TABLE_OPTIONS, MYSQL_VERSION_QUERY,
+    actor_id_type, actor_id_zero, audit_column_comment, audit_column_definitions,
+    audit_column_parts, now_expr, timestamp_type, AuditColumnPart, SqlDialect, AUDIT_COLUMNS,
+    MYSQL_TABLE_OPTIONS, MYSQL_VERSION_QUERY,
 };
 
 use crate::{ConfigError, ConfigSection};
