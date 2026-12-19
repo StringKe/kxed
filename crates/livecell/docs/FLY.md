@@ -145,9 +145,10 @@ runtime.publish("shop.orders", "changed", json!({})).await?;
 | 方法 | 行为 |
 | --- | --- |
 | `PanelBadge::count(f)` | `f(Viewer)` 返回 `Result<u64, ResourceError>`。`0` 不显示，超过上限显示 `99+`，失败或超过 `navigation_timeout` 时隐藏并合并记录 warn |
-| `topic(name)` / `topic_for(f)` | 页面 mount 时订阅。收到消息后先复核当前页与导航权限，再只重取订阅了它的角标。payload 不参与计数 |
+| `topic(name)` / `topic_for(f)` | 页面 mount 时订阅。payload 不参与计数 |
+| `coalesce_within(window)` | 同一页同一 topic 的信号在窗口内合并，缺省 1 秒，最短 100 毫秒。第一条信号开窗，窗口结束时复核当前页与导航权限，再对订阅它的角标取数一次 |
 | `color(Color)` / `dot()` / `max(n)` | 缺省 `Color::Danger`。`dot()` 只显示状态点，数字留给读屏和折叠侧栏的名称说明 |
-| `alert_on_increase()` | 实时更新后计数比上次大时，在当前页弹出常驻提醒「订单新增 2 条，共 5 条」，带「查看」链接。首次进入、换页、重挂和故障恢复后的第一次计数不提醒 |
+| `alert_on_increase()` | 合并窗口结束或定时重取后计数比上次大时，一个窗口最多弹一次，在当前页弹出常驻提醒「订单新增 2 条，共 5 条」，带「查看」链接。首次进入、换页、重挂和故障恢复后的第一次计数不提醒 |
 | `refresh_every(duration)` | 按间隔重取，最短 5 秒，作为没有 topic 或断线漏推送的兜底 |
 
 | 场景 | 行为 |

@@ -240,10 +240,8 @@ impl LiveComponent for PanelPage {
     }
 
     async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if let Some(badges) = &mut self.badges {
-            if badges.tick(item.key(), &self.navigation, ctx).await {
-                return Ok(());
-            }
+        if self.shell_stream(item.key(), ctx).await? {
+            return Ok(());
         }
         match &mut self.inner {
             Some(inner) => inner.on_stream(item, ctx).await,

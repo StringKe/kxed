@@ -1,27 +1,26 @@
-//! 一张 Panel 页面上的角标状态：哪些条目要取数、各自订阅的 topic 与最近一次的计数。取数在 mount、topic 消息与定时流里完成，render 只把计数挂到导航副本上。
+//! 一张 Panel 页面上的角标状态：哪些条目要取数、各自订阅的 topic 与最近一次的计数。取数在 mount、合并窗口结束与定时流里完成，render 只把计数挂到导航副本上。
+//! topic 信号不直接取数：同一页同一 topic 在窗口内的多条信号只在窗口结束时取一次，业务每秒多次 publish 不会被放大成每页每条一次查询。
 
+use super::count::{count_all, count_jobs};
 use super::PanelBadge;
 use crate::fly::panel::Shared;
 use crate::fly::ResourceRoutes;
 use crate::sdui::{
     Color, EventCtx, Language, Link, MessageArg, MountCtx, MountReason, NavigationBadge,
-    Notification, ResolvedNavigation, StreamSpec, TopicMessage, Viewer, WarnWindow,
+    Notification, ResolvedNavigation, StreamSpec, TopicMessage, Viewer,
 };
-use futures_util::{stream, StreamExt};
+use futures_util::stream;
 use serde_json::Value;
-use std::sync::{Arc, LazyLock};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::timeout;
 
 /// mount 期异步取数的 `load_async` key，`$fly-` 前缀避开内层页面自己的 key。
 const LOADED: &str = "$fly-badges.loaded";
 /// 定时重取的流 key。
 const POLL: &str = "$fly-badges.poll";
-/// 同时进行的计数查询上限，与 Resource 可见性裁决同一个并发预算。
-const CONCURRENCY: usize = crate::fly::AUTHORIZE_CONCURRENCY;
-
-/// 计数来源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
-static FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+/// 合并窗口结束的一次性流 key 前缀，后接 topic。
+const FLUSH: &str = "$fly-badges.flush:";
 
 struct Slot {
     badge: Arc<PanelBadge>,
@@ -31,11 +30,15 @@ struct Slot {
     topic: Option<String>,
     /// 读不到或还没取到时为 `None`：不显示角标，也不把故障显示成 0。
     value: Option<u64>,
+    /// 当前合并窗口里收到过信号，窗口结束时重取。
+    dirty: bool,
 }
 
 pub(in crate::fly::panel) struct Badges {
     slots: Vec<Slot>,
     limit: Duration,
+    /// 开着合并窗口的 topic。窗口在页锁内开、在页锁内结束，同一 topic 不会有两次取数同时进行。
+    windows: BTreeSet<String>,
 }
 
 impl Badges {
@@ -100,12 +103,14 @@ impl Badges {
                     path,
                     label,
                     value: None,
+                    dirty: false,
                 })
             })
             .collect();
         (!slots.is_empty()).then_some(Self {
             slots,
             limit: shared.deadlines.navigation,
+            windows: BTreeSet::new(),
         })
     }
 
@@ -138,25 +143,60 @@ impl Badges {
         true
     }
 
-    /// 有条目订阅了这个 topic 时重取这些条目并返回 `true`。`navigation` 是本次消息复核后的导航：条目已被收回时清空计数，不再取数。
-    pub(in crate::fly::panel) async fn info(
+    /// 有条目订阅了这个 topic。
+    pub(in crate::fly::panel) fn wants(&self, topic: &str) -> bool {
+        self.slots
+            .iter()
+            .any(|slot| slot.topic.as_deref() == Some(topic))
+    }
+
+    /// 一条变化信号：只把订阅它的条目记为待取。这个 topic 没有开着的窗口时开一个，窗口长度取这些条目里最短的 `coalesce_within`，结束时由 [`Self::flush`] 一次取完。
+    pub(in crate::fly::panel) fn signal(&mut self, topic: &str, ctx: &mut EventCtx<'_>) {
+        let mut window = None::<Duration>;
+        for slot in &mut self.slots {
+            if slot.topic.as_deref() == Some(topic) {
+                slot.dirty = true;
+                let own = slot.badge.coalesce;
+                window = Some(window.map_or(own, |current| current.min(own)));
+            }
+        }
+        let Some(window) = window else {
+            return;
+        };
+        if self.windows.insert(topic.to_string()) {
+            let close = stream::once(async move {
+                tokio::time::sleep(window).await;
+                Ok(Value::Null)
+            });
+            ctx.start_stream(StreamSpec::new(format!("{FLUSH}{topic}"), close));
+        }
+    }
+
+    pub(in crate::fly::panel) fn is_flush(key: &str) -> bool {
+        key.starts_with(FLUSH)
+    }
+
+    /// 合并窗口结束：重取窗口里收到过信号的条目，提醒按窗口前后的差值弹一次。返回 `false` 时不是合并窗口的流。
+    /// `navigation` 是结束时复核过的导航；之后再到的信号开下一个窗口，最终值因此总是新的。
+    pub(in crate::fly::panel) async fn flush(
         &mut self,
-        message: &TopicMessage,
+        key: &str,
         navigation: &ResolvedNavigation,
         ctx: &mut EventCtx<'_>,
     ) -> bool {
-        if !self
-            .slots
-            .iter()
-            .any(|slot| slot.topic.as_deref() == Some(message.topic.as_str()))
-        {
+        let Some(topic) = key.strip_prefix(FLUSH) else {
             return false;
-        }
-        let topic = message.topic.clone();
+        };
+        self.windows.remove(topic);
         self.realtime(navigation, ctx, |slot| {
-            slot.topic.as_deref() == Some(topic.as_str())
+            slot.dirty && slot.topic.as_deref() == Some(topic)
         })
         .await;
+        for slot in &mut self.slots {
+            if slot.topic.as_deref() == Some(topic) {
+                slot.dirty = false;
+            }
+        }
         true
     }
 
@@ -237,48 +277,6 @@ impl Badges {
             .map(|(index, slot)| (index, slot.badge.clone()))
             .collect()
     }
-}
-
-/// `load_async` 的结果按条目顺序排好，未取的位置是 `None`。
-async fn count_all(
-    jobs: Vec<(usize, Arc<PanelBadge>)>,
-    viewer: Viewer,
-    limit: Duration,
-) -> Vec<Option<u64>> {
-    let size = jobs.len();
-    let mut values = vec![None; size];
-    for (index, value) in count_jobs(jobs, viewer, limit).await {
-        values[index] = value;
-    }
-    values
-}
-
-async fn count_jobs(
-    jobs: Vec<(usize, Arc<PanelBadge>)>,
-    viewer: Viewer,
-    limit: Duration,
-) -> Vec<(usize, Option<u64>)> {
-    stream::iter(jobs)
-        .map(|(index, badge)| {
-            let viewer = viewer.clone();
-            async move { (index, bounded(&badge, viewer, limit).await) }
-        })
-        .buffer_unordered(CONCURRENCY)
-        .collect()
-        .await
-}
-
-/// 失败与超时都按读不到处理并记一条合并后的 warn；原文可能带连接信息，不进页面。
-async fn bounded(badge: &PanelBadge, viewer: Viewer, limit: Duration) -> Option<u64> {
-    let error = match timeout(limit, (badge.count)(viewer)).await {
-        Ok(Ok(value)) => return Some(value),
-        Ok(Err(error)) => error.to_string(),
-        Err(_) => "timed out".to_string(),
-    };
-    if let Some(suppressed) = FAILURES.admit() {
-        tracing::warn!(target: "kxed::livecell", %error, suppressed, "Fly panel badge count unavailable");
-    }
-    None
 }
 
 fn alert(ctx: &mut EventCtx<'_>, slot: &Slot, added: u64, count: u64) {

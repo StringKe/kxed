@@ -1,6 +1,7 @@
 //! 导航条目上的业务角标：业务声明按 `Viewer` 取数的计数来源与变化信号 topic，Panel 负责取数、订阅、权限裁剪、重绘与计数上升时的提醒。
 //! 设计说明见 `docs/design/FLY-NAV-BADGES.md`。
 
+mod count;
 mod slots;
 
 pub(super) use slots::Badges;
@@ -19,6 +20,9 @@ type TopicFor = Arc<dyn Fn(&Viewer) -> Option<String> + Send + Sync>;
 /// 定时重取的最短间隔，防止误配成毫秒级把计数查询打成热循环。
 const MIN_REFRESH: Duration = Duration::from_secs(5);
 const DEFAULT_MAX: u64 = 99;
+/// 同一页同一 topic 的信号合并窗口缺省值与下限。
+const DEFAULT_COALESCE: Duration = Duration::from_secs(1);
+const MIN_COALESCE: Duration = Duration::from_millis(100);
 
 /// 一个导航条目的角标声明，用 [`Panel::badge`] 挂到刚注册的条目上。
 #[derive(Clone)]
@@ -30,6 +34,7 @@ pub struct PanelBadge {
     pub(super) max: u64,
     pub(super) alert: bool,
     pub(super) refresh_every: Option<Duration>,
+    pub(super) coalesce: Duration,
 }
 
 impl PanelBadge {
@@ -47,6 +52,7 @@ impl PanelBadge {
             max: DEFAULT_MAX,
             alert: false,
             refresh_every: None,
+            coalesce: DEFAULT_COALESCE,
         }
     }
 
@@ -83,9 +89,16 @@ impl PanelBadge {
         self
     }
 
-    /// topic 或定时重取后计数比上次大时，在当前页弹出常驻提醒并带「查看」链接。首次进入、换页与重挂不提醒。
+    /// 合并窗口结束或定时重取后计数比上次大时，在当前页弹出常驻提醒并带「查看」链接，一个窗口最多弹一次，差值是窗口前后之差。首次进入、换页与重挂不提醒。
     pub fn alert_on_increase(mut self) -> Self {
         self.alert = true;
+        self
+    }
+
+    /// 同一页同一 topic 的信号合并窗口，缺省 1 秒，短于 100 毫秒按 100 毫秒算。
+    /// 第一条信号开窗，窗口内的信号只记下待取，窗口结束时取一次；业务连续 publish 时每页每窗口只查一次。
+    pub fn coalesce_within(mut self, window: Duration) -> Self {
+        self.coalesce = window.max(MIN_COALESCE);
         self
     }
 

@@ -124,6 +124,10 @@ impl Inbox {
         true
     }
 
+    pub(in crate::fly::panel) fn is_topic(&self, topic: &str) -> bool {
+        self.topic.as_deref() == Some(topic)
+    }
+
     /// 返回 `false` 时消息不是本页订阅的通知 topic。
     pub(in crate::fly::panel) async fn info(
         &mut self,

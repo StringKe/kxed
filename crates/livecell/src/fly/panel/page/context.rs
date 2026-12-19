@@ -1,6 +1,7 @@
 //! Panel 页面上下文辅助：向子页面下发 `PanelDefaults` 与 `ViewerTimezone`，并处理 Cluster 权限门禁与子导航解析。
 
 use super::{PanelPage, ACCESS_DENIED};
+use crate::fly::panel::badges::Badges;
 use crate::fly::panel::{
     cluster, defaults, not_found, timezone, PanelDefaults, Shared, ViewerTimezone,
 };
@@ -53,8 +54,9 @@ impl PanelPage {
         );
     }
 
-    /// 外壳自己的消息：角标的异步取数结果、通知中心与角标订阅的 topic。返回 `true` 时消息已处理完，不再交给内层页面；
-    /// 角标与内层页面订阅了同一个 topic 时两边都处理。非空 topic 先复核当前页与导航，被拒时清空并返回 forbidden。
+    /// 外壳自己的消息：角标的异步取数结果、通知中心与角标订阅的 topic。返回 `true` 时消息已处理完，不再交给内层页面。
+    /// 只属于角标的 topic 只记下待取、开合并窗口，不复核也不重绘，复核与取数留到窗口结束；
+    /// 与通知中心或内层页面共用的 topic 先复核当前页与导航，被拒时清空并返回 forbidden。
     pub(super) async fn shell_info(
         &mut self,
         message: &TopicMessage,
@@ -68,6 +70,19 @@ impl PanelPage {
         if message.topic.is_empty() {
             return Ok(false);
         }
+        let topic = message.topic.as_str();
+        let shared = self.inner_topics.iter().any(|own| own == topic)
+            || self
+                .inbox
+                .as_ref()
+                .is_some_and(|inbox| inbox.is_topic(topic));
+        if let Some(badges) = self.badges.as_mut().filter(|badges| badges.wants(topic)) {
+            badges.signal(topic, ctx);
+            if !shared {
+                ctx.skip_render();
+                return Ok(true);
+            }
+        }
         let Some(resolved) = self.resolve(ctx.viewer()).await? else {
             self.clear().await?;
             return Err(self.denied());
@@ -78,12 +93,30 @@ impl PanelPage {
                 return Ok(true);
             }
         }
-        if let Some(badges) = &mut self.badges {
-            if badges.info(message, &self.navigation, ctx).await {
-                return Ok(!self.inner_topics.contains(&message.topic));
-            }
-        }
         Ok(false)
+    }
+
+    /// 外壳自己的流：角标的定时重取与合并窗口结束。窗口结束时先复核当前页与导航，再按复核后的导航取数。
+    pub(super) async fn shell_stream(
+        &mut self,
+        key: &str,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult<bool> {
+        if self.badges.is_none() {
+            return Ok(false);
+        }
+        if Badges::is_flush(key) {
+            let Some(resolved) = self.resolve(ctx.viewer()).await? else {
+                self.clear().await?;
+                return Err(self.denied());
+            };
+            self.navigation = resolved;
+        }
+        let Some(badges) = &mut self.badges else {
+            return Ok(false);
+        };
+        Ok(badges.flush(key, &self.navigation, ctx).await
+            || badges.tick(key, &self.navigation, ctx).await)
     }
 
     pub(super) async fn clear(&mut self) -> LiveResult {

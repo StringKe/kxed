@@ -366,7 +366,7 @@
 #### 后台页面与表单
 
 - **后台导航条目显示待处理数量并实时提醒（`kxed-livecell`、`kxed`：`livecell-fly`）**。注册页面后接 `.badge(PanelBadge::count(..))`，按当前管理员取数，只为侧栏里可见的条目取数。见 [Fly 菜单角标与提醒](crates/livecell/docs/FLY.md#菜单角标与提醒)。
-  - 业务写入成功后 `publish` 条目的 topic，在线后台页面各自重算，集群下经 Livecell Mesh 扇出。`refresh_every` 按间隔重取兜底。
+  - 业务写入成功后 `publish` 条目的 topic，在线后台页面各自重算，集群下经 Livecell Mesh 扇出。同一页同一 topic 的信号在 `coalesce_within` 窗口（缺省 1 秒）内合并，窗口结束时只取数一次，提醒按合并后的差值只弹一次。`refresh_every` 按间隔重取兜底。
   - `alert_on_increase()` 在计数上升时弹出带「查看」链接的常驻提醒。首次进入、换页与重挂不提醒。
   - 首屏不等计数，结果经 `load_async` 补上。取数失败或超时隐藏角标，不显示成 0。
   - `NavigationBadge::dot()` 只显示状态点，`PanelBadge::dot()` 用它。角标藏在顶栏下拉、混合布局的其他业务域或收起的侧栏分组里时，入口显示同色状态点。

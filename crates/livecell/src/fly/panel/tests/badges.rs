@@ -120,6 +120,11 @@ async fn refresh(page: &mut LiveTest<'_>) -> String {
     shown(page.call("refresh", []).await.unwrap())
 }
 
+/// 等过缺省的信号合并窗口，窗口结束时的那次取数在之后的页面命令之前完成。
+async fn past_window() {
+    tokio::time::sleep(Duration::from_secs(2)).await;
+}
+
 async fn attach(page: &mut LiveTest<'_>) -> ConnectedPage {
     match page.connect().await.unwrap() {
         ConnectOutcome::Attached(connected) => connected,
@@ -185,7 +190,7 @@ async fn remounted_pages_carry_their_badges_without_waiting() {
     assert!(shows(remounted.html(), "4"), "{}", remounted.html());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_published_topic_recounts_only_its_badges_and_alerts_on_increase() {
     let orders = Pending::with(&[("alice", 1)]);
     let secret = Pending::with(&[("alice", 5)]);
@@ -202,6 +207,7 @@ async fn a_published_topic_recounts_only_its_badges_and_alerts_on_increase() {
         runtime.publish(ORDERS, "changed", json!({})).await.unwrap(),
         1
     );
+    past_window().await;
     let raised = refresh(&mut page).await;
     assert!(shows(&raised, "3"), "{raised}");
     let alert = pushed(&mut connected);
@@ -213,13 +219,14 @@ async fn a_published_topic_recounts_only_its_badges_and_alerts_on_increase() {
 
     orders.set("alice", 2);
     runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
     let lowered = refresh(&mut page).await;
     assert!(shows(&lowered, "2"), "{lowered}");
     let quiet = pushed(&mut connected);
     assert!(shows(&quiet, "2") && !quiet.contains("new,"), "{quiet}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_counts_hide_the_badge_and_never_alert() {
     let orders = Pending::with(&[("alice", 2)]);
     let runtime = panel(
@@ -232,6 +239,7 @@ async fn failed_counts_hide_the_badge_and_never_alert() {
 
     *orders.failing.lock().unwrap() = true;
     runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
     let failed = refresh(&mut page).await;
     assert!(badges(&failed).is_empty(), "{failed}");
 
@@ -239,10 +247,71 @@ async fn failed_counts_hide_the_badge_and_never_alert() {
     *orders.failing.lock().unwrap() = false;
     orders.set("alice", 9);
     runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
     let recovered = refresh(&mut page).await;
     assert!(shows(&recovered, "9"), "{recovered}");
     let quiet = pushed(&mut connected);
     assert!(shows(&quiet, "9") && !quiet.contains("new,"), "{quiet}");
+}
+
+/// 同一 topic 的一串信号在窗口内只取数一次，最终计数是最后一次写入的值，提醒按合并后的差值只弹一次；窗口结束后的信号开下一个窗口。
+#[tokio::test(start_paused = true)]
+async fn a_burst_of_signals_is_counted_once_per_window() {
+    let orders = Pending::with(&[("alice", 1)]);
+    let runtime = panel(
+        orders.badge().topic(ORDERS).alert_on_increase(),
+        Pending::with(&[]).badge(),
+    );
+    let mut page = loaded(&runtime, "/admin/orders", "alice").await;
+    let mut connected = attach(&mut page).await;
+    let counted = orders.calls("alice");
+
+    for count in 2..=6 {
+        orders.set("alice", count);
+        runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    }
+    let within = refresh(&mut page).await;
+    assert!(shows(&within, "1"), "{within}");
+    assert_eq!(orders.calls("alice"), counted);
+
+    past_window().await;
+    let merged = refresh(&mut page).await;
+    assert!(shows(&merged, "6"), "{merged}");
+    assert_eq!(orders.calls("alice"), counted + 1);
+    let alerts = pushed(&mut connected);
+    assert_eq!(alerts.matches(" new, ").count(), 1, "{alerts}");
+    assert!(alerts.contains("Orders: 5 new, 6 in total"), "{alerts}");
+
+    orders.set("alice", 7);
+    runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
+    let next = refresh(&mut page).await;
+    assert!(shows(&next, "7"), "{next}");
+    assert_eq!(orders.calls("alice"), counted + 2);
+    assert!(pushed(&mut connected).contains("Orders: 1 new, 7 in total"));
+}
+
+/// `coalesce_within` 改窗口长度：缺省窗口已过但自定窗口未到时不取数。
+#[tokio::test(start_paused = true)]
+async fn the_coalescing_window_follows_the_badge_setting() {
+    let orders = Pending::with(&[("alice", 1)]);
+    let runtime = panel(
+        orders
+            .badge()
+            .topic(ORDERS)
+            .coalesce_within(Duration::from_secs(5)),
+        Pending::with(&[]).badge(),
+    );
+    let mut page = loaded(&runtime, "/admin/orders", "alice").await;
+    let counted = orders.calls("alice");
+    orders.set("alice", 3);
+    runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
+    assert!(shows(&refresh(&mut page).await, "1"));
+    assert_eq!(orders.calls("alice"), counted);
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(shows(&refresh(&mut page).await, "3"));
+    assert_eq!(orders.calls("alice"), counted + 1);
 }
 
 /// 没有 topic 时按间隔重取：间隔到期后计数更新，上升同样提醒。
@@ -269,7 +338,7 @@ async fn badges_refresh_on_their_interval_without_a_topic() {
     assert!(alert.contains("Orders: 3 new, 4 in total"), "{alert}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn inner_components_still_receive_a_topic_shared_with_a_badge() {
     let orders = Pending::with(&[("alice", 1)]);
     let calls = Arc::new(AtomicUsize::new(0));
@@ -291,6 +360,7 @@ async fn inner_components_still_receive_a_topic_shared_with_a_badge() {
         .publish(WORK_TOPIC, "changed", json!({}))
         .await
         .unwrap();
+    past_window().await;
     let after = refresh(&mut page).await;
     assert!(shows(&after, "6"), "{after}");
     // 内层组件收到 info 一次，加上 refresh 事件一次。
