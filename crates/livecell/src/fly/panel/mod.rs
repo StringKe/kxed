@@ -9,6 +9,7 @@ pub(crate) mod defaults;
 mod fly_page;
 mod frame;
 mod frame_app;
+mod frontend;
 mod hook_runtime;
 mod label;
 mod layout;
@@ -152,6 +153,7 @@ pub struct Panel {
     shared: Shared,
     default_api_tokens: Option<crate::fly::account::SharedApiTokenService>,
     transfers: Vec<PendingTransfer>,
+    frontend: Vec<frontend::PendingFrontend>,
     /// `relation` 收到父参数不在 base 里的关联页，register 时拒绝。
     invalid_relation: bool,
     procedures: resource::ProcedureChecks,
@@ -212,6 +214,7 @@ impl Panel {
             },
             default_api_tokens,
             transfers: Vec::new(),
+            frontend: Vec::new(),
             invalid_relation: false,
             procedures: resource::ProcedureChecks::default(),
             group: None,

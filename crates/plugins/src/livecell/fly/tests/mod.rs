@@ -36,6 +36,8 @@ mod export;
 mod external_auth;
 mod failures;
 mod flows;
+#[cfg(feature = "livecell-fly-seaorm")]
+mod frontend_page;
 mod guards;
 mod i18n;
 #[cfg(feature = "livecell-fly-seaorm")]

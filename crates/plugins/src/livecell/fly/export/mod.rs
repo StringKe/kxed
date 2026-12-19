@@ -31,9 +31,11 @@ pub(super) async fn collect<T>(
     audit: Option<DatabaseConnection>,
     register: impl FnOnce() -> PluginResult<T>,
 ) -> PluginResult<T> {
-    let (result, routes) = kxed_livecell::fly::resource::transfer::collect(register);
+    let ((result, frontend), routes) = kxed_livecell::fly::resource::transfer::collect(|| {
+        kxed_livecell::fly::frontend::collect(register)
+    });
     let value = result?;
-    if routes.is_empty() {
+    if routes.is_empty() && frontend.is_empty() {
         return Ok(value);
     }
     let exports = routes.iter().any(|route| route.export_pattern().is_some());
@@ -50,22 +52,25 @@ pub(super) async fn collect<T>(
     let csp = crate::livecell::hardening::csp_layer(
         &*context.config::<crate::livecell::LivecellConfig>()?,
     )?;
-    let layout = context
-        .app_state()
-        .get::<StaticLayout>()
-        .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?
-        .0
-        .clone();
-    let formats = resolve_formats(context);
-    let router = routes
-        .into_iter()
-        .fold(Router::new(), |router, route| {
+    let router = if routes.is_empty() {
+        super::frontend::mount(Router::new(), frontend, runtime.clone())
+    } else {
+        let layout = context
+            .app_state()
+            .get::<StaticLayout>()
+            .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?
+            .0
+            .clone();
+        let formats = resolve_formats(context);
+        let router = routes.into_iter().fold(Router::new(), |router, route| {
             let route = route
                 .with_layout(layout.clone())
                 .with_formats(formats.clone());
             mount(router, route, runtime.clone(), audit.clone())
-        })
-        .layer(csp);
+        });
+        super::frontend::mount(router, frontend, runtime.clone())
+    }
+    .layer(csp);
     *slot
         .lock()
         .map_err(|_| "the Fly export route slot is poisoned")? = Some(router);

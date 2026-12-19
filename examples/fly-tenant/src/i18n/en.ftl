@@ -93,3 +93,9 @@ role-operator = Operator
 
 welcome-title = Welcome to the order back office
 welcome-body = Orders of your tenant are listed under Orders
+
+## Frontend workbench page
+
+workbench = Workbench
+workbench-description = A frontend app embedded in the admin that calls procedures with your session
+workbench-greeting = Signed in to the workbench

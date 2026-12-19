@@ -517,6 +517,11 @@
   - 以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。
   - 详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
 
+- **后台可以挂前端工程构建的页面（`kxed-livecell`、`kxed`：`livecell-fly`）**。实现 `FrontendPage`，用 `Panel::frontend_page` / `frontend_page_at` 或 `Cluster::frontend_page` / `frontend_page_at` 注册。页面保留侧栏、页头、登录跳转与 403，正文是同源 iframe。见[自定义前端页面](crates/livecell/docs/FLY.md#自定义前端页面)。
+  - 前端产物用 `FrontendAssets::dir` 或 `FrontendAssets::embedded` 提供，在 `{页面}/__frontend/` 下按 Panel 准入、租户与 `FrontendPage::allows` 出文件，前端路由回落到 `index.html`。
+  - `__frontend/__context` 返回页面地址、路由参数、查询串、语言、viewer、CSRF 令牌与 `FrontendPage::context` 的数据。`__frontend/__rpc/{name}` 用当前会话调用 Procedure，要求 `X-CSRF-Token`，失败返回 `ErrorBody`。
+  - `__frontend` 下的响应带 `frame-ancestors 'self'`，外壳仍是 `'none'`。`FrontendCsp::frame_src` 声明预览 iframe 的来源，通配来源在注册时报错。示例见 `examples/fly-tenant` 的[工作台](examples/fly-tenant/src/workbench/mod.rs)。
+
 #### 列表、筛选和分页
 
 - **列设置加「全选」「重置」，列表区限高（`kxed-livecell`：`sdui::table`）**。顶栏固定显示「已显示 N / M 列」和两个按钮，各只写一次列集合；已经全选或已经是默认列时置灰。整张表只剩一列可见时锁住它的勾选框。列表区最高 18rem，超出在区内滚动，顶栏不随列表滚动。

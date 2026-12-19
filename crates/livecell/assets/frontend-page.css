@@ -1,0 +1,11 @@
+/* 自定义前端页面：同源 iframe 铺满内容区，滚动交给内嵌应用。 */
+
+.kxed-frontend-frame {
+  display: block;
+  inline-size: 100%;
+  block-size: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap) - var(--kxed-space-8));
+  min-block-size: var(--kxed-row-height-default);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+}

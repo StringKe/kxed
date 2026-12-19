@@ -80,4 +80,4 @@ cargo xtask gate --only browser-regression
 | 账号与邀请 | [invite.rs](src/invite.rs) · [login.rs](src/login.rs) · [signup.rs](src/signup.rs) |
 | 租户和权限 | [tenants.rs](src/tenants.rs) · [roles.rs](src/roles.rs) · [impersonation.rs](src/impersonation.rs) |
 | 订单和通知 | [orders/](src/orders) · [notice.rs](src/notice.rs) |
-| 后台页面 | [ops.rs](src/ops.rs) · [settings.rs](src/settings.rs) · [i18n/](src/i18n) · [home.rs](src/home.rs) |
+| 后台页面 | [ops.rs](src/ops.rs) · [settings.rs](src/settings.rs) · [i18n/](src/i18n) · [home.rs](src/home.rs) · [workbench/](src/workbench) |

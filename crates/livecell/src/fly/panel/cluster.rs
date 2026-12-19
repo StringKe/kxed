@@ -4,6 +4,7 @@
 use super::access::record_decision_timeout;
 use super::{routes, IntoLabel, Label, Panel, Shared, Visibility};
 use crate::fly::dashboard::DashboardContract;
+use crate::fly::frontend::FrontendPage;
 use crate::fly::pages::PageContract;
 use crate::fly::{ResourceContract, ResourceRoutes};
 use crate::sdui::panel::{NavigationItem, SubNavigation, SubNavigationPosition};
@@ -159,6 +160,29 @@ impl Cluster {
         let path = path.as_ref().to_owned();
         self.actions
             .push(Box::new(move |panel| panel.fly_page_at(path, factory)));
+        self
+    }
+
+    /// 按 [`FrontendPage::route`] 在本 Cluster 下注册自定义前端页面。
+    pub fn frontend_page<P, F>(mut self, factory: F) -> Self
+    where
+        P: FrontendPage,
+        F: Fn() -> P + Send + Sync + 'static,
+    {
+        self.actions
+            .push(Box::new(move |panel| panel.frontend_page(factory)));
+        self
+    }
+
+    /// 在本 Cluster 下以显式相对路径注册 [`FrontendPage`]。
+    pub fn frontend_page_at<P, F>(mut self, path: impl AsRef<str>, factory: F) -> Self
+    where
+        P: FrontendPage,
+        F: Fn() -> P + Send + Sync + 'static,
+    {
+        let path = path.as_ref().to_string();
+        self.actions
+            .push(Box::new(move |panel| panel.frontend_page_at(path, factory)));
         self
     }
 

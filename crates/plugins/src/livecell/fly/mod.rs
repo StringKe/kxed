@@ -18,6 +18,7 @@ mod database_session;
 mod dev_login;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod export;
+mod frontend;
 pub(crate) mod http;
 mod lifecycle;
 mod panels;

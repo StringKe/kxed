@@ -93,3 +93,9 @@ role-operator = 运维人员
 
 welcome-title = 欢迎使用订单后台
 welcome-body = 本租户的订单在「订单」菜单下
+
+## 前端工作台页面
+
+workbench = 工作台
+workbench-description = 嵌在后台里的前端应用，用当前会话调用 procedure
+workbench-greeting = 已进入工作台

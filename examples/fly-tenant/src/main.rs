@@ -21,6 +21,7 @@ mod signup;
 mod tenants;
 #[cfg(test)]
 mod tests;
+mod workbench;
 
 use kxed::plugins::inspect::InspectPlugin;
 use kxed::plugins::livecell::fly::account::Tenancy;
@@ -95,6 +96,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                             )
                         },
                     )
+                    .frontend_page(|| workbench::Workbench)
                     .relation::<orders::Orders>(lines)
                     .group(
                         Label::new(|page| i18n::MESSAGES.text(page, "nav-access")),

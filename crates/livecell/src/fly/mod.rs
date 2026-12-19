@@ -3,6 +3,7 @@
 pub mod account;
 mod audit;
 pub mod dashboard;
+pub mod frontend;
 pub mod i18n;
 pub(crate) mod icons;
 pub mod ops;
@@ -30,6 +31,10 @@ pub use dashboard::{
     WIDGET_ROUND_TIMEOUT,
 };
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
+pub use frontend::{
+    FrontendAssets, FrontendCsp, FrontendCtx, FrontendFile, FrontendPage, FrontendRequest,
+    FrontendRoute,
+};
 pub use pages::{FlyPage, PageBody, PageContract, PageGrid, PageState};
 pub use panel::{
     collect_shells, AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel,

@@ -6,7 +6,7 @@
 | --- | --- |
 | 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [菜单角标](#菜单角标与提醒) · [仪表盘](#仪表盘) |
 | 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) · [切换应用](#侧栏多应用切换器) |
-| 定义业务页 | [资源](#resource-与页面) · [自定义页面](#自定义页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
+| 定义业务页 | [资源](#resource-与页面) · [自定义页面](#自定义页面) · [前端页面](#自定义前端页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
 | 读写数据 | [SeaORM](#可选-seaorm-数据服务) · [批量写入](#批量写入) · [关联数据](#关联-crud-页面) · [租户隔离](#租户权限与数据条件) |
 | 处理线上问题 | [队列与死信](#队列页与死信页) · [请求记录](#请求记录页) · [审计日志](#操作审计日志页) |
 | 调整界面 | [语言](#界面语言) · [页面规范](FLY-DESIGN.md) · [组件参考](SDUI.md) |
@@ -20,6 +20,7 @@
 | 方法 | 作用与关键约定 |
 | --- | --- |
 | `fly_page(factory)` / `fly_page_at(path, factory)` | 注册实现 [`PageContract`](#自定义页面) 的自定义页面（经 `FlyPage` 包装）。自动生成导航、权限可见性、骨架屏与页头动作，支持 `Panel::group`、`Cluster::fly_page` 与 `.clear_on_forbidden_event()` |
+| `frontend_page(factory)` / `frontend_page_at(path, factory)` | 注册实现 [`FrontendPage`](#自定义前端页面) 的前端工程页面：外壳与权限同 `fly_page`，正文用同源 iframe 加载应用提供的静态产物，并在 `{页面}/__frontend/` 下提供上下文与带 CSRF 的 Procedure 调用桥 |
 | `page(path, label, factory)` | 注册手写 `LiveComponent` 的自定义页面。`factory` 只做组件构造与共享句柄克隆，禁止执行 SQL 或一次性副作用 |
 | `authorized_page(path, label, factory, authorize)` | 按当前 `Viewer` 动态裁剪导航项（返回 `Ok(false)` 或超时隐藏）。隐藏导航不替代页面自身的 `mount` / 事件授权（如 `SettingsPage::allows` 直接打开仍返回 403） |
 | `hidden_page(path, factory)` | 注册不出现在导航栏中的内部页面 |
@@ -290,6 +291,119 @@ impl PageContract for MarketRules {
     }
 }
 ```
+
+## 自定义前端页面
+
+编辑器、可视化搭建这类页面由前端工程构建，`PageContract` 的服务端渲染写不出来。实现 `FrontendPage`，经 `Panel::frontend_page`、`Panel::frontend_page_at` 或 `Cluster::frontend_page`、`Cluster::frontend_page_at` 注册。前端产物由应用提供，kxed 在页面地址下带权限地出静态文件、上下文与 Procedure 调用桥。
+
+页面本身仍是 Fly 页面：侧栏导航、页头、未登录跳登录、403/503 结果页都和 `PageContract` 一致。正文是一个同源 iframe，指向 `{页面地址}/__frontend/`。选同源 iframe 的原因有三个：前端工程的路由、样式和依赖与后台外壳互不干扰；同源请求自动带上后台会话 Cookie，不必另发令牌；外壳的 `frame-ancestors 'none'` 不变，后台仍不能被外站嵌入。
+
+只需实现 `route`、`localized_label` 与 `assets`。
+
+| 方法 | 作用与默认行为 |
+| --- | --- |
+| `route()` / `localized_label(page)` / `icon()` / `description(page)` / `skeleton()` / `is_in_navigation()` | 与 `PageContract` 同义。路由可带参数，如 `"editor/{record}"`，不能含通配段 |
+| `allows(&self, viewer)` | 同时驱动侧栏可见性、页面 403/503，以及静态文件、上下文与调用桥的准入。默认 `Ok(true)` |
+| `assets(&self)` | `FrontendAssets::dir(path)` 每次请求从目录读取，`FrontendAssets::embedded([("index.html", bytes), ..])` 用编译期内嵌字节 |
+| `context(&self, request)` | 应用自定义的上下文，返回任意 JSON，放在上下文响应的 `data` 字段。`request` 带可信 `viewer`、页面路由参数、查询串与界面语言 |
+| `heading` / `document_title` / `subheading` | 页头主标题、文档标题与副标题，默认取 `localized_label` 与 `description` |
+| `csp(&self)` | 前端响应的 CSP，默认 `FrontendCsp::new()`。用 `frame_src([..])` 声明预览 iframe 可加载的来源 |
+
+<!-- 不编译：示意注册写法，完整可运行版本见 examples/fly-tenant/src/workbench/mod.rs -->
+```rust,ignore
+impl FrontendPage for Editor {
+    fn route() -> &'static str { "editor/{record}" }
+    fn localized_label(page: &impl PageLanguage) -> String { MESSAGES.text(page, "editor") }
+    fn assets(&self) -> FrontendAssets { FrontendAssets::dir("web/editor/dist") }
+
+    async fn context(&self, request: FrontendCtx<'_>) -> Result<Value, ResourceError> {
+        Ok(json!({ "record": request.params.get("record") }))
+    }
+
+    fn csp(&self) -> FrontendCsp {
+        FrontendCsp::new().frame_src(["'self'", "https://preview.example.com"])
+    }
+}
+
+Panel::new("admin", "/t/{tenant}", ready.accounts())
+    .tenant_parameter("tenant")
+    .frontend_page(|| Editor)
+    .register(&runtime)?;
+```
+
+### 前端可用的地址
+
+前端工程把构建的 `base` 设为相对路径（Vite 写 `base: "./"`），页面里用相对地址即可。下表以 `/t/acme/editor/42` 为页面地址。
+
+| 地址 | 作用 |
+| --- | --- |
+| `GET /t/acme/editor/42` | Fly 页面：外壳加 iframe，iframe 地址带上页面的查询串 |
+| `GET /t/acme/editor/42/__frontend/` 与 `/__frontend/{path}` | 静态文件。没有扩展名且找不到的路径返回 `index.html`，交给前端路由。`index.html` 不缓存，其余缓存 1 小时 |
+| `GET /t/acme/editor/42/__frontend/__context` | 页面上下文 JSON，`Cache-Control: no-store` |
+| `POST /t/acme/editor/42/__frontend/__rpc/{name}` | 用当前会话调用 Procedure，请求头必须带 `X-CSRF-Token` |
+
+每个地址都按当前 viewer 依次复核：AuthPlugin 的登录要求、路径租户与 `Viewer::tenant()` 一致、Cluster 门禁、`PanelAccess::allows` 对页面地址的裁决、`FrontendPage::allows`。未登录的整页导航 302 到登录页，`fetch` 请求得到 401。准入被拒得到 403 `fly_frontend_denied`，权限后端暂时故障得到 503 `fly_frontend_unavailable`。
+
+上下文字段如下。
+
+| 字段 | 内容 |
+| --- | --- |
+| `path` / `pattern` | 绑定后的页面地址与路由 pattern |
+| `params` / `query` | 页面路由参数（含租户参数）与 iframe 的查询串 |
+| `locale` | 与后台页面同一规则协商出的语言，如 `zh-CN` |
+| `viewer` | `authenticated`、`subject`、`tenant`、`guard` |
+| `csrf_token` | 当前会话的 CSRF 令牌，调用桥的 `X-CSRF-Token` 用它 |
+| `data` | `FrontendPage::context` 的返回值 |
+
+### 调用 Procedure
+
+调用桥的身份就是当前后台 viewer，与 Livecell 页面调用 Procedure 走同一条流水线：会话撤销后返回 403，`internal` 与不存在的名字都是 404，role、permission、`can` 与输入校验照常执行。请求体是 JSON，空请求体按 `{}` 处理。成功时响应体是 Procedure 的返回值。
+
+失败时响应体是与 `/_rpc` 同形的 `ErrorBody`：`error` 是机器码，`status` 是状态码，`message` 是可展示的文案，校验失败另带 `fields`。Procedure 自己的失败按 Livecell 组件错误给出 `error`，暂时故障带 `Retry-After`。`__frontend` 自身的错误码如下。
+
+| 状态与 `error` | 含义 |
+| --- | --- |
+| 403 `csrf_token_mismatch` | 调用桥缺少 `X-CSRF-Token`，或令牌与当前会话不符 |
+| 403 `fly_frontend_denied` | 路径租户不是登录者的租户，或 Cluster 门禁、`PanelAccess`、`FrontendPage::allows` 拒绝 |
+| 404 `fly_asset_not_found` | 静态文件不存在，且不属于回落到 `index.html` 的前端路由 |
+| 404 `fly_frontend_not_found` / 422 `fly_frontend_invalid` / 409 `fly_frontend_conflict`、`fly_frontend_unconfirmed` | `FrontendPage::context` 返回对应种类的 `ResourceError` |
+| 503 `fly_frontend_unavailable` | 权限后端或 `context` 暂时故障，或 runtime 尚未装好 Procedure 调用器 |
+| 400 `invalid_json` | 调用桥的请求体不是 JSON |
+
+```js
+const context = await fetch("__context").then((r) => r.json());
+const reply = await fetch("__rpc/orders.find", {
+  method: "POST",
+  headers: { "content-type": "application/json", "x-csrf-token": context.csrf_token },
+  body: JSON.stringify({ id: context.params.record }),
+});
+const body = await reply.json();
+if (!reply.ok) showError(body.message, body.fields);
+```
+
+### CSP 与预览 iframe
+
+| 响应 | `frame-ancestors` | 其余策略 |
+| --- | --- | --- |
+| Fly 页面外壳 | `'none'`，按 `livecell.content_security_policy` | 不变 |
+| `__frontend` 下的全部响应 | `'self'`，只有同源后台能嵌入 | 脚本、样式、连接只许同源，`frame-src` 取 `FrontendCsp` |
+
+- 预览在同源路径时保留默认的 `frame-src 'self'`。预览页的响应本身要允许被后台嵌入：同源路由带 `frame-ancestors 'self'`，或在 SecurityPlugin 的站点策略上用 `SitePolicy::with_frame_ancestors` 加上后台来源。
+- 预览在其他域名时写 `frame_src(["'self'", "https://preview.example.com"])`。只接受 `'self'`、`'none'` 与 `http(s)` 来源，`*`、`https://*` 和协议源在 `Panel::register` 时报错。
+- 前端与预览之间的 `postMessage` 由前端负责。收消息时先核对来源，发消息时写明目标来源，不用 `"*"`。
+
+```js
+const PREVIEW_ORIGIN = "https://preview.example.com";
+window.addEventListener("message", (event) => {
+  if (event.origin !== PREVIEW_ORIGIN || event.source !== previewFrame.contentWindow) return;
+  applyPreviewEvent(event.data);
+});
+previewFrame.contentWindow.postMessage({ type: "draft", body }, PREVIEW_ORIGIN);
+```
+
+预览页一侧同样只接受后台来源，即 `event.origin === window.location.origin` 或后台的完整来源。
+
+前端页面要挂在 `FlyAccountPlugin` 的 `with_panels` 或 `with_panels_ctx` 回调里注册，回调之外注册的 Panel 只有外壳，没有 `__frontend` 路由，启动时会记一条告警。可运行示例见 [fly-tenant 工作台](../../../examples/fly-tenant/src/workbench/mod.rs)。
 
 ## 账户与会话
 

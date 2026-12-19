@@ -45,14 +45,20 @@ pub(super) async fn run_panels_ctx(
     .await;
     #[cfg(not(feature = "livecell-fly-seaorm"))]
     let outcome = {
-        let (result, shells) = kxed_livecell::fly::collect_shells(|| {
-            register(accounts, app_ctx)
-                .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        let ((result, shells), frontend) = kxed_livecell::fly::frontend::collect(|| {
+            kxed_livecell::fly::collect_shells(|| {
+                register(accounts, app_ctx)
+                    .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+            })
         });
         if result.is_ok() {
             shell_accounts.register_panel_shells(shells);
         }
-        result
+        let mounted = match &result {
+            Ok(()) if !frontend.is_empty() => mount_frontend(plugin, context, frontend),
+            _ => Ok(()),
+        };
+        result.and(mounted)
     };
     if outcome.is_err() {
         let _ = plugin.accounts.uninstall();
@@ -63,4 +69,25 @@ pub(super) async fn run_panels_ctx(
         }
     }
     outcome
+}
+
+#[cfg(not(feature = "livecell-fly-seaorm"))]
+fn mount_frontend(
+    plugin: &mut FlyAccountPlugin,
+    context: &PluginRun,
+    routes: Vec<kxed_livecell::fly::frontend::FrontendRoute>,
+) -> PluginResult {
+    let runtime = context
+        .app_state()
+        .get::<kxed_livecell::LivecellRuntime>()
+        .ok_or("Fly frontend pages need LivecellPlugin registered before FlyAccountPlugin")?;
+    let csp = crate::livecell::hardening::csp_layer(
+        &*context.config::<crate::livecell::LivecellConfig>()?,
+    )?;
+    let router = super::frontend::mount(axum::Router::new(), routes, runtime).layer(csp);
+    *plugin
+        .transfers
+        .lock()
+        .map_err(|_| "the Fly route slot is poisoned")? = Some(router);
+    Ok(())
 }

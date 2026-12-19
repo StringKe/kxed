@@ -40,6 +40,20 @@ impl Panel {
                 return Err(MountError::DuplicatePath(entry.path.clone()));
             }
         }
+        for pending in &self.frontend {
+            if let Some(problem) = &pending.invalid {
+                return Err(MountError::ProcedureMismatch(format!(
+                    "frontend page {}: {problem}",
+                    pending.pattern
+                )));
+            }
+            pending.csp.validate().map_err(|problem| {
+                MountError::ProcedureMismatch(format!(
+                    "frontend page {}: {problem}",
+                    pending.pattern
+                ))
+            })?;
+        }
         Ok(())
     }
 
@@ -53,6 +67,7 @@ impl Panel {
         self.procedures.register(&self.shared.id, runtime)?;
         self.shared.deadlines =
             Deadlines::within(runtime.config().command_timeout, self.navigation_timeout);
+        let pending_frontend = std::mem::take(&mut self.frontend);
         let shared = Arc::new(self.shared);
         for entry in &shared.entries {
             let factory = entry.factory.clone();
@@ -75,6 +90,7 @@ impl Panel {
             })?;
         }
         resource::offer_transfers(&shared, self.transfers, runtime);
+        super::frontend::offer_routes(&shared, pending_frontend);
         super::frame::offer_shell(&shared, runtime);
         Ok(())
     }
