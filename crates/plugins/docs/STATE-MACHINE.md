@@ -136,6 +136,89 @@ let outcome = pending.run_hooks().await?;
 
 `on_after_transition` 在状态落库后执行。若返回 `HookFailed`，先查状态和历史，再补偿失败的回调。已提交的流转不会自动撤销。需要跨进程重试的通知可在同一业务事务内[登记通知](NOTIFY.md#快速接入)。提交和回滚示例见 [SQL 事务测试](../src/state_machine/tests/sql_tx.rs)。
 
+## 多步骤流程
+
+发布、迁移这类由多步外部操作组成的任务，用绑定在同一状态机上的 `Flow`：运行与每一步的状态、输入输出摘要、错误和时间都存在状态机实例数据里，沿用上面的存储适配器、乐观锁与审计历史。可运行示例见[发布流程示例](../../../crates/kxed/examples/release-flow/main.rs)，从仓库根目录运行 `cargo run --locked -p kxed --features state-machine-sql,seaorm-sqlite --example release-flow`。
+
+<!-- 不编译：应用侧已取得状态机句柄，业务动作由应用提供 -->
+```rust,ignore
+use kxed::plugins::state_machine::{
+    FlowDefinition, FlowError, StepCtx, StepDone, StepEffect, StepFailure, StepStatus,
+};
+
+fn release_flow() -> Result<FlowDefinition, FlowError> {
+    FlowDefinition::builder("release")
+        .step("snapshot", StepEffect::ReadOnly, |ctx: StepCtx| {
+            Box::pin(async move {
+                let commit = ctx.input["commit"].clone();
+                Ok(StepDone::new(json!({ "sha": commit })).with_input(json!({ "commit": commit })))
+            })
+        })
+        .step("upload", StepEffect::ExternalWrite, |ctx| {
+            Box::pin(async move {
+                let key = ctx.idempotency_key();
+                upload_artifact(&key, &ctx.output("snapshot").unwrap()).await?;
+                Ok(StepDone::new(json!({ "key": key })))
+            })
+        })
+        .fan_out(
+            "deploy",
+            |_| Box::pin(async move { Ok(list_targets().await?) }),
+            |children| {
+                children
+                    .step("assemble", StepEffect::Idempotent, |ctx| {
+                        Box::pin(async move { assemble(&ctx).await.map(StepDone::new) })
+                    })
+                    .step("switch", StepEffect::ExternalWrite, |ctx| {
+                        Box::pin(async move { switch_traffic(&ctx).await.map(StepDone::new) })
+                    })
+            },
+        )
+        .build()
+}
+
+async fn start(ctx: &AppCtx) -> Result<(), AppErr> {
+    let flow = ctx.state_machine()?.flow(release_flow()?)?;
+    flow.create("rel-42", json!({ "commit": "3f9c2a1" })).await?;
+    match flow.run("rel-42").await {
+        Ok(snapshot) => tracing::info!(status = ?snapshot.status, "release finished"),
+        Err(FlowError::Busy { .. }) => tracing::warn!("另一个执行者正在运行这次发布"),
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+async fn approve(ctx: &AppCtx) -> Result<(), AppErr> {
+    let flow = ctx.state_machine()?.flow(release_flow()?)?;
+    flow.resume("rel-42", "alice").await?;
+    Ok(())
+}
+```
+
+### 规则与状态
+
+| 场景 | 行为 |
+| --- | --- |
+| 步骤记录 | 每条 `StepRecord` 保存 `status`（`pending`/`running`/`succeeded`/`failed`）、`effect`、`attempts`、`input`、`output`、`error`、`started_at_unix_ms` 与 `finished_at_unix_ms`，与运行状态同一次 CAS 落库 |
+| 可自动重试的步骤 | `StepEffect::ReadOnly` 和 `StepEffect::Idempotent` 在同一轮内自动重试，默认最多 3 次，用 `.max_attempts(n)` 调整，间隔由 `.retry_delay(..)` 设置 |
+| 写外部资源的步骤 | `StepEffect::ExternalWrite` 失败后立即停住，不自动重试；`run` 再次调用返回 `NeedsResume` |
+| 人工续跑 | `resume(run_id, actor)` 只能用于 `Failed`，把失败步骤改回待做并清零本轮重试额度，从该步骤继续；已成功的步骤不重做，`actor` 写入审计历史 |
+| 取消 | `cancel(run_id, actor)` 在无人执行或租约已过期时立即生效；执行中则记录 `cancel_requested`，当前步骤结束后停下，不打断在途外部写入 |
+| 单执行者 | `run` 通过状态机 CAS 抢占租约；同一时刻其他实例拿到 `Busy`。租约默认 30 秒，执行中每三分之一租期续租一次，可用 `.lease(..)` 调整 |
+| 执行者丢失 | 租约过期后新的 `run` 接管：停在执行中的读或幂等步骤回待做并重试；停在写外部资源步骤则标为失败（`error` 说明结果未知），等待人工确认 |
+| 按目标展开 | `fan_out(name, discover, children)`：`discover` 只读地返回目标列表并落库，每个目标按顺序展开子步骤记录，ID 为 `<扇出步骤>/<目标>/<子步骤>`，状态互相独立；失败后续跑只从失败的子步骤继续 |
+| 幂等键 | `StepCtx::idempotency_key()` 返回 `{run_id}/{step_id}`，同一运行同一步骤的所有尝试和续跑保持不变，供外部系统去重 |
+
+存储后端沿用状态机：`memory` 进程重启丢失记录，`database`（`state-machine-sql`，SQLite/PostgreSQL/MySQL/TiDB）与 `redis`（`state-machine-redis`，`valkey` 为别名）可跨重启、跨实例查询与续跑。`Flow` 没有单独的配置段或独立后端。
+
+`FlowError` 映射到 `AppErr`：`flow_not_found` 404，`flow_busy`、`flow_needs_resume`、`flow_invalid_state`、`flow_lease_lost` 409，`flow_actor_required` 422。`create` 对同一 `run_id` 幂等，返回已有记录。
+
+### 在 Fly 后台展示与触发续跑
+
+`flow.status(run_id)` 返回 `FlowSnapshot`，可直接投影为后台的资源列表或详情字段：运行状态、`current_step()`、每条 `StepRecord` 的状态与错误、`cancel_requested`、`lease_owner`。按[Fly 自定义页面](../../livecell/docs/FLY.md#pagecontract-与运行时壳层)注册只读页，用 `FlyTable` 列出步骤。
+
+「续跑」「取消」挂成页面动作：在 `PageContract::actions()` 声明 `ResourceAction::page("resume")` 并加 `.popconfirm("确认从失败步骤续跑？")`，在 `authorize_action` 里只放行状态为 `Failed`（或 `Running` 且租约已过期）的运行，在 `run_action` 里取当前操作人作为 `actor`。续跑会执行到结束，可能超过页面请求时限，按[页面动作调用 kxed 能力](../../livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)在 `call` 里提交后台任务，由任务调用 `flow.resume(run_id, actor)`，页面刷新时重新读取 `flow.status`。任务与页面实例都要绑定同一个共享状态机后端；`memory` 后端无法在多实例后台间共享运行状态。
+
 ## 配置
 
 | 键 | 默认 | 含义 |

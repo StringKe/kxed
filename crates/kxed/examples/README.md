@@ -1,11 +1,12 @@
 # 主包服务端渲染示例
 
-这两个示例在同一 Rust 服务里渲染首屏，再由浏览器接管交互。先按各自说明构建前端产物，再从仓库根目录运行 Cargo 命令。示例名和所需特性由[主包清单](../Cargo.toml)声明。
+前两个示例在同一 Rust 服务里渲染首屏，再由浏览器接管交互。先按各自说明构建前端产物，再从仓库根目录运行 Cargo 命令。示例名和所需特性由[主包清单](../Cargo.toml)声明。
 
 | 想验证的行为 | 构建与运行 | Cargo 特性 | 观察结果 |
 | --- | --- | --- | --- |
 | WebAssembly 加载前后保留用户输入，加载失败仍可阅读 | [nsh 手记](nsh-ssr/README.md) | `nsh-ssr` | 打开 `/notes/42`，输入文字并选中一段，接管后核对内容、焦点和选区 |
 | SolidJS 页面水合、服务端数据、离线访问和子应用权限 | [SolidJS 与 PWA](web-ssr-solid/README.md) | `web-ssr` | 在首页保存笔记并切换主题，刷新后核对笔记总数和首屏主题 |
+| 发布流程逐步落库、外部写失败停住与续跑 | [发布流程](release-flow/main.rs) | `state-machine-sql`、`seaorm-sqlite` | `cargo run --locked -p kxed --features state-machine-sql,seaorm-sqlite --example release-flow` 输出停在失败步骤、续跑只重做失败步骤与第二执行者 `Busy` |
 
 两个服务默认都监听 `127.0.0.1:8080`。并行验证时让手记使用默认地址，按 SolidJS 示例将另一个服务放在专用端口。后者的 Service Worker 激活时会清理同源旧缓存，避免和其他开发站点共用来源。
 

@@ -68,7 +68,7 @@
 
 | 任务 | 主包特性 | 使用条件和参考 |
 | --- | --- | --- |
-| 限制状态流转、保存当前状态 | `state-machine`、`state-machine-sql`、`state-machine-redis` | [状态机](../../crates/plugins/docs/STATE-MACHINE.md) 用事件驱动转移。重复提交先核对业务幂等键 |
+| 限制状态流转、保存当前状态，逐步执行多步流程 | `state-machine`、`state-machine-sql`、`state-machine-redis` | [状态机](../../crates/plugins/docs/STATE-MACHINE.md) 用事件驱动转移，重复提交先核对业务幂等键；多步骤流程用 `Flow` 逐步骤落库、外部写失败停住并人工续跑 |
 | 记账或复制状态 | `ledger`、`ledger-sql`、`consensus` | [账本](../../crates/ledger/docs/LEDGER.md) 记录借贷，[共识](../../crates/plugins/docs/CONSENSUS.md) 复制业务状态。两者可分别使用 |
 | 把待发消息和业务变更一同保存 | `outbox`、`outbox-sql` | [Outbox](../../crates/plugins/docs/OUTBOX.md) 负责投递和重试。用同一个数据库事务写入才有原子性 |
 | 订阅可追溯的业务变化 | `domain-events`、`domain-events-sql`、`domain-events-mesh` | [领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md) 支持历史查询和跨应用传递。按业务需要选择存储及接收端 |

@@ -261,6 +261,11 @@ path = "examples/nsh-ssr/main.rs"
 required-features = ["nsh-ssr"]
 
 [[example]]
+name = "release-flow"
+path = "examples/release-flow/main.rs"
+required-features = ["state-machine-sql", "seaorm-sqlite"]
+
+[[example]]
 name = "web-ssr-solid"
 path = "examples/web-ssr-solid/main.rs"
 required-features = ["web-ssr"]

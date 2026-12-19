@@ -269,6 +269,12 @@
   - **FCM**：目标抽象为 `FcmTarget::{Token, Topic, Condition}`（保持既有 `{"token": "..."}` JSON 扁平反序列化兼容），`FcmMessage` 新增 `to_topic`/`to_condition`/`with_target`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`。
   - **同步发送与动态凭据**：`WebPushChannel` 与 `FcmChannel` 公开 `send(&ctx, message)` 同步单发原语，并新增 `WebPushCredentialResolver` / `FcmCredentialResolver` 与按 key 缓存且支持密钥热轮换的凭据/OAuth2 令牌池（缺省沿用静态默认凭据）。
 
+- **业务状态机的多步骤流程（`kxed-plugins`、`kxed`：`state-machine`）**。在现有状态机存储与 CAS 上新增 `Flow`，用于发布、迁移等分步骤任务。
+  - `FlowDefinition::builder` 声明有序步骤与 `StepEffect`（`ReadOnly`、`Idempotent`、`ExternalWrite`），`fan_out` 按发现的目标展开独立子步骤；`StateMachineHandle::flow` 绑定任意存储适配器。
+  - `Flow::run` 以租约保证同一运行只有一个执行者，冲突返回 `FlowError::Busy`；只读与幂等步骤在本轮额度内自动重试，`ExternalWrite` 失败停在该步骤等待人工 `resume`，前面成功的步骤不重做；`cancel` 可立即取消或请求在当前步骤结束后停止。
+  - 步骤状态、输入输出摘要、错误和时间随运行一起落库，重启后可查可续；执行者租约过期后新执行者接管，停在写操作的步骤标为结果未知等待确认。`FlowError` 映射到 `AppErr`（`flow_*`）。
+  - 手册见[状态机](crates/plugins/docs/STATE-MACHINE.md#多步骤流程)，可运行示例见 [release-flow](crates/kxed/examples/release-flow/main.rs)。
+
 #### 站点、渲染与离线访问
 
 - **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。

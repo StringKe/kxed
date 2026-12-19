@@ -1,4 +1,5 @@
 pub mod core;
+pub mod flow;
 pub mod runtime;
 pub mod store;
 
@@ -19,6 +20,10 @@ pub use core::{
 };
 pub use ctx::AppCtxStateMachine;
 pub use error::StateMachineError;
+pub use flow::{
+    ChildSteps, Flow, FlowBuilder, FlowData, FlowDefinition, FlowError, FlowSnapshot, Lease,
+    RunStatus, StepCtx, StepDone, StepEffect, StepFailure, StepRecord, StepStatus,
+};
 pub use plugin::{StateMachineCapability, StateMachinePlugin};
 #[cfg(any(
     feature = "state-machine-sql",

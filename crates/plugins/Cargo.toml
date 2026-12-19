@@ -766,6 +766,8 @@ state-machine = [
     "dep:thiserror",
     "dep:tokio",
     "dep:tracing",
+    "dep:uuid",
+    "uuid/v4",
 ]
 state-machine-redis = ["state-machine", "redis"]
 state-machine-sql = ["state-machine", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
