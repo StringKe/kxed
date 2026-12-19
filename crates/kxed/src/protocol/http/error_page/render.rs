@@ -205,7 +205,7 @@ fn escape_html(input: &str) -> std::borrow::Cow<'_, str> {
 const STYLE: &str = "\
 :root{color-scheme:light dark}\
 *{box-sizing:border-box}\
-body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;\
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;align-content:center;\
 padding:1.5rem;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\
 background:#f8f9fa;color:#212529}\
 .kxed-err{width:min(28rem,100%);padding:2rem 1.75rem;border-radius:0.75rem;\

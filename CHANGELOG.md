@@ -1123,6 +1123,10 @@
 
 ### 修复
 
+#### HTTP 协议层
+
+- **兜底错误页的卡片在浏览器扩展往 body 插节点后跳到视口上部（`kxed`：`protocol::http`）**。400 到 5xx 与维护页的 body 网格改为按内容高度排行再整体居中，插进来的空节点不再分走剩余高度；没有扩展时版式不变。
+
 #### 展示组件
 
 - **`Image` 设置 `dimensions` 与 `ImageFit::Contain` 时被原图固有尺寸撑破轨道并裁切（`kxed-livecell`：`sdui`）**。
