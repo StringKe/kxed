@@ -1169,6 +1169,8 @@
 
 ### 修复
 
+- **汇总引擎在 TiDB 上改用事务内读取 TSO 并修正物理时钟解码（`kxed-plugins`、`kxed`：`rollups`）**。`SnapshotBackend::physical_now` 原先在 autocommit 连接上执行 `SELECT (@@tidb_current_ts >> 18) AS ts_ms`，TiDB 事务外返回 `0` 且无符号位运算结果导致 `i64` 解码返回 `RollupError::Storage`。现改为在普通事务内执行 `SELECT CAST((@@tidb_current_ts >> 18) AS SIGNED) AS ts_ms` 并显式提交或回滚释放连接，同时拒绝 0、负值或溢出时间戳，防止错误时钟推进或回退汇总窗口。
+
 - **汇总引擎读取打标补上回看窗口（`kxed-plugins`、`kxed`：`rollups`）**。引擎原先按 `[上次水位线, 本次水位线)` 读取待重算标记，业务事务在水位线之前打标、在该刻度快照之后才提交时，下一刻度读不到这条标记，汇总最长滞后再等每晚重扫。新增 `rollups.mark_lookback`（默认 `2m`，范围 `0s..=1h`），读取下界改为 `上次水位线 - mark_lookback`；回看窗口内重复读到的切片会再重算一次，结果不变。见 [增量预聚合](crates/plugins/docs/ROLLUPS.md#只靠打标的来源)。
 
 - **Fly SSO 只作用在后台主机（`kxed-plugins`：`livecell-fly`、`auth`）**。`LivecellPlugin::with_hosts` 限定后台主机后，SSO 的 CSP `form-action` 追加、`/account/*` 路由、登录跳转与账户 Cookie 原先会出现在所有主机上，C 端站点的 CSP 带上总台域名，`/account/login` 303 到总台。现在只在后台主机生效：其他主机保留应用自己的 CSP，`/account/login` 交给应用路由或返回 404，未登录导航返回 401。

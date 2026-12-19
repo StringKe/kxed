@@ -9,7 +9,7 @@ pub use session::{
 };
 
 use crate::rollups::clock::{
-    format_sql_timestamp, micros_to_datetime, RollupClock, SharedRollupClock, SystemRollupClock,
+    format_sql_timestamp, RollupClock, SharedRollupClock, SystemRollupClock,
 };
 use crate::rollups::error::RollupError;
 use crate::seaorm::SqlDialect;
@@ -61,7 +61,7 @@ impl SnapshotBackend {
             .map_err(|error| RollupError::database("detect rollup dialect", &error))
     }
 
-    /// 读取数据库物理时钟（TiDB 走 `@@tidb_current_ts >> 18`，Postgres 走 `CURRENT_TIMESTAMP`，MySQL 走 `UNIX_TIMESTAMP(NOW(6))`，SQLite 走本机 UTC 时钟）。
+    /// 读取数据库物理时钟（TiDB 在事务内走 `CAST((@@tidb_current_ts >> 18) AS SIGNED)`，Postgres 走 `CURRENT_TIMESTAMP`，MySQL 走 `UNIX_TIMESTAMP(NOW(6))`，SQLite 走本机 UTC 时钟）。
     pub async fn physical_now(
         &self,
         db: &DatabaseConnection,
@@ -72,20 +72,7 @@ impl SnapshotBackend {
         }
         match dialect {
             SqlDialect::Sqlite => Ok(self.clock.now()),
-            SqlDialect::TiDb => {
-                let stmt = Statement::from_string(DbBackend::MySql, tidb_physical_clock_sql());
-                let row = db
-                    .query_one_raw(stmt)
-                    .await
-                    .map_err(|error| RollupError::database("query tidb physical clock", &error))?
-                    .ok_or_else(|| {
-                        RollupError::Storage("tidb clock query returned no row".to_owned())
-                    })?;
-                let ts_ms: i64 = row
-                    .try_get("", "ts_ms")
-                    .map_err(|error| RollupError::database("decode tidb clock", &error))?;
-                Ok(micros_to_datetime(ts_ms.saturating_mul(1_000)))
-            }
+            SqlDialect::TiDb => query_tidb_physical_now(db).await,
             SqlDialect::Postgres => {
                 let stmt =
                     Statement::from_string(DbBackend::Postgres, postgres_physical_clock_sql());
@@ -99,7 +86,7 @@ impl SnapshotBackend {
                 let ts_us: i64 = row
                     .try_get("", "ts_us")
                     .map_err(|error| RollupError::database("decode postgres clock", &error))?;
-                Ok(micros_to_datetime(ts_us))
+                decode_physical_clock_micros("postgres", ts_us)
             }
             SqlDialect::MySql => {
                 let stmt = Statement::from_string(DbBackend::MySql, mysql_physical_clock_sql());
@@ -113,7 +100,7 @@ impl SnapshotBackend {
                 let ts_us: i64 = row
                     .try_get("", "ts_us")
                     .map_err(|error| RollupError::database("decode mysql clock", &error))?;
-                Ok(micros_to_datetime(ts_us))
+                decode_physical_clock_micros("mysql", ts_us)
             }
         }
     }
@@ -172,9 +159,95 @@ pub fn tidb_session_snapshot_sql(moment: DateTimeUtc) -> String {
     )
 }
 
-/// TiDB 物理时钟查询（TSO 右移 18 位取毫秒）。
+/// TiDB 物理时钟查询（须在事务内执行；TSO 右移 18 位取毫秒并转为有符号整数，避免驱动按无符号列解码 `i64` 失败）。
 pub const fn tidb_physical_clock_sql() -> &'static str {
-    "SELECT (@@tidb_current_ts >> 18) AS ts_ms"
+    "SELECT CAST((@@tidb_current_ts >> 18) AS SIGNED) AS ts_ms"
+}
+
+/// 在普通事务内读取 TiDB TSO 物理时钟，并在任意退出路径显式结束事务以保持连接池 autocommit 状态干净。
+async fn query_tidb_physical_now(db: &DatabaseConnection) -> Result<DateTimeUtc, RollupError> {
+    let txn = db
+        .begin()
+        .await
+        .map_err(|error| RollupError::database("begin tidb physical clock tx", &error))?;
+    let stmt = Statement::from_string(DbBackend::MySql, tidb_physical_clock_sql());
+    let row = match txn.query_one_raw(stmt).await {
+        Ok(Some(row)) => row,
+        Ok(None) => {
+            let _ = txn.rollback().await;
+            return Err(RollupError::Storage(
+                "tidb clock query returned no row".to_owned(),
+            ));
+        }
+        Err(error) => {
+            let _ = txn.rollback().await;
+            return Err(RollupError::database("query tidb physical clock", &error));
+        }
+    };
+    let ts_ms = match decode_tidb_ts_ms_column(&row) {
+        Ok(ts_ms) => ts_ms,
+        Err(error) => {
+            let _ = txn.rollback().await;
+            return Err(error);
+        }
+    };
+    let moment = match decode_tidb_clock_ms(ts_ms) {
+        Ok(moment) => moment,
+        Err(error) => {
+            let _ = txn.rollback().await;
+            return Err(error);
+        }
+    };
+    txn.commit()
+        .await
+        .map_err(|error| RollupError::database("commit tidb physical clock tx", &error))?;
+    Ok(moment)
+}
+
+fn decode_tidb_ts_ms_column(row: &sea_orm::QueryResult) -> Result<i64, RollupError> {
+    match row.try_get::<i64>("", "ts_ms") {
+        Ok(ts_ms) => Ok(ts_ms),
+        Err(signed_err) => match row.try_get::<u64>("", "ts_ms") {
+            Ok(ts_ms) => i64::try_from(ts_ms).map_err(|_| {
+                RollupError::Storage(format!(
+                    "tidb physical clock unsigned timestamp overflow: {ts_ms}"
+                ))
+            }),
+            Err(_) => Err(RollupError::database("decode tidb clock", &signed_err)),
+        },
+    }
+}
+
+pub(super) fn decode_tidb_clock_ms(ts_ms: i64) -> Result<DateTimeUtc, RollupError> {
+    if ts_ms <= 0 {
+        return Err(RollupError::Storage(format!(
+            "tidb physical clock returned non-positive timestamp: {ts_ms}"
+        )));
+    }
+    let ts_us = ts_ms.checked_mul(1_000).ok_or_else(|| {
+        RollupError::Storage(format!(
+            "tidb physical clock timestamp overflowed microseconds: {ts_ms}"
+        ))
+    })?;
+    decode_physical_clock_micros("tidb", ts_us)
+}
+
+pub(super) fn decode_physical_clock_micros(
+    dialect: &'static str,
+    ts_us: i64,
+) -> Result<DateTimeUtc, RollupError> {
+    if ts_us <= 0 {
+        return Err(RollupError::Storage(format!(
+            "{dialect} physical clock returned non-positive timestamp: {ts_us}"
+        )));
+    }
+    let ts_ns = i128::from(ts_us) * 1_000;
+    let dt = time::OffsetDateTime::from_unix_timestamp_nanos(ts_ns).map_err(|_| {
+        RollupError::Storage(format!(
+            "{dialect} physical clock timestamp out of range: {ts_us}"
+        ))
+    })?;
+    Ok(DateTimeUtc(dt))
 }
 
 /// PostgreSQL UTC 微秒时钟查询。
