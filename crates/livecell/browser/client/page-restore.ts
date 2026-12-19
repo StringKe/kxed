@@ -236,6 +236,48 @@ export function restoreFieldFocus(root: HTMLElement | null, captured: ReturnType
   if (captured.selection) target.setSelectionRange(captured.selection.start, captured.selection.end)
 }
 
+// 列设置与筛选面板的开合只在浏览器（见 patch-guards 的 isClientOpenState），morph 保得住，整根换页保不住：
+// Fly 列表勾选列后把列集合写进地址会换页。按面板绑定的字段路径认回展开的面板，焦点在面板里时送回同一个勾选框。
+const CLIENT_PANELS = 'details.kxed-table-column-toggle, details.kxed-table-filter-panel'
+const REOPENED = 'data-kxed-reopened'
+
+export interface CapturedPanels {
+  fields: string[]
+  focus: { field: string; model: string | null; value: string } | null
+}
+
+export function captureOpenPanels(root: HTMLElement | null): CapturedPanels | null {
+  if (!root) return null
+  const fields: string[] = []
+  let focus: CapturedPanels['focus'] = null
+  const active = document.activeElement as HTMLInputElement | null
+  for (const details of root.querySelectorAll<HTMLDetailsElement>(`:is(${CLIENT_PANELS})[open]`)) {
+    const field = details.querySelector(':scope > [data-livecell-field]')?.getAttribute('data-livecell-field')
+    if (!field) continue
+    fields.push(field)
+    if (active && details.contains(active)) focus = { field, model: active.getAttribute('data-livecell-model'), value: active.value ?? '' }
+  }
+  return fields.length ? { fields, focus } : null
+}
+
+export function restoreOpenPanels(root: HTMLElement | null, captured: CapturedPanels | null): void {
+  if (!root || !captured) return
+  for (const field of captured.fields) {
+    const body = root.querySelector<HTMLElement>('[data-livecell-field="' + escapeSelector(field) + '"]')
+    const details = body?.parentElement
+    if (!(details instanceof HTMLDetailsElement) || !details.matches(CLIENT_PANELS)) continue
+    // 面板本来就开着：跳过展开动画，动画期间内容不可聚焦。
+    details.setAttribute(REOPENED, '')
+    details.open = true
+    requestAnimationFrame(() => details.removeAttribute(REOPENED))
+    // 换页时旧根可能还留着焦点：只要焦点不在新根里就送回同一个控件。
+    if (captured.focus?.field !== field || root.contains(document.activeElement)) continue
+    const { model, value } = captured.focus
+    const control = model ? body!.querySelector<HTMLElement>('[data-livecell-model="' + escapeSelector(model) + '"][value="' + escapeSelector(value) + '"]') : null
+    ;(control ?? details.querySelector<HTMLElement>(':scope > summary'))?.focus({ preventScroll: true })
+  }
+}
+
 function selectionApplies(element: HTMLElement): boolean {
   if (element instanceof HTMLTextAreaElement) return true
   return element instanceof HTMLInputElement && SELECTABLE_INPUT_TYPES.has(element.type)

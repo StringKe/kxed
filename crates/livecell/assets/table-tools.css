@@ -37,6 +37,12 @@
   }
 }
 
+/* 换页后 runtime 把原本开着的面板重新展开（client/page-restore），不再播一遍展开动画；动画期间内容不可聚焦，焦点也送不回去。 */
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[data-kxed-reopened]::details-content,
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[data-kxed-reopened] > div {
+  transition: none;
+}
+
 /* 列设置与筛选面板均采用浮层定位，展开时不顶开工具栏与下方表格。 */
 .kxed-table-column-toggle > div,
 .kxed-table-filter-panel > div {

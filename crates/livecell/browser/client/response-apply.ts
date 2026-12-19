@@ -8,7 +8,7 @@ import { CommandPump } from './command-pump'
 import { beginSelectionRender, clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
 import { KxedCommandError, LivecellRemountError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
-import { captureFieldFocus, restoreFieldFocus } from './page-restore'
+import { captureFieldFocus, captureOpenPanels, restoreFieldFocus, restoreOpenPanels } from './page-restore'
 import { BUSY, PAGE_GONE, REVISION_CONFLICT, TOPIC_LAGGED, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
@@ -190,6 +190,7 @@ export class ResponseApply {
     const effects = this.selectEffects(response, command, latePush)
     if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     const fieldFocus = previousPage !== this.state.page ? captureFieldFocus(element) : null
+    const openPanels = previousPage !== this.state.page ? captureOpenPanels(element) : null
     const snapshots = command && !command.superseded && !response.error && !hasValidation ? takeCommandDirtySnapshots(command) : undefined
     const finishSelectionRender = beginSelectionRender(snapshots)
     try {
@@ -208,6 +209,7 @@ export class ResponseApply {
       element = this.state.root()
       if (!element) throw new Error('Missing Livecell page root after morph')
       restoreFieldFocus(element, fieldFocus)
+      restoreOpenPanels(element, openPanels)
       this.state.readPushConfig()
       if (command?.kind !== 'remount') this.pump.syncPushTransport(previousPage, command?.transport)
       // 页内导航（排序、翻页）的 loading 是触发链接而不是页面根，只刷新所在区块，不重播整页入场。

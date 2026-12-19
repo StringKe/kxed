@@ -101,4 +101,35 @@ describe('fly-tenant list toolbar with a bar filter', () => {
       await close()
     }
   })
+
+  // Fly 列表把列集合写进地址会换页：勾一列、全选、重置之后列设置都还展开，焦点留在刚点的勾选框上。
+  test('column settings stay open while columns are toggled, selected all and reset', async () => {
+    const { page, close } = await ordersAt(1440)
+    try {
+      const panel = page.locator('details.kxed-table-column-toggle')
+      await panel.locator('summary').click()
+      const shown = (count) => page.waitForFunction((value) => document.querySelector('.kxed-table-column-head strong')?.textContent === value, String(count))
+      const isOpen = () => page.evaluate(() => document.querySelector('details.kxed-table-column-toggle')?.open === true)
+      await panel.locator('.kxed-table-column-head').waitFor()
+      const [initial, total] = (await panel.locator('.kxed-table-column-count').textContent()).match(/\d+/g).map(Number)
+      const box = panel.locator('.kxed-table-column-setting input[type="checkbox"]:checked').nth(1)
+      const value = await box.getAttribute('value')
+      await box.click()
+      await shown(initial - 1)
+      assert.equal(await isOpen(), true, 'toggling one column keeps the panel open')
+      await page.waitForFunction((clicked) => document.activeElement?.getAttribute('value') === clicked, value)
+      await panel.getByRole('button', { name: 'Select all' }).click()
+      await shown(total)
+      assert.equal(await isOpen(), true, 'select all keeps the panel open')
+      await panel.locator(`.kxed-table-column-setting input[value="${value}"]`).click()
+      await shown(total - 1)
+      await panel.getByRole('button', { name: 'Reset' }).click()
+      await shown(initial)
+      assert.equal(await isOpen(), true, 'reset keeps the panel open')
+      await page.keyboard.press('Escape')
+      assert.equal(await isOpen(), false, 'Escape still closes it')
+    } finally {
+      await close()
+    }
+  })
 })
