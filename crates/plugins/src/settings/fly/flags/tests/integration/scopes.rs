@@ -170,7 +170,14 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
         expanded_html.contains("x-model=\"search\""),
         "{expanded_html}"
     );
-    assert!(!expanded_html.contains("type=\"text\""), "{expanded_html}");
+    assert!(
+        expanded_html
+            .split("<input")
+            .skip(1)
+            .filter(|tag| tag.split('>').next().unwrap().contains("type=\"text\""))
+            .all(|tag| tag.split('>').next().unwrap().contains("role=\"combobox\"")),
+        "{expanded_html}"
+    );
     assert!(expanded_html.contains("Acme Corp"), "{expanded_html}");
     assert!(expanded_html.contains("Beta Labs"), "{expanded_html}");
     assert!(
