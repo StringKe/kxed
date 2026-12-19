@@ -91,6 +91,15 @@ impl LivecellPlugin {
         self
     }
 
+    pub(crate) fn admin_hosts(&self) -> Result<super::http::AdminHosts, String> {
+        let hosts = self
+            .hosts
+            .iter()
+            .map(|host| super::http::normalize_host(host))
+            .collect::<Result<_, _>>()?;
+        Ok(super::http::AdminHosts::new(hosts))
+    }
+
     pub fn with_layout(mut self, layout: Layout) -> Self {
         self.layout = layout.with_endpoint(self.endpoint.clone());
         self

@@ -1161,6 +1161,7 @@
 
 ### 修复
 
+- **Fly SSO 只作用在后台主机（`kxed-plugins`：`livecell-fly`、`auth`）**。`LivecellPlugin::with_hosts` 限定后台主机后，SSO 的 CSP `form-action` 追加、`/account/*` 路由、登录跳转与账户 Cookie 原先会出现在所有主机上，C 端站点的 CSP 带上总台域名，`/account/login` 303 到总台。现在只在后台主机生效：其他主机保留应用自己的 CSP，`/account/login` 交给应用路由或返回 404，未登录导航返回 401。
 - **站点挂载与 Livecell 按主机分发可同时注册（`kxed-core`、`kxed-plugins`）**。同一应用注册 `LivecellPlugin::with_hosts` 与 `SiteMountPlugin` 时启动报「Cannot merge two `Router`s that both have a fallback」，结果与注册顺序有关。新增 `PluginRun::http_fallback_route`，站点挂载改为主路由最内层兜底：后台主机先走 Livecell，其他主机按注册表出页，应用路由仍优先。
 #### HTTP 协议层
 

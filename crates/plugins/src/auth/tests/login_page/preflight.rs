@@ -83,7 +83,7 @@ async fn an_account_route_that_is_not_a_path_rule_fails_the_check_and_the_boot_a
 }
 
 #[tokio::test]
-async fn a_login_page_for_an_undeclared_guard_fails_the_check_and_the_boot_alike() {
+async fn a_login_page_at_an_undeclared_guard_fails_the_check_and_the_boot_alike() {
     let ops = || PluginLogin {
         guard: Some("ops"),
         login: "/ops/sign-in",

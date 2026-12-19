@@ -294,3 +294,131 @@ async fn account_page_form_action_matches_the_configured_sso_destinations() {
         assert_eq!(actual, expected, "case={index}");
     }
 }
+
+async fn request_with_host(
+    router: &Router,
+    path: &str,
+    host: &str,
+) -> (StatusCode, axum::http::HeaderMap, Vec<String>) {
+    let req = Request::get(path).header(header::HOST, host);
+    let res = router
+        .clone()
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let cookies = headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(str::to_owned))
+        .collect();
+    (status, headers, cookies)
+}
+
+#[tokio::test]
+async fn sso_csp_redirect_and_cookies_stay_on_livecell_admin_hosts() {
+    let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+    let directory = Arc::new(Directory::default());
+    let livecell = LivecellPlugin::new().with_hosts(["admin.example"]);
+    let accounts = Arc::new(FlyAccounts::new("/account", "/admin/work", directory).unwrap());
+    Panel::new("admin", "/admin", accounts.clone())
+        .page("work", "Workbench", || SsoPanelPage)
+        .register(&livecell.runtime())
+        .unwrap();
+    let sso = FlySsoConfig::enabled()
+        .with_login_url("https://hub.example.com/account/login")
+        .with_allowed_redirect_hosts(["admin.example", "*.corp.example.com"]);
+    let app = Router::new()
+        .route("/", get(|| async { "<html><body>public</body></html>" }))
+        .route(
+            "/private",
+            get(|| async { kxed_core::AppErr::unauthorized() }),
+        );
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "hub")
+        .config_override("app.key", b64_key(21).as_str())
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("session.backend", "cookie")
+        .config_override("session.cookie.secure", false)
+        .config_override("security.max_body_bytes", json!(4 * 1024 * 1024))
+        .plugin(SecurityPlugin::new())
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts).with_sso(sso))
+        .plugin(livecell)
+        .boot_http(app, None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+
+    let (status, headers, cookies) =
+        request_with_host(&router, "/account/login", "admin.example").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let location = headers
+        .get(header::LOCATION)
+        .expect("admin SSO redirect")
+        .to_str()
+        .unwrap();
+    assert!(
+        location.starts_with("https://hub.example.com/account/login"),
+        "{location}"
+    );
+    let admin_csp = headers
+        .get(header::CONTENT_SECURITY_POLICY)
+        .expect("admin login CSP")
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(admin_csp.contains("https://hub.example.com"), "{admin_csp}");
+    assert!(cookies.iter().all(|c| !c.contains("Domain=site.example")));
+
+    for host in ["site.example", "ops.internal"] {
+        let (_, headers, cookies) = request_with_host(&router, "/", host).await;
+        if let Some(csp) = headers.get(header::CONTENT_SECURITY_POLICY) {
+            let csp = csp.to_str().unwrap();
+            assert!(!csp.contains("hub.example.com"), "{host}: {csp}");
+            assert!(!csp.contains("*.corp.example.com"), "{host}: {csp}");
+        }
+        assert!(cookies.is_empty(), "{host} must not receive admin cookies");
+
+        for path in ["/account/login", "/account/register", "/account/logout"] {
+            let (status, headers, cookies) = request_with_host(&router, path, host).await;
+            if path == "/account/login" {
+                assert_eq!(status, StatusCode::NOT_FOUND, "{host}{path}");
+            }
+            assert!(headers.get(header::LOCATION).is_none(), "{host}{path}");
+            if let Some(csp) = headers.get(header::CONTENT_SECURITY_POLICY) {
+                assert!(
+                    !csp.to_str().unwrap().contains("hub.example.com"),
+                    "{host}{path}"
+                );
+            }
+            assert!(cookies.is_empty(), "{host}{path}");
+        }
+
+        let req = Request::get("/private")
+            .header(header::HOST, host)
+            .header(header::ACCEPT, "text/html");
+        let res = router
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let loc = res
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        assert_eq!(
+            res.status(),
+            StatusCode::UNAUTHORIZED,
+            "{host} /private location={loc:?}"
+        );
+    }
+    running.shutdown().await.unwrap();
+}

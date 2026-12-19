@@ -50,6 +50,13 @@ impl Plugin for LivecellPlugin {
         }
         // 注册了 I18nPlugin 时 handler 参数 RequestLanguage 用它的目录，Livecell 在它之后才判断要不要补一份。
         dependencies.after::<crate::i18n::I18nPlugin>();
+        // 后台按主机挂载时，Fly 登记的登录页只在后台主机上接管未登录跳转，C 端与机器主机保持 401。
+        #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+        if let Some(hosts) = self.admin_hosts().ok().filter(|hosts| !hosts.is_global()) {
+            dependencies.publish(crate::auth::AdminLoginHosts::new(move |request| {
+                hosts.allows(request)
+            }));
+        }
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
@@ -127,6 +134,8 @@ impl Plugin for LivecellPlugin {
         ctx.register_trace_contributor(Arc::new(crate::livecell::trace::LivecellTraceContributor))?;
         assets::install_with_head(ctx, &mut self.layout, &self.endpoint, section.assets())?;
         ctx.provide(http::PageCsp(section.content_security_policy().to_string()))?;
+        let admin_hosts = self.admin_hosts().map_err(PluginError::config)?;
+        ctx.provide(admin_hosts)?;
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
         cluster::forward_mode(&section, &ctx.app_state())
@@ -224,12 +233,7 @@ impl Plugin for LivecellPlugin {
         )?;
         let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
         let csp = hardening::csp_layer(&section)?;
-        let hosts: std::collections::HashSet<String> = self
-            .hosts
-            .iter()
-            .map(|host| http::normalize_host(host))
-            .collect::<Result<_, _>>()
-            .map_err(PluginError::config)?;
+        let admin_hosts = ctx.require_state::<http::AdminHosts>()?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();
         let probe = ctx.process_local_probe()?;
@@ -261,9 +265,10 @@ impl Plugin for LivecellPlugin {
             );
             let router = locale::switch_route(router, &endpoint, locale_runtime, secure_cookie);
             let livecell = session_cookie::finalize(router, secure_cookie).layer(csp);
-            if hosts.is_empty() {
+            if admin_hosts.is_global() {
                 graphs.merge_main(livecell)
             } else {
+                let hosts = admin_hosts.names();
                 graphs.map_main(|main| http::mount_hosts(hosts, endpoint, livecell, main))
             }
         })

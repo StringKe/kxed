@@ -3,11 +3,12 @@
 //! 仅扩展 `form-action` 指令并拒绝任意通配域，避免业务手写底层中间件替换 CSP 头。
 
 use super::sso::{valid_allowed_host, FlySsoConfig};
+use crate::livecell::http::AdminHosts;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{HeaderValue, Uri};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::sync::Arc;
@@ -105,11 +106,16 @@ pub(crate) fn csp_layer(
 struct FormActionSources {
     fixed: Vec<String>,
     templated_login: Option<FlySsoConfig>,
+    admin_hosts: AdminHosts,
 }
 
 /// 当 SSO 存在跨站/跨端口来源时，自动扩展主路由上 Livecell / Fly 面板响应的 `form-action` CSP 指令。
 /// `login_url` 含 `{host}`/`{scheme}` 时启动期解不出 origin，改为按请求展开，与跳转用同一份展开结果。
-pub(crate) fn apply_form_action_middleware(router: Router, sso: &FlySsoConfig) -> Router {
+pub(crate) fn apply_form_action_middleware(
+    router: Router,
+    sso: &FlySsoConfig,
+    admin_hosts: AdminHosts,
+) -> Router {
     let fixed = form_action_origins(sso);
     let templated_login = (sso.enabled
         && sso
@@ -124,6 +130,7 @@ pub(crate) fn apply_form_action_middleware(router: Router, sso: &FlySsoConfig) -
         Arc::new(FormActionSources {
             fixed,
             templated_login,
+            admin_hosts,
         }),
         rewrite_form_action_csp,
     ))
@@ -134,6 +141,9 @@ async fn rewrite_form_action_csp(
     request: Request,
     next: Next,
 ) -> Response {
+    if !sources.admin_hosts.allows(&request) {
+        return next.run(request).await;
+    }
     let mut origins = sources.fixed.clone();
     if let Some(sso) = &sources.templated_login {
         let scheme = request
@@ -167,6 +177,29 @@ async fn rewrite_form_action_csp(
         }
     }
     response
+}
+
+/// 只在后台主机上放行 Fly 账户路由；其他主机上的 `/account/*` 返回 404，不跳 SSO、不发 Cookie。
+pub(crate) fn scope_to_admin_hosts(router: Router, admin_hosts: AdminHosts) -> Router {
+    if admin_hosts.is_global() {
+        return router;
+    }
+    router.layer(axum::middleware::from_fn_with_state(
+        admin_hosts,
+        reject_non_admin_host,
+    ))
+}
+
+async fn reject_non_admin_host(
+    State(admin_hosts): State<AdminHosts>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if admin_hosts.allows(&request) {
+        next.run(request).await
+    } else {
+        kxed_core::AppErr::not_found().into_response()
+    }
 }
 
 fn origin_of_url(raw: &str) -> Option<String> {

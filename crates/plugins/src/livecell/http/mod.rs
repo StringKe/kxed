@@ -32,7 +32,7 @@ pub(super) use admit::{admit, rejection_response, Caller, LocalGate};
 pub(crate) use admit::{peer_addr, proxied_client};
 pub(super) use command::raw_message_payload;
 use command::{command, Target};
-pub(crate) use host::{mount_hosts, normalize_host};
+pub(crate) use host::{mount_hosts, normalize_host, AdminHosts};
 pub use page::not_found_page;
 pub(crate) use page::PageCsp;
 pub(super) use reply::{

@@ -125,7 +125,15 @@ impl AuthPlugin {
         let plugins = probe
             .published::<LoginPageRegistration>()
             .map(LoginPageRegistration::parts);
-        login_pages::resolve(config, declared, application.chain(plugins))
+        let scoped = match probe.published::<login_pages::AdminLoginHosts>().next() {
+            Some(hosts) => probe
+                .published::<LoginPageRegistration>()
+                .filter(|page| page.admin_hosts())
+                .map(|page| (page.parts().1.to_owned(), hosts.clone()))
+                .collect(),
+            None => BTreeMap::new(),
+        };
+        login_pages::resolve(config, declared, application.chain(plugins), &scoped)
     }
 
     pub(super) fn declared(

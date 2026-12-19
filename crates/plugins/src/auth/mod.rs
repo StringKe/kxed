@@ -115,6 +115,8 @@ pub use passkey::{
 };
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use pat::{AlwaysValidSession, PersonalAccessTokens};
+#[cfg(feature = "livecell")]
+pub(crate) use plugin::AdminLoginHosts;
 pub use plugin::{AuthCapability, AuthPlugin, DeactivatePrincipalReport, LoginPageRegistration};
 pub use rate_limit::{
     AuthRateLimiter, AuthRateQuotas, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA,

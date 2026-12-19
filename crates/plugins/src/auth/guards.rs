@@ -191,6 +191,18 @@ impl AuthGuards {
             .map(|page| page.login.as_str())
     }
 
+    /// 按请求主机查询登录页：登录页只挂在后台主机上时，其余主机返回 `None`，未登录导航改回 401。
+    pub(crate) fn login_page_at(
+        &self,
+        guard: impl AsRef<str>,
+        request: &axum::extract::Request,
+    ) -> Option<&str> {
+        self.login_pages
+            .get(guard.as_ref())
+            .filter(|page| page.serves(request))
+            .map(|page| page.login.as_str())
+    }
+
     #[cfg(feature = "auth-session")]
     pub(crate) fn login_page_guard(&self, path: &str) -> Option<&GuardName> {
         self.login_pages

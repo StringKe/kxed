@@ -6,6 +6,7 @@ use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 pub(super) fn login_page(accounts: &FlyAccounts) -> LoginPageRegistration {
     LoginPageRegistration::new(accounts.guard().cloned(), accounts.login_path())
         .with_account_routes(accounts.account_routes())
+        .on_admin_hosts()
 }
 
 /// 账户路由由 `build` 按精确路径登记进 `AnonymousPaths`，精确路径先于任何前缀生效，只有同名的 `auth.required_paths` 能收紧它。

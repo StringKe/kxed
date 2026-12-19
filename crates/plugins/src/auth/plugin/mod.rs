@@ -11,6 +11,8 @@ mod topology;
 
 use cleanup::Janitor;
 pub use deactivate::DeactivatePrincipalReport;
+#[cfg(feature = "livecell")]
+pub(crate) use login_pages::AdminLoginHosts;
 pub(crate) use login_pages::LoginPage;
 pub use login_pages::LoginPageRegistration;
 

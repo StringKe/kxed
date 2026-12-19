@@ -87,6 +87,37 @@ pub(crate) fn normalize_host(raw: &str) -> Result<String, String> {
     })
 }
 
+/// `LivecellPlugin::with_host` / `with_hosts` 登记的后台主机集合；空集合表示未限制主机（全部主机都算后台）。
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AdminHosts {
+    hosts: Arc<HashSet<String>>,
+}
+
+impl AdminHosts {
+    pub(crate) fn new(hosts: HashSet<String>) -> Self {
+        Self {
+            hosts: Arc::new(hosts),
+        }
+    }
+
+    pub(crate) fn is_global(&self) -> bool {
+        self.hosts.is_empty()
+    }
+
+    pub(crate) fn names(&self) -> HashSet<String> {
+        (*self.hosts).clone()
+    }
+
+    /// 请求是否落在后台主机上；未限制主机时恒为 `true`，Host 缺失或不合法时为 `false`。
+    #[cfg(feature = "auth")]
+    pub(crate) fn allows<B>(&self, request: &axum::http::Request<B>) -> bool {
+        if self.hosts.is_empty() {
+            return true;
+        }
+        matches!(extract_request_host(request), Ok(Some(host)) if self.hosts.contains(&host))
+    }
+}
+
 /// 将 Livecell 路由树按精确 Host 集合挂载到主路由前：
 /// 命中任一后台 Host 时优先由 `livecell` 处理，未命中的路径（如 `/admin*` 301、`/api/*` 与应用自有路由）回退 `fallback` 主路由；
 /// 非后台 Host 跳过 `livecell` 直接交由 `fallback`，且不可触达 Livecell 端点。

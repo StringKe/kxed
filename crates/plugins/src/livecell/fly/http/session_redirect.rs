@@ -64,16 +64,19 @@ impl SessionCookieClearSpec {
 struct RedirectState {
     accounts: Arc<FlyAccounts>,
     cookie_spec: SessionCookieClearSpec,
+    admin_hosts: crate::livecell::http::AdminHosts,
 }
 
 pub(in crate::livecell::fly) fn apply(
     router: Router,
     accounts: Arc<FlyAccounts>,
     cookie_spec: SessionCookieClearSpec,
+    admin_hosts: crate::livecell::http::AdminHosts,
 ) -> Router {
     let state = Arc::new(RedirectState {
         accounts,
         cookie_spec,
+        admin_hosts,
     });
     router.layer(axum::middleware::from_fn_with_state(
         state,
@@ -86,7 +89,7 @@ async fn redirect_revoked_session_html_get(
     request: Request,
     next: Next,
 ) -> Response {
-    if request.method() != Method::GET {
+    if request.method() != Method::GET || !state.admin_hosts.allows(&request) {
         return next.run(request).await;
     }
     if kxed_web_site::SitePolicy::from_extensions(request.extensions())

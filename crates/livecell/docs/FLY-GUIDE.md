@@ -1127,6 +1127,7 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 - 单域反代省略 `cookie_domain`。仅在可信子域间共享 Cookie。`next` 只接受站内路径或 `allowed_redirect_hosts` 允许的 HTTP、HTTPS 地址，非法值返回 400。
 - 白名单可写精确主机、IPv6 或 `*.example.com`。仅 `KXED_ENV=local` 允许 CIDR 和 `private`（localhost、回环、RFC 1918 与 `100.64.0.0/10`），其他环境预检和启动都会拒绝。
 - 多入口可用 `{scheme}://{host}:18000/account/login`。子站按当前请求展开 `login_url`，跳转和 CSP 的 `form-action` 共用校验结果。未获允许的 Host 不会加入 CSP。
+- `LivecellPlugin::with_hosts` 限定后台主机时，SSO 只作用在这些主机上：`form-action` 追加、`/account/*` 路由、登录跳转与账户 Cookie 都不出现在其他主机。C 端与机器主机保留应用自己的 CSP，`/account/login` 交给应用路由，未注册时返回 404，未登录的页面导航返回 401，不跳到总台。未调用 `with_hosts` 时全部主机都按后台处理。
 - 仅限当前主机的 Cookie 无法跨域。若 `next` 指向其他主机，总台用当前主机替换目标主机，保留端口和路径。再次校验失败时记录 `WARN` 并回到总台默认页。
 - 表单 POST 登录或两步验证完成后，同源回跳继续返回 303，跨端口或跨子域回跳返回 200 同源过渡页（`<meta http-equiv="refresh" content="0;url=...">` 并提供「立即跳转」按钮，无 JS 亦可完成跳转），复用登录页 `AccountPage` 卡片外观、宿主品牌与亮暗主题；文案通过 `fly-account-redirect-title`、`fly-account-redirect-heading`、`fly-account-redirect-detail`、`fly-account-redirect-progress` 与 `fly-account-redirect-action` 走 `Words` 多语言目录。
 

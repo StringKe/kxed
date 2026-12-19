@@ -260,7 +260,7 @@ where
         // 携带 Bearer 令牌的请求属于 API 调用，不执行浏览器登录页跳转。
         let login = runtime
             .guards
-            .login_page(primary)
+            .login_page_at(primary, &request)
             .filter(|_| !bearer && is_navigation(&request));
         if let Some(login) = login {
             metrics.record(guard, AuthOutcome::Unauthorized);

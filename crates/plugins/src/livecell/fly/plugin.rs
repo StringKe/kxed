@@ -145,7 +145,14 @@ impl Plugin for FlyAccountPlugin {
             self.accounts.uninstall().map_err(|e| e.to_string())?;
             return Err(error);
         }
-        let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
+        let admin_hosts = state
+            .get::<crate::livecell::http::AdminHosts>()
+            .map(|hosts| (*hosts).clone())
+            .unwrap_or_default();
+        let router = sso_csp::scope_to_admin_hosts(
+            http::router(self.accounts.clone(), config.max_form_bytes).layer(csp),
+            admin_hosts.clone(),
+        );
         let session_cfg = context.config::<crate::session::SessionConfig>()?;
         let app_cfg = context.config::<kxed_core::crypto::AppConfig>()?;
         let explicit_secure = context
@@ -167,9 +174,20 @@ impl Plugin for FlyAccountPlugin {
                 };
                 graphs
                     .merge_main(merged)
-                    .map_main(|m| sso_csp::apply_form_action_middleware(m, &form_action_sso))
+                    .map_main(|m| {
+                        sso_csp::apply_form_action_middleware(
+                            m,
+                            &form_action_sso,
+                            admin_hosts.clone(),
+                        )
+                    })
                     .map_main(move |m| {
-                        http::session_redirect::apply(m, accounts_for_redirect, cookie_clear)
+                        http::session_redirect::apply(
+                            m,
+                            accounts_for_redirect,
+                            cookie_clear,
+                            admin_hosts,
+                        )
                     })
             })
             .and_then(|()| {
