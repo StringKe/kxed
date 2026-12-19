@@ -1,5 +1,11 @@
+use super::comments::{
+    EDGES_CHILD_INDEX_COMMENT, EDGES_PARENT_INDEX_COMMENT, EDGES_REVISION_INDEX_COMMENT,
+    ENTITIES_REVISION_INDEX_COMMENT, ENTITIES_TYPE_CREATED_INDEX_COMMENT,
+    POLICIES_REVISION_INDEX_COMMENT,
+};
 use super::SqlEntityStore;
 use crate::auth::engine::store::{EntityStatus, StoredEntity};
+use crate::seaorm::sql::comments::escape as escape_comment;
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value as SeaValue};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,7 +22,10 @@ impl SqlEntityStore {
             let max_rev = 63 - "_revision".len();
             let rev_idx = format!("{}_revision", &edges[..edges.len().min(max_rev)]);
             format!(
-                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at),\n                    INDEX {parent_idx} (parent_type, parent_id, deleted_at),\n                    INDEX {rev_idx} (revision)"
+                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at) COMMENT '{}',\n                    INDEX {parent_idx} (parent_type, parent_id, deleted_at) COMMENT '{}',\n                    INDEX {rev_idx} (revision) COMMENT '{}'",
+                escape_comment(EDGES_CHILD_INDEX_COMMENT),
+                escape_comment(EDGES_PARENT_INDEX_COMMENT),
+                escape_comment(EDGES_REVISION_INDEX_COMMENT),
             )
         } else {
             String::new()
@@ -52,6 +61,7 @@ impl SqlEntityStore {
         table: &str,
         index_name: &str,
         columns: &str,
+        comment: &str,
     ) -> Result<(), AuthzError> {
         if backend == DbBackend::MySql {
             let exists_sql = "SELECT COUNT(*) AS cnt FROM information_schema.statistics \
@@ -74,7 +84,10 @@ impl SqlEntityStore {
             if count > 0 {
                 return Ok(());
             }
-            let create_sql = format!("CREATE INDEX {index_name} ON {table} ({columns})");
+            let create_sql = format!(
+                "CREATE INDEX {index_name} ON {table} ({columns}) COMMENT '{}'",
+                escape_comment(comment)
+            );
             if let Err(err) = self
                 .db
                 .execute_raw(Statement::from_string(backend, create_sql))
@@ -109,8 +122,6 @@ impl SqlEntityStore {
         let entities_rev_idx = self.tables.entities_revision_index();
         let entities_created_idx = self.tables.entities_type_created_index();
         let edges_child_idx = self.tables.edges_child_index();
-        let edges_parent_idx = self.tables.edges_parent_index();
-        let edges_rev_idx = self.tables.edges_revision_index();
         let policies_rev_idx = self.tables.policies_revision_index();
         let policies = &self.tables.policies;
         let sync_state = self.tables.sync_state_table();
@@ -122,13 +133,18 @@ impl SqlEntityStore {
         let link_tpl_idx = self.tables.template_links_template_index();
         let ent_mysql_idx = if backend == DbBackend::MySql {
             format!(
-                ",\n                    INDEX {entities_rev_idx} (revision),\n                    INDEX {entities_created_idx} (entity_type, deleted_at, created_at, entity_id)"
+                ",\n                    INDEX {entities_rev_idx} (revision) COMMENT '{}',\n                    INDEX {entities_created_idx} (entity_type, deleted_at, created_at, entity_id) COMMENT '{}'",
+                escape_comment(ENTITIES_REVISION_INDEX_COMMENT),
+                escape_comment(ENTITIES_TYPE_CREATED_INDEX_COMMENT),
             )
         } else {
             String::new()
         };
         let pol_mysql_idx = if backend == DbBackend::MySql {
-            format!(",\n                    INDEX {policies_rev_idx} (revision)")
+            format!(
+                ",\n                    INDEX {policies_rev_idx} (revision) COMMENT '{}'",
+                escape_comment(POLICIES_REVISION_INDEX_COMMENT),
+            )
         } else {
             String::new()
         };
@@ -194,34 +210,9 @@ impl SqlEntityStore {
                     AuthzError::Unavailable(format!("failed to create authz tables: {err}"))
                 })?;
         }
-        for (table, idx, cols) in [
-            (entities.as_str(), entities_rev_idx.as_str(), "revision"),
-            (
-                entities.as_str(),
-                entities_created_idx.as_str(),
-                "entity_type, deleted_at, created_at, entity_id",
-            ),
-            (
-                edges.as_str(),
-                edges_child_idx.as_str(),
-                "child_type, child_id, deleted_at",
-            ),
-            (
-                edges.as_str(),
-                edges_parent_idx.as_str(),
-                "parent_type, parent_id, deleted_at",
-            ),
-            (edges.as_str(), edges_rev_idx.as_str(), "revision"),
-            (policies.as_str(), policies_rev_idx.as_str(), "revision"),
-            (policy_templates.as_str(), tpl_rev_idx.as_str(), "revision"),
-            (template_links.as_str(), link_rev_idx.as_str(), "revision"),
-            (
-                template_links.as_str(),
-                link_tpl_idx.as_str(),
-                "template_id, deleted_at",
-            ),
-        ] {
-            self.ensure_index(backend, table, idx, cols).await?;
+        for (table, idx, cols, comment) in super::comments::all_indexes(&self.tables) {
+            self.ensure_index(backend, &table, &idx, cols, comment)
+                .await?;
         }
         self.ensure_sync_state_column(backend).await?;
         super::comments::ensure_comments(self).await?;

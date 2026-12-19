@@ -889,6 +889,8 @@ ensure_index_with_comment(
 
 独立建索引时调用 `render_create_index(&stmt, dialect, Some("订单查询"))`，返回 SQL 字符串。MySQL 和 TiDB 会转义注释中的单引号，遇到 NUL 则返回 `DbErr`。SQLite 和 PostgreSQL 会忽略注释。传 `None` 可在所有方言下省略注释。
 
+框架内部表在 MySQL 与 TiDB 上新建时自带中文表、列与索引注释。由于 MySQL 与 TiDB 均不支持原地修改索引注释，存量表的注释迁移与启动探测仅以单条纯元数据 `ALTER TABLE` 补齐缺失的表与列注释，绝不删建已有索引；仅当声明索引缺失时幂等补建带注释索引。
+
 ## State 与 lifecycle
 
 插件启动时建立连接池、探测方言并发布 `DatabaseCapability` 与 `DatabaseConnection`（启动前需自建连接池时调用 `DatabaseConfig::connect` 再传给 `SeaOrmPlugin::from_connection`）：

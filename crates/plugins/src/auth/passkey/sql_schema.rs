@@ -1,8 +1,14 @@
 use super::{PasskeyStoreError, PasskeyTables};
-use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
+use crate::seaorm::sql::comments::{
+    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+};
 use crate::seaorm::{dialect, SqlDialect};
 use sea_orm::sea_query::{Alias, ColumnDef, Index, Table};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
+
+const PASSKEYS_TABLE_COMMENT: &str = "Passkey 凭据：每个已绑定的 WebAuthn 凭据一行";
+const SUBJECT_INDEX_COMMENT: &str = "按账户查询已绑定的 Passkey";
+const CREDENTIAL_HASH_INDEX_COMMENT: &str = "凭据 ID 哈希唯一，认证时按它查凭据";
 
 pub(super) async fn ensure_passkey_schema(
     database: &DatabaseConnection,
@@ -12,6 +18,15 @@ pub(super) async fn ensure_passkey_schema(
         .validate()
         .map_err(|_| PasskeyStoreError::InvalidInput)?;
     let sql_dialect = dialect(database).await.map_err(unavailable)?;
+    if sql_dialect.is_mysql_family() {
+        let ddl = mysql_create_table_ddl(sql_dialect, tables);
+        database
+            .execute_unprepared(&ddl)
+            .await
+            .map_err(unavailable)?;
+        ensure_comments(database, sql_dialect, tables).await?;
+        return Ok(());
+    }
     let table = Alias::new(&tables.passkeys);
 
     let create_table = Table::create()
@@ -104,7 +119,7 @@ async fn ensure_comments(
     };
     let spec = TableComments {
         table: &tables.passkeys,
-        comment: "Passkey 凭据：每个已绑定的 WebAuthn 凭据一行",
+        comment: PASSKEYS_TABLE_COMMENT,
         columns: vec![
             col("id", "BIGINT NOT NULL", "Passkey 记录 ID（雪花编号），主键"),
             col("subject", "VARCHAR(255) NOT NULL", "绑定账户主体标识"),
@@ -138,19 +153,56 @@ async fn ensure_comments(
                 name: tables.subject_index(),
                 unique: false,
                 columns: "subject, created_at",
-                comment: "按账户查询已绑定的 Passkey",
+                comment: SUBJECT_INDEX_COMMENT,
             },
             CommentedIndex {
                 name: tables.credential_hash_index(),
                 unique: true,
                 columns: "credential_id_hash",
-                comment: "凭据 ID 哈希唯一，认证时按它查凭据",
+                comment: CREDENTIAL_HASH_INDEX_COMMENT,
             },
         ],
     };
     comments::ensure(database, sql_dialect, &spec)
         .await
         .map_err(unavailable)
+}
+
+fn mysql_create_table_ddl(dialect: SqlDialect, tables: &PasskeyTables) -> String {
+    let c = |text| column_comment(dialect, text);
+    let table = &tables.passkeys;
+    let subject_idx = tables.subject_index();
+    let cred_idx = tables.credential_hash_index();
+    let options = dialect.table_options();
+    format!(
+        "CREATE TABLE IF NOT EXISTS {table} (\
+            id BIGINT NOT NULL PRIMARY KEY{}, \
+            subject VARCHAR(255) NOT NULL{}, \
+            credential_id_hash CHAR(64) NOT NULL{}, \
+            credential_id_b64 VARCHAR(1400) NOT NULL{}, \
+            passkey_json TEXT NOT NULL{}, \
+            name VARCHAR(128) NOT NULL{}, \
+            transports TEXT NOT NULL{}, \
+            sign_count BIGINT NOT NULL DEFAULT 0{}, \
+            created_at BIGINT NOT NULL{}, \
+            last_used_at BIGINT NULL{}, \
+            INDEX {subject_idx} (subject, created_at){}, \
+            UNIQUE INDEX {cred_idx} (credential_id_hash){}\
+        ){options}{}",
+        c("Passkey 记录 ID（雪花编号），主键"),
+        c("绑定账户主体标识"),
+        c("凭据 ID 的 SHA-256 十六进制摘要"),
+        c("凭据 ID 的 Base64 编码"),
+        c("凭据公钥与注册信息 JSON"),
+        c("用户为凭据起的名称"),
+        c("支持的传输方式列表"),
+        c("签名计数器，用于检测凭据克隆"),
+        c("创建时刻，Unix 秒 UTC"),
+        c("最近使用时刻，Unix 秒 UTC，NULL 表示尚未使用"),
+        c(SUBJECT_INDEX_COMMENT),
+        c(CREDENTIAL_HASH_INDEX_COMMENT),
+        table_comment(dialect, PASSKEYS_TABLE_COMMENT),
+    )
 }
 
 async fn exec_index_idempotent(

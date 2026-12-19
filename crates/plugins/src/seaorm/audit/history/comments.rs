@@ -9,8 +9,8 @@ use sea_orm::{ConnectionTrait, DbErr};
 
 const TABLE_COMMENT: &str = "审计日志：只追加的业务变更历史，每行记录一次实体或认证相关操作";
 const SUBJECT_INDEX_COMMENT: &str = "按对象类型、主体与租户查询该对象的审计记录";
-const CREATED_AT_ID_INDEX_COMMENT: &str = "按创建时间倒序分页查询审计日志";
-const ACTOR_CREATED_AT_ID_INDEX_COMMENT: &str = "按操作人倒序分页查询其操作记录";
+pub(super) const CREATED_AT_ID_INDEX_COMMENT: &str = "按创建时间倒序分页查询审计日志";
+pub(super) const ACTOR_CREATED_AT_ID_INDEX_COMMENT: &str = "按操作人倒序分页查询其操作记录";
 
 fn columns() -> Vec<(&'static str, String, &'static str)> {
     vec![
@@ -88,7 +88,7 @@ pub(crate) fn create_statement(dialect: SqlDialect, tables: &AuditTables) -> Str
     )
 }
 
-/// 对齐存量审计日志表的 MySQL / TiDB 表、列与索引注释；注释一致时不发 DDL。
+/// 对齐存量审计日志表的 MySQL / TiDB 表与列注释，并仅在索引缺失时补建带注释的索引；注释已对齐时不发 DDL。
 pub(crate) async fn ensure(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,

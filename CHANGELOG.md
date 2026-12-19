@@ -23,7 +23,7 @@
 
 ### 新增
 
-- **框架内部表的中文注释（MySQL / TiDB）**。领域事件三表、状态机两表、账户会话两表、OAuth 身份绑定表、审计日志表与迁移记录表的建表语句带上简体中文表、列与索引注释；已有库经新增的幂等迁移与启动探测补齐表、列注释并重建带注释的索引，其它方言不写注释。设置与功能开关、动态翻译、SQL 缓存、通知、会话存储、可靠推送、汇总账本、检索同步、Webhook outbox 与入站去重、交付制品、Passkey、授权引擎与 OAuth 服务端各表同样补齐，新增的注释迁移以 `m20261220_` 开头，需要并入应用 `Migrator::migrations()` 的模块迁移数随之加一。
+- **框架内部表的中文注释（MySQL / TiDB）**。领域事件三表、状态机两表、账户会话两表、OAuth 身份绑定表、审计日志表与迁移记录表的建表语句带上简体中文表、列与索引注释；已有库经新增的幂等迁移与启动探测合并补齐表与列注释（保留已有索引不删建，仅在声明索引缺失时补建带注释索引），其它方言不写注释。设置与功能开关、动态翻译、SQL 缓存、通知、会话存储、可靠推送、汇总账本、检索同步、Webhook outbox 与入站去重、交付制品、Passkey、授权引擎与 OAuth 服务端各表同样补齐，新增的注释迁移以 `m20261220_` 开头，需要并入应用 `Migrator::migrations()` 的模块迁移数随之加一。
 - **CloudFront KeyValueStore 客户端与 SigV4A 签名（`kxed-plugins`、`kxed`：`cloudfront`、`aws-sigv4a`）**。`CloudFrontKvsClient` 按 KVS ARN 读、列、写、删键，`put_key_latest`、`delete_key_latest` 自动取最新 `ETag` 并在被抢先时重试一次；`AwsSigV4aSigner` 按 AWS SDK 的派生规则生成 ECDSA P-256 签名。`CloudFrontError::is_stale_etag()` 也识别 KeyValueStore 的 `ConflictException`。
 - **CloudFront 多租户客户端（`kxed-plugins`、`kxed`：`cloudfront`）**。`CloudFrontClient` 基于 `AwsSigner` 管理多租户分配下的租户：建租户（域名、参数、连接组、托管证书、标签）、按 `ETag` 改租户与自动重读的参数切换、停用后删除、托管证书状态与验证令牌、连接组 `routing_endpoint`、按租户清缓存与轮询；签发后的托管证书经 `TenantUpdate::certificate` 挂到租户，`Tenant::certificate_arn` 读回当前证书；限流与 5xx 自动退避重试，错误保留 AWS 原始错误码与请求号。用法见 `crates/plugins/docs/CLOUDFRONT.md`。
 - **增量汇总支持只靠打标的来源（`kxed-plugins`、`kxed`：`rollups`）**。`RollupSourceSpec::marked_only()` 声明没有游标列的来源表：引擎不扫表，只重算同事务 `rollup_mark` 登记的切片，夜间重扫兜底；写入护栏对未打标的 UPDATE 与 DELETE 报 `MissingRollupMark`。`RollupSource::cursor_column_name` 改为返回 `Option<&str>`，`WatchedTableRule::cursor_column` 改为 `Option<String>`，自行实现 `RollupSource` 的要同步改。
@@ -1168,6 +1168,11 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **框架表注释补齐在 MySQL / TiDB 上不再删建已有索引，并合并表与列注释为单条元数据 DDL（`kxed-plugins`：`seaorm`）**。
+  - 原先 `seaorm::sql::comments::ensure` 为存量表补索引注释时执行 `DROP INDEX` + `ADD INDEX`，且逐列发独立 `ALTER TABLE MODIFY COLUMN`。MySQL 与 TiDB 均不支持原地修改索引注释，在 TiDB 上 `ADD INDEX` 触发全表回填长 DDL，导致部署期 `db session check` 等启动探测超时、期间索引短暂缺失并触发并发 `1091`，且中途失败后重跑会静默跳过已丢失的索引。
+  - 现将单张表的表注释与需变更的列注释合并为一条纯元数据 `ALTER TABLE`（全部一致时 0 条 DDL）；已有索引原样保留、绝不删建；若声明索引缺失（含旧版中途打断删丢的场景），则按列存在性检查后幂等 `CREATE [UNIQUE] INDEX ... COMMENT '...'` 补建并容错并发 `1061`。同时补齐授权引擎、Passkey 与审计日志建表/补建索引语句的 MySQL / TiDB 索引注释，新建表一步到位带齐全部中文注释。
+  - **升级注意**：未执行过 `8f11fae93` / `18b3f1a96` / `a51e48486` 的应用直接升级即可安全收敛。**已在生产跑过上述版本且期间出现过超时或 `1091` 报错的应用**（特别是审计日志表 `kxed_audit_log`），须先执行 `SHOW INDEX FROM <表名>` 核查框架内部表索引是否完整；启用了启动探测的表在升级后会自动补建缺失索引（大表建议提前在维护窗口补建，避免探活超时），仅走迁移且 `seaql_migrations` 已记录 `m20261220_*_comments` 的纯迁移表若缺索引须手工补建或清除对应迁移记录后重跑迁移。见 [表与索引注释](crates/plugins/docs/SEAORM.md#表与索引注释)。
 
 - **汇总引擎在 TiDB 上改用事务内读取 TSO 并修正物理时钟解码（`kxed-plugins`、`kxed`：`rollups`）**。`SnapshotBackend::physical_now` 原先在 autocommit 连接上执行 `SELECT (@@tidb_current_ts >> 18) AS ts_ms`，TiDB 事务外返回 `0` 且无符号位运算结果导致 `i64` 解码返回 `RollupError::Storage`。现改为在普通事务内执行 `SELECT CAST((@@tidb_current_ts >> 18) AS SIGNED) AS ts_ms` 并显式提交或回滚释放连接，同时拒绝 0、负值或溢出时间戳，防止错误时钟推进或回退汇总窗口。
 

@@ -1,5 +1,9 @@
+use super::comments::{
+    TEMPLATE_LINKS_REVISION_INDEX_COMMENT, TEMPLATE_LINKS_TEMPLATE_INDEX_COMMENT,
+};
 use super::SqlEntityStore;
 use crate::auth::engine::store::{now_utc_us, validate_template_link_mutation, StoredTemplateLink};
+use crate::seaorm::sql::comments::escape as escape_comment;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{
@@ -15,7 +19,9 @@ impl SqlEntityStore {
     ) -> String {
         let inline_idx = if backend == DbBackend::MySql {
             format!(
-                ",\n                    INDEX {rev_idx} (revision),\n                    INDEX {tpl_idx} (template_id, deleted_at)"
+                ",\n                    INDEX {rev_idx} (revision) COMMENT '{}',\n                    INDEX {tpl_idx} (template_id, deleted_at) COMMENT '{}'",
+                escape_comment(TEMPLATE_LINKS_REVISION_INDEX_COMMENT),
+                escape_comment(TEMPLATE_LINKS_TEMPLATE_INDEX_COMMENT),
             )
         } else {
             String::new()

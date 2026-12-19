@@ -91,6 +91,26 @@ pub(super) async fn ensure_comments(store: &SqlEntityStore) -> Result<(), AuthzE
     Ok(())
 }
 
+pub(super) fn all_indexes(
+    tables: &super::AuthzTables,
+) -> Vec<(String, String, &'static str, &'static str)> {
+    let derived = [
+        tables.sync_state_table(),
+        tables.manifests_table(),
+        tables.policy_templates_table(),
+        tables.template_links_table(),
+    ];
+    specs(tables, &derived)
+        .into_iter()
+        .flat_map(|spec| {
+            let table = spec.table.to_owned();
+            spec.indexes
+                .into_iter()
+                .map(move |idx| (table.clone(), idx.name, idx.columns, idx.comment))
+        })
+        .collect()
+}
+
 fn specs<'a>(tables: &'a super::AuthzTables, derived: &'a [String; 4]) -> Vec<TableComments<'a>> {
     let [sync_state_table, manifests_table, policy_templates_table, template_links_table] = derived;
     let mut entities = vec![

@@ -120,14 +120,14 @@ async fn ensure_mysql_comments<C: ConnectionTrait>(db: &C, table: &str) -> Resul
             [table.into()],
         ))
         .await?;
+    let mut clauses = Vec::new();
     if let Some(row) = row {
         let existing: String = row.try_get_by_index(0)?;
         if existing != MIGRATION_TABLE_COMMENT {
-            let comment = MIGRATION_TABLE_COMMENT.replace('\\', "\\\\").replace('\'', "''");
-            db.execute_unprepared(&format!(
-                "ALTER TABLE {quoted} COMMENT = '{comment}'"
-            ))
-            .await?;
+            let comment = MIGRATION_TABLE_COMMENT
+                .replace('\\', "\\\\")
+                .replace('\'', "''");
+            clauses.push(format!("COMMENT = '{comment}'"));
         }
     }
     let rows = db
@@ -151,10 +151,13 @@ async fn ensure_mysql_comments<C: ConnectionTrait>(db: &C, table: &str) -> Resul
         if existing.get(name).map(String::as_str) == Some(comment) {
             continue;
         }
-        db.execute_unprepared(&format!(
-            "ALTER TABLE {quoted} MODIFY COLUMN `{name}` {definition} COMMENT '{comment}'"
-        ))
-        .await?;
+        clauses.push(format!(
+            "MODIFY COLUMN `{name}` {definition} COMMENT '{comment}'"
+        ));
+    }
+    if !clauses.is_empty() {
+        db.execute_unprepared(&format!("ALTER TABLE {quoted} {}", clauses.join(", ")))
+            .await?;
     }
     Ok(())
 }

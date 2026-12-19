@@ -155,6 +155,8 @@ pub async fn create_created_at_id_index_with(
         dialect,
         tables,
         &tables.created_at_id_index(),
+        "created_at, id",
+        super::comments::CREATED_AT_ID_INDEX_COMMENT,
         created_at_id_index_statement(tables),
     )
     .await
@@ -182,6 +184,8 @@ pub async fn create_actor_created_at_id_index_with(
         dialect,
         tables,
         &tables.actor_created_at_id_index(),
+        "actor_id, created_at, id",
+        super::comments::ACTOR_CREATED_AT_ID_INDEX_COMMENT,
         actor_created_at_id_index_statement(tables),
     )
     .await
@@ -203,6 +207,8 @@ async fn create_index_idempotent(
     dialect: SqlDialect,
     tables: &AuditTables,
     index_name: &str,
+    columns: &str,
+    comment: &str,
     mut index: IndexCreateStatement,
 ) -> Result<(), DbErr> {
     tables.validate()?;
@@ -210,7 +216,12 @@ async fn create_index_idempotent(
         if mysql_index_exists(db, &tables.audit_log, index_name).await? {
             return Ok(());
         }
-        if let Err(error) = db.execute(&index).await {
+        let sql = format!(
+            "CREATE INDEX `{index_name}` ON `{}` ({columns}) COMMENT '{}'",
+            tables.audit_log,
+            crate::seaorm::sql::comments::escape(comment)
+        );
+        if let Err(error) = db.execute_unprepared(&sql).await {
             if is_duplicate_index_error(&error) {
                 return Ok(());
             }
@@ -290,7 +301,7 @@ pub async fn drop_table_with(db: &impl ConnectionTrait, tables: &AuditTables) ->
     Ok(())
 }
 
-/// 为已存在的 MySQL / TiDB 审计日志表补齐表、列与索引中文注释；其余方言直接返回。
+/// 为已存在的 MySQL / TiDB 审计日志表补齐表与列中文注释，并补建缺失索引；其余方言直接返回。
 #[cfg_attr(
     not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
     allow(dead_code)
