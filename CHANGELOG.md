@@ -371,6 +371,11 @@
   - 首屏不等计数，结果经 `load_async` 补上。取数失败或超时隐藏角标，不显示成 0。
   - `NavigationBadge::dot()` 只显示状态点，`PanelBadge::dot()` 用它。角标藏在顶栏下拉、混合布局的其他业务域或收起的侧栏分组里时，入口显示同色状态点。
 
+- **Fly 资源表单在字段变化后异步查数据（`kxed-livecell`：`fly`、`sdui`）**。覆盖 `ResourceContract::on_form_change(viewer, change, form)`，新建与编辑页在字段值真正变化后调用它，可查库或调远端服务后用 `form.set` 改同一 Repeater 条目的兄弟字段。没覆盖的资源行为不变。见[字段变化后查数据](crates/livecell/docs/FLY.md#字段变化后查数据)，示例是 `examples/full-admin` 的规格编码查库。
+  - `FieldChange::sibling(name)` 取同一层的兄弟字段路径。Repeater 条目里的 `change.field()` 是按位置的路径，如 `bindings.0.promoter`。
+  - 写入任一段以 `$` 开头的路径（如 `bindings.0.$member_card`）是只读展示状态。条目里的渲染闭包用 `ctx.get("$member_card")` 读取，它不进提交面，也不算未保存。
+  - 钩子返回错误时，文案显示在触发的字段下方，表单保留，用户改值后再调用。同一页的事件逐条处理，连续输入时卡片显示最后一次输入的结果，旧输入改过而新输入没改的字段保留。钩子须在 `command_timeout` 内返回。
+
 - **Fly 一等公民自定义页面契约 `PageContract` 与四大可组合积木（`kxed-livecell`、`kxed`：`livecell-fly`）**。
   - 新增 `PageContract`、`FlyPage<P>`、`PageBody`、`PageGrid`（12 列响应式栅格，`--kxed-span` 窄屏自动单列降级）与 `PageState`，以及 `Panel::fly_page` / `Panel::fly_page_at`、`Cluster::fly_page` / `Cluster::fly_page_at`，统一托管侧栏可见性、mount/event/query 实时鉴权、403/503 结果页与 `ResourcePage` 页头。
   - 新增四大正交积木并在 `kxed::plugins::livecell::fly::*` 扁平导出：`FlyForm`（含 `FlyFormRender`、`FlyFormOutcome`、`FlyFormSubmitRejection`、`DraftVersion`、乐观锁与重挂恢复、异步选项、服务端 `on_change` 与离开确认）、`PageTabs`（`PageTabItem`、URL query 同步、单维度隐藏与 `reset_query_keys`）、`PageActions`（复用 `ResourceAction::page(name)`、fail-closed 授权、Popconfirm 与 Modal 校验）与 `FlyTable`（封装 `TableState`、`PanelDefaults`、URL 同步与联动重载），辅以 `merge_schema_states`。
@@ -695,6 +700,9 @@
   - `@kxed/capacitor` 用 `revocations.json.sig` 验证吊销表后才使用。`fetchRevocations` 返回 `{ bytes, signature } | null`，签名不符以 `invalid_revocation_signature` 拒绝，见过吊销表后缺失以 `revocation_list_missing` 拒绝。`RevocationList` 改用服务端的 snake_case 字段，`assertPackNotRevoked` 增加按 `revoked_packs` 吊销。
 
 #### 后台页面、操作和导航
+
+- **`ResourceContract` 异步方法的返回类型写成 `impl ResourceReply<T>`（`kxed-livecell`：`fly`）**。`ResourceReply<T>` 等价于 `Future<Output = Result<T, ResourceError>> + Send`，实现方照常写 `async fn`，无需改动。直接调用默认实现并要求 `Send` 的代码同样成立。
+- **表单把 `$` 开头的路径段当作展示状态（`kxed-livecell`：`sdui`）**。`FormState::current`、提交面与未保存判定不再包含服务端写进条目或对象内部、任一段以 `$` 开头的键，装载值里原有的同名键保留。浏览器写入这类路径时 `FormState::handle_event` 不再认领，也不触发变化回调。
 
 - **Livecell 页面直接返回视图**。
   - `LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。

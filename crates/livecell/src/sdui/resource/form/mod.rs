@@ -91,8 +91,8 @@ impl FormState {
             },
             None => path,
         };
-        // `<name>:search`、`<name>:page` 这类控件状态不是字段取值。
-        (!path.starts_with('$') && !path.contains(':')).then_some((path, value))
+        // `<name>:search`、`<name>:page` 这类控件状态与 `$` 开头的展示状态都不是字段取值。
+        (!is_display_path(path) && !path.contains(':')).then_some((path, value))
     }
 
     /// 碰过的字段里有取值与装载时不同的；改回原值的字段不算。
@@ -136,17 +136,11 @@ impl FormState {
 
     /// 提交面的原始取值，未经 `Dehydrate` 管线，与页面展示的一致。`fields` 取自 `EventCtx::fields`。
     pub fn current(&self, fields: FieldView<'_>) -> Value {
-        let view = fields.merge(self.initial.clone(), self.scope.as_deref());
-        if self.scope.is_some() {
-            return view;
-        }
-        Value::Object(
-            view.as_object()
-                .into_iter()
-                .flatten()
-                .filter(|(name, _)| !name.starts_with('$'))
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect(),
+        merged_current(
+            &self.initial,
+            self.scope.as_deref(),
+            fields,
+            &BTreeMap::new(),
         )
     }
 
@@ -218,23 +212,49 @@ pub(super) fn merged_current(
     fields: FieldView<'_>,
     pending_writes: &BTreeMap<String, Value>,
 ) -> Value {
-    let view = fields.merge(initial.clone(), scope);
-    let mut current = if scope.is_some() {
-        view
-    } else {
-        Value::Object(
-            view.as_object()
-                .into_iter()
-                .flatten()
-                .filter(|(name, _)| !name.starts_with('$'))
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect(),
-        )
+    let mut current = fields.merge(initial.clone(), scope);
+    if scope.is_none() {
+        match &mut current {
+            Value::Object(map) => map.retain(|name, _| !name.starts_with('$')),
+            other => *other = Value::Object(Map::new()),
+        }
+    }
+    let store = match scope {
+        Some(scope) => fields.field_store().get(scope).unwrap_or(&Value::Null),
+        None => fields.field_store(),
     };
+    strip_display(&mut current, store, Some(initial));
     for (path, value) in pending_writes {
         overlay_path(&mut current, path, value.clone());
     }
     current
+}
+
+/// 任一段以 `$` 开头的路径是框架命名空间或只读展示状态，不是表单取值。
+pub(super) fn is_display_path(path: &str) -> bool {
+    path.split('.').any(|segment| segment.starts_with('$'))
+}
+
+/// 去掉 field store 里写进条目或对象内部的 `$` 展示状态；装载值里本来就有的同名键（如 JSON 列）原样保留。
+fn strip_display(view: &mut Value, store: &Value, initial: Option<&Value>) {
+    match (view, store) {
+        (Value::Object(view), Value::Object(store)) => {
+            for (key, nested) in store {
+                let loaded = initial.and_then(|value| value.get(key));
+                if key.starts_with('$') && loaded.is_none() {
+                    view.remove(key);
+                } else if let Some(shown) = view.get_mut(key) {
+                    strip_display(shown, nested, loaded);
+                }
+            }
+        }
+        (Value::Array(view), Value::Array(store)) => {
+            for (offset, (shown, nested)) in view.iter_mut().zip(store).enumerate() {
+                strip_display(shown, nested, initial.and_then(|value| value.get(offset)));
+            }
+        }
+        _ => {}
+    }
 }
 
 fn overlay_path(root: &mut Value, path: &str, value: Value) {

@@ -873,6 +873,41 @@ flowchart LR
 - 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页；加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
 - 所有读写都要把可信 `Viewer` 的租户和行级限制写入 SQL。
 
+### 字段变化后查数据
+
+填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，覆盖 `ResourceContract::on_form_change`。新建页和编辑页在字段值按提交语义真正变化后调用它，重复选同一个值不调用。没覆盖的资源行为不变。
+
+<!-- 不编译：示意 ResourceContract 实现中的一个方法，`self.members` 与 `member.card()` 由业务服务提供 -->
+```rust,ignore
+async fn on_form_change(
+    &self,
+    viewer: &Viewer,
+    change: &FieldChange,
+    form: &mut FormChangeCtx<'_, '_>,
+) -> Result<(), ResourceError> {
+    if !change.field().ends_with(".promoter") {
+        return Ok(());
+    }
+    let member = self.members.lookup(viewer, change.as_str().unwrap_or_default()).await?;
+    if let Some(site) = &member.site {
+        form.set(change.sibling("target_ref"), site.as_str());
+    }
+    form.set(change.sibling("$member_card"), member.card());
+    Ok(())
+}
+```
+
+| 要做的事 | 写法 |
+| --- | --- |
+| 认出是哪个字段 | `change.field()` 是按当前位置的完整路径，Repeater 条目里形如 `bindings.0.promoter`。取同一条目的兄弟字段用 `change.sibling(name)`，不要自己拼 |
+| 改同一条目的兄弟字段 | `form.set(change.sibling("target_ref"), value)`，`form.get(path)` 读当前值。改过的字段算未保存，提交时随表单提交 |
+| 显示只读的查询结果 | 写任一段以 `$` 开头的路径，如 `change.sibling("$member_card")`。条目里的 `Placeholder`、`item_label` 等闭包用 `ctx.get("$member_card")` 读到。它不进提交面，不算未保存；浏览器写这类路径不会触发钩子 |
+| 查询失败 | 返回 `Err`。错误文案显示在触发的字段下方（`on_field` 标的字段不改变落点），出错前 `form.set` 写下的值保留。表单保留，用户改值后会再调用一次 |
+
+同一页的事件按到达顺序逐条处理，钩子在下一条事件之前写完。连续输入时，旧输入的结果先写入，随后被新输入的结果覆盖，页面最后显示的是最后一次输入的结果。钩子耗时会推迟同一页的后续事件：排队超过 `command_timeout`（默认 20 秒）一半的输入以 `Busy` 拒绝，钩子本身超过 `command_timeout` 时整页被回收，浏览器重新挂载。远端调用要自己设远低于它的超时，超时后返回 `Err`。旧结果里写过、新结果不再写的字段不会自动清空，需要时自己 `form.set(path, Value::Null)`。
+
+完整示例见 `examples/full-admin` 的[规格编码查库](../../../examples/full-admin/src/admin/products/sku_lookup.rs)。
+
 ### 一次性展示密钥
 
 在 `ResourceContract::secret_reveal()` 返回同一个 `SecretRevealStore` 的引用。新建记录或轮换密钥时，先调用 `SecretRevealStore::can_reveal(viewer)`。如果返回 `false`，在修改数据前提示操作者重新登录。保存成功后用 `put(viewer, OneTimeSecret::new(value))` 存放待展示的内容。若写入失败，说明数据已经保存、密钥没有显示，并告诉操作者如何重新签发。

@@ -50,6 +50,6 @@ pub use resource::{
     BulkReport, CreatePage, EditPage, ExportAction, FormData, ImportAction, ListPage,
     OneTimeSecret, RecordHeading, RecordTarget, ResourceAccess, ResourceAction, ResourceActionMap,
     ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourcePageKind,
-    ResourceProcedures, ResourceRoutes, SecretReveal, SecretRevealStore, ViewPage, ACTION_DELETE,
-    ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_SECRET_TTL,
+    ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal, SecretRevealStore, ViewPage,
+    ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_SECRET_TTL,
 };

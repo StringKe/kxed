@@ -14,6 +14,7 @@ mod empty_states;
 mod errors;
 mod failure_pages;
 mod feedback;
+mod form_change;
 mod header_widgets;
 mod hooks;
 mod import_rows;

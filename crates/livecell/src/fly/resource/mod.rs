@@ -33,7 +33,7 @@ pub use actions::{
     ActionScope, ActionTarget, BulkItemFailure, BulkReport, ExportAction, ImportAction,
     ResourceAction,
 };
-pub use contract::ResourceContract;
+pub use contract::{ResourceContract, ResourceReply};
 pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;
 pub use embedded_relations::{
     parse_relation_query, with_relation_query, EmbeddedRelation, ACTION_SELECT_RELATION,

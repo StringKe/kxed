@@ -7,17 +7,21 @@ use super::{
     ResourceRoutes, SecretRevealStore,
 };
 use crate::hooks::{RenderHookCtx, ResourceHook};
-use crate::sdui::infolist::Infolist;
-use crate::sdui::schema::{Dehydrator, Schema, Validator};
-use crate::sdui::table::{
-    FilterTabs, PaginationMode, RecordPage, SharedRecordSource, Table, TableQuery, TableState,
+use crate::sdui::table::{FilterTabs, PaginationMode};
+use crate::sdui::{
+    Dehydrator, FieldChange, FormChangeCtx, Infolist, Link, MountReason, PageLanguage, PreEscaped,
+    RecordPage, RenderSink, Schema, SearchQuery, SharedRecordSource, Table, TableQuery, TableState,
+    Validator, Viewer,
 };
-use crate::sdui::{Link, MountReason, PageLanguage, PreEscaped, RenderSink, SearchQuery, Viewer};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
 
-/// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl Future + Send` 是为了页面的 mount 与 event future 可跨线程。
+/// `ResourceContract` 异步方法的返回约束：可跨线程、产出 `Result<T, ResourceError>` 的 future，实现方照常写 `async fn`。
+pub trait ResourceReply<T>: Future<Output = Result<T, ResourceError>> + Send {}
+impl<T, F: Future<Output = Result<T, ResourceError>> + Send> ResourceReply<T> for F {}
+
+/// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl ResourceReply` 是为了页面的 mount 与 event future 可跨线程。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` 未实现 `ResourceContract`",
     label = "为 Fly 资源服务实现 `ResourceContract`（指定 `Record`、`Id`、`label()` 及 CRUD 方法）"
@@ -74,10 +78,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         Self::table(state)
     }
     /// 列表页顶部筛选标签，可按 viewer 异步生成，缺省为空；标签不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
-    fn filter_tabs(
-        &self,
-        _viewer: &Viewer,
-    ) -> impl Future<Output = Result<FilterTabs, ResourceError>> + Send {
+    fn filter_tabs(&self, _viewer: &Viewer) -> impl ResourceReply<FilterTabs> {
         async { Ok(FilterTabs::new()) }
     }
     /// 列表页分页模式，缺省 `Standard`；千万级大表可设为 `Simple` 跳过 `COUNT(*)`。
@@ -202,7 +203,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         &self,
         _viewer: &Viewer,
         id: Option<&Self::Id>,
-    ) -> impl Future<Output = Result<ResourceAccess, ResourceError>> + Send {
+    ) -> impl ResourceReply<ResourceAccess> {
         defaults::access::<Self>(id.map(ToString::to_string))
     }
     /// 按页批量裁决多条记录权限：导出与列表翻页优先调用它以消除逐行 `access` 的 N+1 查询，返回值必须与 `ids` 等长且同序；缺省并发回退 `access`。
@@ -210,26 +211,18 @@ pub trait ResourceContract: Send + Sync + 'static {
         &self,
         viewer: &Viewer,
         ids: &[Self::Id],
-    ) -> impl Future<Output = Result<Vec<ResourceAccess>, ResourceError>> + Send {
+    ) -> impl ResourceReply<Vec<ResourceAccess>> {
         defaults::authorize_batch(self, viewer, ids)
     }
     /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计；平铺列表只实现这一个方法即可。
-    fn list(
-        &self,
-        viewer: &Viewer,
-        query: &TableQuery,
-    ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
+    fn list(&self, viewer: &Viewer, query: &TableQuery) -> impl ResourceReply<RecordPage> {
         async move { Ok(self.records(viewer).load(query).await?) }
     }
     /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数。
     fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
         defaults::records::<Self>()
     }
-    fn find(
-        &self,
-        _viewer: &Viewer,
-        id: &Self::Id,
-    ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send {
+    fn find(&self, _viewer: &Viewer, id: &Self::Id) -> impl ResourceReply<Self::Record> {
         defaults::find::<Self>(slots::id_input(id))
     }
     /// 是否参与 `Panel::with_global_search`。顶栏搜索框的占位文字据此列出能搜的范围；覆盖 `global_search` 的 Resource 同时覆盖它并返回 `true`。
@@ -241,24 +234,15 @@ pub trait ResourceContract: Send + Sync + 'static {
         &self,
         _viewer: &Viewer,
         query: &SearchQuery,
-    ) -> impl Future<Output = Result<Option<Vec<Self::Record>>, ResourceError>> + Send {
+    ) -> impl ResourceReply<Option<Vec<Self::Record>>> {
         projection::default_global_search::<Self>(query)
     }
     /// 只读 Resource 的 `access` 不放行写入，无需实现三个写操作；若 `access` 放行却未实现，页面提示操作未开放并记录 warn 日志。
-    fn create(
-        &self,
-        _viewer: &Viewer,
-        data: &Value,
-    ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send {
+    fn create(&self, _viewer: &Viewer, data: &Value) -> impl ResourceReply<Self::Id> {
         defaults::create::<Self>(data.clone())
     }
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
-    fn update(
-        &self,
-        _viewer: &Viewer,
-        id: &Self::Id,
-        data: &Value,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    fn update(&self, _viewer: &Viewer, id: &Self::Id, data: &Value) -> impl ResourceReply<()> {
         let input = slots::with_id(data, id);
         slot_write::<Self>(|procedures| procedures.update, "update", input)
     }
@@ -269,38 +253,22 @@ pub trait ResourceContract: Send + Sync + 'static {
         id: &Self::Id,
         _column: &str,
         data: &Value,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    ) -> impl ResourceReply<()> {
         defaults::inline_edit(self, viewer, id, data)
     }
     /// 拖拽重排回调，接收排序后的主键列表；默认走 `reorder` 槽位或返回未实现错误。
-    fn reorder(
-        &self,
-        _viewer: &Viewer,
-        ids: &[Self::Id],
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    fn reorder(&self, _viewer: &Viewer, ids: &[Self::Id]) -> impl ResourceReply<()> {
         defaults::reorder::<Self>(ids)
     }
-    fn delete(
-        &self,
-        _viewer: &Viewer,
-        id: &Self::Id,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    fn delete(&self, _viewer: &Viewer, id: &Self::Id) -> impl ResourceReply<()> {
         slot_write::<Self>(|p| p.delete, "delete", slots::id_input(id))
     }
     /// 回收站的一页：已软删除的记录，租户与行级条件同 `list`。`access(viewer, None)` 放行 `Restore` 时列表页顶部才有「回收站」切换。
-    fn list_deleted(
-        &self,
-        _viewer: &Viewer,
-        query: &TableQuery,
-    ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
+    fn list_deleted(&self, _viewer: &Viewer, query: &TableQuery) -> impl ResourceReply<RecordPage> {
         projection::default_list_deleted::<Self>(query)
     }
     /// 恢复一条已删除的记录。回收站每行经 `access(viewer, Some(id))` 裁决，放行 `Restore` 的行才能恢复，`access` 因此要能对已删除的 id 作答；写入本身仍须带租户与行级条件。`SeaOrmStore::restore` 是现成实现。
-    fn restore(
-        &self,
-        _viewer: &Viewer,
-        id: &Self::Id,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    fn restore(&self, _viewer: &Viewer, id: &Self::Id) -> impl ResourceReply<()> {
         slot_write::<Self>(|p| p.restore, "restore", slots::id_input(id))
     }
     fn actions() -> Vec<ResourceAction> {
@@ -312,7 +280,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         _action: &str,
         id: Option<&Self::Id>,
-    ) -> impl Future<Output = Result<bool, ResourceError>> + Send {
+    ) -> impl ResourceReply<bool> {
         defaults::authorize_action::<Self>(id.map(ToString::to_string))
     }
     /// 缺省调用动作槽位，input 是 `{ action, id }` 或 `{ action, ids, data }`；没有槽位时是「这项操作还没有开放」。
@@ -322,7 +290,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         action: &str,
         target: &ActionTarget<Self::Id>,
         data: &Value,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+    ) -> impl ResourceReply<()> {
         let (id, ids) = super::action_slot::target(target);
         defaults::run_action::<Self>(action.to_owned(), id, ids, data.clone())
     }
@@ -332,8 +300,17 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         _reason: MountReason,
         form: Value,
-    ) -> impl Future<Output = Result<Value, ResourceError>> + Send {
+    ) -> impl ResourceReply<Value> {
         async move { Ok(form) }
+    }
+    /// 新建与编辑页字段值真正变化后调用，`form` 改同表单字段或写 `$` 开头的展示状态；同一页事件串行，查询结果总在下一次输入前写完。见 `FLY.md`「字段变化后查数据」。
+    fn on_form_change(
+        &self,
+        _viewer: &Viewer,
+        _change: &FieldChange,
+        _form: &mut FormChangeCtx<'_, '_>,
+    ) -> impl ResourceReply<()> {
+        async { Ok(()) }
     }
     /// 绑定当前操作者会话的一次性密文回显存储；`create` 或 `run_action` 写入后由页面首次渲染时原子取出并销毁。
     fn secret_reveal(&self) -> Option<&SecretRevealStore> {

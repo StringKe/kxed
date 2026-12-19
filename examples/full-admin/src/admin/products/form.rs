@@ -77,9 +77,12 @@ fn skus() -> Schema {
         .component(
             TextInput::make("code")
                 .label("规格编码")
+                .placeholder("例如 P1001-RED-XL")
+                .live()
                 .required()
                 .disabled_if(saved_sku),
         )
+        .component(super::sku_lookup::hint())
         .component(
             TextInput::make("spec")
                 .label("规格")

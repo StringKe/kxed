@@ -3,8 +3,12 @@
 
 use crate::fly::parts::form::shell::{render_form_shell, FormShell};
 use crate::fly::resource::{ResourceContract, ResourceError};
-use crate::sdui::{Button, FormState, Link, MountReason, PageLanguage, RenderCtx, Schema, Viewer};
+use crate::sdui::{
+    Button, ComponentEvent, EventCtx, FormState, Link, MountReason, PageLanguage, RenderCtx,
+    Schema, Viewer,
+};
 use kxed_view::RenderSsr;
+use std::collections::BTreeMap;
 
 /// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
@@ -25,6 +29,35 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     form.fill(prepared?);
     form.set_async_options(options?);
     Ok(())
+}
+
+/// 认领字段更新；值真正变化时等 `ResourceContract::on_form_change` 写完再返回。钩子报错只标在该字段上，表单照常保留。
+pub(super) async fn apply_change<R: ResourceContract>(
+    resource: &R,
+    form: &mut FormState,
+    event: &ComponentEvent,
+    ctx: &mut EventCtx<'_>,
+) -> bool {
+    let Some(change) = form.handle_event(event, ctx) else {
+        return false;
+    };
+    if !change.is_changed() {
+        return true;
+    }
+    let viewer = ctx.viewer().clone();
+    let mut pending = BTreeMap::new();
+    let outcome = {
+        let mut change_ctx = form.change_ctx(ctx, &mut pending);
+        resource
+            .on_form_change(&viewer, &change, &mut change_ctx)
+            .await
+    };
+    form.settle_change(ctx, &pending);
+    if let Err(error) = outcome {
+        let message = error.localized_message(&*ctx);
+        ctx.add_error(change.field(), message);
+    }
+    true
 }
 
 /// 一次渲染所需的表单内容。`error` 是非字段的服务错误，`unsaved` 是服务端已收到、尚未保存的改动。

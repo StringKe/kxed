@@ -1,6 +1,7 @@
 //! 商品：查询区按状态、类目与库存预警筛选，批量上下架，导出；新建是三步向导，详情列出规格与最近的库存流水。
 
 mod form;
+mod sku_lookup;
 
 use super::categories;
 use super::icons;
@@ -12,11 +13,11 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterBar, FilterOption, IconColumn,
-    IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry, ListEntry, MountReason,
-    NumberColumn, NumberEntry, NumberRangeFilter, PageLanguage, PreEscaped, RecordPage,
-    RepeatableEntry, Schema, SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery,
-    TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
+    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FieldChange, FilterBar, FilterOption,
+    FormChangeCtx, IconColumn, IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry,
+    ListEntry, MountReason, NumberColumn, NumberEntry, NumberRangeFilter, PageLanguage, PreEscaped,
+    RecordPage, RepeatableEntry, Schema, SearchQuery, Section, SelectFilter, Split, Surface, Table,
+    TableQuery, TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -149,6 +150,18 @@ impl ResourceContract for Products {
             data["low_stock"] = Value::from(settings.low_stock_default);
         }
         Ok(data)
+    }
+
+    async fn on_form_change(
+        &self,
+        _viewer: &Viewer,
+        change: &FieldChange,
+        form: &mut FormChangeCtx<'_, '_>,
+    ) -> Result<(), ResourceError> {
+        if change.field().starts_with("skus.") && change.field().ends_with(".code") {
+            sku_lookup::on_code_change(&self.ctx.shop, change, form).await?;
+        }
+        Ok(())
     }
 
     fn detail(record: &Value) -> Schema {

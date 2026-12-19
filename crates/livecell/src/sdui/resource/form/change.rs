@@ -1,7 +1,7 @@
 //! 表单字段的服务端值变化回调：将 `field:<path>` 与提升后的 `$field.*` 写入统一为结构化 `FieldChange`，
 //! 仅在取值按提交语义真正变化时按注册顺序触发，且全部回调随 `FormState` 实例释放。
 
-use super::{merged_current, same, FormState};
+use super::{is_display_path, merged_current, same, FormState};
 use crate::sdui::{ComponentEvent, EventCtx};
 use crate::store::get_path;
 use serde_json::Value;
@@ -56,6 +56,14 @@ impl FieldChange {
         self.previous.as_ref().and_then(Value::as_str)
     }
 
+    /// 同一层级的兄弟字段路径：`lines.0.promoter` 的 `sibling("target_ref")` 是 `lines.0.target_ref`，顶层字段直接返回 `name`。
+    pub fn sibling(&self, name: &str) -> String {
+        match self.field.rsplit_once('.') {
+            Some((parent, _)) => format!("{parent}.{name}"),
+            None => name.to_string(),
+        }
+    }
+
     /// 新旧值按表单提交语义是否真正变化（缺席、`null`、空串与空数组视作同一空值）。
     pub fn is_changed(&self) -> bool {
         !same(self.previous.as_ref(), Some(&self.value))
@@ -92,10 +100,15 @@ impl<'a, 'ctx> FormChangeCtx<'a, 'ctx> {
     }
 
     /// 将目标字段设为指定值，与 `FormEffect::set` 对齐；本条事件结束后立即写入 field store。
+    /// 任一段以 `$` 开头的路径（如 `lines.0.$card`）是只读展示状态：渲染闭包能读到，不进提交面，也不算未保存。
     pub fn set(&mut self, target: impl AsRef<str>, value: impl Into<Value>) -> &mut Self {
         let target = target.as_ref();
         let value = value.into();
         let full_path = scoped_path(self.scope, target);
+        if is_display_path(target) {
+            self.ctx.write_field(full_path, value);
+            return self;
+        }
         self.touched.insert(target.to_owned());
         self.observed.insert(target.to_owned(), value.clone());
         self.pending_writes.insert(target.to_owned(), value.clone());
@@ -172,6 +185,33 @@ impl FormState {
     pub fn clear_watchers(&mut self) {
         self.watchers.clear();
         self.observed.clear();
+    }
+
+    /// 为已认领的变化开一个回调上下文，供 Fly 资源页在 `handle_event` 之后异步执行 `ResourceContract::on_form_change`；结束后调 `settle_change`。
+    #[cfg(feature = "fly")]
+    pub(crate) fn change_ctx<'a, 'ctx>(
+        &'a mut self,
+        ctx: &'a mut EventCtx<'ctx>,
+        pending_writes: &'a mut BTreeMap<String, Value>,
+    ) -> FormChangeCtx<'a, 'ctx> {
+        FormChangeCtx {
+            scope: self.scope.as_deref(),
+            initial: &self.initial,
+            touched: &mut self.touched,
+            observed: &mut self.observed,
+            pending_writes,
+            ctx,
+        }
+    }
+
+    /// 回调上下文写完后按最新取值重算未保存状态。
+    #[cfg(feature = "fly")]
+    pub(crate) fn settle_change(
+        &mut self,
+        ctx: &EventCtx<'_>,
+        pending_writes: &BTreeMap<String, Value>,
+    ) {
+        self.dirty = self.differs(ctx.fields(), pending_writes);
     }
 
     /// 认领一条字段更新并触发已注册的服务端变化回调，返回本次更新的 `FieldChange` 供组件继续清理或异步重算自身状态。
