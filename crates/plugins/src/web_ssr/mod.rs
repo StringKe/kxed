@@ -11,6 +11,7 @@ mod cors_exempt;
 mod csp;
 mod document;
 mod error;
+mod failure;
 mod hook;
 mod http;
 mod http_assets;

@@ -12,6 +12,7 @@ use tracing::{Event, Level, Metadata, Subscriber};
 #[derive(Default, Clone, Debug)]
 struct Warned {
     message: String,
+    name: String,
     error: String,
     request_id: String,
     stack: String,
@@ -22,6 +23,8 @@ impl Visit for Warned {
         match field.name() {
             "request_id" => self.request_id = value.to_owned(),
             "stack" => self.stack = value.to_owned(),
+            "name" => self.name = value.to_owned(),
+            "error" => self.error = value.to_owned(),
             _ => {}
         }
     }

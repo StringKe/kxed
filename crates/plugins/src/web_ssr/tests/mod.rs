@@ -14,6 +14,7 @@ mod cookie;
 #[cfg(feature = "session")]
 mod csrf;
 mod degrade;
+mod diagnostics;
 mod origin_and_csp;
 mod rejections;
 mod render;

@@ -1,8 +1,9 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::bytecode::{dispatch_render, format_caught_error, CompiledBundle};
+use crate::web_ssr::bytecode::{dispatch_render, CompiledBundle};
 use crate::web_ssr::config::DEFAULT_GC_INTERVAL_REQUESTS;
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
+use crate::web_ssr::failure::ScriptError;
 use crate::web_ssr::rejections::RejectionLog;
 use crate::web_ssr::sandbox::{install_sandbox_globals, WhitelistLoader, WhitelistResolver};
 use crate::web_ssr::timers::TimerGuard;
@@ -61,7 +62,7 @@ pub(crate) async fn execute_in_worker(
         move |ctx, guard, deadline, tx| {
             install_sandbox_globals(&ctx, bridge, guard.clone(), deadline)
                 .catch(&ctx)
-                .map_err(|err| format_caught_error(&err))?;
+                .map_err(|err| ScriptError::from_caught(&err))?;
             dispatch_render(&ctx, &bundle, &req_json, Arc::new(SyncMutex::new(Some(tx))))
         },
     )
@@ -80,8 +81,8 @@ pub(crate) async fn run_in_worker(
             Ctx<'_>,
             &TimerGuard,
             Instant,
-            oneshot::Sender<Result<String, String>>,
-        ) -> Result<(), String>
+            oneshot::Sender<Result<String, ScriptError>>,
+        ) -> Result<(), ScriptError>
         + Send,
 ) -> Result<String, WebSsrError> {
     let deadline = Instant::now() + budget;
@@ -116,7 +117,7 @@ pub(crate) async fn run_in_worker(
 
     let timer_guard = TimerGuard::new();
     let timer_for_ctx = timer_guard.clone();
-    let (tx, mut rx) = oneshot::channel::<Result<String, String>>();
+    let (tx, mut rx) = oneshot::channel::<Result<String, ScriptError>>();
     let setup_result = ctx
         .with(move |ctx| setup(ctx, &timer_for_ctx, deadline, tx))
         .await;
@@ -167,11 +168,21 @@ pub(crate) async fn run_in_worker(
 
     match outcome {
         Ok(Ok(result_json)) => Ok(result_json),
-        Ok(Err(msg)) => {
-            if Instant::now() >= deadline || msg.contains("interrupted") {
+        Ok(Err(failure)) => {
+            let rendered = failure.to_string();
+            if Instant::now() >= deadline || rendered.contains("interrupted") {
                 Err(WebSsrError::Timeout)
             } else {
-                Err(WebSsrError::Runtime(msg))
+                tracing::error!(
+                    target: "kxed::web_ssr",
+                    request_id,
+                    name = failure.name.as_str(),
+                    message = failure.message.as_str(),
+                    error = rendered.as_str(),
+                    stack = failure.stack.as_str(),
+                    "SSR render script threw"
+                );
+                Err(WebSsrError::Runtime(rendered))
             }
         }
         Err(_elapsed) => Err(WebSsrError::Timeout),

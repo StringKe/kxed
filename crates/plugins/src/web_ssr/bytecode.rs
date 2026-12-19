@@ -1,8 +1,9 @@
 use crate::web_ssr::error::WebSsrError;
+use crate::web_ssr::failure::{format_caught_error, ScriptError};
 use parking_lot::Mutex as SyncMutex;
 use rquickjs::prelude::Func;
 use rquickjs::{
-    AsyncContext, AsyncRuntime, CatchResultExt, CaughtError, Ctx, Function, Module, WriteOptions,
+    AsyncContext, AsyncRuntime, CatchResultExt, Ctx, Function, Module, Value, WriteOptions,
 };
 use std::sync::Arc;
 use tokio::sync::oneshot;
@@ -38,28 +39,35 @@ globalThis.require = (id) => {
 };
 
 export function run(evalPromise, ns, reqJson, resolveFn, rejectFn) {
-    const formatErr = (e) => e instanceof Error
-        ? ((e.stack ? `${e.message}\n${e.stack}` : e.message) + (e.cause ? `\nCaused by: ${formatErr(e.cause)}` : ''))
-        : String(e);
+    const rejectWith = (err) => {
+        let siteStack = '';
+        const hasStack = err !== null && (typeof err === 'object' || typeof err === 'function')
+            && typeof err.stack === 'string' && err.stack.trim() !== '';
+        if (!hasStack) {
+            try { siteStack = new Error().stack || ''; } catch {}
+        }
+        rejectFn(err, siteStack);
+    };
+    const fail = (message) => rejectWith(new Error(message));
     Promise.resolve(evalPromise).then(() => {
         try {
             const fn = ns?.render ?? ns?.default?.render ?? globalThis.render;
             if (typeof fn !== 'function') {
-                rejectFn('server/ssr.js must export async function render(req)');
+                fail('server/ssr.js must export async function render(req)');
                 return;
             }
             const req = JSON.parse(reqJson);
             return Promise.resolve(fn(req)).then(
                 (res) => {
                     try { resolveFn(JSON.stringify(res ?? {})); }
-                    catch (serErr) { rejectFn(formatErr(serErr)); }
+                    catch (serErr) { rejectWith(serErr); }
                 },
-                (err) => rejectFn(formatErr(err))
+                (err) => rejectWith(err)
             );
         } catch (syncErr) {
-            rejectFn(formatErr(syncErr));
+            rejectWith(syncErr);
         }
-    }, (evalErr) => rejectFn(formatErr(evalErr)));
+    }, (evalErr) => rejectWith(evalErr));
 }
 "#;
 
@@ -70,7 +78,7 @@ pub(crate) struct CompiledBundle {
 }
 
 pub(crate) type RenderResultSender =
-    Arc<SyncMutex<Option<oneshot::Sender<Result<String, String>>>>>;
+    Arc<SyncMutex<Option<oneshot::Sender<Result<String, ScriptError>>>>>;
 
 pub(crate) async fn compile_bundle(
     runtime: &AsyncRuntime,
@@ -113,34 +121,34 @@ pub(crate) fn dispatch_render<'js>(
     bundle: &CompiledBundle,
     req_json: &str,
     shared_tx: RenderResultSender,
-) -> Result<(), String> {
+) -> Result<(), ScriptError> {
     #[allow(unsafe_code)]
     // SAFETY: `ssr_bytecode` 与 `runner_bytecode` 均由同进程 `Module::write(WriteOptions::default())` 校验生成。
     let (runner_mod, module) = unsafe {
         let runner = Module::load(ctx.clone(), &bundle.runner_bytecode)
             .catch(ctx)
-            .map_err(|err| format_caught_error(&err))?;
+            .map_err(|err| ScriptError::from_caught(&err))?;
         let ssr = Module::load(ctx.clone(), &bundle.ssr_bytecode)
             .catch(ctx)
-            .map_err(|err| format_caught_error(&err))?;
+            .map_err(|err| ScriptError::from_caught(&err))?;
         (runner, ssr)
     };
     let (runner_eval, _) = runner_mod
         .eval()
         .catch(ctx)
-        .map_err(|err| format_caught_error(&err))?;
+        .map_err(|err| ScriptError::from_caught(&err))?;
     let runner: Function = runner_eval
         .get("run")
         .catch(ctx)
-        .map_err(|err| format_caught_error(&err))?;
+        .map_err(|err| ScriptError::from_caught(&err))?;
     let (evaluated, eval_promise) = module
         .eval()
         .catch(ctx)
-        .map_err(|err| format_caught_error(&err))?;
+        .map_err(|err| ScriptError::from_caught(&err))?;
     let ns = evaluated
         .namespace()
         .catch(ctx)
-        .map_err(|err| format_caught_error(&err))?;
+        .map_err(|err| ScriptError::from_caught(&err))?;
 
     let ok_tx = Arc::clone(&shared_tx);
     let resolve_fn = Func::from(move |json: String| -> rquickjs::Result<()> {
@@ -150,29 +158,21 @@ pub(crate) fn dispatch_render<'js>(
         Ok(())
     });
     let err_tx = shared_tx;
-    let reject_fn = Func::from(move |msg: String| -> rquickjs::Result<()> {
-        if let Some(tx) = err_tx.lock().take() {
-            let _ = tx.send(Err(msg));
-        }
-        Ok(())
-    });
+    let reject_fn = Func::from(
+        move |val: Value<'_>, fallback_stack: Option<String>| -> rquickjs::Result<()> {
+            if let Some(tx) = err_tx.lock().take() {
+                let mut failure = ScriptError::from_js_value(&val);
+                if failure.stack.trim().is_empty() {
+                    failure.stack = fallback_stack.unwrap_or_default();
+                }
+                let _ = tx.send(Err(failure));
+            }
+            Ok(())
+        },
+    );
 
     runner
         .call::<_, ()>((eval_promise, ns, req_json, resolve_fn, reject_fn))
         .catch(ctx)
-        .map_err(|err| format_caught_error(&err))
-}
-
-pub(crate) fn format_caught_error(err: &CaughtError<'_>) -> String {
-    match err {
-        CaughtError::Exception(ex) => {
-            let msg = ex.message().unwrap_or_else(|| "JS exception".to_owned());
-            match ex.stack() {
-                Some(stack) if !stack.trim().is_empty() => format!("{msg}\n{stack}"),
-                _ => msg,
-            }
-        }
-        CaughtError::Value(val) => format!("JS thrown value: {val:?}"),
-        CaughtError::Error(e) => e.to_string(),
-    }
+        .map_err(|err| ScriptError::from_caught(&err))
 }

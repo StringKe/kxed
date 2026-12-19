@@ -1,4 +1,5 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
+use crate::web_ssr::failure::format_js_value;
 use crate::web_ssr::timers::{install_controlled_timers, TimerGuard};
 use rquickjs::loader::{Loader, Resolver};
 use rquickjs::module::ModuleDef;
@@ -111,24 +112,6 @@ fn install_console<'js>(ctx: &Ctx<'js>, bridge: SsrRequestBridge) -> Result<()> 
     }
     ctx.globals().set("console", console)?;
     Ok(())
-}
-
-fn format_js_value<'js>(ctx: &Ctx<'js>, val: Value<'js>) -> String {
-    if let Ok(s) = val.get::<String>() {
-        return s;
-    }
-    if val.is_undefined() {
-        return "undefined".to_owned();
-    }
-    if val.is_null() {
-        return "null".to_owned();
-    }
-    if let Ok(Some(json)) = ctx.json_stringify(val.clone()) {
-        if let Ok(s) = json.to_string() {
-            return s;
-        }
-    }
-    format!("{val:?}")
 }
 
 fn install_ssr_primitives<'js>(

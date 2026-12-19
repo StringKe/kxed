@@ -2,8 +2,9 @@
 //! QuickJS 先对无处理器的被拒 promise 报 `is_handled = false`，事后挂上处理器再报 `true`（并行发起、逐个 await 的常见写法）。
 //! 因此按 promise 配对，渲染结束仍未处理的才写 warn；配对靠 promise 上的注册表 Symbol 编号，不持有 JS 值。
 
+use crate::web_ssr::failure::ScriptError;
 use parking_lot::Mutex;
-use rquickjs::{Coerced, Ctx, Function, Object, Symbol, Value};
+use rquickjs::{Ctx, Function, Object, Symbol, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -19,8 +20,9 @@ struct Pending {
 }
 
 struct Rejection {
+    name: String,
     message: String,
-    stack: Option<String>,
+    stack: String,
 }
 
 /// 单次渲染的 rejection 记录器：`tracker` 装进运行时，渲染结束后 `report` 写日志。
@@ -66,8 +68,9 @@ impl RejectionLog {
             tracing::warn!(
                 target: "kxed::web_ssr",
                 request_id,
-                error = %rejection.message,
-                stack = rejection.stack.as_deref().unwrap_or(""),
+                name = rejection.name.as_str(),
+                error = rejection.message.as_str(),
+                stack = rejection.stack.as_str(),
                 "unhandled promise rejection in SSR sandbox"
             );
         }
@@ -89,25 +92,10 @@ fn mark_symbol<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Symbol<'js>> {
 }
 
 fn describe(reason: &Value<'_>) -> Rejection {
-    if let Some(obj) = reason.as_object() {
-        let message = obj
-            .get::<_, Option<Coerced<String>>>("message")
-            .ok()
-            .flatten();
-        if let Some(message) = message {
-            let stack = obj.get::<_, Option<String>>("stack").ok().flatten();
-            return Rejection {
-                message: message.0,
-                stack,
-            };
-        }
-    }
-    let message = reason
-        .get::<Coerced<String>>()
-        .map(|text| text.0)
-        .unwrap_or_else(|_| format!("<{}>", reason.type_name()));
+    let failure = ScriptError::from_js_value(reason);
     Rejection {
-        message,
-        stack: None,
+        name: failure.name,
+        message: failure.message,
+        stack: failure.stack,
     }
 }

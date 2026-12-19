@@ -103,11 +103,44 @@ let result = template.render(request).await?;
 
 ## 沙箱白名单与 4 宿主原语
 
-可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。
+可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController`、`Event`、`EventTarget`、`CustomEvent`、`DOMException`、`Blob`、`File`、`atob`、`btoa`、`crypto`、`performance` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。`Intl` 只有 `DateTimeFormat`，`Intl.NumberFormat`、`Intl.Collator` 等其它成员都不存在。
 
-渲染结束时仍没人处理的 Promise rejection 写一条 `warn`（target = `kxed::web_ssr`，字段 `request_id`、`error`、`stack`），渲染结果不变。渲染卡到预算耗尽回 `504` 时，先查这条日志。先被拒、之后才挂上处理器的 promise 不记。
+严格禁用并在静态冒烟阶段拦截 `fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等（含 `node:` 与 `llrt:` 前缀）。
 
-严格禁用并在静态冒烟阶段拦截 `fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等（含 `node:` 与 `llrt:` 前缀）。浏览器全局（`window`、`document`、`localStorage`、`sessionStorage`、`navigator`、`fetch`）保持 `typeof === "undefined"`，但直接访问属性或调用时会抛出明确的 SSR 诊断提示。
+### 浏览器全局
+
+沙箱不定义浏览器全局。`window`、`document`、`location`、`navigator`、`history`、`self`、`screen`、`structuredClone`、`Headers`、`Request`、`Response`、`TextDecoderStream`、`MessageChannel`、`requestAnimationFrame`、`matchMedia`、`MutationObserver`、`ResizeObserver`、`IntersectionObserver`、`HTMLElement` 等名称都是 `undefined`。
+
+- `typeof window === "undefined"`、`typeof document === "undefined"` 这类服务端判断保持成立，库代码可以照常用它分派。
+- 直接读取 `location`、`navigator`、`history`、`self`、`structuredClone` 等缺失全局会抛 `ReferenceError`。渲染失败时错误信息在原生消息后追加一行诊断，写明缺失的全局名和改法：
+
+```text
+ReferenceError: location is not defined
+kxed web_ssr: browser global 'location' is not available during SSR; read it in an effect callback / onSettled or guard with isServer
+    at render (ssr.js:12:20)
+```
+
+- `localStorage`、`sessionStorage`、`indexedDB` 是抛错的代理；`fetch`、`XMLHttpRequest`、`WebSocket`、`alert`、`confirm`、`prompt`、`require` 是抛错的桩函数，错误信息以 `kxed web_ssr:` 开头。
+
+Solid 2 在直出时也会执行 `createEffect` 的计算函数。在计算函数里读 `location`、`navigator` 等浏览器全局会让整页渲染失败，即使浏览器端看起来一切正常。把这类读取移到 `onSettled`、effect 回调或 `onMount` 内，或用 `isServer` / `typeof window` 守住。
+
+### 渲染失败诊断
+
+渲染脚本抛错（同步抛出、Promise 拒绝或模块求值失败）时，返回给调用方的 [`WebSsrError::Runtime`](../src/web_ssr/error.rs) 文本和 `kxed::web_ssr` 的 `error` 日志都带异常类型、message、JS 堆栈与 `cause` 链：
+
+```text
+Error: boom
+    at render (ssr.js:1:37)
+    at <anonymous> (__kxed_runner.js:50:39)
+```
+
+- 错误日志字段：`request_id`、`name`（如 `ReferenceError`）、`message`、`error`（完整文本，含堆栈）与 `stack`。
+- 非 `Error` 的抛出值不会丢：`throw {}` 记为 `Uncaught object: {}`，`throw "str"` 记为 `Uncaught string: str`，并附上调用点的 JS 堆栈。跨 realm 或鸭子类型的错误对象只要有 `name`、`message`、`stack` 属性就按错误处理。
+- `console.log` / `console.error` 转发 Error 对象时同样展开为 `name: message` 与堆栈，不再输出 `{}`。
+- 插件 HTTP 渲染失败时，非导航请求得到 500 错误信封，导航请求退回客户端渲染的 `index.html` 并记 `warn`；两条路径的 `error` 日志都含上述文本。
+- 未做源码映射：堆栈里的位置指向构建产物 `ssr.js`。需要定位源码时按构建工具生成的 source map 对照该文件行号。
+
+渲染结束时仍没人处理的 Promise rejection 写一条 `warn`（target = `kxed::web_ssr`，字段 `request_id`、`name`、`error`、`stack`），渲染结果不变。渲染卡到预算耗尽回 `504` 时，先查这条日志。先被拒、之后才挂上处理器的 promise 不记。
 
 宿主向隔离上下文注入 4 类原语：
 
@@ -156,6 +189,8 @@ let result = template.render(request).await?;
 ```
 
 `--request` 只读取绝对地址 `url` 和 `context.plugins`，默认地址为 `http://127.0.0.1/`。可用 `--stack-limit` 传入正整数字节数。还可直接调用 `smoke_check_ssr_bundle` 或 `verify_ssr_bundle_file` 并传入 `SmokeOptions`。离线检查使用模拟请求，需另行验证真实认证、站点和业务查询。
+
+`web-ssr check` 冒烟与生产渲染走同一条路径：`QuickJsSsrPool` 和 `WebSsrPlugin` 都用 `create_configured_runtime`、`compile_bundle` 与 `execute_in_worker`，装载同一套沙箱全局和浏览器全局诊断。差别只有单次预算固定 2 秒、请求固定为 `trace_id = "smoke-check"`，以及 debug 构建默认提高 JS 栈上限。读取缺失浏览器全局、脚本抛错时的错误文本和日志字段与生产一致，可把它当作本地冒烟入口；它不会访问真实认证、站点或数据库。
 
 只有 `web/` 下的静态文件可通过 HTTP 读取。响应携带强 `ETag`，匹配 `If-None-Match` 时返回 304。明确有内容哈希的文件使用一年缓存和 `immutable`，`/assets/icon-192.png`、`/sw.js`、`/manifest.webmanifest` 等普通文件使用 `no-cache`。与安全插件联用时，静态路径会登记 CORS 豁免。见[静态资源测试](../src/web_ssr/tests/static_assets.rs)。
 
