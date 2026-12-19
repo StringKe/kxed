@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
-const RESERVED_HEADERS: [&str; 4] = [
+const RESERVED_HEADERS: [&str; 5] = [
     "authorization",
     "x-amz-content-sha256",
     "x-amz-date",
+    "x-amz-region-set",
     "x-amz-security-token",
 ];
 
@@ -62,7 +63,9 @@ pub struct AwsSigV4Headers {
     pub security_token: Option<String>,
     pub signed_headers: String,
     pub signature: String,
-    content_sha256_header: bool,
+    /// SigV4A 的区域集（`x-amz-region-set`），SigV4 为 `None`。
+    pub region_set: Option<String>,
+    pub(super) content_sha256_header: bool,
 }
 
 impl AwsSigV4Headers {
@@ -78,18 +81,32 @@ impl AwsSigV4Headers {
         if let Some(token) = &self.security_token {
             pairs.push(("x-amz-security-token", token.clone()));
         }
+        if let Some(region_set) = &self.region_set {
+            pairs.push(("x-amz-region-set", region_set.clone()));
+        }
         pairs
     }
 }
 
-/// 计算 SigV4 签名。`unix_secs` 是签名时刻（UTC 秒）。
-pub fn sign(
+/// SigV4 与 SigV4A 共用的规范请求与时间戳。
+pub(super) struct Canonical {
+    pub(super) canonical_request: String,
+    pub(super) signed_headers: String,
+    pub(super) date_stamp: String,
+    pub(super) amz_date: String,
+    pub(super) content_sha256: String,
+    pub(super) security_token: Option<String>,
+}
+
+/// 按 SigV4 规则生成规范请求；`extra` 是签名器自己要写并参与签名的头（如 `x-amz-region-set`）。
+pub(super) fn canonicalize(
     request: &AwsSigV4Request<'_>,
-    scope: AwsSigV4Scope<'_>,
+    service: &str,
     credentials: &AwsCredentials,
     unix_secs: i64,
     options: AwsSigV4Options,
-) -> Result<AwsSigV4Headers, AwsSigV4Error> {
+    extra: &[(&str, &str)],
+) -> Result<Canonical, AwsSigV4Error> {
     let url = url::Url::parse(request.url).map_err(|e| AwsSigV4Error::Url(e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AwsSigV4Error::Url(format!(
@@ -150,6 +167,9 @@ pub fn sign(
     if options.content_sha256_header {
         headers.insert("x-amz-content-sha256".to_owned(), content_sha256.clone());
     }
+    for (name, value) in extra {
+        headers.insert((*name).to_owned(), (*value).to_owned());
+    }
     let security_token = credentials.session_token().map(|t| t.trim().to_owned());
     if let Some(token) = &security_token {
         headers.insert("x-amz-security-token".to_owned(), token.clone());
@@ -160,9 +180,35 @@ pub fn sign(
     let canonical_request = format!(
         "{}\n{}\n{}\n{canonical_headers}\n{signed_headers}\n{content_sha256}",
         request.method.to_ascii_uppercase(),
-        canonical_uri(&url, scope.service),
+        canonical_uri(&url, service),
         canonical_query(&url),
     );
+    Ok(Canonical {
+        canonical_request,
+        signed_headers,
+        date_stamp,
+        amz_date,
+        content_sha256,
+        security_token,
+    })
+}
+
+/// 计算 SigV4 签名。`unix_secs` 是签名时刻（UTC 秒）。
+pub fn sign(
+    request: &AwsSigV4Request<'_>,
+    scope: AwsSigV4Scope<'_>,
+    credentials: &AwsCredentials,
+    unix_secs: i64,
+    options: AwsSigV4Options,
+) -> Result<AwsSigV4Headers, AwsSigV4Error> {
+    let Canonical {
+        canonical_request,
+        signed_headers,
+        date_stamp,
+        amz_date,
+        content_sha256,
+        security_token,
+    } = canonicalize(request, scope.service, credentials, unix_secs, options, &[])?;
     let credential_scope = format!(
         "{date_stamp}/{}/{}/aws4_request",
         scope.region, scope.service
@@ -190,6 +236,7 @@ pub fn sign(
         security_token,
         signed_headers,
         signature,
+        region_set: None,
         content_sha256_header: options.content_sha256_header,
     })
 }

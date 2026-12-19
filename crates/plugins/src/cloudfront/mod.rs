@@ -4,12 +4,14 @@
 
 mod api;
 mod error;
+mod kvs;
 mod listing;
 mod model;
 mod ops;
 mod xml;
 
 pub use error::{CloudFrontError, CloudFrontErrorKind};
+pub use kvs::{CloudFrontKvsClient, KvsDescription, KvsPage};
 pub use listing::{DnsConfigurationCheck, TenantFilter, TenantPage};
 pub use model::{
     CloudFrontETag, ConnectionGroup, Invalidation, ManagedCertificateDetails,

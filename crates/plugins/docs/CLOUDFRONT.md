@@ -63,6 +63,27 @@ client.wait_invalidation(&tenant.id, &invalidation.id, Duration::from_secs(600))
 
 限流（`Throttling`、HTTP 429）和 5xx 按指数退避自动重试，共 4 次。`wait_*` 的轮询间隔从 5 秒起，翻倍到 40 秒封顶，到期返回 `cloudfront_timeout`。`with_intervals(retry_base, poll_interval)` 可调这两个起点，`with_api_base_url` 用于本地替身服务。
 
+## KeyValueStore
+
+`CloudFrontKvsClient` 读写 CloudFront KeyValueStore 的键，供 CloudFront Function 在边缘读取（如整站下线开关）。它用 SigV4A 签名（服务 `cloudfront-keyvaluestore`，区域集 `*`），签名器 `AwsSigV4aSigner` 在 `aws-sigv4a` 特性里，`cloudfront` 已包含。请求发到 KVS ARN 里账号对应的 `https://<账号>.cloudfront-kvs.global.api.aws`。
+
+<!-- 不编译：应用侧片段，依赖调用方上下文 -->
+```rust,ignore
+let kvs = CloudFrontKvsClient::new(AwsCredentials::new(access_key_id, secret_access_key))?;
+kvs.put_key_latest(&kvs_arn, "offline:lp.example.com", "1").await?;   // 下线
+kvs.delete_key_latest(&kvs_arn, "offline:lp.example.com").await?;     // 恢复，键已不存在也算成功
+```
+
+| 方法 | 作用 |
+| --- | --- |
+| `describe(arn)` | 当前 `ETag`、键数量与总大小 |
+| `get_key(arn, key)` | 读一个键，不存在时返回 `None` |
+| `list_keys(arn, next_token, max_results)` | 列一页键值，`next_token` 翻页 |
+| `put_key(arn, key, value, &etag)`、`delete_key(arn, key, &etag)` | 带 `If-Match` 写或删，返回新 `ETag`；版本被别人推进时 `is_stale_etag()` 为真 |
+| `put_key_latest(arn, key, value)`、`delete_key_latest(arn, key)` | 先取最新 `ETag` 再写或删，被抢先时重取一次 |
+
+错误归类与租户客户端相同，`is_retryable()` 为真时已按退避重试过。IAM 需要 `cloudfront-keyvaluestore:DescribeKeyValueStore`、`GetKey`、`ListKeys`、`PutKey`、`DeleteKey`。
+
 ## 接入多租户分配时要注意
 
 - 租户参数必须覆盖分配里标为必填的参数，否则创建返回 `cloudfront_invalid`。

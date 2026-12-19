@@ -87,9 +87,12 @@ impl CloudFrontError {
         )
     }
 
-    /// `ETag` 过期，重读资源后再写即可。
+    /// `ETag` 过期（CloudFront 的 `PreconditionFailed`、KeyValueStore 的 `ConflictException`），重读后再写即可。
     pub fn is_stale_etag(&self) -> bool {
-        self.aws_code.as_deref() == Some("PreconditionFailed")
+        matches!(
+            self.aws_code.as_deref(),
+            Some("PreconditionFailed" | "ConflictException")
+        )
     }
 }
 

@@ -175,6 +175,7 @@ features!(
     "auth-postgres",
     "auth-mysql",
     "aws-sigv4",
+    "aws-sigv4a",
     "batch-ingest",
     "batch-ingest-redis",
     "cache",

@@ -99,6 +99,7 @@ aws-sigv4 = [
     "dep:reqwest",
     "dep:url",
 ]
+aws-sigv4a = ["aws-sigv4", "dep:aws-lc-rs", "dep:const-hex", "dep:zeroize"]
 
 batch-ingest = [
     "dep:async-trait",
@@ -229,7 +230,9 @@ delivery-sql = [
 ]
 
 cloudfront = [
-    "aws-sigv4",
+    "aws-sigv4a",
+    "dep:serde",
+    "dep:serde_json",
     "dep:kxed-runtime",
     "kxed-runtime/http-client",
     "dep:percent-encoding",

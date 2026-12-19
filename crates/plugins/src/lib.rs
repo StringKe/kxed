@@ -31,7 +31,11 @@ macro_rules! value_builders {
 
 #[cfg(any(feature = "auth", feature = "session"))]
 mod announce;
-#[cfg(any(feature = "auth-oauth", feature = "notify-webpush"))]
+#[cfg(any(
+    feature = "auth-oauth",
+    feature = "notify-webpush",
+    feature = "aws-sigv4a"
+))]
 mod p256_key;
 #[cfg(any(
     feature = "auth-oauth",
