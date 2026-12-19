@@ -53,6 +53,9 @@ client.wait_invalidation(&tenant.id, &invalidation.id, Duration::from_secs(600))
 | `delete_tenant(id, &etag)` | 删除已停用的租户，未停用时报 `ResourceNotDisabled` |
 | `disable_and_delete_tenant(id, timeout)` | 先停用、等部署完成再删除；租户已不存在时直接返回 |
 | `wait_tenant_deployed(id, timeout)` | 轮询到租户 `Deployed` |
+| `list_tenants(&TenantFilter, marker, max_items)` | 列一页租户摘要（不含参数），按分配或连接组过滤，`next_marker` 翻页 |
+| `list_all_tenants(&TenantFilter)` | 翻完全部页，用于数租户与清理孤儿租户 |
+| `verify_dns_configuration(tenant, domain)` | 让 CloudFront 核验域名是否已指向连接组，`domain` 省略时核验租户全部域名 |
 | `get_managed_certificate(tenant)` | 托管证书状态（`pending-validation`、`issued`、`failed` 等）与验证令牌 |
 | `get_connection_group(id)` | 连接组与 `routing_endpoint`，DNS 记录指向这个地址 |
 | `create_tenant_invalidation(tenant, paths, caller_reference)` | 清租户缓存，`caller_reference` 是幂等键，传部署号即可 |
@@ -80,4 +83,4 @@ client.wait_invalidation(&tenant.id, &invalidation.id, Duration::from_secs(600))
 | `cloudfront_timeout` | `Timeout` | `wait_*` 在期限内没等到完成 |
 | `cloudfront_failed` | `Failed` | 其他被拒绝的请求，或响应无法解析 |
 
-`CloudFrontError::aws_code()` 返回 AWS 原始错误码，`request_id()` 返回请求号，排查时交给 AWS 支持。错误信息不回显凭据。
+`CloudFrontError::is_retryable()` 在限流、网络失败与 5xx 时为真，客户端内部已按它重试过，调用方据此决定是否把整步排到稍后。`aws_code()` 返回 AWS 原始错误码，`request_id()` 返回请求号，排查时交给 AWS 支持。错误信息不回显凭据。

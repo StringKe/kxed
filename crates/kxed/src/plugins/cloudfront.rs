@@ -1,5 +1,6 @@
 pub use kxed_plugins::cloudfront::{
     CloudFrontClient, CloudFrontETag, CloudFrontError, CloudFrontErrorKind, ConnectionGroup,
-    Invalidation, ManagedCertificateDetails, ManagedCertificateRequest, Tenant, TenantDomain,
-    TenantSpec, TenantUpdate, ValidationToken, ValidationTokenHost,
+    DnsConfigurationCheck, Invalidation, ManagedCertificateDetails, ManagedCertificateRequest,
+    Tenant, TenantDomain, TenantFilter, TenantPage, TenantSpec, TenantUpdate, ValidationToken,
+    ValidationTokenHost,
 };

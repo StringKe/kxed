@@ -79,6 +79,14 @@ impl CloudFrontError {
         self.request_id.as_deref()
     }
 
+    /// 同一请求稍后重发可能成功：限流、网络失败与 5xx。客户端内部已按此重试过，调用方决定是否把整步排到稍后。
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self.kind,
+            CloudFrontErrorKind::RateLimited | CloudFrontErrorKind::Unavailable
+        )
+    }
+
     /// `ETag` 过期，重读资源后再写即可。
     pub fn is_stale_etag(&self) -> bool {
         self.aws_code.as_deref() == Some("PreconditionFailed")

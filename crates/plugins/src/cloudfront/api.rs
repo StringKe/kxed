@@ -100,7 +100,7 @@ impl CloudFrontClient {
 }
 
 fn retryable(error: &CloudFrontError) -> bool {
-    matches!(error.kind(), Kind::RateLimited | Kind::Unavailable)
+    error.is_retryable()
 }
 
 pub(super) fn classify(op: &str, status: u16, body: &str) -> CloudFrontError {

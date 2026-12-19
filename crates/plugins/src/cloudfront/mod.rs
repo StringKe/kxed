@@ -4,11 +4,13 @@
 
 mod api;
 mod error;
+mod listing;
 mod model;
 mod ops;
 mod xml;
 
 pub use error::{CloudFrontError, CloudFrontErrorKind};
+pub use listing::{DnsConfigurationCheck, TenantFilter, TenantPage};
 pub use model::{
     CloudFrontETag, ConnectionGroup, Invalidation, ManagedCertificateDetails,
     ManagedCertificateRequest, Tenant, TenantDomain, TenantSpec, TenantUpdate, ValidationToken,
