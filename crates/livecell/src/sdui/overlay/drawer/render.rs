@@ -57,8 +57,10 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
         let body_html = body_buf.into_string();
         let backdrop_close = drawer.resolve_backdrop_close(ctx, &body_html);
         let backdrop_token = if backdrop_close { "true" } else { "false" };
+        // 打开后 `.kxed-drawer` 整体移进 body 末端的 Portal，找不到页面根；动作批次与客户端校验靠它自带的作用域收集抽屉里的字段。
         let mut root_attrs = AttrBag::new()
             .class("kxed-drawer")
+            .data("livecell-validate-scope", "")
             .data("placement", drawer.placement.token())
             .data("kxed-backdrop-close", backdrop_token)
             .attr("x-show", "kxedOpen()");

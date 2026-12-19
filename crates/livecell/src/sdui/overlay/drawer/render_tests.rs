@@ -3,7 +3,7 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::actions::Action;
-use crate::sdui::{Drawer, RenderCtx, Schema, SchemaRender, TextInput};
+use crate::sdui::{Button, Drawer, RenderCtx, Schema, SchemaRender, TextInput};
 
 #[test]
 fn drawer_renders_body_before_and_after_hooks_in_exact_positions() {
@@ -97,4 +97,23 @@ fn drawer_produces_identical_dom_with_no_hooks() {
         plain_ctx.render_to_string(make_drawer()),
         hook_ctx.render_to_string(make_drawer())
     );
+}
+
+/// 打开的抽屉整块移进 Portal，脱离页面根；`.kxed-drawer` 自带提交作用域，底部按钮的动作批次才会带上抽屉里改过的非 live 字段。
+#[test]
+fn the_portaled_drawer_root_carries_its_own_submit_scope() {
+    let drawer = Drawer::make("ship")
+        .heading("Ship")
+        .schema(Schema::new().component(TextInput::make("tracking_no")))
+        .footer(Schema::new().component(Button::make("Confirm").action("ship")));
+    let html = RenderCtx::new("orders", 1).render_to_string(drawer);
+    let root_at = html.find("class=\"kxed-drawer\"").expect("drawer root");
+    let tag_start = html[..root_at].rfind('<').expect("root tag opens");
+    let tag = &html[tag_start..root_at + html[root_at..].find('>').expect("root tag closes")];
+    assert!(tag.contains("data-livecell-validate-scope"), "{tag}");
+    let field_at = html
+        .find("data-livecell-bind=\"field:tracking_no\"")
+        .expect("field");
+    let submit_at = html.find("data-livecell-click=\"ship\"").expect("submit");
+    assert!(tag_start < field_at && tag_start < submit_at, "{html}");
 }
