@@ -7,7 +7,7 @@ use crate::web_ssr::rejections::RejectionLog;
 use crate::web_ssr::sandbox::{install_sandbox_globals, WhitelistLoader, WhitelistResolver};
 use crate::web_ssr::timers::TimerGuard;
 use parking_lot::Mutex as SyncMutex;
-use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt};
+use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt, Ctx};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -50,10 +50,43 @@ pub(crate) async fn execute_in_worker(
     bridge: SsrRequestBridge,
     budget: Duration,
 ) -> Result<KxedSsrResult, WebSsrError> {
+    let request_id = req.context.trace_id.clone();
+    let req_json = serde_json::to_string(&req)
+        .map_err(|err| WebSsrError::Runtime(format!("serialize KxedSsrRequest failed: {err}")))?;
+    let bundle = bundle.clone();
+    let result_json = run_in_worker(
+        worker,
+        &request_id,
+        budget,
+        move |ctx, guard, deadline, tx| {
+            install_sandbox_globals(&ctx, bridge, guard.clone(), deadline)
+                .catch(&ctx)
+                .map_err(|err| format_caught_error(&err))?;
+            dispatch_render(&ctx, &bundle, &req_json, Arc::new(SyncMutex::new(Some(tx))))
+        },
+    )
+    .await?;
+    serde_json::from_str::<KxedSsrResult>(&result_json)
+        .map_err(|err| WebSsrError::Runtime(format!("invalid KxedSsrResult JSON: {err}")))
+}
+
+/// 在 Worker 内新建隔离 `AsyncContext` 执行一次渲染：受预算超时与中断保护，结束后清理定时器、
+/// 报告未处理 rejection，并按间隔或内存水位触发 GC。
+pub(crate) async fn run_in_worker(
+    worker: &Worker,
+    request_id: &str,
+    budget: Duration,
+    setup: impl FnOnce(
+            Ctx<'_>,
+            &TimerGuard,
+            Instant,
+            oneshot::Sender<Result<String, String>>,
+        ) -> Result<(), String>
+        + Send,
+) -> Result<String, WebSsrError> {
     let deadline = Instant::now() + budget;
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&interrupted);
-    let request_id = req.context.trace_id.clone();
     let rejections = RejectionLog::default();
     worker
         .runtime
@@ -81,21 +114,11 @@ pub(crate) async fn execute_in_worker(
         }
     };
 
-    let req_json = serde_json::to_string(&req)
-        .map_err(|err| WebSsrError::Runtime(format!("serialize KxedSsrRequest failed: {err}")))?;
     let timer_guard = TimerGuard::new();
     let timer_for_ctx = timer_guard.clone();
-    let bundle_cloned = bundle.clone();
     let (tx, mut rx) = oneshot::channel::<Result<String, String>>();
-    let shared_tx = Arc::new(SyncMutex::new(Some(tx)));
-
     let setup_result = ctx
-        .with(move |ctx| {
-            install_sandbox_globals(&ctx, bridge, timer_for_ctx, deadline)
-                .catch(&ctx)
-                .map_err(|err| format_caught_error(&err))?;
-            dispatch_render(&ctx, &bundle_cloned, &req_json, shared_tx)
-        })
+        .with(move |ctx| setup(ctx, &timer_for_ctx, deadline, tx))
         .await;
 
     let outcome = match setup_result {
@@ -130,7 +153,7 @@ pub(crate) async fn execute_in_worker(
         .runtime
         .set_host_promise_rejection_tracker(None)
         .await;
-    rejections.report(&request_id);
+    rejections.report(request_id);
 
     let count = worker.requests_since_gc.fetch_add(1, Ordering::Relaxed) + 1;
     let should_gc =
@@ -143,8 +166,7 @@ pub(crate) async fn execute_in_worker(
     }
 
     match outcome {
-        Ok(Ok(result_json)) => serde_json::from_str::<KxedSsrResult>(&result_json)
-            .map_err(|err| WebSsrError::Runtime(format!("invalid KxedSsrResult JSON: {err}"))),
+        Ok(Ok(result_json)) => Ok(result_json),
         Ok(Err(msg)) => {
             if Instant::now() >= deadline || msg.contains("interrupted") {
                 Err(WebSsrError::Timeout)

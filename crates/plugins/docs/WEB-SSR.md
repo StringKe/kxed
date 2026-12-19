@@ -56,6 +56,34 @@ App::new()
     .await
 ```
 
+## 渲染库调用（SsrRenderer）
+
+不需要 HTTP 插件，只想在应用代码里执行已登记的模板并产出整页 HTML（例如网站构建、编辑器预览）时，使用渲染库。它和 `WebSsrPlugin` 共用 Worker 池实现、白名单沙箱、内存与栈上限以及渲染超时，入参和返回沿用 `KxedSsrRequest` 与 `KxedSsrResult`。
+
+<!-- 不编译：渲染库最小用法，完整可运行入口见 crates/kxed/examples/ssr-render/main.rs -->
+```rust,ignore
+use kxed::plugins::web_ssr::{SsrRenderConfig, SsrRenderer};
+
+let renderer = SsrRenderer::new(SsrRenderConfig::default()).await?;
+let template = renderer.compile(ssr_js_source).await?;
+let result = template.render(request).await?;
+```
+
+最小可运行示例见 [ssr-render](../../kxed/examples/ssr-render/README.md)，用 `cargo run --locked -p kxed --features web-ssr --example ssr-render` 运行。
+
+| 步骤 | 行为 |
+| --- | --- |
+| `SsrRenderer::new(config)` | 按 `pool_size` 预热 Worker，等待池就绪。需要 Tokio 运行时 |
+| `compile(source)` | 扫描黑名单导入并编译模板 `render(req)` 字节码，放入独立 Runtime，不占池内 Worker。源码为空返回 `Runtime` 错误，黑名单导入返回 `SandboxViolation` |
+| `template.render(req)` | 每个模板可克隆并跨并发共享，编译一次可连续渲染多页多语言。每次渲染新建 `AsyncContext` 并在结束时销毁，不保留跨次状态，模板不得依赖模块级变量 |
+| `render_source(source, req)` | 编译并渲染一次，适合冒烟 |
+| `shutdown()` | 回收池内 Worker 的临时内存，渲染器之后仍可继续使用 |
+
+- 并发与排队：`with_concurrency` 限制同时在渲染的调用数，`with_max_queued` 限制等待名额的调用数；排队已满返回 `WebSsrError::Busy`，排队与渲染超过 `with_budget` 返回 `WebSsrError::Timeout`。默认并发 4、排队 16、预算 2 秒。
+- 内存与栈：`with_max_memory_bytes` 默认 64 MiB，超出时返回 `WebSsrError::Runtime`；`with_max_stack_bytes` 默认 512 KiB，超过 1 MiB 或调试构建改用专用大栈线程。
+- 沙箱能力与插件一致：允许白名单模块与受控定时器，`fetch`、`XMLHttpRequest`、`WebSocket`、`localStorage` 等浏览器全局不可用。渲染库不接应用上下文，模板调用 `__kxed_ssr_call` 一律失败，返回值里只有 `html`、`htmlAttrs`、`status` 等结果字段，宿主不据此写 Cookie 或响应头。
+- 模板抛出的异常以 `WebSsrError::Runtime` 返回，消息包含 JS 栈；死循环或未完成的 Promise 由 `interrupt_handler` 打断并返回 `Timeout`。
+
 ## 运行时隔离、并发与限额
 
 启动时预热 Worker 并预编译 `server/` 下的 `ssr.js`。每次请求创建独立的 `AsyncContext`，完成后销毁。每处理 16 次请求或内存用量超过上限一半时触发垃圾回收，关闭插件时再次清理。

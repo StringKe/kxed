@@ -17,6 +17,7 @@ mod http_assets;
 mod http_shell;
 mod plugin;
 mod rejections;
+mod render;
 mod runtime;
 mod runtime_worker;
 mod sandbox;
@@ -53,6 +54,10 @@ pub use hook::{
     SsrDocumentHookSlot, SsrHookOutput,
 };
 pub use plugin::{WebSsrCapability, WebSsrPlugin};
+pub use render::{
+    SsrRenderConfig, SsrRenderer, SsrTemplate, DEFAULT_RENDER_BUDGET, DEFAULT_RENDER_CONCURRENCY,
+    DEFAULT_RENDER_MEMORY_LIMIT,
+};
 pub use smoke::{
     scan_ssr_bundle_blacklisted_imports, sha256_hex, smoke_check_ssr_bundle, verify_dist_artifacts,
     verify_ssr_bundle_file, SmokeCheckReport, SmokeOptions, VerifiedBuild,

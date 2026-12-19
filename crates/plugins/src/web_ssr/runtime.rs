@@ -28,9 +28,9 @@ pub(crate) trait SsrRuntime: Send + Sync + 'static {
     fn shutdown(&self) -> BoxFuture<'_, ()>;
 }
 
-struct WorkerLease {
+pub(crate) struct WorkerLease {
     idle_workers: Arc<SyncMutex<Vec<Worker>>>,
-    worker: Option<Worker>,
+    pub(crate) worker: Option<Worker>,
     _permit: OwnedSemaphorePermit,
 }
 
@@ -56,14 +56,107 @@ impl Drop for AllWorkersLease {
     }
 }
 
-/// 预热后的 QuickJS-NG (`rquickjs`) Worker 池：启动预编译字节码、每请求隔离 `AsyncContext`
-/// 与空闲队列无队头阻塞调度，强制内存/栈上限及 `interrupt_handler` 硬中断。
-pub(crate) struct QuickJsSsrPool {
+/// 预热后的 QuickJS-NG (`rquickjs`) Worker 池：空闲队列无队头阻塞调度，强制内存/栈上限及
+/// `interrupt_handler` 硬中断。`WebSsrPlugin` 与 `SsrRenderer` 共用。
+pub(crate) struct WorkerPool {
     pool_size: usize,
     idle_workers: Arc<SyncMutex<Vec<Worker>>>,
     permits: Arc<Semaphore>,
-    bundle: RwLock<CompiledBundle>,
     stack_exec: Option<LargeStackExecutor>,
+}
+
+impl WorkerPool {
+    pub(crate) fn new(workers: Vec<Worker>, stack_exec: Option<LargeStackExecutor>) -> Self {
+        let count = workers.len().max(1);
+        Self {
+            pool_size: count,
+            idle_workers: Arc::new(SyncMutex::new(workers)),
+            permits: Arc::new(Semaphore::new(count)),
+            stack_exec,
+        }
+    }
+
+    pub(crate) fn stack_exec(&self) -> Option<&LargeStackExecutor> {
+        self.stack_exec.as_ref()
+    }
+
+    pub(crate) async fn run_on_executor<F, T>(&self, fut: F) -> Result<T, WebSsrError>
+    where
+        F: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        match &self.stack_exec {
+            Some(exec) => exec.run(fut).await,
+            None => Ok(fut.await),
+        }
+    }
+
+    pub(crate) async fn acquire_worker(&self) -> Result<WorkerLease, WebSsrError> {
+        let permit = Arc::clone(&self.permits)
+            .acquire_owned()
+            .await
+            .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
+        let worker = self
+            .idle_workers
+            .lock()
+            .pop()
+            .ok_or_else(|| WebSsrError::Runtime("SSR worker pool exhausted".to_owned()))?;
+        Ok(WorkerLease {
+            idle_workers: Arc::clone(&self.idle_workers),
+            worker: Some(worker),
+            _permit: permit,
+        })
+    }
+
+    async fn acquire_all_workers(&self) -> Result<AllWorkersLease, WebSsrError> {
+        let permit = Arc::clone(&self.permits)
+            .acquire_many_owned(self.pool_size as u32)
+            .await
+            .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
+        let workers = std::mem::take(&mut *self.idle_workers.lock());
+        Ok(AllWorkersLease {
+            idle_workers: Arc::clone(&self.idle_workers),
+            workers,
+            _permit: permit,
+        })
+    }
+
+    pub(crate) async fn total_memory_bytes(&self) -> usize {
+        let Ok(all_lease) = self.acquire_all_workers().await else {
+            return 0;
+        };
+        self.run_on_executor(async move {
+            let mut total = 0usize;
+            for w in &all_lease.workers {
+                let usage = w.runtime.memory_usage().await;
+                total = total.saturating_add(usage.malloc_size.max(0) as usize);
+            }
+            total
+        })
+        .await
+        .unwrap_or(0)
+    }
+
+    pub(crate) async fn shutdown(&self) {
+        let Ok(all_lease) = self.acquire_all_workers().await else {
+            return;
+        };
+        let _ = self
+            .run_on_executor(async move {
+                for w in &all_lease.workers {
+                    w.runtime.idle().await;
+                    w.runtime.run_gc().await;
+                }
+            })
+            .await;
+    }
+}
+
+/// 预热后的 QuickJS-NG (`rquickjs`) Worker 池：启动预编译字节码、每请求隔离 `AsyncContext`
+/// 与空闲队列无队头阻塞调度，强制内存/栈上限及 `interrupt_handler` 硬中断。
+pub(crate) struct QuickJsSsrPool {
+    workers: WorkerPool,
+    bundle: RwLock<CompiledBundle>,
 }
 
 impl QuickJsSsrPool {
@@ -104,11 +197,8 @@ impl QuickJsSsrPool {
             None => init.await?,
         };
         Ok(Self {
-            pool_size: count,
-            idle_workers: Arc::new(SyncMutex::new(workers)),
-            permits: Arc::new(Semaphore::new(count)),
+            workers: WorkerPool::new(workers, stack_exec),
             bundle: RwLock::new(bundle),
-            stack_exec,
         })
     }
 
@@ -117,40 +207,7 @@ impl QuickJsSsrPool {
         F: Future<Output = T> + Send + 'static,
         T: Send + 'static,
     {
-        match &self.stack_exec {
-            Some(exec) => exec.run(fut).await,
-            None => Ok(fut.await),
-        }
-    }
-
-    async fn acquire_worker(&self) -> Result<WorkerLease, WebSsrError> {
-        let permit = Arc::clone(&self.permits)
-            .acquire_owned()
-            .await
-            .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
-        let worker = self
-            .idle_workers
-            .lock()
-            .pop()
-            .ok_or_else(|| WebSsrError::Runtime("SSR worker pool exhausted".to_owned()))?;
-        Ok(WorkerLease {
-            idle_workers: Arc::clone(&self.idle_workers),
-            worker: Some(worker),
-            _permit: permit,
-        })
-    }
-
-    async fn acquire_all_workers(&self) -> Result<AllWorkersLease, WebSsrError> {
-        let permit = Arc::clone(&self.permits)
-            .acquire_many_owned(self.pool_size as u32)
-            .await
-            .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
-        let workers = std::mem::take(&mut *self.idle_workers.lock());
-        Ok(AllWorkersLease {
-            idle_workers: Arc::clone(&self.idle_workers),
-            workers,
-            _permit: permit,
-        })
+        self.workers.run_on_executor(fut).await
     }
 }
 
@@ -163,21 +220,21 @@ impl SsrRuntime for QuickJsSsrPool {
     ) -> BoxFuture<'a, Result<KxedSsrResult, WebSsrError>> {
         Box::pin(async move {
             let bundle = self.bundle.read().clone();
-            let lease = self.acquire_worker().await?;
-            self.run_on_executor(async move {
-                let worker = lease
-                    .worker
-                    .as_ref()
-                    .ok_or_else(|| WebSsrError::Runtime("missing leased SSR worker".to_owned()))?;
-                execute_in_worker(worker, &bundle, req, bridge, budget).await
-            })
-            .await?
+            let lease = self.workers.acquire_worker().await?;
+            self.workers
+                .run_on_executor(async move {
+                    let worker = lease.worker.as_ref().ok_or_else(|| {
+                        WebSsrError::Runtime("missing leased SSR worker".to_owned())
+                    })?;
+                    execute_in_worker(worker, &bundle, req, bridge, budget).await
+                })
+                .await?
         })
     }
 
     fn reload(&self, source: String) -> BoxFuture<'_, Result<(), WebSsrError>> {
         Box::pin(async move {
-            let lease = self.acquire_worker().await?;
+            let lease = self.workers.acquire_worker().await?;
             let candidate = self
                 .run_on_executor(async move {
                     let worker = lease.worker.as_ref().ok_or_else(|| {
@@ -192,36 +249,10 @@ impl SsrRuntime for QuickJsSsrPool {
     }
 
     fn total_memory_bytes(&self) -> BoxFuture<'_, usize> {
-        Box::pin(async move {
-            let Ok(all_lease) = self.acquire_all_workers().await else {
-                return 0;
-            };
-            self.run_on_executor(async move {
-                let mut total = 0usize;
-                for w in &all_lease.workers {
-                    let usage = w.runtime.memory_usage().await;
-                    total = total.saturating_add(usage.malloc_size.max(0) as usize);
-                }
-                total
-            })
-            .await
-            .unwrap_or(0)
-        })
+        Box::pin(async move { self.workers.total_memory_bytes().await })
     }
 
     fn shutdown(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async move {
-            let Ok(all_lease) = self.acquire_all_workers().await else {
-                return;
-            };
-            let _ = self
-                .run_on_executor(async move {
-                    for w in &all_lease.workers {
-                        w.runtime.idle().await;
-                        w.runtime.run_gc().await;
-                    }
-                })
-                .await;
-        })
+        Box::pin(async move { self.workers.shutdown().await })
     }
 }

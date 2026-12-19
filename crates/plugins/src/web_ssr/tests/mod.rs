@@ -16,6 +16,7 @@ mod csrf;
 mod degrade;
 mod origin_and_csp;
 mod rejections;
+mod render;
 mod runtime;
 mod sandbox;
 mod smoke;

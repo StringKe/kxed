@@ -23,6 +23,8 @@
 
 ### 新增
 
+- **QuickJS 渲染库 `SsrRenderer`（`kxed-plugins`、`kxed`：`web-ssr`）**。
+  - 新增 `SsrRenderer`、`SsrRenderConfig`、`SsrTemplate`，传入模板 bundle 与 `KxedSsrRequest` 返回 `KxedSsrResult`；编译一次可连续渲染多页多语言，共用 web-ssr 的 Worker 池、白名单沙箱、内存/栈上限与超时，示例见 `crates/kxed/examples/ssr-render`。
 #### 数据库、事务和迁移
 
 - **事务调用方可以等待回滚结果**。使用 `transaction_for`、`AppCtxDatabase::transaction_for` 或 `timed_transaction_of` 给操作设置时限。`TransactionTimeoutOptions` 和 `DEFAULT_TRANSACTION_CLEANUP_TIMEOUT` 分别控制选项与默认清理时间。

@@ -444,6 +444,7 @@
 | RuntimePlatformAsset、RuntimePatchAsset、PackManifest、SignedPackManifest、RevocationList、DeliveryManifest、DeliveryManifestBundle、DeliveryManifestPack、DeliveryManifestNotesEntry、SignedDeliveryManifest、TauriUpdaterManifest、TauriUpdaterPlatform、SparkleAppcastOptions、DeliveryRollout、rollout_bucket | 描述通用交付清单、Tauri Updater 与 Sparkle `appcast-mac.xml` 投影、百分比灰度分桶（`DeliveryRollout` / `rollout_bucket`）、按需分包签名清单与单调递增防重放吊销列表 | [通用交付插件](../../crates/plugins/docs/DELIVERY.md) |
 | SsrCookiePolicy、SsrSetCookie、SsrContributor、SsrContributeCtx、SsrContribution、SsrDocumentHook、SsrDocumentHookCtx、SsrDocumentHookSlot、SsrHookOutput | 控制 SSR Cookie 读写策略、插件上下文贡献者与五槽位文档 HTML 注入钩子 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 | WebSsrPlugin、WebSsrConfig、WebSsrCapability、WebSsrError、VerifiedBuild、SmokeCheckReport、SmokeOptions | 嵌入式 QuickJS-NG + 白名单 Web 标准库 SSR 插件、配置、启动校验、离线冒烟自检报告与自检请求覆盖项 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
+| SsrRenderer、SsrRenderConfig、SsrTemplate | QuickJS 渲染库：共享 Worker 池的渲染器与限额配置，以及编译一次可反复渲染的模板句柄 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 
 #### 邮件与通知
 

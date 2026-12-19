@@ -265,5 +265,10 @@ name = "web-ssr-solid"
 path = "examples/web-ssr-solid/main.rs"
 required-features = ["web-ssr"]
 
+[[example]]
+name = "ssr-render"
+path = "examples/ssr-render/main.rs"
+required-features = ["web-ssr"]
+
 [lints]
 workspace = true
