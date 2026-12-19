@@ -95,7 +95,8 @@ proptest! {
             out.push_str(rest);
             out
         };
-        let needle = format!(">{escaped}</");
+        // 只数标签元素自身的文字，列设置里的「1 / 1 columns shown」等计数不是字段标签。
+        let needle = format!(">{escaped}</label>");
         prop_assert_eq!(stripped.matches(&needle).count(), 1, "html={}", html);
     }
 
