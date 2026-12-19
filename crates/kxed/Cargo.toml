@@ -129,6 +129,7 @@ nsh-ssr = ["nsh", "kxed-plugins/nsh-ssr"]
 nsh-sql = ["nsh", "seaorm-migration", "kxed-plugins/nsh-sql"]
 spreadsheet = ["dep:kxed-spreadsheet"]
 spreadsheet-xlsx = ["spreadsheet", "kxed-spreadsheet/xlsx"]
+site-mount = ["object-store", "dep:kxed-plugins", "kxed-plugins/site-mount"]
 state-machine = ["dep:kxed-plugins", "kxed-plugins/state-machine"]
 state-machine-redis = ["state-machine", "redis", "kxed-plugins/state-machine-redis"]
 state-machine-sql = ["state-machine", "kxed-plugins/state-machine-sql"]
@@ -274,6 +275,11 @@ required-features = ["web-ssr"]
 name = "ssr-render"
 path = "examples/ssr-render/main.rs"
 required-features = ["web-ssr"]
+
+[[example]]
+name = "site-mount"
+path = "examples/site-mount/main.rs"
+required-features = ["site-mount"]
 
 [lints]
 workspace = true

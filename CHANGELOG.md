@@ -277,6 +277,10 @@
 
 #### 站点、渲染与离线访问
 
+- **按主机名挂载站点产物（`kxed-plugins`、`kxed`：`site-mount`）**。
+  - 新增 `SiteMountPlugin`、`SiteMountRegistry`、`SiteMountArtifact`、`SiteMountHtmlHook`、`SiteMountHtmlRequest`、`SiteMountConfig` 与 `AppCtxSiteMount`：运行期按主机名映射对象存储里的 `<prefix>/<version>` 站点，按 `release.json` 的 sha256 校验并按需缓存到本机磁盘。
+  - 支持目录首页、`404.html`、`HEAD`、单段 `Range`（206/416）、`If-None-Match` 304、资源长缓存与 HTML `no-cache`、HTML 占位钩子、未登记主机的兜底主机，以及拒绝路径穿越。见[站点挂载](crates/plugins/docs/SITE-MOUNT.md)与[可运行示例](crates/kxed/examples/site-mount/README.md)。
+
 - **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
   - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。
   - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持。

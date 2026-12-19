@@ -167,6 +167,9 @@ pub mod session;
 #[cfg(feature = "settings")]
 #[cfg_attr(docsrs, doc(cfg(feature = "settings")))]
 pub mod settings;
+#[cfg(feature = "site-mount")]
+#[cfg_attr(docsrs, doc(cfg(feature = "site-mount")))]
+pub mod site_mount;
 #[cfg(feature = "state-machine")]
 #[cfg_attr(docsrs, doc(cfg(feature = "state-machine")))]
 pub mod state_machine;

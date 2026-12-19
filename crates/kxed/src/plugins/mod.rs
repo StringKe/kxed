@@ -98,6 +98,9 @@ pub mod settings;
 #[cfg(feature = "spreadsheet")]
 pub mod spreadsheet;
 
+#[cfg(feature = "site-mount")]
+pub mod site_mount;
+
 #[cfg(feature = "state-machine")]
 pub mod state_machine;
 

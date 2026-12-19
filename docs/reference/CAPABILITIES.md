@@ -85,6 +85,7 @@
 | 保持交互页面状态并上传文件 | `livecell`、`livecell-sdui`、`livecell-object-store` | [Livecell](../../crates/livecell/docs/LIVECELL.md) 管理会话，[SDUI](../../crates/livecell/docs/SDUI.md) 提供组件，[上传](../../crates/plugins/docs/LIVECELL.md) 关联对象存储 |
 | 建管理后台和调整运行期设置 | `livecell-fly`、`livecell-fly-seaorm`、`settings`、`settings-fly` | [Fly](../../crates/livecell/docs/FLY.md) 选存储并授权，跟着[表单教程](../guide/34-fly-records.md)限定允许提交的字段。[设置](../../crates/plugins/docs/SETTINGS.md)和[功能开关](../../crates/plugins/docs/FEATURES.md)可接入后台 |
 | 构建前端和首屏直出 | `vite`、`web-ssr` | [Vite](../../crates/plugins/docs/VITE.md) 生成构建资源，[服务端渲染](../../crates/plugins/docs/WEB-SSR.md) 需要服务端入口。前端依赖见 [npm 包](../how-to/NPM-PACKAGES.md) |
+| 按主机名提供多站点静态产物 | `site-mount` | [站点挂载](../../crates/plugins/docs/SITE-MOUNT.md) 从对象存储按需拉取，支持版本切换、校验、缓存、Range 与 HTML 占位钩子 |
 | 向多端应用分发版本和撤销清单 | `delivery`、`delivery-sql` | [交付服务](../../crates/plugins/docs/DELIVERY.md) 生成版本信息。[各宿主](../../clients/README.md)分别实现校验、切换与启动确认 |
 | 提供 Native Shell 应用 | `nsh`、`nsh-sql`、`nsh-ssr` | [Native Shell](../../crates/plugins/docs/NSH.md) 管理分发资源和渲染选项。启动[直出示例](../../crates/kxed/examples/nsh-ssr/README.md)检查初始 HTML |
 

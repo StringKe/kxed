@@ -83,6 +83,8 @@ pub use crate::plugins::security::AppCtxRateLimiter as _;
 pub use crate::plugins::session::AppCtxSession as _;
 #[cfg(feature = "settings")]
 pub use crate::plugins::settings::{AppCtxFeatures as _, AppCtxSettings as _};
+#[cfg(feature = "site-mount")]
+pub use crate::plugins::site_mount::AppCtxSiteMount as _;
 #[cfg(feature = "state-machine")]
 pub use crate::plugins::state_machine::AppCtxStateMachine as _;
 #[cfg(feature = "templates")]

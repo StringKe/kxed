@@ -882,6 +882,15 @@ require_manifest_registered = true
 | `web_ssr.csp_nonce_header`、`web_ssr.csp_policy` | `false`、未设置 | 是否附加含 nonce 的响应策略和策略模板 |
 | `web_ssr.anonymous_cache_control` | 未设置 | 设置匿名页缓存策略，已有身份、下发 Cookie 或页面自行设置时另行处理 |
 
+### 站点挂载
+
+[站点挂载](../../crates/plugins/docs/SITE-MOUNT.md) 按主机名从对象存储提供站点产物。缓存目录在各节点本地；主机映射由应用保存并通过注册表写入各节点。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `site_mount.cache_dir` | `storage/site-cache` | 本机产物缓存目录，启动时创建，不能为空 |
+| `site_mount.fallback_host` | 空 | 未登记主机名使用的兜底主机，须已在注册表登记；留空时直接返回 404 |
+
 ### 客户端分发与 Native Shell
 
 同一应用可以同时服务[通用资源分发](../../crates/plugins/docs/DELIVERY.md)与 [Native Shell](../../crates/plugins/docs/NSH.md)。要共享分发服务，在 NSH 的构造器上开启共享。独立模式各自配置签名密钥。

@@ -264,6 +264,7 @@ features!(
     "search-opensearch",
     "search-meilisearch",
     "search-typesense",
+    "site-mount",
     "templates",
     "templates-autoreload",
     "vite",

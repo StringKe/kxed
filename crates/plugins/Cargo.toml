@@ -758,6 +758,23 @@ settings = [
 ]
 settings-fly = ["settings", "dep:kxed-livecell", "dep:kxed-view", "kxed-livecell/fly"]
 
+site-mount = [
+    "object-store",
+    "dep:axum",
+    "dep:bytes",
+    "dep:const-hex",
+    "dep:futures-util",
+    "dep:http-range-header",
+    "dep:parking_lot",
+    "dep:percent-encoding",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tokio",
+    "tokio/fs",
+    "dep:tracing",
+]
+
 state-machine = [
     "dep:kxed-duration",
     "dep:parking_lot",
@@ -1345,6 +1362,11 @@ required-features = ["settings", "seaorm-sqlite"]
 name = "settings_integration"
 path = "tests/settings/integration/main.rs"
 required-features = ["settings-fly", "seaorm-sqlite"]
+
+[[test]]
+name = "site_mount"
+path = "tests/site_mount/main.rs"
+required-features = ["site-mount"]
 
 [[test]]
 name = "templates_integration"
