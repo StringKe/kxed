@@ -37,21 +37,27 @@ async fn build(session: &mut PgConnection, tables: &TaskTables) -> Result<(), Ta
     let names = quoted(&[&tables.records, &tables.cron_schedules]);
     let query = format!(
         "SELECT t.relname::text, c.relname::text, i.indisvalid AND i.indisready,
-                EXISTS (SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p WHERE p.relid = t.oid)
+                EXISTS (SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p WHERE p.relid = t.oid),
+                pg_catalog.quote_ident(n.nspname)::text
          FROM pg_catalog.pg_class t
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
          LEFT JOIN pg_catalog.pg_index i ON i.indrelid = t.oid
          LEFT JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
          WHERE pg_catalog.pg_table_is_visible(t.oid) AND t.relkind IN ('r', 'p')
            AND t.relname IN ({names})"
     );
-    let mut existing = HashMap::<String, HashMap<String, (bool, bool)>>::new();
+    let mut existing = HashMap::<String, (String, HashMap<String, (bool, bool)>)>::new();
     for row in raw_sql(AssertSqlSafe(query))
         .fetch_all(&mut *session)
         .await
         .map_err(unavailable)?
     {
         let table = row.try_get::<String, _>(0).map_err(unavailable)?;
-        let entries = existing.entry(table).or_default();
+        let schema = row.try_get::<String, _>(4).map_err(unavailable)?;
+        let entries = &mut existing
+            .entry(table)
+            .or_insert_with(|| (schema, HashMap::new()))
+            .1;
         if let Some(name) = row.try_get::<Option<String>, _>(1).map_err(unavailable)? {
             entries.insert(
                 name,
@@ -63,14 +69,14 @@ async fn build(session: &mut PgConnection, tables: &TaskTables) -> Result<(), Ta
         }
     }
     for (table, index) in indexes(tables) {
-        let Some(entries) = existing.get(table) else {
+        let Some((schema, entries)) = existing.get(table) else {
             continue;
         };
         match entries.get(&index.name) {
             Some((true, _)) => continue,
             Some((false, true)) => return Err(TaskStoreError::Unavailable),
             Some((false, false)) => {
-                let drop = format!("DROP INDEX CONCURRENTLY IF EXISTS {}", index.name);
+                let drop = format!("DROP INDEX CONCURRENTLY IF EXISTS {schema}.{}", index.name);
                 raw_sql(AssertSqlSafe(drop))
                     .execute(&mut *session)
                     .await

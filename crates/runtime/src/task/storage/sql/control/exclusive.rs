@@ -3,8 +3,8 @@
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{lease_ms, ClaimedTasks, TaskLease, TaskStoreError};
 use crate::task::TaskId;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, Query};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -27,11 +27,14 @@ struct Hold {
 
 /// 本进程当前持有的互斥键与并发名额本地索引，供续租与释放定位控制行；进程崩溃后占用按 `until_unix_ms` 到期自动释放。
 #[derive(Default)]
-pub(in crate::task::storage::sql) struct Held(Mutex<HashMap<TaskId, Hold>>);
+pub(in crate::task::storage::sql) struct Held {
+    holds: Mutex<HashMap<TaskId, Hold>>,
+    acquire: tokio::sync::Mutex<()>,
+}
 
 impl Held {
     fn holds(&self) -> std::sync::MutexGuard<'_, HashMap<TaskId, Hold>> {
-        self.0
+        self.holds
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -152,6 +155,24 @@ impl SqlTaskStore {
         let id = lease.id.to_string();
         let generation =
             i64::try_from(lease.generation).map_err(|_| TaskStoreError::InvalidRecord)?;
+        let _acquire = self.table_state.exclusive.acquire.lock().await;
+        let transaction = self.begin_transaction().await?;
+        let mut active = Query::select()
+            .expr(Expr::val(1_i64))
+            .from(self.records_table())
+            .cond_where(self.live_lease(lease)?)
+            .to_owned();
+        if transaction.get_database_backend() != DbBackend::Sqlite {
+            active.lock(LockType::Update);
+        }
+        if transaction
+            .query_one(&active)
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .is_none()
+        {
+            return Ok(false);
+        }
         let row = self.control_row(kind, key);
         let free = Cond::any()
             .add(Expr::col("until_unix_ms").lte(self.now()))
@@ -164,19 +185,23 @@ impl SqlTaskStore {
             .cond_where(row.clone())
             .cond_where(free)
             .to_owned();
-        let taken = self
-            .execute_write(&take)
+        let taken = transaction
+            .execute(&take)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?
             .rows_affected()
             == 1;
         if !taken
             && !self
-                .insert_hold((kind, key), &id, generation, millis, row)
+                .insert_hold(&transaction, (kind, key), &id, generation, millis, row)
                 .await?
         {
             return Ok(false);
         }
+        transaction
+            .commit()
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         self.table_state
             .exclusive
             .remember(lease, (kind, key.to_owned()), generation, lease_for);
@@ -186,6 +211,7 @@ impl SqlTaskStore {
     /// 行还不存在时插入；并发插入只有一条生效，读回这一行才知道占用归谁。
     async fn insert_hold(
         &self,
+        transaction: &DatabaseTransaction,
         (kind, key): (i64, &str),
         id: &str,
         generation: i64,
@@ -200,14 +226,17 @@ impl SqlTaskStore {
             self.now().add(millis),
             id.to_owned().into(),
         ];
-        self.insert_control_ignore(values).await?;
+        let insert = self.build_control_insert_ignore(values)?;
+        transaction
+            .execute(&insert)
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         let query = Query::select()
             .columns(["payload", "state"])
             .from(self.control_table())
             .cond_where(row)
             .to_owned();
-        let Some(found) = self
-            .database
+        let Some(found) = transaction
             .query_one(&query)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?

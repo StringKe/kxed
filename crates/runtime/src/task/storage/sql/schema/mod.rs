@@ -10,6 +10,7 @@ mod concurrent;
 mod mysql;
 #[cfg(all(test, feature = "task-sqlite"))]
 mod tests;
+mod unique;
 
 /// 只有终态记录的 `expires` 大于 0；回收查询带上这条字面谓词才能使用保留索引。
 pub(super) const RETAINED: &str = "expires > 0";

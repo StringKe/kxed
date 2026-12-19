@@ -78,3 +78,105 @@ async fn renewing_a_lease_whose_exclusive_key_was_taken_reports_the_lease_lost()
     store.database.execute(&taken).await.unwrap();
     assert!(!store.renew(lease, LEASE).await.unwrap());
 }
+
+async fn unkeyed_lease(store: &SqlTaskStore) -> crate::task::storage::TaskLease {
+    let mut task = keyed("deferred");
+    task.exclusive = None;
+    store.admit(task).await.unwrap();
+    claim_one(store).await
+}
+
+async fn claim_one(store: &SqlTaskStore) -> crate::task::storage::TaskLease {
+    store
+        .claim(TaskClaim {
+            owner: [2; 16],
+            declarations: vec![task_type()],
+            limit: 1,
+            lease_for: LEASE,
+            limits: Vec::new(),
+        })
+        .await
+        .unwrap()[0]
+        .lease
+        .unwrap()
+}
+
+async fn expire(store: &SqlTaskStore, id: TaskId) {
+    let statement = Query::update()
+        .table(store.records_table())
+        .value("lease_until", 1_i64)
+        .cond_where(store.by_id(id))
+        .to_owned();
+    assert_eq!(
+        store
+            .database
+            .execute(&statement)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_expired_claim_cannot_create_a_hold() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    let lease = unkeyed_lease(&store).await;
+    expire(&store, lease.id).await;
+    for kind in [super::exclusive::EXCLUSIVE, super::exclusive::SLOT] {
+        assert!(!store.hold(kind, "missing", lease, LEASE).await.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn a_delayed_claim_cannot_overwrite_its_successors_hold() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    let old = unkeyed_lease(&store).await;
+    expire(&store, old.id).await;
+    let live = claim_one(&store).await;
+    assert_eq!(old.id, live.id);
+    assert_eq!(old.generation + 1, live.generation);
+    for kind in [super::exclusive::EXCLUSIVE, super::exclusive::SLOT] {
+        assert!(store.hold(kind, "held", live, LEASE).await.unwrap());
+        let overwritten = store.hold(kind, "held", old, LEASE).await.unwrap();
+        assert!(!store.release(old).await.unwrap());
+        let query = Query::select()
+            .column("state")
+            .from(store.control_table())
+            .cond_where(store.control_row(kind, "held"))
+            .to_owned();
+        let generation = store
+            .database
+            .query_one(&query)
+            .await
+            .unwrap()
+            .map(|r| r.try_get::<i64>("", "state").unwrap());
+        assert_eq!(
+            (overwritten, generation),
+            (false, Some(live.generation as i64))
+        );
+    }
+    assert!(store.renew(live, LEASE).await.unwrap());
+    assert!(store.release(live).await.unwrap());
+}
+
+#[tokio::test]
+async fn only_the_live_owner_and_incarnation_can_reenter_a_hold() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    let lease = unkeyed_lease(&store).await;
+    for kind in [super::exclusive::EXCLUSIVE, super::exclusive::SLOT] {
+        assert!(store.hold(kind, "reentry", lease, LEASE).await.unwrap());
+        assert!(store.hold(kind, "reentry", lease, LEASE).await.unwrap());
+        let mut wrong_owner = lease;
+        wrong_owner.owner[0] ^= 1;
+        let mut wrong_incarnation = lease;
+        wrong_incarnation.incarnation[0] ^= 1;
+        for invalid in [wrong_owner, wrong_incarnation] {
+            assert!(!store.hold(kind, "reentry", invalid, LEASE).await.unwrap());
+        }
+    }
+    assert!(store.release(lease).await.unwrap());
+}

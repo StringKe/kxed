@@ -38,6 +38,12 @@ pub(in crate::task::storage::sql) async fn objects_complete<'a>(
 ) -> Result<bool, TaskStoreError> {
     let indexes: Vec<_> = indexes
         .filter(|(_, index)| super::builds(driver, index))
+        .collect();
+    for (table, index) in indexes.iter().filter(|(_, index)| index.unique) {
+        super::unique::verify(database, table, index).await?;
+    }
+    let indexes: Vec<_> = indexes
+        .into_iter()
         .map(|(table, index)| format!("('{table}', '{}')", index.name))
         .collect();
     let expected = (table_names.len() + indexes.len()) as i64;

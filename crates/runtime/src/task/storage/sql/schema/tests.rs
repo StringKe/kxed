@@ -68,3 +68,36 @@ async fn custom_prefix_initializes_tables_and_derived_indexes_without_default_ta
         .unwrap();
     assert!(rows.is_empty(), "default kxed_* tables must not be created");
 }
+
+#[tokio::test]
+async fn idempotency_index_must_enforce_the_complete_key_without_narrowing() {
+    let database = Database::connect("sqlite::memory:").await.unwrap();
+    let driver = driver::of(DbBackend::Sqlite, 1).unwrap();
+    let tables = TaskTables::default();
+    super::initialize(&database, driver.as_ref(), KIND, &tables)
+        .await
+        .unwrap();
+    let name = tables.records_idempotency_index();
+    for definition in [
+        "CREATE INDEX {name} ON kxed_task_records (namespace, idempotency)",
+        "CREATE UNIQUE INDEX {name} ON kxed_task_records (idempotency)",
+        "CREATE UNIQUE INDEX {name} ON kxed_task_records (namespace, idempotency) WHERE idempotency IS NOT NULL AND state = 0",
+    ] {
+        database.execute_unprepared(&format!("DROP INDEX {name}")).await.unwrap();
+        database.execute_unprepared(&definition.replace("{name}", &name)).await.unwrap();
+        let result = super::initialize(&database, driver.as_ref(), KIND, &tables).await;
+        assert_eq!(result, Err(TaskStoreError::SchemaMismatch), "{definition}");
+        let found = database.query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            format!("SELECT sql FROM main.sqlite_schema WHERE type = 'index' AND name = '{name}'")
+        )).await.unwrap();
+        assert!(found.is_some(), "{definition}");
+    }
+    database
+        .execute_unprepared(&format!("DROP INDEX {name}"))
+        .await
+        .unwrap();
+    super::initialize(&database, driver.as_ref(), KIND, &tables)
+        .await
+        .unwrap();
+}
