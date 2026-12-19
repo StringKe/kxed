@@ -269,6 +269,8 @@ async fn main() -> kxed::Result<()> {
 
 来源表没有 `updated_at` 这类游标列，又不能给事实行加列时（如财务流水），用 `RollupSourceSpec::marked_only()` 声明。引擎不扫这张表，每个刻度只重算写路径同事务登记的切片，每晚按 `rescan_days` 重扫兜底。
 
+每个刻度读取 `[上次水位线 - rollups.mark_lookback, 本次水位线)` 的标记（默认回看 `2m`，与游标来源默认 `lookback` 一致）。打标早于上次水位线、但事务在该刻度快照之后才提交时，下一刻度仍会读到它；回看窗口内重复读到的切片会再重算一次，汇总结果不变。
+
 <!-- 不编译：沿用快速接入的实体与切片类型 -->
 ```rust,ignore
 fn sources(&self) -> Vec<Box<dyn RollupSource<Self::Slice>>> {
@@ -434,6 +436,7 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 | `rollups.max_rows_per_tx` | `20000` | 单写事务净变更行上限，范围 `1..=200000`；超限自动分批并在末批推水位线 |
 | `rollups.max_recompute_bytes` | `67108864`（64 MiB） | 单批切片重算估算内存上限，范围 `4 KiB..=2 GiB`；超限自动对半拆批防 OOM |
 | `rollups.mark_retention` | `48h` | `rollup_marks` 待重算标记保留期，范围 `1m..=30d` |
+| `rollups.mark_lookback` | `2m` | 读取待重算标记时向水位线前多看的时长，范围 `0s..=1h`；覆盖打标后延迟提交的事务 |
 | `rollups.gc_lifetime` | `10m` | 数据库快照 GC 保留窗口，范围 `2m..=7d`；落后超过窗口减 2 分钟时自动跳过中间刻度 |
 | `rollups.rebuild_delay` | `10m` | 排期按天重算前的延迟保护时长，范围 `0s..=1h` |
 | `rollups.crash_pause_duration` | `24h` | 单日连续崩溃触发熔断后的暂停时长，范围 `1m..=7d` |

@@ -1139,6 +1139,7 @@ require_manifest_registered = true
 | `rollups.max_rows_per_tx` | `20000`；单写事务最多写入的汇总变更行数，范围 `1..=200000` |
 | `rollups.max_recompute_bytes` | `67108864`（64MiB）；单批切片重算估算内存上限，范围 `4096..=2147483648` |
 | `rollups.mark_retention` | `"48h"`；待重算切片标记的保留时长，范围 `1m..=30d` |
+| `rollups.mark_lookback` | `"2m"`；读取待重算标记时向水位线前多看的时长，范围 `0s..=1h` |
 | `rollups.gc_lifetime` | `"10m"`；快照 GC 保留窗口，范围 `2m..=7d` |
 | `rollups.rebuild_delay` | `"10m"`；排期按天重算时的延迟保护时长，范围 `0s..=1h` |
 | `rollups.crash_pause_duration` | `"24h"`；单日连续崩溃触发熔断后的暂停时长，范围 `1m..=7d` |

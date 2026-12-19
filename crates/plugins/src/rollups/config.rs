@@ -49,6 +49,9 @@ pub struct RollupsConfig {
     /// 待重算切片标记的保留时长（默认 `48h`）。
     #[serde(with = "kxed_duration")]
     pub mark_retention: Duration,
+    /// 读取待重算切片标记时向水位线前多看的时长（默认 `2m`），覆盖打标后延迟提交的事务。
+    #[serde(with = "kxed_duration")]
+    pub mark_lookback: Duration,
     /// 快照 GC 保留窗口（TiDB 历史读超此窗口减 2 分钟时自动跳过中间刻度，默认 `10m`）。
     #[serde(with = "kxed_duration")]
     pub gc_lifetime: Duration,
@@ -83,6 +86,7 @@ impl ConfigSection for RollupsConfig {
             "max_rows_per_tx": DEFAULT_MAX_ROWS_PER_TX,
             "max_recompute_bytes": DEFAULT_MAX_RECOMPUTE_BYTES,
             "mark_retention": "48h",
+            "mark_lookback": "2m",
             "gc_lifetime": "10m",
             "rebuild_delay": "10m",
             "crash_pause_duration": "24h",
@@ -136,6 +140,12 @@ impl ConfigSection for RollupsConfig {
                 DAY * 30,
             ),
             (
+                "mark_lookback",
+                self.mark_lookback,
+                Duration::ZERO,
+                Duration::from_secs(3_600),
+            ),
+            (
                 "gc_lifetime",
                 self.gc_lifetime,
                 Duration::from_secs(120),
@@ -172,6 +182,7 @@ impl Default for RollupsConfig {
             max_rows_per_tx: DEFAULT_MAX_ROWS_PER_TX,
             max_recompute_bytes: DEFAULT_MAX_RECOMPUTE_BYTES,
             mark_retention: Duration::from_secs(48 * 3_600),
+            mark_lookback: Duration::from_secs(120),
             gc_lifetime: Duration::from_secs(600),
             rebuild_delay: Duration::from_secs(600),
             crash_pause_duration: DAY,
@@ -222,6 +233,19 @@ mod tests {
             .config::<RollupsConfig>()
             .unwrap();
         assert_eq!(*loaded, RollupsConfig::default());
+    }
+
+    #[test]
+    fn mark_lookback_rejects_values_outside_the_allowed_range() {
+        for value in ["2h", "1h1s"] {
+            let loaded = ConfigLoader::testing()
+                .with_override("rollups.mark_lookback", value)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<RollupsConfig>();
+            assert!(loaded.is_err(), "{value} should be rejected");
+        }
     }
 
     #[test]

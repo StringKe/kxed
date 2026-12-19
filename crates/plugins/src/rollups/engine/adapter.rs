@@ -2,7 +2,7 @@
 
 use super::diff::{compute_cell_diff, load_existing_rows, stage_rows, StagedRow};
 use super::recompute::recompute_slices_bounded;
-use crate::rollups::clock::UtcDay;
+use crate::rollups::clock::{sub_duration, UtcDay};
 use crate::rollups::error::RollupError;
 use crate::rollups::model::{RollupMeasures, RollupSlice, RollupSpec, WatchedTableRule};
 use crate::rollups::snapshot::SnapshotCtx;
@@ -12,6 +12,7 @@ use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseConnection;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 pub(crate) struct PreparedRollupWrites {
     pub(crate) rollup: String,
@@ -124,6 +125,7 @@ pub(crate) trait RegisteredRollup: Send + Sync {
         store: &dyn RollupLedgerStore,
         window_start: DateTimeUtc,
         window_end: DateTimeUtc,
+        mark_lookback: Duration,
         ledger_row: Option<&WindowRow>,
         max_recompute_bytes: usize,
     ) -> Result<Box<dyn RecomputedPayload>, RollupError>;
@@ -185,6 +187,7 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
         store: &dyn RollupLedgerStore,
         window_start: DateTimeUtc,
         window_end: DateTimeUtc,
+        mark_lookback: Duration,
         ledger_row: Option<&WindowRow>,
         max_recompute_bytes: usize,
     ) -> Result<Box<dyn RecomputedPayload>, RollupError> {
@@ -200,8 +203,9 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
                 }
             }
         }
+        let mark_since = Some(sub_duration(window_start, mark_lookback));
         let marks = store
-            .load_marks_within_tx(snapshot.txn(), R::NAME, Some(window_start), window_end)
+            .load_marks_within_tx(snapshot.txn(), R::NAME, mark_since, window_end)
             .await?;
         for mark in marks {
             match serde_json::from_str::<R::Slice>(&mark.slice_json) {

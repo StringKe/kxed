@@ -109,6 +109,7 @@ impl RollupEngine {
                     self.store.as_ref(),
                     window_start,
                     cutoff,
+                    self.config.mark_lookback,
                     ledger_row,
                     self.config.max_recompute_bytes,
                 )
