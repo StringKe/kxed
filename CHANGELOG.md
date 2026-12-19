@@ -502,6 +502,8 @@
 
 #### 列表、筛选和分页
 
+- **列设置加「全选」「重置」，列表区限高（`kxed-livecell`：`sdui::table`）**。顶栏固定显示「已显示 N / M 列」和两个按钮，各只写一次列集合；已经全选或已经是默认列时置灰。整张表只剩一列可见时锁住它的勾选框。列表区最高 18rem，超出在区内滚动，顶栏不随列表滚动。
+
 - **业务高级搜索表单、类型化筛选键、非 URL 短句柄与可复用多表漏斗查询（`kxed-livecell`：`sdui::table`、`fly`、`fly-seaorm`）**。
   - 新增 `AdvancedSearch`（支持 `.section(..)`、`FilterSection`、`.tabs(..)`、`SearchTabs`/`SearchTab` 及 `.modal()`/`.drawer()`/`.inline()` 三种载体）与独立摆放组件 `AdvancedSearchPanel`，通过 `FilterBar::advanced_search(..)`、`Table::advanced_search(..)` 或独立布局挂载固定业务搜索表单；多数常规列表仍使用顶部简单筛选（`FilterBar::basic`/`advanced`），仅需多维组合查询的业务列表使用 `AdvancedSearch`。
   - 新增 `DateFilter`（单日选择）、`BatchTextFilter`（多行逗号/换行批量输入，默认 `off_url`）与 `CompositeFilter::radio()`（单选切换维度）。

@@ -5,7 +5,9 @@ use crate::sdui::actions::{ActionIcon, Button};
 use crate::sdui::schema::{Color, ElementKind, Size, Variant};
 use crate::sdui::table::column::Column;
 use crate::sdui::table::state::COLUMN_MOVE;
-use crate::sdui::{icons, AttrBag, AttrBagExt, PreEscaped, RenderSink, SchemaComponent};
+use crate::sdui::{
+    icons, AttrBag, AttrBagExt, MessageArg, PreEscaped, RenderSink, SchemaComponent,
+};
 use serde_json::json;
 
 /// 面板入口是 `<summary>`：保留 details 的开合与键盘语义，外观借 Button default sm（与工具条输入同高）。
@@ -27,6 +29,10 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let reorder = table.view.reorderable_columns;
     let pinnable = table.view.pinnable_columns;
     let columns = ordered(frame);
+    let visible = columns
+        .iter()
+        .filter(|column| toggled_on(table, column))
+        .count();
     let last = columns.len().saturating_sub(1);
     let active_columns: Vec<(usize, &Column)> = columns
         .into_iter()
@@ -41,6 +47,15 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let body_attrs = AttrBag::new()
         .data("livecell-field", frame.state.columns_path())
         .data("placement", "bottom-end");
+    let shown = active_columns
+        .iter()
+        .filter(|(_, column)| toggled_on(table, column))
+        .count();
+    // 整张表只剩一列可见（始终可见的列也算）时锁住它的勾选框，表格至少保留一列。
+    let last_visible = visible == 1;
+    let head = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        head(frame, &active_columns, shown, s);
+    });
     let rows = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         for &(position, column) in &active_columns {
             let label = column.header_label(&frame.ctx);
@@ -49,7 +64,7 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
                 if column.always_visible {
                     inner_sink.render(crate::view! { <span>{label_ref}</span> });
                 } else {
-                    toggle_box(frame, label_ref, column, inner_sink);
+                    toggle_box(frame, label_ref, column, last_visible, inner_sink);
                 }
                 if reorder {
                     let moves = crate::Lazy::new(|s: &mut RenderSink<'_>| {
@@ -71,10 +86,74 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     sink.render(crate::view! {
         <details class={details_class}>
             <summary ..summary_attrs()>{&columns_label}</summary>
-            <div ..&body_attrs>{&rows}</div>
+            <div ..&body_attrs>
+                <div class="kxed-table-column-head">{&head}</div>
+                <div class="kxed-table-column-list">{&rows}</div>
+            </div>
         </details>
     });
     true
+}
+
+/// 列表上方的固定顶栏：「已显示 N / M 列」与「全选」「重置」。两个按钮各写一次完整的列集合，只产生一次状态变化；
+/// 已经全选、或已经等于这张表声明的默认列时置灰。
+fn head(frame: &Frame<'_>, columns: &[(usize, &Column)], shown: usize, sink: &mut RenderSink<'_>) {
+    let toggleable: Vec<&Column> = columns
+        .iter()
+        .map(|(_, column)| *column)
+        .filter(|column| !column.always_visible)
+        .collect();
+    let names = |keep: &dyn Fn(&Column) -> bool| -> Vec<&str> {
+        toggleable
+            .iter()
+            .filter(|column| keep(column))
+            .map(|column| column.name.as_str())
+            .collect()
+    };
+    let current = names(&|column| toggled_on(frame.table, column));
+    let all = names(&|_| true);
+    let defaults = names(&|column| !column.hidden_by_default);
+    // 文案里的数字要加粗：先用占位符取到整句，再在占位符处换成 <strong>。
+    const MARK: &str = "\u{E000}";
+    let count = frame.ctx.sdui_with(
+        "sdui-table-columns-shown",
+        &[
+            ("shown", MessageArg::Text(MARK.to_owned())),
+            ("total", MessageArg::Number(columns.len() as f64)),
+        ],
+    );
+    let (before, after) = count.split_once(MARK).unwrap_or((count.as_str(), ""));
+    sink.render(crate::view! {
+        <span class="kxed-table-column-count">{before}<strong>{shown}</strong>{after}</span>
+    });
+    let buttons = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        let select_all = frame.ctx.sdui("sdui-table-columns-select-all");
+        column_set_button(frame, &select_all, &all, current == all, s);
+        let reset = frame.ctx.sdui("sdui-table-columns-reset");
+        column_set_button(frame, &reset, &defaults, current == defaults, s);
+    });
+    sink.render(crate::view! {
+        <div class="kxed-table-column-actions">{&buttons}</div>
+    });
+}
+
+fn column_set_button(
+    frame: &Frame<'_>,
+    label: &str,
+    names: &[&str],
+    already: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let mut button = Button::make(label.to_owned()).subtle().size(Size::Xs);
+    if already {
+        button = button.disabled();
+    } else {
+        button = button
+            .extra_attribute("data-livecell-update", frame.state.columns_target())
+            .extra_attribute("data-livecell-update-value", json!(names).to_string())
+            .extra_attribute("data-livecell-optimistic", "false");
+    }
+    button.render_schema(&frame.ctx.without_position(), sink);
 }
 
 /// 面板按用户排过的顺序列出全部在场的列，不做固定列的分区：面板排的是偏好顺序。
@@ -98,10 +177,20 @@ fn ordered<'a>(frame: &Frame<'a>) -> Vec<&'a Column> {
     columns
 }
 
-fn toggle_box(frame: &Frame<'_>, label: &str, column: &Column, sink: &mut RenderSink<'_>) {
+fn toggle_box(
+    frame: &Frame<'_>,
+    label: &str,
+    column: &Column,
+    last_visible: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let mut control = AttrBag::new().class(ElementKind::CHECKBOX.default_classes());
     if toggled_on(frame.table, column) {
         control = control.boolean("checked", true);
+        // 禁用的勾选框仍按勾中收集进数组，勾别的列时这一列不会被当成取消。
+        if last_visible {
+            control = control.boolean("disabled", true);
+        }
     }
     control = control
         .data("livecell-debounce", "0")

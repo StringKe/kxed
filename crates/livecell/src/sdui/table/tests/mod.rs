@@ -4,6 +4,7 @@ mod aggregate;
 mod bench;
 mod capabilities;
 mod column;
+mod column_settings;
 mod cursor;
 mod date_presets;
 mod derived;

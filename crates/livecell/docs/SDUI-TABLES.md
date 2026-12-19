@@ -372,6 +372,7 @@ Table::make(state)
 - **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
 - **列显隐与密度**
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
+  - 列设置顶栏固定显示「已显示 N / M 列」与「全选」「重置」，列表区限高 18rem、在区内滚动。「全选」勾上全部列，「重置」回到 `hidden_by_default()` 声明的默认列，各写一次 `<表>_cols`；已经全选或已经是默认列时对应按钮置灰。整张表只剩一列可见时，它的勾选框禁用。
   - `<表>_cols` 一旦存在即是完整的可见集合：未列入的非常显列收起，旧链接只带部分列时其余列随之收起。
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。

@@ -63,6 +63,49 @@
   transform-origin: bottom;
 }
 
+/* 列设置：顶栏固定，只有列表区滚动；列表区限高 8 个小号控件高（288px），列少时随内容收缩。
+   面板竖排、列表可收缩：浮层定位在矮视口里给面板写内联 max-height 时，挤的是列表而不是顶栏。 */
+.kxed-table-column-toggle > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.kxed-table-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-block-end: 1px solid var(--kxed-border);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  white-space: nowrap;
+}
+
+.kxed-table-column-count > strong {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-bold);
+}
+
+.kxed-table-column-actions {
+  display: flex;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-table-column-list {
+  display: grid;
+  gap: var(--kxed-space-2);
+  min-height: 0;
+  max-height: calc(var(--kxed-control-height-sm) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--kxed-space-3);
+}
+
 .kxed-table-filter-panel > div {
   min-width: 20rem;
   max-height: calc(var(--kxed-row-height-default) * 10);
