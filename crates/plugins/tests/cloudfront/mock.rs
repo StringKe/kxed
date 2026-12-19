@@ -18,6 +18,7 @@ pub struct MockTenant {
     pub enabled: bool,
     pub version: u32,
     pub pending_reads: u32,
+    pub certificate_arn: Option<String>,
 }
 
 #[derive(Default)]
@@ -101,7 +102,12 @@ fn tenant_xml(tenant: &MockTenant, deployed: bool) -> String {
         .map(|(k, v)| format!("<Parameter><Name>{k}</Name><Value>{v}</Value></Parameter>"))
         .collect();
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DistributionTenant><Arn>arn:aws:cloudfront::1:distribution-tenant/{id}</Arn><ConnectionGroupId>cg-1</ConnectionGroupId><DistributionId>EDIST</DistributionId><Domains>{domains}</Domains><Enabled>{enabled}</Enabled><Id>{id}</Id><Name>{name}</Name><Parameters>{params}</Parameters><Status>{status}</Status></DistributionTenant>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DistributionTenant><Arn>arn:aws:cloudfront::1:distribution-tenant/{id}</Arn><ConnectionGroupId>cg-1</ConnectionGroupId>{customizations}<DistributionId>EDIST</DistributionId><Domains>{domains}</Domains><Enabled>{enabled}</Enabled><Id>{id}</Id><Name>{name}</Name><Parameters>{params}</Parameters><Status>{status}</Status></DistributionTenant>",
+        customizations = tenant
+            .certificate_arn
+            .as_ref()
+            .map(|arn| format!("<Customizations><Certificate><Arn>{arn}</Arn></Certificate></Customizations>"))
+            .unwrap_or_default(),
         id = tenant.id,
         name = tenant.name,
         enabled = tenant.enabled,
@@ -159,6 +165,7 @@ async fn create(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
         enabled: body.contains("<Enabled>true</Enabled>"),
         version: 1,
         pending_reads: 0,
+        certificate_arn: None,
     };
     let response = tenant_response(StatusCode::CREATED, &tenant, false);
     state
@@ -243,6 +250,9 @@ async fn update(
         .map(str::to_owned)
         .collect();
     tenant.enabled = body.contains("<Enabled>true</Enabled>");
+    tenant.certificate_arn = between(&body, "<Certificate><Arn>", "</Arn>")
+        .first()
+        .map(|arn| (*arn).to_owned());
     tenant.version += 1;
     tenant.pending_reads = 1;
     tenant_response(StatusCode::OK, &tenant.clone(), false)

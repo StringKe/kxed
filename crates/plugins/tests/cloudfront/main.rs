@@ -100,6 +100,36 @@ async fn switching_parameters_keeps_other_keys_and_retries_a_stale_etag() {
 }
 
 #[tokio::test]
+async fn attaching_an_issued_certificate_sets_customizations_and_later_updates_keep_it() {
+    let (client, state) = start().await;
+    let (tenant, _) = client.create_tenant(&spec()).await.unwrap();
+    assert_eq!(tenant.certificate_arn, None);
+    let cert = client.get_managed_certificate(&tenant.id).await.unwrap();
+    let arn = cert.certificate_arn.unwrap();
+
+    let (attached, _) = client
+        .modify_tenant(&tenant.id, &TenantUpdate::default().certificate(&arn))
+        .await
+        .unwrap();
+    assert_eq!(attached.certificate_arn.as_deref(), Some(arn.as_str()));
+    let expected =
+        format!("<Customizations><Certificate><Arn>{arn}</Arn></Certificate></Customizations>");
+    let first_put = state.lock().unwrap().requests.last().unwrap().3.clone();
+    assert!(first_put.contains(&expected), "{first_put}");
+
+    let (switched, _) = client
+        .set_tenant_parameters(&tenant.id, &[("release_code", "r2")])
+        .await
+        .unwrap();
+    assert_eq!(switched.certificate_arn.as_deref(), Some(arn.as_str()));
+    let second_put = state.lock().unwrap().requests.last().unwrap().3.clone();
+    assert!(
+        second_put.contains(&expected),
+        "certificate is resubmitted: {second_put}"
+    );
+}
+
+#[tokio::test]
 async fn an_explicit_update_with_a_stale_etag_reports_a_conflict() {
     let (client, _) = start().await;
     let (tenant, _) = client.create_tenant(&spec()).await.unwrap();

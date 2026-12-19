@@ -1,12 +1,14 @@
 mod certificate;
 mod tenant;
+mod tenant_update;
 
 use super::xml::{element, Node};
 
 pub use certificate::{
     ManagedCertificateDetails, ManagedCertificateRequest, ValidationToken, ValidationTokenHost,
 };
-pub use tenant::{Tenant, TenantDomain, TenantSpec, TenantUpdate};
+pub use tenant::{Tenant, TenantDomain, TenantSpec};
+pub use tenant_update::TenantUpdate;
 
 /// 资源当前版本号，`update` 与 `delete` 用它防止覆盖他人的并发修改。
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -88,6 +88,7 @@ kvs.delete_key_latest(&kvs_arn, "offline:lp.example.com").await?;     // 恢复�
 
 - 租户参数必须覆盖分配里标为必填的参数，否则创建返回 `cloudfront_invalid`。
 - 托管证书用 `ValidationTokenHost::CloudFront` 时，域名要先指向连接组的 `routing_endpoint`，CloudFront 才能回应 HTTP 验证。用 `SelfHosted` 时，按 `validation_tokens` 把 `redirect_from` 重定向到 `redirect_to`。
+- 托管证书签发（`is_issued()`）后不会自动用于 HTTPS：租户的 `certificate_arn` 仍为空时边缘握手失败。取 `get_managed_certificate` 返回的 `certificate_arn`，调 `modify_tenant(id, &TenantUpdate::default().certificate(arn))` 挂到租户，再等 `Deployed`。之后的改动沿用已挂证书；客户端只写 `Customizations.Certificate`，不管理 WebAcl 与地理限制。
 - 改参数后租户状态回到 `InProgress`，边缘节点生效要等 `Deployed`；旧缓存另需清缓存。
 - 一个租户最多 5 个域名。按域名计的租户费用见 CloudFront 价格页。
 

@@ -126,6 +126,8 @@ pub struct Tenant {
     pub parameters: Vec<(String, String)>,
     pub enabled: bool,
     pub status: String,
+    /// `Customizations.Certificate.Arn`：租户实际用于 HTTPS 的 ACM 证书；托管证书签发后要经 [`TenantUpdate::certificate`] 挂上才会生效。
+    pub certificate_arn: Option<String>,
 }
 
 impl Tenant {
@@ -166,108 +168,12 @@ impl Tenant {
             parameters: parse_parameters(node),
             enabled: node.bool_of("Enabled"),
             status: node.text_of("Status").unwrap_or_default(),
+            certificate_arn: node
+                .child("Customizations")
+                .and_then(|c| c.child("Certificate"))
+                .and_then(|c| c.text_of("Arn"))
+                .filter(|arn| !arn.is_empty()),
         })
-    }
-}
-
-/// 改租户时提交的字段；未设置的字段沿用租户当前值，客户端整份提交以免被清空。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TenantUpdate {
-    pub domains: Option<Vec<String>>,
-    pub parameters: Option<Vec<(String, String)>>,
-    pub enabled: Option<bool>,
-    pub connection_group_id: Option<String>,
-    pub managed_certificate: Option<ManagedCertificateRequest>,
-    pub allow_domain_takeover: bool,
-}
-
-impl TenantUpdate {
-    #[must_use]
-    pub fn domains(mut self, domains: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.domains = Some(domains.into_iter().map(Into::into).collect());
-        self
-    }
-
-    /// 替换全部参数。
-    #[must_use]
-    pub fn parameters(
-        mut self,
-        parameters: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
-    ) -> Self {
-        self.parameters = Some(
-            parameters
-                .into_iter()
-                .map(|(k, v)| (k.into(), v.into()))
-                .collect(),
-        );
-        self
-    }
-
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = Some(enabled);
-        self
-    }
-
-    #[must_use]
-    pub fn connection_group(mut self, id: impl Into<String>) -> Self {
-        self.connection_group_id = Some(id.into());
-        self
-    }
-
-    #[must_use]
-    pub fn managed_certificate(mut self, request: ManagedCertificateRequest) -> Self {
-        self.managed_certificate = Some(request);
-        self
-    }
-
-    #[must_use]
-    pub fn allow_domain_takeover(mut self) -> Self {
-        self.allow_domain_takeover = true;
-        self
-    }
-
-    pub(in crate::cloudfront) fn to_xml(&self, current: &Tenant) -> String {
-        let mut out = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><UpdateDistributionTenantRequest xmlns=\"{}\">",
-            super::super::xml::XMLNS
-        );
-        let group = self
-            .connection_group_id
-            .as_ref()
-            .or(current.connection_group_id.as_ref());
-        if let Some(id) = group {
-            element(&mut out, "ConnectionGroupId", id);
-        }
-        element(&mut out, "DistributionId", &current.distribution_id);
-        let current_domains: Vec<String>;
-        let domains = match &self.domains {
-            Some(domains) => domains,
-            None => {
-                current_domains = current.domains.iter().map(|d| d.domain.clone()).collect();
-                &current_domains
-            }
-        };
-        domains_xml(&mut out, domains);
-        element(
-            &mut out,
-            "Enabled",
-            bool_text(self.enabled.unwrap_or(current.enabled)),
-        );
-        if let Some(cert) = &self.managed_certificate {
-            certificate_xml(&mut out, cert);
-        }
-        element(
-            &mut out,
-            "OnDomainTakeover",
-            takeover(self.allow_domain_takeover),
-        );
-        parameters_xml(
-            &mut out,
-            self.parameters.as_ref().unwrap_or(&current.parameters),
-        );
-        out.push_str("</UpdateDistributionTenantRequest>");
-        out
     }
 }
 
@@ -282,7 +188,7 @@ fn parse_parameters(node: &Node) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-fn domains_xml(out: &mut String, domains: &[String]) {
+pub(super) fn domains_xml(out: &mut String, domains: &[String]) {
     out.push_str("<Domains>");
     for domain in domains {
         out.push_str("<DomainItem>");
@@ -292,7 +198,7 @@ fn domains_xml(out: &mut String, domains: &[String]) {
     out.push_str("</Domains>");
 }
 
-fn parameters_xml(out: &mut String, parameters: &[(String, String)]) {
+pub(super) fn parameters_xml(out: &mut String, parameters: &[(String, String)]) {
     if parameters.is_empty() {
         return;
     }
@@ -306,7 +212,7 @@ fn parameters_xml(out: &mut String, parameters: &[(String, String)]) {
     out.push_str("</Parameters>");
 }
 
-fn certificate_xml(out: &mut String, cert: &ManagedCertificateRequest) {
+pub(super) fn certificate_xml(out: &mut String, cert: &ManagedCertificateRequest) {
     out.push_str("<ManagedCertificateRequest>");
     element(out, "PrimaryDomainName", &cert.primary_domain);
     element(
@@ -317,7 +223,7 @@ fn certificate_xml(out: &mut String, cert: &ManagedCertificateRequest) {
     out.push_str("</ManagedCertificateRequest>");
 }
 
-fn bool_text(value: bool) -> &'static str {
+pub(super) fn bool_text(value: bool) -> &'static str {
     if value {
         "true"
     } else {
@@ -325,10 +231,20 @@ fn bool_text(value: bool) -> &'static str {
     }
 }
 
-fn takeover(allow: bool) -> &'static str {
+pub(super) fn takeover(allow: bool) -> &'static str {
     if allow {
         "allow"
     } else {
         "reject"
     }
+}
+
+/// 只写 `Customizations.Certificate`；WebAcl 与地理限制不由本客户端管理。
+pub(super) fn customizations_xml(out: &mut String, certificate_arn: Option<&str>) {
+    let Some(arn) = certificate_arn else {
+        return;
+    };
+    out.push_str("<Customizations><Certificate>");
+    element(out, "Arn", arn);
+    out.push_str("</Certificate></Customizations>");
 }
