@@ -30,8 +30,8 @@ testing = [
 ]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
-tls-acme = ["tls", "kxed-runtime/http-client", "dep:instant-acme", "dep:rcgen", "dep:reqwest", "reqwest/rustls"]
-tls-acme-route53 = ["tls-acme", "kxed-utils/crypto"]
+tls-acme = ["tls", "dns", "kxed-runtime/http-client", "dep:instant-acme", "dep:rcgen", "dep:reqwest", "reqwest/rustls"]
+tls-acme-route53 = ["tls-acme"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:kxed-plugins", "kxed-plugins/grpc"]
@@ -57,6 +57,7 @@ auth-sql = ["auth", "kxed-plugins/auth-sql"]
 auth-sqlite = ["auth", "kxed-plugins/auth-sqlite"]
 auth-postgres = ["auth", "kxed-plugins/auth-postgres"]
 auth-mysql = ["auth", "kxed-plugins/auth-mysql"]
+aws-sigv4 = ["dep:kxed-plugins", "kxed-plugins/aws-sigv4"]
 batch-ingest = ["dep:kxed-plugins", "kxed-plugins/batch-ingest"]
 batch-ingest-redis = ["batch-ingest", "redis", "kxed-plugins/batch-ingest-redis"]
 cache = ["dep:kxed-plugins", "kxed-plugins/cache"]
@@ -71,6 +72,8 @@ client-meta-device = ["dep:kxed-plugins", "kxed-plugins/client-meta-device"]
 client-meta-update = ["http-client", "dep:kxed-plugins", "kxed-plugins/client-meta-update"]
 delivery = ["dep:kxed-plugins", "kxed-plugins/delivery"]
 delivery-sql = ["delivery", "seaorm-migration", "kxed-plugins/delivery-sql"]
+dns = ["dep:kxed-plugins", "kxed-plugins/dns"]
+dns-verify = ["dns", "kxed-plugins/dns-verify"]
 domain-events = ["dep:kxed-plugins", "kxed-plugins/domain-events"]
 domain-events-sql = ["domain-events", "seaorm-migration", "kxed-plugins/domain-events-sql"]
 domain-events-mesh = ["domain-events", "mesh", "kxed-plugins/domain-events-mesh"]
@@ -275,6 +278,11 @@ required-features = ["web-ssr"]
 name = "ssr-render"
 path = "examples/ssr-render/main.rs"
 required-features = ["web-ssr"]
+
+[[example]]
+name = "dns-records"
+path = "examples/dns-records/main.rs"
+required-features = ["dns", "dns-verify"]
 
 [[example]]
 name = "site-mount"

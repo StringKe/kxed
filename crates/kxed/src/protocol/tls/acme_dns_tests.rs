@@ -39,9 +39,25 @@ async fn spawn_mock_server(app: Router) -> SocketAddr {
 #[derive(Default)]
 struct CfMockState {
     zone_queries: Mutex<Vec<String>>,
-    created: Mutex<Vec<(String, Value)>>,
-    deleted: Mutex<Vec<(String, String)>>,
-    auth_headers: Mutex<Vec<Option<String>>>,
+    records: Mutex<Vec<Value>>,
+    writes: Mutex<Vec<Value>>,
+    seq: Mutex<u32>,
+}
+
+fn cf_auth(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+}
+
+fn cf_unauthorized() -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(
+            json!({ "success": false, "result": null, "errors": [{ "code": 10000, "message": "auth error" }] }),
+        ),
+    )
 }
 
 async fn cf_list_zones(
@@ -49,18 +65,8 @@ async fn cf_list_zones(
     headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
 ) -> (StatusCode, Json<Value>) {
-    let auth = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    state.auth_headers.lock().unwrap().push(auth.clone());
-    if auth.as_deref() != Some("Bearer cf-secret-token") {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(
-                json!({ "success": false, "result": [], "errors": [{ "code": 10000, "message": "auth error" }] }),
-            ),
-        );
+    if cf_auth(&headers).as_deref() != Some("Bearer cf-secret-token") {
+        return cf_unauthorized();
     }
     let name = query.get("name").cloned().unwrap_or_default();
     state.zone_queries.lock().unwrap().push(name.clone());
@@ -75,52 +81,78 @@ async fn cf_list_zones(
     )
 }
 
-async fn cf_create_record(
+async fn cf_list_records(
     State(state): State<Arc<CfMockState>>,
-    Path(zone_id): Path<String>,
+    Path(_zone_id): Path<String>,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> (StatusCode, Json<Value>) {
-    let auth = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    state.auth_headers.lock().unwrap().push(auth.clone());
-    if auth.as_deref() != Some("Bearer cf-secret-token") {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(
-                json!({ "success": false, "result": null, "errors": [{ "code": 10000, "message": "auth error" }] }),
-            ),
-        );
+    if cf_auth(&headers).as_deref() != Some("Bearer cf-secret-token") {
+        return cf_unauthorized();
     }
-    state.created.lock().unwrap().push((zone_id, body));
+    let name = query.get("name").cloned().unwrap_or_default();
+    let records: Vec<Value> = state
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r["name"] == name)
+        .cloned()
+        .collect();
     (
         StatusCode::OK,
-        Json(json!({ "success": true, "result": { "id": "rec-456" }, "errors": [] })),
+        Json(json!({ "success": true, "result": records, "errors": [] })),
     )
 }
 
-async fn cf_delete_record(
+async fn cf_create_record(
     State(state): State<Arc<CfMockState>>,
-    Path((zone_id, rec_id)): Path<(String, String)>,
+    Path(_zone_id): Path<String>,
     headers: HeaderMap,
+    Json(mut body): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    let auth = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    state.auth_headers.lock().unwrap().push(auth.clone());
-    if auth.as_deref() != Some("Bearer cf-secret-token") {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "success": false, "errors": [] })),
-        );
+    if cf_auth(&headers).as_deref() != Some("Bearer cf-secret-token") {
+        return cf_unauthorized();
     }
-    state.deleted.lock().unwrap().push((zone_id, rec_id));
+    let id = {
+        let mut seq = state.seq.lock().unwrap();
+        *seq += 1;
+        format!("rec-{seq}")
+    };
+    body["id"] = json!(id);
+    state.writes.lock().unwrap().push(body.clone());
+    state.records.lock().unwrap().push(body);
     (
         StatusCode::OK,
-        Json(json!({ "success": true, "result": { "id": "rec-456" }, "errors": [] })),
+        Json(json!({ "success": true, "result": { "id": id }, "errors": [] })),
+    )
+}
+
+async fn cf_list_then_delete_record(
+    State(state): State<Arc<CfMockState>>,
+    Path((_zone_id, rec_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> (StatusCode, Json<Value>) {
+    if cf_auth(&headers).as_deref() != Some("Bearer cf-secret-token") {
+        return cf_unauthorized();
+    }
+    let removed: Vec<Value> = {
+        let mut records = state.records.lock().unwrap();
+        let (gone, keep): (Vec<Value>, Vec<Value>) =
+            records.drain(..).partition(|r| r["id"] == rec_id.as_str());
+        *records = keep;
+        gone
+    };
+    if let Some(record) = removed.first() {
+        state
+            .writes
+            .lock()
+            .unwrap()
+            .push(json!({ "deleted": record }));
+    }
+    (
+        StatusCode::OK,
+        Json(json!({ "success": true, "result": { "id": rec_id }, "errors": [] })),
     )
 }
 
@@ -129,10 +161,13 @@ async fn cloudflare_dns01_auto_zone_present_and_cleanup() {
     let state = Arc::new(CfMockState::default());
     let app = Router::new()
         .route("/zones", get(cf_list_zones))
-        .route("/zones/{zone_id}/dns_records", post(cf_create_record))
+        .route(
+            "/zones/{zone_id}/dns_records",
+            get(cf_list_records).post(cf_create_record),
+        )
         .route(
             "/zones/{zone_id}/dns_records/{rec_id}",
-            delete(cf_delete_record),
+            delete(cf_list_then_delete_record),
         )
         .with_state(state.clone());
     let addr = spawn_mock_server(app).await;
@@ -165,22 +200,32 @@ async fn cloudflare_dns01_auto_zone_present_and_cleanup() {
         .expect("present");
     assert_eq!(record.fqdn, "_acme-challenge.sub.example.com");
     assert_eq!(
-        *state.zone_queries.lock().unwrap(),
-        vec!["sub.example.com".to_owned(), "example.com".to_owned()]
+        state.zone_queries.lock().unwrap()[..3],
+        [
+            "_acme-challenge.sub.example.com",
+            "sub.example.com",
+            "example.com"
+        ]
     );
 
-    let created = state.created.lock().unwrap().clone();
+    let created = state.writes.lock().unwrap().clone();
     assert_eq!(created.len(), 1);
-    assert_eq!(created[0].0, "zone-123");
-    assert_eq!(created[0].1["type"], "TXT");
-    assert_eq!(created[0].1["name"], "_acme-challenge.sub.example.com");
-    assert_eq!(created[0].1["content"], "digest-val-1");
+    assert_eq!(created[0]["type"], "TXT");
+    assert_eq!(created[0]["name"], "_acme-challenge.sub.example.com");
+    assert_eq!(created[0]["content"], "digest-val-1");
+    assert_eq!(created[0]["comment"], "kxed-acme");
+    assert!(state
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|r| r["id"] != "rec-2"));
 
     client.cleanup(&record).await.expect("cleanup");
-    assert_eq!(
-        *state.deleted.lock().unwrap(),
-        vec![("zone-123".to_owned(), "rec-456".to_owned())]
-    );
+    let writes = state.writes.lock().unwrap().clone();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[1]["deleted"]["content"], "digest-val-1");
+    assert!(state.records.lock().unwrap().is_empty());
 }
 
 #[derive(Default)]

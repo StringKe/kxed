@@ -6,6 +6,9 @@ pub mod analytics;
 #[cfg(feature = "auth")]
 pub mod auth;
 
+#[cfg(feature = "aws-sigv4")]
+pub mod aws_sigv4;
+
 #[cfg(feature = "batch-ingest")]
 pub mod batch_ingest;
 
@@ -23,6 +26,9 @@ pub mod debug_bar;
 
 #[cfg(feature = "delivery")]
 pub mod delivery;
+
+#[cfg(feature = "dns")]
+pub mod dns;
 
 #[cfg(feature = "domain-events")]
 pub mod domain_events;

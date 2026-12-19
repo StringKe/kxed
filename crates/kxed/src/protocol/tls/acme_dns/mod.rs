@@ -1,23 +1,12 @@
-mod cloudflare;
-#[cfg(feature = "tls-acme-route53")]
-pub(super) mod route53;
-#[cfg(feature = "tls-acme-route53")]
-mod route53_http;
+mod records;
 #[cfg(all(test, feature = "tls-acme-route53"))]
-mod route53_tests;
-#[cfg(feature = "tls-acme-route53")]
-mod route53_xml;
-#[cfg(feature = "tls-acme-route53")]
-pub(super) mod sigv4;
+mod tests;
 mod webhook;
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-pub(super) const DEFAULT_CLOUDFLARE_API_BASE: &str = "https://api.cloudflare.com/client/v4";
-#[cfg(feature = "tls-acme-route53")]
-pub(super) const DEFAULT_ROUTE53_API_BASE: &str = "https://route53.amazonaws.com";
 const DNS_HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +65,9 @@ impl fmt::Debug for Dns01Config {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct CloudflareRecordRef {
-    pub(super) zone_id: String,
-    pub(super) record_id: String,
+pub(super) struct ProviderRecord {
+    pub(super) name: String,
+    pub(super) zone: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,14 +82,13 @@ pub(super) struct DnsChallengeRecord {
     pub(super) domains: Vec<String>,
     pub(super) fqdn: String,
     pub(super) values: Vec<String>,
-    pub(super) cloudflare: Vec<CloudflareRecordRef>,
-    #[cfg(feature = "tls-acme-route53")]
-    pub(super) route53: Option<route53::Route53RecordRef>,
+    pub(super) provider: Option<ProviderRecord>,
 }
 
 pub(super) struct Dns01Client {
     pub(super) http: reqwest::Client,
     pub(super) config: Dns01Config,
+    pub(super) records: Option<kxed_plugins::dns::DnsRecordClient>,
 }
 
 impl Dns01Client {
@@ -109,7 +97,12 @@ impl Dns01Client {
             .with_timeout(DNS_HTTP_TIMEOUT);
         let http = kxed_runtime::http_client::build_client(&options)
             .map_err(|error| format!("ACME DNS-01 HTTP client init failed: {error}"))?;
-        Ok(Self { http, config })
+        let records = records::build_record_client(&config)?;
+        Ok(Self {
+            http,
+            config,
+            records,
+        })
     }
 
     pub(super) fn propagation_wait(&self) -> Duration {
@@ -124,23 +117,18 @@ impl Dns01Client {
             domains: group.domains.clone(),
             fqdn: group.fqdn.clone(),
             values: group.values.clone(),
-            cloudflare: Vec::new(),
-            #[cfg(feature = "tls-acme-route53")]
-            route53: None,
+            provider: None,
         };
         match self.config.provider {
             DnsProvider::Cloudflare => {
-                let domain = group.domains.first().map(String::as_str).unwrap_or("");
-                record.cloudflare = self
-                    .cf_present_group(domain, &group.fqdn, &group.values)
-                    .await?;
+                record.provider = Some(self.records_present_cloudflare(group).await?);
             }
             DnsProvider::Webhook => {
                 self.webhook_present_group(group).await?;
             }
             #[cfg(feature = "tls-acme-route53")]
             DnsProvider::Route53 => {
-                record.route53 = Some(self.r53_present_group(&group.fqdn, &group.values).await?);
+                record.provider = Some(self.records_present_route53(group).await?);
             }
         }
         Ok(record)
@@ -163,15 +151,11 @@ impl Dns01Client {
 
     pub(super) async fn cleanup(&self, record: &DnsChallengeRecord) -> Result<(), String> {
         match self.config.provider {
-            DnsProvider::Cloudflare => self.cf_cleanup_group(&record.cloudflare).await,
             DnsProvider::Webhook => self.webhook_cleanup_group(record).await,
-            #[cfg(feature = "tls-acme-route53")]
-            DnsProvider::Route53 => {
-                let Some(ref r53_ref) = record.route53 else {
-                    return Ok(());
-                };
-                self.r53_cleanup_group(r53_ref, &record.values).await
-            }
+            _ => match &record.provider {
+                Some(target) => self.records_cleanup(target, &record.values).await,
+                None => Ok(()),
+            },
         }
     }
 
@@ -220,6 +204,7 @@ pub(super) fn challenge_fqdn(domain: &str) -> String {
     format!("_acme-challenge.{stripped}")
 }
 
+#[cfg(test)]
 pub(super) fn candidate_zones(domain: &str) -> Vec<String> {
     let normalized = normalize_domain(domain);
     let stripped = normalized.strip_prefix("*.").unwrap_or(&normalized);

@@ -94,6 +94,12 @@ auth-sqlite = ["auth-sql", "seaorm-sqlite"]
 auth-postgres = ["auth-sql", "seaorm-postgres"]
 auth-mysql = ["auth-sql", "seaorm-mysql"]
 
+aws-sigv4 = [
+    "kxed-utils/crypto",
+    "dep:reqwest",
+    "dep:url",
+]
+
 batch-ingest = [
     "dep:async-trait",
     "dep:kxed-duration",
@@ -221,6 +227,19 @@ delivery-sql = [
     "dep:sea-orm",
     "kxed-core/sea-orm",
 ]
+
+dns = [
+    "aws-sigv4",
+    "dep:const-hex",
+    "dep:kxed-runtime",
+    "kxed-runtime/http-client",
+    "dep:percent-encoding",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:tokio",
+    "dep:tracing",
+]
+dns-verify = ["dep:hickory-resolver", "dep:tokio"]
 
 domain-events = [
     "dep:futures-util",
@@ -886,6 +905,7 @@ futures-util = { workspace = true, default-features = true, optional = true }
 garde = { workspace = true, default-features = true, optional = true }
 getrandom = { version = "0.4.3", optional = true }
 governor = { version = "0.10", optional = true }
+hickory-resolver = { workspace = true, optional = true }
 http-body = { workspace = true, default-features = true, optional = true }
 http-body-util = { workspace = true, default-features = true, optional = true }
 http-range-header = { workspace = true, optional = true }
@@ -1362,6 +1382,21 @@ required-features = ["settings", "seaorm-sqlite"]
 name = "settings_integration"
 path = "tests/settings/integration/main.rs"
 required-features = ["settings-fly", "seaorm-sqlite"]
+
+[[test]]
+name = "aws_sigv4"
+path = "tests/aws_sigv4/main.rs"
+required-features = ["aws-sigv4"]
+
+[[test]]
+name = "dns_records"
+path = "tests/dns/records/main.rs"
+required-features = ["dns"]
+
+[[test]]
+name = "dns_verify"
+path = "tests/dns/verify/main.rs"
+required-features = ["dns-verify"]
 
 [[test]]
 name = "site_mount"

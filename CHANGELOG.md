@@ -23,6 +23,10 @@
 
 ### 新增
 
+- **DNS 记录写入与对方 DNS 核验（`kxed-plugins`、`kxed`：`dns`、`dns-verify`、`aws-sigv4`）**。
+  - 新增 `DnsRecordClient` 与 `CloudflareConfig`、`Route53Config`、`AliDnsConfig`：建改删 A、AAAA、CNAME、TXT（Route53 另支持别名记录，Cloudflare 支持 `proxied` 与自动 TTL），按调用方 owner 标记只改自家记录，同名他人记录返回 `dns_conflict` 且不动，同 owner 重复写幂等；阿里云用 ACS3-HMAC-SHA256 与 `Remark` 标记，需实名的环节见[手册](crates/plugins/docs/DNS.md#待实名)。
+  - 新增 `DnsVerifier`：从可配置上游逐跳解析 CNAME 链（最多跳数、防环、不缓存），按期望目标或地址集合给出链路与结论。
+  - 新增通用 AWS SigV4 签名器 `AwsSigner`、`AwsCredentials`、`AwsSigV4Request` 与 `sign`，可签 Route53、CloudFront 等任意 AWS 服务，文档含调用 CloudFront 示例。ACME DNS-01 的 Cloudflare 与 Route53 写入改为复用 `DnsRecordClient`，删除主包内重复实现。示例见 [`dns-records`](crates/kxed/examples/dns-records/README.md)。
 - **站点挂载下线返回 410（`kxed-plugins`、`kxed`：`site-mount`）**。`SiteMountRegistry` 新增 `set_gone(host)` 与 `is_gone(host)`，已下线主机返回 410 `site_mount_closed` 且不走兜底主机；再次 `set` 恢复上线。
 - **QuickJS 渲染库 `SsrRenderer`（`kxed-plugins`、`kxed`：`web-ssr`）**。
   - 新增 `SsrRenderer`、`SsrRenderConfig`、`SsrTemplate`，传入模板 bundle 与 `KxedSsrRequest` 返回 `KxedSsrResult`；编译一次可连续渲染多页多语言，共用 web-ssr 的 Worker 池、白名单沙箱、内存/栈上限与超时，示例见 `crates/kxed/examples/ssr-render`。

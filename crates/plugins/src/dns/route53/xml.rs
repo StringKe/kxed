@@ -1,6 +1,6 @@
-use super::normalize_domain;
+use super::super::record::normalize_name;
 
-const ROUTE53_XMLNS: &str = "https://route53.amazonaws.com/doc/2013-04-01/";
+const XMLNS: &str = "https://route53.amazonaws.com/doc/2013-04-01/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct HostedZoneEntry {
@@ -10,11 +10,19 @@ pub(super) struct HostedZoneEntry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct ResourceRecordSetEntry {
+pub(super) struct AliasEntry {
+    pub(super) hosted_zone_id: String,
+    pub(super) dns_name: String,
+    pub(super) evaluate_target_health: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Rrset {
     pub(super) name: String,
     pub(super) record_type: String,
     pub(super) ttl: Option<u32>,
     pub(super) values: Vec<String>,
+    pub(super) alias: Option<AliasEntry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,52 +31,65 @@ pub(super) struct ChangeInfo {
     pub(super) status: String,
 }
 
-pub(super) fn build_change_txt_xml(
-    action: &str,
-    fqdn: &str,
-    ttl: u32,
-    values: &[String],
-) -> String {
-    let fqdn_dot = ensure_trailing_dot(fqdn);
-    let mut records = String::new();
-    for value in values {
-        let quoted = quote_txt_value(value);
-        let escaped = xml_escape(&quoted);
-        records.push_str("<ResourceRecord><Value>");
-        records.push_str(&escaped);
-        records.push_str("</Value></ResourceRecord>");
+pub(super) struct Change<'a> {
+    pub(super) action: &'static str,
+    pub(super) rrset: &'a Rrset,
+}
+
+pub(super) fn build_change_batch(changes: &[Change<'_>]) -> String {
+    let mut body = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ChangeResourceRecordSetsRequest xmlns=\"{XMLNS}\"><ChangeBatch><Changes>"
+    );
+    for change in changes {
+        body.push_str("<Change><Action>");
+        body.push_str(change.action);
+        body.push_str("</Action>");
+        body.push_str(&rrset_xml(change.rrset));
+        body.push_str("</Change>");
     }
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-         <ChangeResourceRecordSetsRequest xmlns=\"{ROUTE53_XMLNS}\">\
-         <ChangeBatch><Changes><Change>\
-         <Action>{action}</Action>\
-         <ResourceRecordSet>\
-         <Name>{}</Name>\
-         <Type>TXT</Type>\
-         <TTL>{ttl}</TTL>\
-         <ResourceRecords>{records}</ResourceRecords>\
-         </ResourceRecordSet>\
-         </Change></Changes></ChangeBatch>\
-         </ChangeResourceRecordSetsRequest>",
-        xml_escape(&fqdn_dot),
-    )
+    body.push_str("</Changes></ChangeBatch></ChangeResourceRecordSetsRequest>");
+    body
+}
+
+fn rrset_xml(rrset: &Rrset) -> String {
+    let mut xml = format!(
+        "<ResourceRecordSet><Name>{}</Name><Type>{}</Type>",
+        xml_escape(&ensure_trailing_dot(&rrset.name)),
+        rrset.record_type
+    );
+    if let Some(alias) = &rrset.alias {
+        xml.push_str(&format!(
+            "<AliasTarget><HostedZoneId>{}</HostedZoneId><DNSName>{}</DNSName><EvaluateTargetHealth>{}</EvaluateTargetHealth></AliasTarget>",
+            xml_escape(&alias.hosted_zone_id),
+            xml_escape(&ensure_trailing_dot(&alias.dns_name)),
+            alias.evaluate_target_health
+        ));
+    } else {
+        xml.push_str(&format!(
+            "<TTL>{}</TTL><ResourceRecords>",
+            rrset.ttl.unwrap_or(300)
+        ));
+        for value in &rrset.values {
+            xml.push_str(&format!(
+                "<ResourceRecord><Value>{}</Value></ResourceRecord>",
+                xml_escape(value)
+            ));
+        }
+        xml.push_str("</ResourceRecords>");
+    }
+    xml.push_str("</ResourceRecordSet>");
+    xml
 }
 
 pub(super) fn parse_hosted_zones(xml: &str) -> Vec<HostedZoneEntry> {
     extract_blocks(xml, "HostedZone")
         .into_iter()
         .filter_map(|block| {
-            let raw_id = extract_tag(block, "Id")?;
-            let id = strip_id_prefix(&xml_unescape(raw_id), "/hostedzone/");
-            let raw_name = extract_tag(block, "Name")?;
-            let name = normalize_domain(&xml_unescape(raw_name));
+            let id = strip_prefix(&xml_unescape(extract_tag(block, "Id")?), "/hostedzone/");
+            let name = normalize_name(&xml_unescape(extract_tag(block, "Name")?));
             let private_zone = extract_tag(block, "PrivateZone")
                 .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
-            if id.is_empty() || name.is_empty() {
-                return None;
-            }
-            Some(HostedZoneEntry {
+            (!id.is_empty() && !name.is_empty()).then_some(HostedZoneEntry {
                 id,
                 name,
                 private_zone,
@@ -77,22 +98,33 @@ pub(super) fn parse_hosted_zones(xml: &str) -> Vec<HostedZoneEntry> {
         .collect()
 }
 
-pub(super) fn parse_resource_record_sets(xml: &str) -> Vec<ResourceRecordSetEntry> {
+pub(super) fn parse_rrsets(xml: &str) -> Vec<Rrset> {
     extract_blocks(xml, "ResourceRecordSet")
         .into_iter()
         .filter_map(|block| {
-            let name = normalize_domain(&xml_unescape(extract_tag(block, "Name")?));
+            let name = normalize_name(&decode_octal_escapes(&xml_unescape(extract_tag(
+                block, "Name",
+            )?)));
             let record_type = xml_unescape(extract_tag(block, "Type")?).to_ascii_uppercase();
             let ttl = extract_tag(block, "TTL").and_then(|s| s.trim().parse::<u32>().ok());
             let values = extract_blocks(block, "Value")
                 .into_iter()
                 .map(xml_unescape)
                 .collect();
-            Some(ResourceRecordSetEntry {
+            let alias = extract_tag(block, "AliasTarget").and_then(|alias| {
+                Some(AliasEntry {
+                    hosted_zone_id: xml_unescape(extract_tag(alias, "HostedZoneId")?),
+                    dns_name: normalize_name(&xml_unescape(extract_tag(alias, "DNSName")?)),
+                    evaluate_target_health: extract_tag(alias, "EvaluateTargetHealth")
+                        .is_some_and(|v| v.trim().eq_ignore_ascii_case("true")),
+                })
+            });
+            Some(Rrset {
                 name,
                 record_type,
                 ttl,
                 values,
+                alias,
             })
         })
         .collect()
@@ -100,28 +132,28 @@ pub(super) fn parse_resource_record_sets(xml: &str) -> Vec<ResourceRecordSetEntr
 
 pub(super) fn parse_change_info(xml: &str) -> Result<ChangeInfo, String> {
     let block = extract_tag(xml, "ChangeInfo").unwrap_or(xml);
-    let raw_id = extract_tag(block, "Id")
-        .ok_or_else(|| "Route53 response missing ChangeInfo/Id".to_owned())?;
-    let status = extract_tag(block, "Status")
-        .ok_or_else(|| "Route53 response missing ChangeInfo/Status".to_owned())?;
+    let id = extract_tag(block, "Id").ok_or("Route53 response missing ChangeInfo/Id")?;
+    let status =
+        extract_tag(block, "Status").ok_or("Route53 response missing ChangeInfo/Status")?;
     Ok(ChangeInfo {
-        id: strip_id_prefix(&xml_unescape(raw_id), "/change/"),
+        id: strip_prefix(&xml_unescape(id), "/change/"),
         status: xml_unescape(status).trim().to_ascii_uppercase(),
     })
 }
 
-pub(super) fn parse_error_message(xml: &str) -> String {
+pub(super) fn parse_error(xml: &str) -> (Option<String>, String) {
     let code = extract_tag(xml, "Code").map(xml_unescape);
     let message = extract_tag(xml, "Message").map(xml_unescape);
-    match (code, message) {
+    let text = match (&code, message) {
         (Some(c), Some(m)) => format!("{c}: {m}"),
         (None, Some(m)) => m,
-        (Some(c), None) => c,
+        (Some(c), None) => c.clone(),
         (None, None) => "unknown Route53 error".to_owned(),
-    }
+    };
+    (code, text)
 }
 
-pub(super) fn unquote_txt_value(raw: &str) -> String {
+pub(super) fn unquote_txt(raw: &str) -> String {
     let trimmed = raw.trim();
     if !trimmed.starts_with('"') {
         return trimmed.to_owned();
@@ -144,16 +176,13 @@ pub(super) fn unquote_txt_value(raw: &str) -> String {
     out
 }
 
-pub(super) fn quote_txt_value(raw: &str) -> String {
+pub(super) fn quote_txt(raw: &str) -> String {
     let mut escaped = String::with_capacity(raw.len());
     for ch in raw.chars() {
         if matches!(ch, '"' | '\\') {
             escaped.push('\\');
         }
         escaped.push(ch);
-    }
-    if escaped.is_empty() {
-        return "\"\"".to_owned();
     }
     let mut chunks = Vec::new();
     let mut current = String::new();
@@ -164,22 +193,43 @@ pub(super) fn quote_txt_value(raw: &str) -> String {
         }
         current.push(ch);
     }
-    if !current.is_empty() {
+    if !current.is_empty() || chunks.is_empty() {
         chunks.push(format!("\"{current}\""));
     }
     chunks.join(" ")
 }
 
 pub(super) fn ensure_trailing_dot(name: &str) -> String {
-    let normalized = normalize_domain(name);
-    format!("{normalized}.")
+    format!("{}.", normalize_name(name))
 }
 
-pub(super) fn strip_id_prefix(raw: &str, prefix: &str) -> String {
+pub(super) fn strip_prefix(raw: &str, prefix: &str) -> String {
     raw.trim()
         .strip_prefix(prefix)
         .unwrap_or(raw.trim())
         .to_owned()
+}
+
+fn decode_octal_escapes(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let octal = bytes
+            .get(i + 1..i + 4)
+            .filter(|d| d.iter().all(|b| (b'0'..=b'7').contains(b)));
+        match (bytes[i], octal) {
+            (b'\\', Some(d)) => {
+                out.push(((d[0] - b'0') << 6) | ((d[1] - b'0') << 3) | (d[2] - b'0'));
+                i += 4;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn extract_tag<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {

@@ -446,6 +446,9 @@
 | SsrCookiePolicy、SsrSetCookie、SsrContributor、SsrContributeCtx、SsrContribution、SsrDocumentHook、SsrDocumentHookCtx、SsrDocumentHookSlot、SsrHookOutput | 控制 SSR Cookie 读写策略、插件上下文贡献者与五槽位文档 HTML 注入钩子 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 | WebSsrPlugin、WebSsrConfig、WebSsrCapability、WebSsrError、VerifiedBuild、SmokeCheckReport、SmokeOptions | 嵌入式 QuickJS-NG + 白名单 Web 标准库 SSR 插件、配置、启动校验、离线冒烟自检报告与自检请求覆盖项 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 | SiteMountPlugin、SiteMountConfig、SiteMountCapability、SiteMountRegistry、SiteMountArtifact、SiteMountHtmlHook、SiteMountHtmlRequest、SiteMountError、AppCtxSiteMount | 按主机名把对象存储中的站点产物挂到 HTTP 兜底路由：运行期切换前缀与版本，按 `release.json` 校验并缓存，支持目录首页、404 页、HEAD、Range、ETag 与 HTML 占位钩子 | [站点挂载](../../crates/plugins/docs/SITE-MOUNT.md) |
+| AwsSigner、AwsCredentials、AwsSigV4Request、AwsSigV4Scope、AwsSigV4Body、AwsSigV4Options、AwsSigV4Headers、AwsSigV4Error、sign | 通用 AWS SigV4 签名器：对任意 AWS 服务计算签名头 | [DNS 记录与 AWS 签名](../../crates/plugins/docs/DNS.md) |
+| DnsRecordClient、DnsRecordSpec、DnsRecordData、DnsRecordKey、DnsRecordType、DnsTtl、DnsAlias、DnsOwner、DnsConflictPolicy、DnsWriteOutcome、DnsDeleteOutcome、DnsError、CloudflareConfig、Route53Config、AliDnsConfig、acs3_sign、Acs3Request、Acs3Signature | DNS 记录写入：按 owner 标记只改自家记录，同名冲突返回 `dns_conflict`，支持 Cloudflare、Route53 与阿里云 | [DNS 记录与核验](../../crates/plugins/docs/DNS.md) |
+| DnsVerifier、DnsVerifyOptions、DnsVerifyTarget、DnsVerifyReport、DnsHop、DnsHopResult、DnsVerdict | 对方 DNS 核验：从给定上游逐跳解析 CNAME 链，防环与跳数上限，返回链路与结论 | [DNS 记录与核验](../../crates/plugins/docs/DNS.md) |
 | SsrRenderer、SsrRenderConfig、SsrTemplate | QuickJS 渲染库：共享 Worker 池的渲染器与限额配置，以及编译一次可反复渲染的模板句柄 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 
 #### 邮件与通知

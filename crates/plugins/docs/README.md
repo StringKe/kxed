@@ -96,6 +96,8 @@ async fn main() -> kxed::Result<()> {
 | [HTTP 客户端（`http-client`）](HTTP-CLIENT.md) | `http-client` | 调用外部 HTTP 服务 |
 | [应用互联（`mesh`）](MESH.md) | `mesh` | 应用间双向调用、通知和流传输 |
 | [领域事件（`domain_events`）](DOMAIN-EVENTS.md) | `domain-events`、`domain-events-sql`、`domain-events-mesh` | 按业务事务发布事件，消费端去重 |
+| [DNS 记录与核验（`dns`）](DNS.md) | `dns`、`dns-verify` | 向 Cloudflare、Route53、阿里云写入带 owner 标记的 DNS 记录，逐跳核验 CNAME 链 |
+| [AWS SigV4 签名（`aws_sigv4`）](DNS.md) | `aws-sigv4` | 通用 AWS 请求签名器，可调用 CloudFront、Route53 等接口 |
 
 ### API 与客户端
 

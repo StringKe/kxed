@@ -1,4 +1,3 @@
-use super::sigv4::{sign_request, AwsCredentials, SigV4Request};
 use super::{group_dns01_challenges, Dns01Client, Dns01Config, DnsProvider};
 use crate::server::RuntimeConfig;
 use axum::extract::{Path, Query, State};
@@ -23,41 +22,42 @@ fn load_server_toml(toml: &str) -> Result<RuntimeConfig, String> {
     RuntimeConfig::from_repository(repo).map_err(|e| e.to_string())
 }
 
-async fn spawn_mock_r53(app: Router) -> SocketAddr {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind loopback");
-    let addr = listener.local_addr().expect("local addr");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    addr
+#[derive(Clone, Debug, PartialEq)]
+struct Set {
+    name: String,
+    record_type: String,
+    ttl: Option<u32>,
+    values: Vec<String>,
+    xml: String,
 }
 
 #[derive(Default)]
 struct R53MockState {
     zones: Vec<(String, String)>,
     cnames: Mutex<HashMap<(String, String), String>>,
-    txts: Mutex<HashMap<(String, String), Vec<String>>>,
-    change_batches: Mutex<Vec<(String, String)>>,
+    sets: Mutex<Vec<Set>>,
+    batches: Mutex<Vec<String>>,
     change_polls: Mutex<HashMap<String, usize>>,
     change_seq: Mutex<usize>,
-    auth_headers: Mutex<Vec<Option<String>>>,
 }
 
-fn check_sigv4(headers: &HeaderMap, state: &R53MockState) -> bool {
+fn checked(headers: &HeaderMap) -> bool {
     let auth = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    let ok = auth.as_deref().is_some_and(|a| {
-        a.starts_with("AWS4-HMAC-SHA256 Credential=AKIA_TEST/")
-            && a.contains("/us-east-1/route53/aws4_request")
-            && a.contains("Signature=")
-    }) && headers.contains_key("x-amz-date")
-        && headers.contains_key("x-amz-content-sha256");
-    state.auth_headers.lock().unwrap().push(auth);
-    ok
+        .unwrap_or_default();
+    auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/")
+        && auth.contains("/us-east-1/route53/aws4_request")
+        && auth.contains("Signature=")
+        && headers.contains_key("x-amz-date")
+        && headers.contains_key("x-amz-content-sha256")
+}
+
+fn deny() -> (StatusCode, String) {
+    (
+        StatusCode::FORBIDDEN,
+        "<Error><Code>InvalidSignature</Code></Error>".into(),
+    )
 }
 
 async fn r53_list_zones(
@@ -65,11 +65,8 @@ async fn r53_list_zones(
     headers: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> (StatusCode, String) {
-    if !check_sigv4(&headers, &state) {
-        return (
-            StatusCode::FORBIDDEN,
-            "<Error><Code>InvalidSignature</Code></Error>".into(),
-        );
+    if !checked(&headers) {
+        return deny();
     }
     let dnsname = q.get("dnsname").cloned().unwrap_or_default();
     let mut items = String::new();
@@ -93,11 +90,8 @@ async fn r53_list_rrsets(
     headers: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> (StatusCode, String) {
-    if !check_sigv4(&headers, &state) {
-        return (
-            StatusCode::FORBIDDEN,
-            "<Error><Code>InvalidSignature</Code></Error>".into(),
-        );
+    if !checked(&headers) {
+        return deny();
     }
     let name = q
         .get("name")
@@ -105,7 +99,7 @@ async fn r53_list_rrsets(
         .unwrap_or_default();
     let rtype = q.get("type").cloned().unwrap_or_default();
     let mut sets = String::new();
-    if rtype == "CNAME" {
+    if rtype.is_empty() || rtype == "CNAME" {
         if let Some(target) = state.cnames.lock().unwrap().get(&(zone_id, name.clone())) {
             sets.push_str(&format!(
                 "<ResourceRecordSet><Name>{name}.</Name><Type>CNAME</Type><TTL>300</TTL>\
@@ -113,15 +107,23 @@ async fn r53_list_rrsets(
                  </ResourceRecordSet>"
             ));
         }
-    } else if rtype == "TXT" {
-        if let Some(vals) = state.txts.lock().unwrap().get(&(zone_id, name.clone())) {
-            let rr: String = vals
+    }
+    if rtype.is_empty() || rtype == "TXT" {
+        for set in state
+            .sets
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.name == name && s.record_type == "TXT")
+        {
+            let records: String = set
+                .values
                 .iter()
-                .map(|v| format!("<ResourceRecord><Value>&quot;{v}&quot;</Value></ResourceRecord>"))
+                .map(|v| format!("<ResourceRecord><Value>{v}</Value></ResourceRecord>"))
                 .collect();
             sets.push_str(&format!(
-                "<ResourceRecordSet><Name>{name}.</Name><Type>TXT</Type><TTL>60</TTL>\
-                 <ResourceRecords>{rr}</ResourceRecords></ResourceRecordSet>"
+                "<ResourceRecordSet><Name>{name}.</Name><Type>TXT</Type><TTL>{}</TTL><ResourceRecords>{records}</ResourceRecords></ResourceRecordSet>",
+                set.ttl.unwrap_or(60),
             ));
         }
     }
@@ -133,37 +135,53 @@ async fn r53_list_rrsets(
 
 async fn r53_change_rrsets(
     State(state): State<Arc<R53MockState>>,
-    Path(zone_id): Path<String>,
+    Path(_zone_id): Path<String>,
     headers: HeaderMap,
     body: String,
 ) -> (StatusCode, String) {
-    if !check_sigv4(&headers, &state) {
-        return (
-            StatusCode::FORBIDDEN,
-            "<Error><Code>InvalidSignature</Code></Error>".into(),
-        );
+    if !checked(&headers) {
+        return deny();
     }
-    state
-        .change_batches
-        .lock()
-        .unwrap()
-        .push((zone_id.clone(), body.clone()));
-    let action = extract_xml(&body, "Action").unwrap_or_default();
-    let name = extract_xml(&body, "Name")
-        .unwrap_or_default()
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    let vals = extract_all_xml(&body, "Value")
-        .into_iter()
-        .map(|v| v.replace("&quot;", "\"").trim_matches('"').to_owned())
-        .collect::<Vec<_>>();
-    let mut txts = state.txts.lock().unwrap();
-    if action == "DELETE" {
-        txts.remove(&(zone_id, name));
-    } else {
-        txts.insert((zone_id, name), vals);
+    state.batches.lock().unwrap().push(body.clone());
+    let mut sets = state.sets.lock().unwrap().clone();
+    for change in extract_all_xml(&body, "Change") {
+        let change = change.as_str();
+        let action = extract_xml(change, "Action").unwrap_or_default();
+        let name = extract_xml(change, "Name")
+            .unwrap_or_default()
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let record_type = extract_xml(change, "Type").unwrap_or_default();
+        let ttls = extract_all_xml(change, "TTL");
+        let values: Vec<String> = extract_all_xml(change, "Value");
+        let pos = sets
+            .iter()
+            .position(|s| s.name == name && s.record_type == record_type);
+        let fail = || {
+            (
+                StatusCode::BAD_REQUEST,
+                "<Error><Code>InvalidChangeBatch</Code><Message>mismatch</Message></Error>"
+                    .to_string(),
+            )
+        };
+        let next = Set {
+            name: name.clone(),
+            record_type: record_type.clone(),
+            ttl: ttls.first().and_then(|t| t.parse().ok()),
+            values: values.clone(),
+            xml: values.join(""),
+        };
+        match (action.as_str(), pos) {
+            ("CREATE", Some(_)) => return fail(),
+            ("CREATE", None) | ("UPSERT", None) => sets.push(next),
+            ("UPSERT", Some(i)) => sets[i] = next,
+            ("DELETE", Some(i)) if sets[i].values == values => {
+                sets.remove(i);
+            }
+            _ => return fail(),
+        }
     }
-    drop(txts);
+    *state.sets.lock().unwrap() = sets;
     let mut seq = state.change_seq.lock().unwrap();
     *seq += 1;
     let change_id = format!("CHG{}", *seq);
@@ -180,11 +198,8 @@ async fn r53_get_change(
     Path(change_id): Path<String>,
     headers: HeaderMap,
 ) -> (StatusCode, String) {
-    if !check_sigv4(&headers, &state) {
-        return (
-            StatusCode::FORBIDDEN,
-            "<Error><Code>InvalidSignature</Code></Error>".into(),
-        );
+    if !checked(&headers) {
+        return deny();
     }
     let mut polls = state.change_polls.lock().unwrap();
     let count = polls.entry(change_id.clone()).or_insert(0);
@@ -209,6 +224,17 @@ fn r53_router(state: Arc<R53MockState>) -> Router {
         .with_state(state)
 }
 
+async fn spawn_mock_r53(app: Router) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    addr
+}
+
 fn r53_config(addr: SocketAddr, zone_id: Option<String>) -> Dns01Config {
     Dns01Config {
         provider: DnsProvider::Route53,
@@ -216,7 +242,7 @@ fn r53_config(addr: SocketAddr, zone_id: Option<String>) -> Dns01Config {
         zone_id,
         api_base_url: Some(format!("http://{addr}")),
         webhook_url: None,
-        aws_access_key_id: Some("AKIA_TEST".into()),
+        aws_access_key_id: Some("AKIDEXAMPLE".into()),
         aws_secret_access_key: Some("SECRET_TEST_KEY".into()),
         aws_session_token: Some("TOKEN_TEST".into()),
         aws_region: Some("us-east-1".into()),
@@ -225,35 +251,14 @@ fn r53_config(addr: SocketAddr, zone_id: Option<String>) -> Dns01Config {
     }
 }
 
-#[test]
-fn sigv4_produces_deterministic_authorization_and_session_header() {
-    let creds = AwsCredentials {
-        access_key_id: "AKIDEXAMPLE".into(),
-        secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into(),
-        session_token: Some("FwoGZXIvYXdz".into()),
-    };
-    let signed = sign_request(
-        &SigV4Request {
-            method: "GET",
-            host: "route53.amazonaws.com",
-            path: "/2013-04-01/hostedzonesbyname",
-            query: &[("maxitems", "100"), ("dnsname", "example.com")],
-            body: b"",
-            region: "us-east-1",
-            service: "route53",
-        },
-        &creds,
-        1_440_938_160,
-    );
-    assert_eq!(signed.amz_date, "20150830T123600Z");
-    assert_eq!(
-        signed.payload_sha256,
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    );
-    assert!(signed
-        .authorization
-        .starts_with("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/route53/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature="));
-    assert_eq!(signed.session_token.as_deref(), Some("FwoGZXIvYXdz"));
+fn txt_set(state: &R53MockState, name: &str) -> Option<Vec<String>> {
+    state
+        .sets
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|s| s.name == name && s.record_type == "TXT")
+        .map(|s| s.values.clone())
 }
 
 #[tokio::test]
@@ -262,49 +267,38 @@ async fn route53_aggregates_apex_and_wildcard_txt_polls_insync_and_cleans_precis
         zones: vec![("Z_MAIN".into(), "example.com".into())],
         ..Default::default()
     });
-    state.txts.lock().unwrap().insert(
-        ("Z_MAIN".into(), "_acme-challenge.example.com".into()),
-        vec!["existing-unrelated".into()],
-    );
+    state.sets.lock().unwrap().push(Set {
+        name: "_acme-challenge.example.com".into(),
+        record_type: "TXT".into(),
+        ttl: Some(60),
+        values: vec!["\"existing-unrelated\"".into()],
+        xml: String::new(),
+    });
     let addr = spawn_mock_r53(r53_router(state.clone())).await;
     let config = r53_config(addr, None);
     let debug = format!("{config:?}");
     assert!(!debug.contains("SECRET_TEST_KEY"), "{debug}");
-    assert!(!debug.contains("AKIA_TEST"), "{debug}");
+    assert!(!debug.contains("AKIDEXAMPLE"), "{debug}");
 
     let client = Dns01Client::new(config).expect("r53 client");
     let groups = group_dns01_challenges(&[
         ("example.com".into(), "val-apex".into()),
         ("*.example.com".into(), "val-wild".into()),
     ]);
-    assert_eq!(groups.len(), 1);
     let record = client.present_group(&groups[0]).await.expect("present");
-    assert_eq!(
-        state
-            .txts
-            .lock()
-            .unwrap()
-            .get(&("Z_MAIN".into(), "_acme-challenge.example.com".into()))
-            .cloned(),
-        Some(vec![
-            "existing-unrelated".into(),
-            "val-apex".into(),
-            "val-wild".into()
-        ])
-    );
+    let after = txt_set(&state, "_acme-challenge.example.com").unwrap();
+    assert!(after[0].contains("existing-unrelated"));
+    assert!(after.iter().any(|v| v.contains("val-apex")));
+    assert!(after.iter().any(|v| v.contains("val-wild")));
     assert_eq!(*state.change_polls.lock().unwrap().get("CHG1").unwrap(), 2);
 
     client.cleanup(&record).await.expect("cleanup");
-    assert_eq!(
-        state
-            .txts
-            .lock()
-            .unwrap()
-            .get(&("Z_MAIN".into(), "_acme-challenge.example.com".into()))
-            .cloned(),
-        Some(vec!["existing-unrelated".into()])
-    );
-    assert_eq!(*state.change_polls.lock().unwrap().get("CHG2").unwrap(), 2);
+    let remaining = txt_set(&state, "_acme-challenge.example.com").unwrap();
+    assert!(remaining.iter().any(|v| v.contains("existing-unrelated")));
+    assert!(!remaining
+        .iter()
+        .any(|v| v.contains("val-apex") || v.contains("val-wild")));
+    assert!(txt_set(&state, "_owner-txt._acme-challenge.example.com").is_none());
 }
 
 #[tokio::test]
@@ -327,21 +321,10 @@ async fn route53_follows_cname_delegation_across_zones_and_rejects_loops() {
         .present("app.example.com", "delegated-val")
         .await
         .expect("delegated present");
-    assert_eq!(
-        state
-            .txts
-            .lock()
-            .unwrap()
-            .get(&("Z_DELEG".into(), "_acme-challenge.app.acme-zone.net".into()))
-            .cloned(),
-        Some(vec!["delegated-val".into()])
-    );
+    let written = txt_set(&state, "_acme-challenge.app.acme-zone.net").unwrap();
+    assert!(written.iter().any(|v| v.contains("delegated-val")));
     client.cleanup(&record).await.expect("delegated cleanup");
-    assert!(!state
-        .txts
-        .lock()
-        .unwrap()
-        .contains_key(&("Z_DELEG".into(), "_acme-challenge.app.acme-zone.net".into())));
+    assert!(txt_set(&state, "_acme-challenge.app.acme-zone.net").is_none());
 
     state.cnames.lock().unwrap().insert(
         ("Z_MAIN".into(), "_acme-challenge.loop.example.com".into()),
