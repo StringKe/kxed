@@ -177,7 +177,7 @@ async fn a_single_connection_queues_result_polling_only_at_the_pool() {
     let id = TaskId::from_bytes([11; 16]);
     let pending = store.settled_among(vec![id]);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), pending)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, pending)
             .await
             .unwrap()
             .unwrap(),

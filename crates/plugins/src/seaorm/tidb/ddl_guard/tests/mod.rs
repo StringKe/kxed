@@ -1,4 +1,4 @@
-use super::ddl_guard::{
+use super::{
     build_mysql_add_index_ddl, drop_index_if_exists, ensure_index, ensure_index_with_comment,
     index_exists, reject_duplicates, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
 };

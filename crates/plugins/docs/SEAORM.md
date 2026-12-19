@@ -881,7 +881,7 @@ ensure_index_with_comment(
 - `index_exists` 查询指定名称。`drop_index_if_exists` 返回是否实际删除。`build_mysql_add_index_ddl` 只生成 SQL。
 - `ensure_index` 与 `ensure_index_with_comment` 在创建唯一索引前调用 `reject_duplicates`。只检查所有键列均非空的记录。发现重复时返回冲突组数和样例，默认最多 5 组。先处理重复记录，再重跑迁移。
 - MySQL 和 TiDB 会核对列顺序与唯一性。满足要求时保留原索引，包括用已有唯一索引满足普通索引要求。只改注释不会重建。列顺序不符或需要升级为唯一索引时会先删后建，失败后应核对实际索引再恢复。
-- SQLite 在 `main` 下、PostgreSQL 在 `current_schema()` 下核对表名和索引名。`ensure_index` 创建后会复查归属。临时表和临时索引同名时，查重、创建和删除仍以持久表为准。变更同表同名索引的定义要在迁移中显式处理。见[索引实现](../src/seaorm/tidb/ddl_guard.rs)。
+- SQLite 在 `main` 下、PostgreSQL 在 `current_schema()` 下核对表名和索引名。`ensure_index` 创建后会复查归属。临时表和临时索引同名时，查重、创建和删除仍以持久表为准。变更同表同名索引的定义要在迁移中显式处理。见[索引实现](../src/seaorm/tidb/ddl_guard/mod.rs)。
 
 ### 表与索引注释
 

@@ -320,3 +320,6 @@ async fn mysql_index_shape<C: ConnectionTrait>(
     let non_unique: Option<i64> = row.try_get("", "nu")?;
     Ok(cols.map(|c| (c, non_unique == Some(0))))
 }
+
+#[cfg(test)]
+mod tests;
