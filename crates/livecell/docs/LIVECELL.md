@@ -162,7 +162,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择（`kxedSearch` 提供 `first()`、`last()`、`activeId()` 供 `aria-activedescendant` 绑定） |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
-| `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传进度、标签输入、Markdown 工具栏插入、Trix 富文本回写、代码高亮与缩进 |
+| `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传进度、标签输入、Markdown 工具栏插入、富文本编辑（Tiptap，脚本在按需加载的 `kxed-richtext.js` 里）、代码高亮与缩进 |
 
 #### 全局委托属性
 
@@ -177,6 +177,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 表格拖拽排序（释放时调用 `request.call(动作, [起点, 落点, key])`）。拦截 `<form>` 提交并传入 `params` 与 `metadata` |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态指示元素：分别在命令在途、存在未确认修改、WebSocket 断开时取消 `hidden` |
 | `data-livecell-field="<字段名>"` / `data-livecell-tag-remove="<容器 id>"` | 字段外壳分组与焦点归还。多选触发器按 Backspace 点击末尾未禁用的 `.kxed-tag-close` |
+| `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传。作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）里有它时，表单提交与带 `data-livecell-validate` 的动作不发请求，焦点移到该元素；不带校验的普通点击不受影响 |
 | `data-livecell-confirm-leave` | 挂在新建/编辑表单上：存在未获回执的改动或服务端 `data-kxed-unsaved` 时拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框（标题栏右上角有关闭键，效果同 Esc；后退被取消时历史恢复到表单页；关页签走 `beforeunload`） |
 
 组件参数只在初始化时读取一次，动态值用 `data-*`。`x-ref` 只在最近的 `x-data` 内有效。带点的全局事件写 `.dot.window`。自定义控件请使用[公开扩展点](LIVECELL-COMPONENT.md#103-可用的扩展点)。
@@ -340,6 +341,8 @@ impl LiveComponent for Probe {
     }
 }
 ```
+
+自定义控件只要上传结果、不想改字段时，调用 `$kxed.request.uploadOnly(field, files, options)`。它走同一个上传端点，返回 `{ token, name, content_type, size }` 数组，不发字段更新。`field` 只用来选中已登记的上传目标，鉴权、[上传上下文](#读取上传上下文)与进度事件都照常。文件逐个上传，第一个失败就拒绝，已成功的文件没有归还接口，所以一次只传一个。`RichText` 的正文图片就这样上传，token 随文档一起提交。
 
 ### 读取上传上下文
 
@@ -531,7 +534,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 机制 | 行为规则 |
 | --- | --- |
 | 原生事件绑定 | 支持 `click`、`submit`、`input`、`change`、`focus`、`blur`、`keydown`、`keyup` 和 `dblclick`。属性中的 JSON 必须包含非空 `method`、数组 `params` 和对象 `metadata`。`self` 仅允许元素自身触发，`prevent` 阻止默认行为 |
-| 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前，单批 <= `128` 项且 <= `48 KiB`，超限前端弹 `lc-livecell-limit` |
+| 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前。一条消息最多 `128` 项，字节数不超过单条请求上限减去 2 KiB 信封（默认 `62 KiB`）。超出时拆成几条消息依次发送：前面几条只带字段更新，最后一条带动作，任何一条失败或带回校验错误，动作都不再发出。单个更新或动作参数自己装不进一条消息时，前端弹 `lc-livecell-limit` |
 | Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id`。已登录访问者的页面根还带 `data-livecell-viewer`，值是访问者身份的带密钥哈希，密钥由 `app.key` 派生。匿名访问和可缓存首屏不输出该属性。集群各节点的 `app.key` 必须一致，轮换后已有的草稿和标签栏记录对不上 |
 | `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
 | 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，强制输出完整 page region 以呈现真实状态 |
@@ -917,6 +920,8 @@ impl LiveComponent for Slugger {
   - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交 DOM 收集的绝对值。
   - 没有 `data-livecell-value` 的原生 `<select multiple>` 同样提交全部选中值的数组，没有选中时是空数组。服务端回推数组时多项都会选中。
   - 前三者经 `store::rendered::options` 登记可见选项，合并时保留未渲染成选项的已有引用值。
+- **对象载体** 带 `data-livecell-value="json"` 的隐藏 input 承载一个 JSON 取值：空串上送 `null`，其余按 JSON 解析后上送，解析不了的不上送。服务端回推对象时写回它的 JSON 文本。`RichText` 的文档经它读写。
+- **服务端改写刚送达的字段** 组件在同一次动作里用 `EventCtx::write_field` 改写了本条消息送来的字段，或它的上层、下层路径，这次回执按整页同步。非 live 字段的隐藏载体（`type="hidden"` 加 `data-livecell-bind`）会换成服务端的值，即使改回的值与上次渲染相同；送出后用户又改过时保留浏览器里的值；回执带错误或校验错误时也先保留，下一次不带错误的整页渲染再同步。可见的输入框、选择框与勾选框仍显示用户输入的内容，要重置它们就换一个 form key。
 - **非 store 动作** `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作均在服务端按执行时刻的真实状态求值，并通过 `EventCtx::write_field` 写回。
 
 ### 7.3 乐观字段动作

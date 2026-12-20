@@ -47,8 +47,9 @@ impl LivecellRuntime {
         }
         view_assets.extend_assets(&rendered.view_assets);
 
+        let resync = std::mem::take(&mut state.resync_fields);
         if let Some(next_snap) = rendered.snapshot {
-            if state.has_valid_snapshot_baseline() {
+            if !resync && state.has_valid_snapshot_baseline() {
                 state.block_arena.begin_frame();
                 let idx = state.block_arena.push_current(next_snap);
                 if let (Some(prev), Some(curr)) = (
@@ -89,6 +90,7 @@ impl LivecellRuntime {
         if let Some(ops) = state
             .last_html
             .as_deref()
+            .filter(|_| !resync)
             .and_then(|prev| crate::runtime::page_render::diff_auto_slots(prev, &rendered.html))
             .filter(|ops| {
                 crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()

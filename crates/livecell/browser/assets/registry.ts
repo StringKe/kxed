@@ -117,7 +117,7 @@ function appendExternal(element: HTMLLinkElement | HTMLScriptElement, key: strin
 }
 
 export function isComponentBundle(name: string) {
-  return name === 'sdui-components' || name === 'form-widgets'
+  return name === 'sdui-components' || name === 'form-widgets' || name === 'richtext'
 }
 
 function canInstallAfterAlpine(asset: Extract<WireAsset, { kind: 'script' }>) {

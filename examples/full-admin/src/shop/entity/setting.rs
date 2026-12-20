@@ -8,7 +8,7 @@ pub struct Model {
     pub id: i64,
     pub shop_name: String,
     pub service_phone: String,
-    /// 店铺公告，Markdown。
+    /// 店铺公告，富文本文档的 JSON 文本；空串表示没有公告。
     pub notice: String,
     pub open_time: String,
     pub close_time: String,

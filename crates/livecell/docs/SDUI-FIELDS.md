@@ -4,9 +4,9 @@
 
 ## 编辑器字段
 
-三种编辑器提交的都是字符串。只有页面渲染相应字段时才加载脚本。
+`CodeEditor` 与 `MarkdownEditor` 提交字符串，`RichText` 提交[文档 JSON](#富文本文档)。只有页面渲染相应字段时才加载脚本。
 
-主包启用 `livecell-sdui` 后，可以用一个 `Schema` 排列三种编辑器。下面的程序直接生成首屏 HTML。放进 `LiveComponent` 时，在 `render` 里调用 `ctx.render(editors())`，让控件读取页面的字段状态。Trix 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
+主包启用 `livecell-sdui` 后，可以用一个 `Schema` 排列三种编辑器。下面的程序直接生成首屏 HTML。放进 `LiveComponent` 时，在 `render` 里调用 `ctx.render(editors())`，让控件读取页面的字段状态。Tiptap 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
 
 <!-- 不编译：此示例使用主包的 livecell-sdui 特性，需在引用 kxed 的工程中运行。 -->
 ```rust,ignore
@@ -46,14 +46,95 @@ fn main() {
 
 | 字段 | 架构与常用配置 |
 | --- | --- |
-| `RichText` | Trix 2.1.19 + `richtext.css`，`kxedRichtext` 同步隐藏 input（见 [LIVECELL 6](LIVECELL.md#6-render-和-morph)）。`RichTextTool` 13 项 |
+| `RichText` | `kxedRichtext` 组件用 Tiptap 3 编辑，脚本在单独的 `kxed-richtext.js` 里。取值经隐藏 input 以 JSON 上送（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。`toolbar` 从 `RichTextTool` 15 项里选，见[富文本文档](#富文本文档) |
 | `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
 | `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，`min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条，开启后 `rows` 不生效。伸缩靠 CSS `field-sizing: content`，不跑测量脚本 |
 | `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
 
+### 富文本文档
+
+`RichText` 的取值是 Tiptap 文档 JSON，根节点是 `doc`。只含段落、标题、引用、代码块与列表，且文字全是空白的文档按空值处理，提交后是 `null`。含图片或不认识的节点的文档不算空白，照常校验。数据库用 JSON 列保存它，读取时交给 `RichTextDoc::parse`。
+
+`toolbar` 决定工具栏按钮，也决定文档里允许出现什么。浏览器与服务端读同一份工具表。`paragraph`、`text` 与 `hardBreak` 总是允许。
+
+| `RichTextTool` | 放开的节点或标记 |
+| --- | --- |
+| `Bold`、`Italic`、`Strike` | 标记 `bold`、`italic`、`strike` |
+| `Link` | 标记 `link`，属性是 `href` 或 `target` 二选一 |
+| `Heading2`、`Heading3` | 节点 `heading`，`level` 为 2 或 3 |
+| `Quote`、`Code` | 节点 `blockquote`、`codeBlock` |
+| `BulletList`、`NumberList` | 节点 `bulletList`、`orderedList` 与 `listItem` |
+| `Image` | 节点 `image`，属性是 `token`、`alt`、`width`、`height`。声明了 `image_url` 才生效 |
+| `Outdent`、`Indent`、`Undo`、`Redo` | 只对应编辑命令 |
+
+默认工具栏是 `RichTextTool::DEFAULT`，即除 `Image` 外的 14 项。下面的字段只开一部分工具，链接可以选站内页面，图片走页面的上传处理器。
+
+<!-- 不编译：省略了 use 导入，图片地址与验签函数由应用提供。 -->
+```rust,ignore
+RichText::make("body")
+    .label("正文")
+    .toolbar(&[
+        RichTextTool::Bold,
+        RichTextTool::Link,
+        RichTextTool::Heading2,
+        RichTextTool::BulletList,
+        RichTextTool::Image,
+    ])
+    .link_targets("站内页面", vec![("game:1".to_string(), "首页".to_string())])
+    .image_url("/media/{token}")
+    .image_max_size_bytes(2_000_000)
+    .image_verify_token(|token, viewer| owns(token, viewer))
+```
+
+| 配置 | 行为 |
+| --- | --- |
+| `value(json)` | store 里没有取值时的初值，传文档 JSON 或 `Value::Null` |
+| `link_protocols(&["https"])` | 链接允许的协议，默认 `http`、`https`、`mailto`。相对地址一律被拒，站内链接用 `link_targets` |
+| `link_targets(label, options)` | 链接面板多一个下拉，选中的条目存成 `{"target": value}`，不存地址。不在选项里的目标校验不通过 |
+| `image_url(template)` | 图片显示地址模板，恰好含一个 `{token}`。地址要与页面同源，或在 CSP 的 `img-src` 里放行 |
+| `image_accept`、`image_max_size_bytes`、`image_upload_context` | 与 `FileUpload` 的 `accept`、`max_size_bytes`、`upload_context` 同义。类型默认是 JPEG、PNG、WebP 与 GIF |
+| `image_verify_token`、`image_unverified_tokens` | 与 `FileUpload` 的同名配置同义。两个都没声明时，带图片的正文一律被拒 |
+
+图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token，文档里只存 token 与原始宽高。上传没结束时，表单提交与带校验的动作会被拦下，状态行说明原因。
+
+提交时服务端按同一份工具、协议、目标与图片限制校验文档，被拒的文档在字段上报错。规则的 key 是 `rich_text`，文案可以用 `validation_message` 覆盖。
+
+| 限制 | 取值 |
+| --- | --- |
+| 嵌套层数 | `RichTextRules::MAX_DEPTH`，12 层，`doc` 算第 1 层 |
+| 解析器接受的文档体积 | `RichTextRules::MAX_BYTES`，256 KiB |
+| 一个字段一次上送的体积 | 比[单条请求上限](LIVECELL.md#消息上限)少 4 KiB。超出时状态行提示正文过长，这个取值装不进一条消息，删减后才能提交 |
+
+存量取值不是合规文档时，编辑器锁定编辑并说明原因，不改写内容。工具栏收窄后，旧文档里还留着被去掉的节点，就是这种情况。
+
+锁定不等于放行。这份取值照旧参加校验，`rich_text` 规则会拒绝它，同一张表单的其他字段也跟着保存不了。有两条出路：
+
+- 保留旧内容：把缺的工具加回 `toolbar`，或者先在数据侧转换文档。
+- 放弃旧内容：点状态行下的「清空内容」。取值变成 `null`，编辑器解除锁定，可以重新编写。
+
+字段声明了 `disabled` 或 `readonly` 时不出「清空内容」按钮。这两种字段的取值不进提交面，`rich_text` 规则也不检查它，不合规的存量取值不会挡住保存。显式写了 `saved(true)` 的字段照常检查。
+
+展示侧用 `RichTextDoc`。`RichTextRules::all()` 放开全部工具，字段后来收窄工具栏，旧文档照样能读。
+
+<!-- 不编译：省略了 use 导入，stored 是从数据库读出的 JSON。 -->
+```rust,ignore
+let doc = RichTextDoc::parse(&stored, &RichTextRules::all())?;
+let summary = doc.plain_text();
+let html = doc.to_html(
+    &|token| Some(format!("/media/{token}")),
+    &|target| pages.get(target).cloned(),
+);
+```
+
+`to_html` 的两个函数把图片 token 与链接目标换成地址。返回 `None` 或不安全的地址时，图片省略，链接只留文字。产物里的文字与属性值都已转义。详情页直接用 `TextEntry::rich_text(rules, image_url, target_url)`。`Infolist::from_schema` 派生的条目不知道这两个函数，`RichText` 字段要显式声明这一条。
+
+书写方向按最外层的块逐块决定。编辑器与 `to_html` 都只在文档最外层的段落、标题、列表与引用上写 `dir="auto"`，浏览器取这一块里第一个有方向的字符：阿拉伯文、乌尔都文开头的块从右到左，列表符号、缩进与引用竖线也在右边，应用不用另写样式。列表项、嵌套列表与引用里的段落不写 `dir`，跟随所在的最外层块，所以一个列表或一段引用内部只有一个方向。代码块固定从左到右。
+
+解析失败返回 `RichTextError`，`kind()` 给出 `RichTextErrorKind`，`path()` 给出出错位置，写法与字段路径相同。
+
 ### 输出过滤
 
-- **富文本白名单** `sanitize_html`、`TextEntry::html()`、`Select::option_html()` 经 ammonia 仅留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`（`a` 限安全协议并剥离样式与脚本）。
+- **HTML 白名单** `sanitize_html`、`TextEntry::html()`、`Select::option_html()` 经 ammonia 仅留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`（`a` 限安全协议并剥离样式与脚本）。
 - **Markdown 过滤** 丢弃全部原始 HTML 块与行内 HTML 标签，链接与图片仅放行 `http`、`https`、`mailto` 与无 scheme 相对路径（拦截 `javascript:` 与 `data:`）。
 - **代码纯文本隔离** 代码高亮始终写入 `textContent` 而非 `innerHTML`，并在 `kxed:morph.updated` 时重绘，杜绝脚本注入。
 

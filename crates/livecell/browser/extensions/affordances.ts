@@ -203,7 +203,7 @@ function syncDocumentTitle() {
   if (title && document.title !== title) document.title = title
 }
 
-const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],trix-editor'
+const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
 
 function isEditableTarget(target: EventTarget | null): boolean {

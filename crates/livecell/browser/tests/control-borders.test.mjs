@@ -109,7 +109,7 @@ test('text controls, search fields and editors share control borders', async () 
       <div class="kxed-tags-input"><input></div>
       <div class="kxed-code-editor-wrap"><textarea class="kxed-input kxed-code-editor"></textarea></div>
       <div class="kxed-markdown-wrap"><textarea class="kxed-input kxed-markdown-editor"></textarea></div>
-      <div class="kxed-rich-text-editor"><trix-editor class="kxed-input kxed-rich-text" tabindex="0"></trix-editor></div>
+      <div class="kxed-rich-text-editor"><div class="kxed-input kxed-rich-text kxed-rich-text-body ProseMirror" role="textbox" contenteditable="true" tabindex="0"></div></div>
     </div>`,
     async (page) => {
       const fields = [

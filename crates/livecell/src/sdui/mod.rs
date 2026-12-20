@@ -40,6 +40,7 @@ pub mod pagination;
 pub mod panel;
 mod render;
 pub mod resource;
+mod rich_text;
 mod sanitize;
 pub mod schema;
 pub mod table;
@@ -211,6 +212,7 @@ pub use render::{
 pub use resource::{
     page_message, render_form, Dashboard, FieldChange, FormChangeCtx, FormState, ResourcePage,
 };
+pub use rich_text::{RichTextDoc, RichTextError, RichTextErrorKind, RichTextRules};
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{

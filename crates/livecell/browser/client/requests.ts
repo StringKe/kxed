@@ -1,8 +1,8 @@
-import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
+import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadedFile, KxedUploadOnlyOptions, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
 import type { KxedHooks } from '../extensions'
 import { ensureBundle } from '../assets/builtin'
 import { FIELD_PREFIX } from '../dom/field-path'
-import { DEFAULT_UPLOAD_DEADLINES, type KxedUploadedFile, type UploadDeadlines, type UploadTransport } from '../transports/upload'
+import { DEFAULT_UPLOAD_DEADLINES, type UploadDeadlines, type UploadTransport } from '../transports/upload'
 
 function isUploadGoneError(error: unknown): boolean {
   return error instanceof Error && error.name === 'LivecellUploadGoneError'
@@ -68,58 +68,93 @@ export class KxedRequests implements KxedRequestBrowser {
     return this.uploadOnce(field, files, options, true)
   }
 
+  uploadOnly(field: string, files: FileList | readonly File[], options: KxedUploadOnlyOptions = {}) {
+    return this.uploadOnlyOnce(field, files, options, true)
+  }
+
   abortUploads() {
     this.generation += 1
     this.uploads?.stop()
   }
 
   private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean): Promise<KxedResult> {
-    if (!field) throw new Error('Livecell upload field is required')
-    if (options.append && !field.startsWith(FIELD_PREFIX)) throw new Error('Livecell append upload requires a field: target')
-    const selected = Array.from(files)
-    if (selected.length === 0) throw new Error('Livecell upload requires at least one file')
-    this.hooks.emit('upload.started', { field, files: selected })
-    this.refreshUploadDeadlines()
+    if (field && options.append && !field.startsWith(FIELD_PREFIX)) throw new Error('Livecell append upload requires a field: target')
+    const selected = this.startUpload(field, files)
     const uploaded: KxedUploadedFile[] = []
     let committing = false
-    // 更新命令总是发往当前页面：站内导航换了页面后再提交，文件会写进新页面的同名字段，所以每一步都核对页面没换。
     const page = this.host.currentPage()
-    const samePage = () => page === this.host.currentPage()
     try {
-      if (!this.uploads && !window.Kxed?.createUploadTransport) {
-        const generation = this.generation
-        await ensureBundle('upload')
-        if (generation !== this.generation || !samePage()) throw new Error('Livecell upload aborted')
-      }
-      const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
-      const transport = this.uploadTransport()
-      for (const file of selected) {
-        if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
-        uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
-      }
-      if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
+      await this.transferFiles(field, selected, uploaded, options, page)
       committing = true
       const result = await this.commitUploads(field, uploaded, options)
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {
-      // page_gone 或被进行中的重挂中止：等重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
-      // 导航走后旧页面也回 Gone，这时页面已经换了，重试会把文件传进新页面，所以只在页面没换时重试。
-      if (allowRetry && !options.signal?.aborted && isUploadGoneError(error) && samePage() && (await this.host.remount())) {
-        return this.uploadOnce(field, files, options, false)
-      }
+      if (allowRetry && (await this.remounted(error, options.signal, page))) return this.uploadOnce(field, files, options, false)
       // 得到 200 的文件已在服务端提交、没有归还接口：写进字段才不会成为只能等存储回收的孤儿。页面换了就不写，宁可留孤儿也不挂到别的记录上。
-      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error) && samePage()
+      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error) && page === this.host.currentPage()
       const commitError: unknown = partial
         ? await this.commitUploads(field, uploaded, options).then(
             () => null,
             (failure: unknown) => failure,
           )
         : null
-      const rejection = (error as { rejection?: unknown } | null)?.rejection
-      this.hooks.emit('upload.failed', { field, error, ...(typeof rejection === 'string' ? { message: rejection } : {}), files: uploaded, committed: partial && commitError === null, commitError })
+      this.uploadFailed(field, error, uploaded, partial && commitError === null, commitError)
       throw error
     }
+  }
+
+  private async uploadOnlyOnce(field: string, files: FileList | readonly File[], options: KxedUploadOnlyOptions, allowRetry: boolean): Promise<KxedUploadedFile[]> {
+    const selected = this.startUpload(field, files)
+    const uploaded: KxedUploadedFile[] = []
+    const page = this.host.currentPage()
+    try {
+      await this.transferFiles(field, selected, uploaded, options, page)
+      this.hooks.emit('upload.completed', { field, files: uploaded })
+      return uploaded
+    } catch (error) {
+      if (allowRetry && (await this.remounted(error, options.signal, page))) return this.uploadOnlyOnce(field, files, options, false)
+      this.uploadFailed(field, error, uploaded, false, null)
+      throw error
+    }
+  }
+
+  private startUpload(field: string, files: FileList | readonly File[]): File[] {
+    if (!field) throw new Error('Livecell upload field is required')
+    const selected = Array.from(files)
+    if (selected.length === 0) throw new Error('Livecell upload requires at least one file')
+    this.hooks.emit('upload.started', { field, files: selected })
+    this.refreshUploadDeadlines()
+    return selected
+  }
+
+  // 更新命令总是发往当前页面：站内导航换了页面后再提交，文件会写进新页面的同名字段，所以每一步都核对页面没换。
+  // 传完一个就记进 uploaded，中途失败时调用方仍知道哪些已经落到服务端。
+  private async transferFiles(field: string, selected: File[], uploaded: KxedUploadedFile[], options: KxedUploadOnlyOptions, page: string) {
+    const samePage = () => page === this.host.currentPage()
+    if (!this.uploads && !window.Kxed?.createUploadTransport) {
+      const generation = this.generation
+      await ensureBundle('upload')
+      if (generation !== this.generation || !samePage()) throw new Error('Livecell upload aborted')
+    }
+    const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
+    const transport = this.uploadTransport()
+    for (const file of selected) {
+      if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
+      uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
+    }
+    if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
+  }
+
+  // page_gone 或被进行中的重挂中止：等重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
+  // 导航走后旧页面也回 Gone，这时页面已经换了，重试会把文件传进新页面，所以只在页面没换时重试。
+  private async remounted(error: unknown, signal: AbortSignal | undefined, page: string) {
+    return !signal?.aborted && isUploadGoneError(error) && page === this.host.currentPage() && (await this.host.remount())
+  }
+
+  private uploadFailed(field: string, error: unknown, files: KxedUploadedFile[], committed: boolean, commitError: unknown) {
+    const rejection = (error as { rejection?: unknown } | null)?.rejection
+    this.hooks.emit('upload.failed', { field, error, ...(typeof rejection === 'string' ? { message: rejection } : {}), files, committed, commitError })
   }
 
   // 追加在服务端的合并视图上完成：浏览器没有组件 state 里的已有文件，自己拼出的数组会盖掉它们。

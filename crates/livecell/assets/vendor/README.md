@@ -7,10 +7,10 @@ Livecell 将下表中的脚本随应用分发，页面从同源资源路径加�
 | 依赖 | 固定来源 | 加载方式 |
 | --- | --- | --- |
 | Alpine.js 3.17.5 | [CSP 构建](https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.5/dist/cdn.min.js) | 依次加载 Livecell 运行时、`before_alpine` 脚本和 Alpine。表达式遵循 [CSP 子集](../../docs/LIVECELL.md#alpine-csp-子集) |
-| Trix 2.1.19 | [UMD 构建](https://cdn.jsdelivr.net/npm/trix@2.1.19/dist/trix.umd.min.js) | [富文本编辑器](../../src/sdui/fields/rich_text/mod.rs)按需加载，内含 DOMPurify |
 | Prism 1.30.0 | [npm 包](https://cdn.jsdelivr.net/npm/prismjs@1.30.0/) | [代码编辑器](../../src/sdui/fields/code_editor/mod.rs)先加载 `prism.min.js`（内含 markup、CSS、clike 和 JavaScript），再按[语言映射](../../src/sdui/fields/code_editor/syntax.rs)加载扩展语法 |
 | Apache ECharts 6.1.0 | [压缩构建](https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js) | [图表渲染器](../../src/sdui/widgets/chart/render.rs)按需加载 ECharts、驱动和图表样式 |
 | Floating UI DOM 1.8.0 | [依赖清单](../../package.json)与[锁文件](../../package-lock.json) | [浮层定位](../../browser/extensions/floating.ts)通过构建工具打入组件脚本，无独立压缩文件 |
+| Tiptap 3.35.2 与 ProseMirror | [依赖清单](../../package.json)与[锁文件](../../package-lock.json) | [富文本编辑器](../../browser/components/richtext/editor.ts)由 `vp run bundle` 打进 `kxed-richtext.js`，无独立压缩文件，只有渲染了富文本字段的页面加载 |
 
 ## 文件校验
 
@@ -43,14 +43,14 @@ PY
 | `prism-toml.min.js` | `4f653c1ef33f585721b5f08a2d72b0635422aad822455bf3d6572b4c993022de` |
 | `prism-yaml.min.js` | `cb2defba30e9305e8b27fb2315f4b41a82380cd8a4e53db48c7ac9ba2f02b7ee` |
 | `prism.min.js` | `ed5ea2ce218febaea989b0734596bf218694488a4e92b6f107c6536d5675e04b` |
-| `trix.umd.min.js` | `5dcaa7c434ae9f3cf1a53651ea74bfad10cd6423c72cb86a8694969aaff67e51` |
 
 ## 升级后检查
 
-1. Alpine、Trix、ECharts 和 Prism 语言文件（共 10 个）由 npm 开发依赖提供。在 `crates/livecell` 改 `package.json` 里对应包的版本（写死，不带 `^` 和 `~`），执行 `npm install --ignore-scripts`，再执行 `npm run vendor` 复制到本目录。`node browser-build/copy-vendor.mjs --check` 只比较不写。Prism 语言文件在上游文件末尾补一个换行，与摘要表一致。复制后更新上方表格的版本、SHA-256 和许可证，升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
+1. Alpine、ECharts 和 Prism 语言文件（共 9 个）由 npm 开发依赖提供。在 `crates/livecell` 改 `package.json` 里对应包的版本（写死，不带 `^` 和 `~`），执行 `npm install --ignore-scripts`，再执行 `npm run vendor` 复制到本目录。`node browser-build/copy-vendor.mjs --check` 只比较不写。Prism 语言文件在上游文件末尾补一个换行，与摘要表一致。复制后更新上方表格的版本、SHA-256 和许可证，升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
 2. `prism.min.js` 是 jsDelivr 用 Terser 合并压缩的文件，npm 包里没有，仍按上表链接手工下载。保留上游压缩文件、换行和版权声明，核实差异后再更新版本和 SHA-256。
 3. 升级 Prism 时用[代码编辑器测试](../../src/sdui/fields/code_editor/tests.rs)核对核心脚本先于语言文件。升级 ECharts 时用[图表测试](../../src/sdui/widgets/tests/chart.rs)确认普通统计卡没有多加载图表资源。
 4. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../vite.config.ts)核对输出，并复查[浮层定位测试](../../browser/tests/floating-fly.test.mjs)。
+5. 升级 Tiptap 时把四个 `@tiptap/*` 包改成同一个写死的版本，同步锁文件，再执行 `vp run bundle`。编辑器不注入 Tiptap 自带的样式，`@tiptap/core` 包内的样式源文件有变化时同步到 [richtext.css](../richtext.css)。复查[编辑](../../browser/tests/richtext-editing.test.mjs)、[页面更新](../../browser/tests/richtext-morph.test.mjs)、[链接](../../browser/tests/richtext-link.test.mjs)与[图片](../../browser/tests/richtext-image.test.mjs)四组测试，并核对进入产物的传递依赖与下方许可证表一致。
 
 ## 许可证
 
@@ -58,7 +58,11 @@ PY
 | --- | --- | --- | --- | --- |
 | `LICENSE-alpine` | Alpine.js（`@alpinejs/csp`） | MIT | Caleb Porzio and contributors（2019-2025） | `https://github.com/alpinejs/alpine/blob/v3.17.5/LICENSE.md`，npm 包不带许可证文件 |
 | `LICENSE-prism` | Prism，`prism*.min.js` | MIT | Lea Verou（2012） | npm 包 `prismjs@1.30.0` 的 `LICENSE` |
-| `LICENSE-trix` | Trix，`trix.umd.min.js` | MIT | 37signals, LLC | npm 包 `trix@2.1.19` 的 `LICENSE` |
-| `LICENSE-dompurify` | DOMPurify 3.4.2，打包在 `trix.umd.min.js` 里 | Apache-2.0 或 MPL-2.0 | Dr.-Ing. Mario Heiderich, Cure53 | `https://github.com/cure53/DOMPurify/blob/3.4.2/LICENSE` |
 | `LICENSE-echarts` | Apache ECharts，`echarts.min.js` | Apache-2.0 | Apache Software Foundation | npm 包 `echarts@6.1.0` 的 `LICENSE` |
 | `LICENSE-floating-ui` | Floating UI（`@floating-ui/dom` 1.8.0 及其 `core`、`utils`），由 `vp run bundle` 打包进 `kxed-*.js`，不在本目录单独放文件，版本钉在 `package.json` | MIT | Floating UI contributors（2021 起） | npm 包 `@floating-ui/dom@1.8.0` 的 `LICENSE`，`core` 与 `utils` 内容相同 |
+| `LICENSE-tiptap` | Tiptap（`@tiptap/core`、`pm`、`starter-kit`、`extension-image` 3.35.2 及其带入的 `@tiptap/*` 扩展），由 `vp run bundle` 打进 `kxed-richtext.js`，版本钉在 `package.json` | MIT | Tiptap GmbH（2025） | npm 包 `@tiptap/core@3.35.2` 的 `LICENSE.md`，其余 `@tiptap/*` 包内容相同 |
+| `LICENSE-prosemirror` | ProseMirror（`prosemirror-commands`、`dropcursor`、`gapcursor`、`history`、`keymap`、`model`、`schema-list`、`state`、`transform`、`view`），经 Tiptap 打进 `kxed-richtext.js`，版本见锁文件 | MIT | Marijn Haverbeke and others（2015-2017） | npm 包 `prosemirror-state@1.4.4` 的 `LICENSE`，其余九个包内容相同 |
+| `LICENSE-orderedmap` | orderedmap 2.1.1，`prosemirror-model` 的依赖，打进 `kxed-richtext.js` | MIT | Marijn Haverbeke and others（2016） | npm 包 `orderedmap@2.1.1` 的 `LICENSE` |
+| `LICENSE-rope-sequence` | rope-sequence 1.3.4，`prosemirror-history` 的依赖，打进 `kxed-richtext.js` | MIT | Marijn Haverbeke（2016） | npm 包 `rope-sequence@1.3.4` 的 `LICENSE` |
+| `LICENSE-w3c-keyname` | w3c-keyname 2.2.8，`prosemirror-keymap` 的依赖，打进 `kxed-richtext.js` | MIT | Marijn Haverbeke and others（2016） | npm 包 `w3c-keyname@2.2.8` 的 `LICENSE` |
+| `LICENSE-linkifyjs` | linkifyjs 4.4.0，Tiptap 自带链接扩展的依赖，随 `@tiptap/starter-kit` 打进 `kxed-richtext.js` | MIT | Nick Frasser（2024） | npm 包 `linkifyjs@4.4.0` 的 `LICENSE` |

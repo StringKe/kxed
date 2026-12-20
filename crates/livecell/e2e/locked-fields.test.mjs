@@ -97,9 +97,9 @@ test('readonly and disabled text, markdown and rich text fields share one locked
     ]) {
       assert.equal(await background(name, shell), expected, `${name} shell background`)
     }
-    // 链接、撤销与重做也要锁住：Trix 会按动作可用性改写带 data-trix-action 的键。
+    // 链接、撤销与重做也要锁住：富文本组件按命令可用性改写按钮的 disabled，锁定时不能被它改回可点。
     for (const name of ['frozen_notes', 'archived_notes', 'frozen_body', 'archived_body']) {
-      const buttons = page.locator(`[data-livecell-field="${name}"] :is(.kxed-markdown-toolbar button, .kxed-rich-text-toolbar .kxed-rich-text-button)`)
+      const buttons = page.locator(`[data-livecell-field="${name}"] :is(.kxed-markdown-toolbar button, .kxed-rich-text-toolbar [data-kxed-richtext-tool])`)
       assert.ok((await buttons.count()) > 0, `${name} renders its toolbar`)
       assert.equal(await buttons.evaluateAll((all) => all.every((button) => button.disabled && getComputedStyle(button).cursor === 'not-allowed')), true, `${name} toolbar buttons are locked`)
     }

@@ -291,6 +291,10 @@ impl PanelDefaults {
                     self.normalize_json_text(item);
                 }
             }
+            // 富文本文档里的空格是正文：裁掉会粘连词语，只含空格的文字节点还会变成不合规的空串。
+            Value::Object(map)
+                if map.get("type").and_then(Value::as_str) == Some("doc")
+                    && map.get("content").is_some_and(Value::is_array) => {}
             Value::Object(map) => {
                 for item in map.values_mut() {
                     self.normalize_json_text(item);

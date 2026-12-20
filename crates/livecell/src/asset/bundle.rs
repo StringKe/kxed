@@ -163,6 +163,8 @@ pub(crate) fn bundle_manifest() -> &'static str {
             #[cfg(feature = "sdui")]
             bundles::FORM_WIDGETS_SCRIPT,
             #[cfg(feature = "sdui")]
+            bundles::RICHTEXT_SCRIPT,
+            #[cfg(feature = "sdui")]
             bundles::TABLE_GRID_SCRIPT,
             #[cfg(feature = "sdui")]
             bundles::PASSKEY_SCRIPT,

@@ -58,15 +58,13 @@ impl LivecellRuntime {
         let updates = message.updates.len();
         let mut returns = Vec::new();
         let mut error = None;
+        let mut delivered = Vec::new();
+        let limit = self.inner.config.max_field_store_bytes;
         for (operation_index, mut event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
             // 超限写入在落地前就被拒；不能把它交给组件，否则同一条消息里的后续 operation 会基于一个客户端以为已写入的 store 继续跑。
-            let applied = match super::field_writes::apply_operation(
-                state,
-                &mut event,
-                self.inner.config.max_field_store_bytes,
-            ) {
+            let applied = match super::field_writes::apply_operation(state, &mut event, limit) {
                 Ok(applied) => applied,
                 Err(limit) => {
                     error = Some(field_limit_error(limit, operation_index));
@@ -86,6 +84,7 @@ impl LivecellRuntime {
             }
             ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
             ctx.set_previous_field(applied.previous);
+            delivered.extend(applied.delivered);
             let outcome = crate::live::within(
                 self.procedure_runner(),
                 viewer,
@@ -102,12 +101,12 @@ impl LivecellRuntime {
                 if let Some(fields) = store.as_object_mut() {
                     fields.retain(|path, _| path.starts_with('$') || preserved.contains(path));
                     state.store_bytes = crate::store::json_len(store);
+                    state.resync_fields |= updates > 0;
                 }
             }
             match outcome {
                 Ok(()) => {
-                    let limit = self.inner.config.max_field_store_bytes;
-                    if let Err(limit) = write_fields(state, writes, limit) {
+                    if let Err(limit) = write_fields(state, writes, &delivered, limit) {
                         error = Some(field_limit_error(limit, operation_index));
                         break;
                     }
@@ -294,7 +293,11 @@ impl LivecellRuntime {
         }
         assets.extend(&output.retained_assets);
         view_assets.extend_assets(&output.retained_view_assets);
-        if force_full_render || output.render_page {
+        let render = force_full_render || output.render_page;
+        state.resync_fields |= !render && !delivered.is_empty();
+        // 带错误的回执里浏览器保留自己的值，改写要由下一次不带错误的渲染再同步。
+        let resync_again = force_full_render && state.resync_fields;
+        if render {
             let page_effect = self.render_event_page_effect(
                 &message.page,
                 state,
@@ -304,6 +307,7 @@ impl LivecellRuntime {
                 &mut view_assets,
             );
             effects.insert(0, page_effect);
+            state.resync_fields = resync_again;
         } else if effects.iter().any(|effect| {
             matches!(
                 effect,

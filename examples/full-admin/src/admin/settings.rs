@@ -7,8 +7,8 @@ use crate::shop::orders::CARRIERS;
 use crate::shop::{cents, iso, yuan, CURRENCY};
 use kxed::plugins::livecell::sdui::{
     render_form, Anchor, AnchorLink, Button, CheckboxList, CheckboxOption, Color, Dehydrator,
-    FormState, NumberInput, ResourcePage, RichText, Schema, SchemaRender, Section, Slider,
-    TextInput, TimePicker, Toggle, Validator,
+    FormState, NumberInput, ResourcePage, RichText, RichTextTool, Schema, SchemaRender, Section,
+    Slider, TextInput, TimePicker, Toggle, Validator,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
@@ -23,6 +23,16 @@ const GROUPS: [(&str, &str); 4] = [
     ("orders", "营业与订单"),
     ("shipping", "运费与物流"),
     ("stock", "库存"),
+];
+
+/// 公告的工具栏。保存时按这几项校验文档，工作台按同一份文档渲染。
+const NOTICE_TOOLS: &[RichTextTool] = &[
+    RichTextTool::Bold,
+    RichTextTool::Italic,
+    RichTextTool::Link,
+    RichTextTool::BulletList,
+    RichTextTool::Undo,
+    RichTextTool::Redo,
 ];
 
 fn anchor_id(key: &str) -> String {
@@ -49,7 +59,7 @@ impl Settings {
         self.form.fill(json!({
             "shop_name": model.shop_name,
             "service_phone": model.service_phone,
-            "notice": model.notice,
+            "notice": kxed::serde_json::from_str::<Value>(&model.notice).unwrap_or(Value::Null),
             "open_time": model.open_time,
             "close_time": model.close_time,
             "auto_cancel_minutes": model.auto_cancel_minutes,
@@ -74,9 +84,11 @@ impl Settings {
                         .tel()
                         .required(),
                 )
+                // 本示例没有注册 UploadHandler，公告不开图片工具；带图片的写法见 livecell-foundation 的编辑器页。
                 .component(
                     RichText::make("notice")
                         .label("店铺公告")
+                        .toolbar(NOTICE_TOOLS)
                         .helper_text("显示在工作台顶部")
                         .column_span(2u16),
                 ),
@@ -157,7 +169,11 @@ impl Settings {
             id: crate::shop::settings::SETTINGS_ID,
             shop_name: text(data, "shop_name"),
             service_phone: text(data, "service_phone"),
-            notice: text(data, "notice"),
+            notice: data
+                .get("notice")
+                .filter(|doc| !doc.is_null())
+                .map(Value::to_string)
+                .unwrap_or_default(),
             open_time: text(data, "open_time"),
             close_time: text(data, "close_time"),
             auto_cancel_minutes: int(data, "auto_cancel_minutes"),

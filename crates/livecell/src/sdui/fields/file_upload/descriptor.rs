@@ -14,7 +14,7 @@ pub(super) const UNSUPPORTED: &str = "sdui-file-unsupported";
 pub(super) const TOO_MANY: &str = "sdui-file-too-many";
 
 /// 规则拒绝进字段错误，与同 crate 其它规则一样带 `:attribute`；列表里的被拒说明仍用上面的短文案。
-pub(super) fn rule_message(reason: &str) -> &'static str {
+pub(in crate::sdui::fields) fn rule_message(reason: &str) -> &'static str {
     match reason {
         TOO_LARGE => "sdui-rule-file-too-large",
         TOO_SMALL => "sdui-rule-file-too-small",
@@ -25,7 +25,7 @@ pub(super) fn rule_message(reason: &str) -> &'static str {
 }
 
 /// 应用注入的 token 校验，例如按 viewer 的租户验签。抽成别名是为了让持有它的结构保持可读的类型形状。
-pub(super) type TokenCheck = Arc<dyn Fn(&str, &Viewer) -> bool + Send + Sync>;
+pub(in crate::sdui::fields) type TokenCheck = Arc<dyn Fn(&str, &Viewer) -> bool + Send + Sync>;
 
 /// 一条通过判定的上传描述符。字段与 runtime 的 `UploadedFile` 同形，但只有 `entries` 判定通过才能构造出来，因此持有它就意味着 token 已经过形状校验。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,7 +87,7 @@ pub(super) enum FileEntry {
 
 /// 本次渲染解析出的准入条件。`verify` 是应用自己的 token 签名校验，它只能收紧判定，替代不了结构检查。
 #[derive(Clone, Default)]
-pub(super) struct FilePolicy {
+pub(in crate::sdui::fields) struct FilePolicy {
     pub(super) token_prefix: Option<String>,
     pub(super) min_bytes: Option<u64>,
     pub(super) max_bytes: Option<u64>,
@@ -169,7 +169,7 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
         Some(Value::String(raw)) if crate::sdui::url::is_safe_href(raw) => Some(raw.clone()),
         Some(_) => return rejected(label, INVALID),
     };
-    if !safe_token(token) || name.is_empty() || !safe_content_type(content_type) {
+    if !crate::upload::safe_token(token) || name.is_empty() || !safe_content_type(content_type) {
         return rejected(label, INVALID);
     }
     if sealed_token(token)
@@ -179,36 +179,11 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     {
         return rejected(label, INVALID);
     }
-    if policy
-        .token_prefix
-        .as_deref()
-        .is_some_and(|prefix| !token.starts_with(prefix))
-    {
+    if !issued(token, policy) {
         return rejected(label, INVALID);
     }
-    let verified = match &policy.verify {
-        Some(verify) => policy
-            .viewer
-            .as_ref()
-            .is_some_and(|viewer| verify(token, viewer)),
-        None => policy.unverified,
-    };
-    if !verified {
-        return rejected(label, INVALID);
-    }
-    if policy.images_only && !content_type.starts_with("image/") {
-        return rejected(label, UNSUPPORTED);
-    }
-    if !policy.accepted_types.is_empty()
-        && !accept::matches_accept(&policy.accepted_types, content_type, &label)
-    {
-        return rejected(label, UNSUPPORTED);
-    }
-    if policy.max_bytes.is_some_and(|max| size > max) {
-        return rejected(label, TOO_LARGE);
-    }
-    if policy.min_bytes.is_some_and(|min| size < min) {
-        return rejected(label, TOO_SMALL);
+    if let Some(reason) = limit_violation(policy, content_type, &label, size) {
+        return rejected(label, reason);
     }
     FileEntry::Accepted(UploadedDescriptor {
         token: token.to_string(),
@@ -217,6 +192,68 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
         size,
         url,
     })
+}
+
+/// 只有 token、没有描述符的取值（例如文档里的图片）的提交面判定。形状、前缀与验签同 `entry`；
+/// 类型与体积只有带封条的 token 才签了进去，其余 token 的这两项由应用的验签回调把关。
+/// 封条前一段是签进引用的对象名，按扩展名写的 accept 项用它匹配；引用不带扩展名时这类项不命中。
+pub(in crate::sdui::fields) fn token_violation(
+    token: &str,
+    policy: &FilePolicy,
+) -> Option<&'static str> {
+    if !crate::upload::safe_token(token) || !issued(token, policy) {
+        return Some(INVALID);
+    }
+    if !sealed_token(token) {
+        return None;
+    }
+    let name = token.rsplit('/').nth(1).unwrap_or_default();
+    match crate::UploadTokenKey::metadata(token) {
+        Some((size, content_type)) => limit_violation(policy, &content_type, name, size),
+        None => Some(INVALID),
+    }
+}
+
+/// token 是否出自本应用：带签发前缀，并通过应用的验签或显式放行。
+fn issued(token: &str, policy: &FilePolicy) -> bool {
+    if policy
+        .token_prefix
+        .as_deref()
+        .is_some_and(|prefix| !token.starts_with(prefix))
+    {
+        return false;
+    }
+    match &policy.verify {
+        Some(verify) => policy
+            .viewer
+            .as_ref()
+            .is_some_and(|viewer| verify(token, viewer)),
+        None => policy.unverified,
+    }
+}
+
+/// 类型与体积的准入；`name` 只用来匹配按扩展名写的 accept 项。
+fn limit_violation(
+    policy: &FilePolicy,
+    content_type: &str,
+    name: &str,
+    size: u64,
+) -> Option<&'static str> {
+    if policy.images_only && !content_type.starts_with("image/") {
+        return Some(UNSUPPORTED);
+    }
+    if !policy.accepted_types.is_empty()
+        && !accept::matches_accept(&policy.accepted_types, content_type, name)
+    {
+        return Some(UNSUPPORTED);
+    }
+    if policy.max_bytes.is_some_and(|max| size > max) {
+        return Some(TOO_LARGE);
+    }
+    if policy.min_bytes.is_some_and(|min| size < min) {
+        return Some(TOO_SMALL);
+    }
+    None
 }
 
 fn rejected(name: String, reason: &'static str) -> FileEntry {
@@ -228,44 +265,6 @@ fn sealed_token(token: &str) -> bool {
         .rsplit('/')
         .next()
         .is_some_and(|seal| seal.starts_with("m."))
-}
-
-/// token 必须是一条相对的、以斜杠分段的引用：越权读取都靠绝对路径、`..`、盘符、反斜杠或 URL scheme 起手，这里把这几类形状一次性挡掉。
-pub(super) fn safe_token(token: &str) -> bool {
-    if token.is_empty() || token.len() > 4096 {
-        return false;
-    }
-    if token
-        .bytes()
-        .any(|byte| byte.is_ascii_control() || byte == b'\\')
-    {
-        return false;
-    }
-    if token.starts_with('/') || token.starts_with('~') {
-        return false;
-    }
-    if scheme_prefixed(token) || percent_escaped(token) {
-        return false;
-    }
-    token
-        .split('/')
-        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
-}
-
-/// 首段带冒号就可能被当成 scheme 或盘符：`javascript:`、`data:`、`C:` 都从这里起手。
-fn scheme_prefixed(token: &str) -> bool {
-    token
-        .split('/')
-        .next()
-        .is_some_and(|first| first.contains(':'))
-}
-
-/// 百分号转义会在下游解码后还原成 `..` 或分隔符，因此在这里就整体拒绝。
-fn percent_escaped(token: &str) -> bool {
-    let lowered = token.to_ascii_lowercase();
-    ["%2e", "%2f", "%5c", "%00"]
-        .iter()
-        .any(|escape| lowered.contains(escape))
 }
 
 fn safe_content_type(value: &str) -> bool {

@@ -10,6 +10,7 @@ pub const SDUI_COMPONENTS_SCRIPT: Script =
     crate::script!(file: "assets/kxed-sdui-components.js").before_alpine();
 pub const FORM_WIDGETS_SCRIPT: Script =
     crate::script!(file: "assets/kxed-form-widgets.js").before_alpine();
+pub const RICHTEXT_SCRIPT: Script = crate::script!(file: "assets/kxed-richtext.js").before_alpine();
 pub const TABLE_GRID_SCRIPT: Script = crate::script!(file: "assets/kxed-table-grid.js");
 pub const PASSKEY_SCRIPT: Script = crate::script!(file: "assets/kxed-passkey.js");
 pub use crate::asset::{CLIENTS_SCRIPT, UPLOAD_SCRIPT};
@@ -32,6 +33,7 @@ macro_rules! bundle {
 
 bundle!(push_sdui_components, SDUI_COMPONENTS_SCRIPT);
 bundle!(push_form_widgets, FORM_WIDGETS_SCRIPT);
+bundle!(push_richtext, RICHTEXT_SCRIPT);
 bundle!(push_table_grid, TABLE_GRID_SCRIPT);
 bundle!(push_passkey, PASSKEY_SCRIPT);
 bundle!(push_upload, UPLOAD_SCRIPT);

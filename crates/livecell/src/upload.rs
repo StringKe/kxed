@@ -127,3 +127,44 @@ impl UploadHandler {
         }
     }
 }
+
+/// token 必须是一条相对的、以斜杠分段的引用：越权读取都靠绝对路径、`..`、盘符、反斜杠或 URL scheme 起手，这里把这几类形状一次性挡掉。
+#[cfg(feature = "sdui")]
+pub(crate) fn safe_token(token: &str) -> bool {
+    if token.is_empty() || token.len() > 4096 {
+        return false;
+    }
+    if token
+        .bytes()
+        .any(|byte| byte.is_ascii_control() || byte == b'\\')
+    {
+        return false;
+    }
+    if token.starts_with('/') || token.starts_with('~') {
+        return false;
+    }
+    if scheme_prefixed(token) || percent_escaped(token) {
+        return false;
+    }
+    token
+        .split('/')
+        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
+/// 首段带冒号就可能被当成 scheme 或盘符：`javascript:`、`data:`、`C:` 都从这里起手。
+#[cfg(feature = "sdui")]
+fn scheme_prefixed(token: &str) -> bool {
+    token
+        .split('/')
+        .next()
+        .is_some_and(|first| first.contains(':'))
+}
+
+/// 百分号转义会在下游解码后还原成 `..` 或分隔符，因此在这里就整体拒绝。
+#[cfg(feature = "sdui")]
+fn percent_escaped(token: &str) -> bool {
+    let lowered = token.to_ascii_lowercase();
+    ["%2e", "%2f", "%5c", "%00"]
+        .iter()
+        .any(|escape| lowered.contains(escape))
+}

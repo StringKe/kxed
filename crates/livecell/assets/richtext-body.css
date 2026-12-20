@@ -1,0 +1,118 @@
+/* 富文本正文排版。.kxed-rich-text-body 挂在编辑器的可编辑元素与 TextEntry::rich_text 的外层上，两处看到的是同一套排版；编辑器自己的外观在 richtext.css。 */
+
+.kxed-rich-text-body {
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  overflow-wrap: break-word;
+}
+
+.kxed-rich-text-body > *:first-child {
+  margin-top: 0;
+}
+
+.kxed-rich-text-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-rich-text-body p {
+  margin: 0 0 var(--kxed-space-2);
+}
+
+/* 编辑器保留连续空格，展示也要保留。只写在文字块上：写在外层，应用自己拼 to_html 时模板里的换行与缩进会显示出来。 */
+.kxed-rich-text-body :is(p, h2, h3) {
+  white-space: break-spaces;
+}
+
+/* 空段落在编辑器里是一行空行；展示端的空块没有内容，补一个零宽字符撑出行高。编辑器里的空块含 br，不匹配 :empty。 */
+.kxed-rich-text-body :is(p, h2, h3):empty::before {
+  content: "\200b";
+}
+
+.kxed-rich-text-body :is(h2, h3) {
+  margin: var(--kxed-space-4) 0 var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-rich-text-body h2 {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+}
+
+.kxed-rich-text-body h3 {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+/* 详情卡片里的正文挂在分节标题之下，正文自己的标题不能比卡片标题大。 */
+.kxed-infolist .kxed-rich-text-body :is(h2, h3) {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-rich-text-body strong {
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-rich-text-body a {
+  color: var(--kxed-primary-text);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-rich-text-body :is(ul, ol) {
+  margin: 0 0 var(--kxed-space-2);
+  padding-inline-start: var(--kxed-space-5);
+}
+
+.kxed-rich-text-body ul {
+  list-style: disc;
+}
+
+.kxed-rich-text-body ol {
+  list-style: decimal;
+}
+
+.kxed-rich-text-body li {
+  margin: var(--kxed-space-half) 0;
+}
+
+.kxed-rich-text-body li > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-rich-text-body blockquote {
+  margin: var(--kxed-space-2) 0;
+  padding-block: var(--kxed-space-half);
+  padding-inline-start: var(--kxed-space-3);
+  border-inline-start: 2px solid var(--kxed-divider);
+  color: var(--kxed-muted);
+}
+
+.kxed-rich-text-body blockquote > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-rich-text-body pre {
+  margin: var(--kxed-space-2) 0;
+  overflow-x: auto;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  white-space: pre-wrap;
+}
+
+.kxed-rich-text-body pre code {
+  font: inherit;
+}
+
+.kxed-rich-text-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--kxed-space-2) 0;
+  border-radius: var(--kxed-radius);
+}

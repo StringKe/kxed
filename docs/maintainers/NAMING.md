@@ -179,7 +179,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| Livecell 接线属性写 `data-livecell-*`；跨组件共享状态与档位（含 `active`、`busy`、`size`、`theme`）写 `data-kxed-*`；单组件内部状态使用无前缀状态属性（`data-state`、`data-variant` 等）；第三方编辑器属性保持原名 | `data-livecell-click`、`data-kxed-active`、`data-kxed-readonly`、`data-state`、`data-trix-action` | `data-active`、`data-kxed-variant` | 清晰划分运行时协议、全局主题钩子与局部状态 |
+| Livecell 接线属性写 `data-livecell-*`；跨组件共享状态与档位（含 `active`、`busy`、`size`、`theme`）写 `data-kxed-*`；单组件内部状态使用无前缀状态属性（`data-state`、`data-variant` 等） | `data-livecell-click`、`data-kxed-active`、`data-kxed-readonly`、`data-state` | `data-active`、`data-kxed-variant` | 清晰划分运行时协议、全局主题钩子与局部状态 |
 | CSS 类名写 `kxed-<组件>[-<部件>]`，设计变量写 `--kxed-<token>`；多选已选项与 `Tag` 中文统称「标签」、关闭按钮称「移除键」（代码用 `tag`，与 `Chip` 区分） | `kxed-tag-close`、`--kxed-primary-light` | `lightFilterTrigger`、混称胶囊或药丸 | 避免污染宿主页面样式并统一组件术语 |
 
 ## 11. 例外表

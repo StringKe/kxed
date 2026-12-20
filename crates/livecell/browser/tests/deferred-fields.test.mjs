@@ -173,7 +173,7 @@ test('a hidden value carrier is sent once its input event was seen, and a form s
   assert.deepEqual(calls[1][4], [{ path: 'field:body', value: '<p>Rich</p>' }])
 })
 
-test('a morph keeps a touched non-live hidden value and the trix-editor content, and patches the rest', () => {
+test('a morph keeps a touched non-live hidden value and patches the rest', () => {
   const { fire } = setup()
   let options
   vi.stubGlobal('CustomEvent', class {})
@@ -187,27 +187,43 @@ test('a morph keeps a touched non-live hidden value and the trix-editor content,
   for (const control of [body, live]) fire('input', control)
   const patch = (from) => {
     const to = { attributes: {}, setAttribute: (name, value) => (to.attributes[name] = value) }
-    let children = true
     options.updating(
       from,
       to,
       () => {},
-      () => (children = false),
+      () => {},
     )
-    return { value: to.attributes.value, children }
+    return to.attributes.value
   }
 
-  assert.deepEqual(patch(body), { value: '<div>Rich</div>', children: true })
-  assert.deepEqual(patch(untouched), { value: undefined, children: true })
-  assert.deepEqual(patch(live), { value: undefined, children: true })
-  assert.deepEqual(patch({ nodeName: 'TRIX-EDITOR' }), { value: undefined, children: false })
+  assert.equal(patch(body), '<div>Rich</div>')
+  assert.equal(patch(untouched), undefined)
+  assert.equal(patch(live), undefined)
 })
 
-test('a batch over the operation limit is not sent, keeps the pending live value and shows the form copy', () => {
-  const { calls, errors, body, interactions, fire } = setup({ operations: 3, requestBytes: 48 * 1024 })
+test('a batch over the operation limit hands its updates over ahead of the action, in order', () => {
+  const { calls, errors, fire } = setup({ operations: 3, requestBytes: 48 * 1024 })
+  const page = new Node({ livecellPage: 'page-a' })
+  for (const path of ['field:a', 'field:b', 'field:c']) new Control({ livecellBind: path }, page).value = 'changed'
+  const title = new Control({ livecellModel: 'field:title', livecellDebounce: '200' }, page)
+  title.value = 'Desk'
+  fire('input', title)
+  fire('click', new Node({ livecellClick: 'save', livecellParams: '[7]' }, page, 'button'))
+
+  assert.equal(errors.length, 0)
+  assert.equal(calls.length, 1)
+  const [method, , params, , own, , ahead] = calls[0]
+  assert.deepEqual([method, params, own], ['save', [7], []])
+  const changed = ['field:a', 'field:b', 'field:c'].map((path) => ({ path, value: 'changed' }))
+  assert.deepEqual(ahead, [changed, [{ path: 'field:title', value: 'Desk' }]])
+})
+
+test('a single update over the byte limit sends nothing, keeps the pending live value and shows the form copy', () => {
+  const { calls, errors, body, interactions, fire } = setup({ operations: 128, requestBytes: 256 })
   const page = new Node({ livecellPage: 'page-a' })
   const form = new Node({ livecellLimitTitle: 'Too many changes', livecellLimitMessage: 'Save in parts.', livecellLimitDismiss: 'OK' }, page, 'form')
-  for (const path of ['field:a', 'field:b']) new Control({ livecellBind: path }, form).value = 'changed'
+  const note = '长'.repeat(100)
+  new Control({ livecellBind: 'field:note' }, form).value = note
   const title = new Control({ livecellModel: 'field:title', livecellDebounce: '200' }, form)
   const save = new Node({ livecellClick: 'save' }, form, 'button')
   title.value = 'Desk'
@@ -215,7 +231,7 @@ test('a batch over the operation limit is not sent, keeps the pending live value
   fire('click', save)
 
   assert.equal(calls.length, 0)
-  assert.match(errors[0].message, /4 operations .* limits of 3 and 49152/)
+  assert.match(errors[0].message, /3 operations and \d+ bytes/)
   const dialog = body.children[0]
   assert.equal(dialog.id, 'lc-livecell-limit')
   assert.equal(dialog.find('kxed-modal-heading').textContent, 'Too many changes')
@@ -225,19 +241,9 @@ test('a batch over the operation limit is not sent, keeps the pending live value
   interactions.limits = { operations: 128, requestBytes: 48 * 1024 }
   fire('click', save)
   assert.deepEqual(calls[0][4], [
-    { path: 'field:a', value: 'changed' },
-    { path: 'field:b', value: 'changed' },
+    { path: 'field:note', value: note },
     { path: 'field:title', value: 'Desk' },
   ])
-})
-
-test('a batch over the request byte limit is not sent', () => {
-  const { calls, errors, fire } = setup({ operations: 128, requestBytes: 256 })
-  const page = new Node({ livecellPage: 'page-a' })
-  new Control({ livecellBind: 'field:note' }, page).value = '长'.repeat(100)
-  fire('click', new Node({ livecellClick: 'save' }, page, 'button'))
-  assert.equal(calls.length, 0)
-  assert.match(errors[0].message, /2 operations and \d+ bytes/)
 })
 
 const microtasks = async () => {
@@ -260,10 +266,12 @@ test('the first batch waits for the published limits and is held to a lower cust
 
   publish({ operations: 3, requestBytes: 48 * 1024 })
   await microtasks()
-  assert.equal(calls.length, 0)
-  assert.equal(errors.length, 1)
-  assert.match(errors[0].message, /4 operations .* limits of 3 and 49152/)
-  assert.equal(body.children[0].id, 'lc-livecell-limit')
+  assert.equal(errors.length, 0)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    calls[0][6].map((batch) => batch.map((update) => update.path)),
+    [['field:a', 'field:b', 'field:c']],
+  )
 })
 
 test('a failed capability fetch releases the waiting batch under the default limits and is not waited for again', async () => {

@@ -150,6 +150,8 @@ icons! {
     Italic, italic, "italic" => render(editor::ITALIC_BODY);
     Strikethrough, strikethrough, "strikethrough" | "strike" => render(editor::STRIKETHROUGH_BODY);
     Heading, heading, "heading" => render(editor::HEADING_BODY);
+    Heading2, heading_2, "heading-2" => render(editor::HEADING_2_BODY);
+    Heading3, heading_3, "heading-3" => render(editor::HEADING_3_BODY);
     Quote, quote, "quote" => render(editor::QUOTE_BODY);
     Code, code, "code" => render(editor::CODE_BODY);
     ListOrdered, list_ordered, "list-ordered" | "ordered-list" => render(editor::LIST_ORDERED_BODY);

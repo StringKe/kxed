@@ -114,6 +114,16 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 3. 将注册调用由 `Panel::page_schema(path, label, ..)` 或 `Cluster::page_schema(..)` 改为 `Panel::fly_page(factory)`（需覆写路由时用 `Panel::fly_page_at(path, factory)`）或 `Cluster::fly_page(factory)`。
 4. 在应用里验证：有权限时导航与页面正常打开、窄屏下多列栅格自动折为单列，无权限时隐藏导航且直访返回 403。
 
+## RichText 字段迁移（从 HTML 到文档 JSON）
+
+`RichText` 的取值从 HTML 字符串换成[文档 JSON](../../crates/livecell/docs/SDUI-FIELDS.md#富文本文档)，编辑器换成 Tiptap。框架不读旧的 HTML 取值：编辑器遇到它会锁定编辑并提示，提交时服务端拒绝。
+
+1. 把保存富文本的列改成 JSON 列，实体里的类型从 `String` 改成 `serde_json::Value`；继续用文本列时存 JSON 文本，读写各转换一次。读表单数据时按对象取值，不再按字符串取。
+2. 已有的 HTML 内容由应用自己转换成文档 JSON 后写回，转不了的置为 `null`。转换结果用 `RichTextDoc::parse(&value, &RichTextRules::all())` 核对。
+3. 改写编译不过的调用：`RichText::value` 传 `serde_json::Value`，`RichTextTool::Heading` 换成 `Heading2` 或 `Heading3`，删除对 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html` 的引用。
+4. 展示处把 `sanitize_html` 或 `TextEntry::html()` 换成 `RichTextDoc::to_html` 或 `TextEntry::rich_text`。
+5. 在应用里验证：打开已有记录能编辑并保存，详情页显示的内容与编辑器一致，旧取值没转换的记录显示锁定提示。
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。外部服务连通性另行测试。

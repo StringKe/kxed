@@ -23,7 +23,7 @@ pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
 /// 框架内置默认 SVG 站点图标，通过 `{endpoint}/favicon.svg` 同源下发并自动注入所有文档 `<head>`。
 pub const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// 页面能工作所需的最小 Content-Security-Policy。Alpine CSP 构建不求值字符串，脚本全部同源加载。
-/// `style-src` 仍需 `'unsafe-inline'`：style 属性里的动态 CSS 变量、morph 同步 style 属性与 Trix 注入的 `<style>` 都受它约束。
+/// `style-src` 仍需 `'unsafe-inline'`：style 属性里的动态 CSS 变量与 morph 同步 style 属性都受它约束。
 /// `connect-src 'self'` 按 CSP3 覆盖同源的 ws 与 wss；`form-action` 不回落 `default-src`，需单独收窄。
 pub const REQUIRED_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 

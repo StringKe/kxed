@@ -1,4 +1,5 @@
-import { beginSelectionRender, clearDirtyFields, confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '../dom/form-dirty'
+import { beginConfirmedRender } from '../dom/deferred-fields'
+import { clearDirtyFields, confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '../dom/form-dirty'
 import { controlGroupValue, type BindableElement } from '../dom/field-value'
 import type { Command, WireUpdate } from '../protocol'
 
@@ -16,9 +17,10 @@ function resolveCommandScope(command: Command, root: HTMLElement | null): Parent
 function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((item, index) => Object.is(item, right[index]))
+    return left.length === right.length && left.every((item, index) => sameValue(item, right[index]))
   }
-  return false
+  // json 载体每次读值都解析出一个新对象，按内容比。
+  return typeof left === 'object' && typeof right === 'object' && JSON.stringify(left) === JSON.stringify(right)
 }
 
 function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown): boolean {
@@ -35,16 +37,19 @@ function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown): b
 }
 
 // 在命令入队收集值时捕获对应草稿版本；显式携带旧值与控件当前值不一致时不绑定更高版本。
+// 分条发送的动作，后一条的快照含前面各条送达的字段：动作里清空或改写它们时，要在动作自己的回执里落地。
 export function captureCommandDirtySnapshots(command: Command, root: HTMLElement | null) {
   if (command.kind === 'remount') return
-  const updates: readonly WireUpdate[] | undefined = command.dispatch?.updates
-  if (!updates || updates.length === 0) return
   const latestByPath = new Map<string, unknown>()
-  for (const update of updates) latestByPath.set(update.path, update.value)
-  const raw = snapshotDirtyFields(resolveCommandScope(command, root), [...latestByPath.keys()])
-  const intent = command.loading?.dataset?.livecellUpdate
-  const captured = raw.filter((snapshot) => (intent === snapshot.path && SELECTION_PATH.test(intent)) || matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
-  setCommandDirtySnapshots(command, captured)
+  for (let link: Command | undefined = command; link; link = link.next) {
+    const updates: readonly WireUpdate[] = link.dispatch?.updates ?? []
+    for (const update of updates) latestByPath.set(update.path, update.value)
+    if (latestByPath.size === 0) continue
+    const raw = snapshotDirtyFields(resolveCommandScope(link, root), [...latestByPath.keys()])
+    const intent = link.loading?.dataset?.livecellUpdate
+    const captured = raw.filter((snapshot) => (intent === snapshot.path && SELECTION_PATH.test(intent)) || matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
+    setCommandDirtySnapshots(link, captured)
+  }
 }
 
 export function setCommandDirtySnapshots(command: Command, snapshots: DirtyFieldSnapshot[] | undefined) {
@@ -66,4 +71,11 @@ export function takeCommandDirtySnapshots(command: Command): DirtyFieldSnapshot[
   return snapshots
 }
 
-export { beginSelectionRender, clearDirtyFields, confirmDirtyFields }
+// 拆开发送的动作被前置消息的校验错误拦下时，等待方收到失败，不会再去确认已送达的值，由这里补上。
+export function confirmDelivered(command: Command) {
+  const snapshots = takeCommandDirtySnapshots(command) ?? []
+  beginConfirmedRender(snapshots)(true)
+  confirmDirtyFields(snapshots)
+}
+
+export { beginConfirmedRender, clearDirtyFields, confirmDirtyFields }

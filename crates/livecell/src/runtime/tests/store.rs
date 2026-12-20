@@ -96,6 +96,163 @@ async fn field_writes_stop_growing_the_page_store_at_its_byte_budget() {
     assert!(store_len(&runtime, &mounted.page).await < full);
 }
 
+/// 服务端在同一动作里改写刚送达的字段时，页面内容可能与上次渲染一样；增量 Diff 为空，浏览器就会留着用户的旧值。
+#[tokio::test]
+async fn rewriting_a_just_delivered_field_syncs_the_whole_page() {
+    struct Clearing;
+    impl LiveComponent for Clearing {
+        async fn event(
+            &mut self,
+            event: ComponentEvent,
+            ctx: &mut EventCtx<'_>,
+        ) -> crate::LiveResult {
+            if event.target == "clear" {
+                ctx.write_field("body", json!(""));
+            }
+            Ok(())
+        }
+
+        // 带一个自动槽位，页面才走得了增量 Diff。
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::PreEscaped("<form><!--kx:t-->same<!--/kx:t--></form>")
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    runtime.page("/clearing", || Clearing).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/clearing", None, viewer.clone())
+        .await
+        .unwrap();
+    for (round, (path, value, method, whole_page)) in [
+        ("field:body", "typed", "clear", true),
+        ("field:body", "typed", "keep", false),
+        ("field:body", "", "clear", false),
+        ("field:title", "typed", "clear", false),
+        ("field:body.text", "typed", "clear", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut message = batch(&mounted, round as u64);
+        message.updates = vec![ComponentUpdate {
+            path: path.to_string(),
+            value: json!(value),
+        }];
+        message.calls = vec![ComponentCall {
+            method: method.to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }];
+        let response = runtime.handle(message, &viewer).await.unwrap();
+        assert_eq!(response.error, None);
+        assert_eq!(
+            matches!(&response.effects[..], [crate::Effect::Morph { .. }]),
+            whole_page,
+            "{path} then {method}: {:?}",
+            response.effects
+        );
+    }
+}
+
+/// 送达的写法（身份段、`$field.*`）与组件写回的按位置路径不同，仍要认出是同一个字段。
+/// 字段送达后没有渲染整页，或改写随校验错误一起返回时，由下一次渲染整页补上，且只补一次。
+#[tokio::test]
+async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
+    struct Lines;
+    impl LiveComponent for Lines {
+        async fn event(
+            &mut self,
+            event: ComponentEvent,
+            ctx: &mut EventCtx<'_>,
+        ) -> crate::LiveResult {
+            match event.target.as_str() {
+                "clear" => ctx.write_field("lines.0.body", json!(null)),
+                "reject" => {
+                    ctx.write_field("lines.0.body", json!(null));
+                    ctx.add_error("title", "required");
+                }
+                "field:status" => ctx.write_field("status", json!("draft")),
+                "field:note" | "quiet" => ctx.skip_render(),
+                "reset" => {
+                    ctx.write_field("note", json!(""));
+                    ctx.render_page();
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+
+        fn schema_state(&self) -> serde_json::Value {
+            json!({"lines": [{"id": "a", "body": null}], "status": "draft", "note": ""})
+        }
+
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::store::rendered::show("lines");
+            crate::PreEscaped("<form><!--kx:t-->same<!--/kx:t--></form>")
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    runtime.page("/lines", || Lines).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/lines", None, viewer.clone()).await.unwrap();
+    let typed = |path: &str| {
+        vec![ComponentUpdate {
+            path: path.to_string(),
+            value: json!("typed"),
+        }]
+    };
+    let call = |method: &str, params: &[&str]| {
+        vec![ComponentCall {
+            method: method.to_string(),
+            params: params.iter().map(|param| json!(param)).collect(),
+            metadata: json!({}),
+        }]
+    };
+    for (round, (updates, calls, expected)) in [
+        (typed("field:lines.@a.body"), call("keep", &[]), "patch"),
+        (typed("field:lines.@a.body"), call("clear", &[]), "morph"),
+        (
+            vec![],
+            call(crate::FIELD_SELECT, &["status", "published"]),
+            "morph",
+        ),
+        (
+            vec![],
+            call(crate::FIELD_SELECT, &["status", "draft"]),
+            "patch",
+        ),
+        (typed("field:note"), vec![], "none"),
+        (vec![], call("quiet", &[]), "none"),
+        (vec![], call("reset", &[]), "morph"),
+        (vec![], call("keep", &[]), "patch"),
+        (vec![], call("quiet", &[]), "none"),
+        (vec![], call("keep", &[]), "patch"),
+        (typed("field:lines.@a.body"), call("reject", &[]), "invalid"),
+        (vec![], call("keep", &[]), "morph"),
+        (vec![], call("keep", &[]), "patch"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut message = batch(&mounted, round as u64);
+        message.updates = updates;
+        message.calls = calls;
+        let response = runtime.handle(message, &viewer).await.unwrap();
+        assert_eq!(response.error, None, "round {round}");
+        let sent = match &response.effects[..] {
+            [] => "none",
+            [crate::Effect::Morph { .. }] => "morph",
+            [crate::Effect::Patch { .. }] => "patch",
+            [crate::Effect::Morph { .. }, crate::Effect::Validation { .. }] => "invalid",
+            other => panic!("round {round}: {other:?}"),
+        };
+        assert_eq!(sent, expected, "round {round}");
+    }
+}
+
 #[tokio::test]
 async fn field_add_stops_at_the_array_item_limit() {
     let runtime = LivecellRuntime::default();

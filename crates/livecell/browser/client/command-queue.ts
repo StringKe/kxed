@@ -85,6 +85,15 @@ export class CommandQueue {
     return command
   }
 
+  // 后一条排到队首：前后两条属于同一次动作，期间入队的其他命令不能插到中间。
+  follow({ scope, waiters, next }: Command) {
+    if (!next) return false
+    next.scope = scope
+    next.waiters = waiters
+    this.queued.unshift(next)
+    return true
+  }
+
   discard(scope: string, discard: Discard) {
     for (let index = this.queued.length - 1; index >= 0; index -= 1) {
       const command = this.queued[index]

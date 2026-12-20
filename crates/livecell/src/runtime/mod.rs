@@ -171,6 +171,8 @@ struct PageState {
     retired: bool,
     /// 本条命令待输出的告警，命令释放页锁后才写日志，慢日志端不拖住同页排队者。
     written_failure: Option<dispatch::WrittenFieldFailure>,
+    /// 刚送达的字段又被服务端改写，或字段送达后没有渲染整页，下次事件渲染必须整页同步：改回上次渲染的取值时增量 Diff 为空，浏览器会留着自己的旧值。
+    resync_fields: bool,
     loads: publish::PageLoads,
     /// 本页隔离的 `kxed-view` 细粒度响应式运行时。
     reactive: crate::ScopedRuntime,

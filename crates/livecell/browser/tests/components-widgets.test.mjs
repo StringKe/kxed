@@ -261,10 +261,9 @@ test('kxedTagsInput closes the draft with the separator, drops duplicates and re
   })
 })
 
-test('kxedMarkdown wraps the selection, kxedRichtext relays trix-change and both emit a bubbling input', async () => {
+test('kxedMarkdown wraps the selection and emits a bubbling input', async () => {
   const body = `
     <div x-data="kxedMarkdown()"><button id="bold" type="button" x-on:mousedown.prevent="" x-on:click="insert($refs.mdEditor, '**', '**', 'wrap')">B</button><button id="quote" type="button" x-on:click="insert($refs.mdEditor, '> ', '', 'line')">Q</button><textarea id="md" x-ref="mdEditor">hello world</textarea></div>
-    <div x-data="kxedRichtext()"><input type="hidden" id="rich" x-ref="richTextValue"><div id="trix" x-on:trix-change="sync()"></div></div>
     <p id="inputs" x-data="{seen:''}" x-on:input.document="seen = seen + $event.target.id + ' '" x-text="seen"></p>`
   await within(body, async (page) => {
     await page.evaluate(() => document.getElementById('md').setSelectionRange(0, 5))
@@ -272,8 +271,7 @@ test('kxedMarkdown wraps the selection, kxedRichtext relays trix-change and both
     assert.equal(await value(page, '#md'), '**hello** world')
     await page.click('#quote')
     assert.equal(await value(page, '#md'), '> **hello** world')
-    await page.evaluate(() => document.getElementById('trix').dispatchEvent(new Event('trix-change', { bubbles: true })))
-    assert.equal(await page.textContent('#inputs'), 'md md rich ')
+    assert.equal(await page.textContent('#inputs'), 'md md ')
   })
 })
 

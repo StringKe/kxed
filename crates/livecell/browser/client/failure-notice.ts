@@ -137,6 +137,6 @@ function content(text: { title: string; message: string }, ...rest: HTMLElement[
 // 沿用原 event_id：超时的命令可能已在服务端执行，服务端按 event_id 回放结果，重试不会把它执行两次。
 // 从未发出的命令没有 eventId，重试时按新命令发送。
 function resend(command: Command): Command {
-  const { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport } = command
-  return { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport, resendEventId: 'eventId' in command ? (command as ActiveCommand).eventId : undefined }
+  const { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport, next } = command
+  return { scope, target, payload, kind, loading, replace, operation, dispatch, preferredTransport, next, resendEventId: 'eventId' in command ? (command as ActiveCommand).eventId : undefined }
 }

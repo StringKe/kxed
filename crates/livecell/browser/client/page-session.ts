@@ -12,7 +12,7 @@ import { KxedTheme, type KxedThemeControl } from '../dom/theme'
 import { KxedEffects } from '../extensions/effects'
 import { KxedHooks, type KxedBrowser, type KxedDispose } from '../extensions/hooks'
 import { KxedIslands, type KxedIslandDriver } from '../extensions/islands'
-import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage } from '../protocol'
+import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage, type WireUpdate } from '../protocol'
 import type { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { reportError } from './errors'
@@ -22,7 +22,7 @@ import { switchLocale } from './locale'
 import { fallbackNavigation } from './nav-fallback'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
-import { restoreLimits } from './page-restore'
+import { batchLimits } from '../dom/batch-split'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
 import { createSessionTransports } from './session-transports'
@@ -185,8 +185,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     return this.islands.register(kind, driver)
   }
 
-  call(target: string, loading: HTMLElement, params: unknown[] = [], metadata: Record<string, unknown> = {}, updates: { path: string; value: unknown }[] = [], tag?: CommandTag) {
-    return this.pump.enqueue({
+  call(target: string, loading: HTMLElement, params: unknown[] = [], metadata: Record<string, unknown> = {}, updates: WireUpdate[] = [], tag?: CommandTag, ahead: WireUpdate[][] = []) {
+    const action: Command = {
       scope: this.state.page,
       target,
       payload: EMPTY,
@@ -197,7 +197,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       operation: 'batch',
       dispatch: { kind: 'event', transport: 'auto', updates: updates.map((update) => ({ path: update.path, value: update.value })), calls: [{ method: target, params, metadata }] },
       optimistic: tag && [tag],
-    })
+    }
+    // 前置消息沿用动作的 target 与 loading：忙碌、等待与失败提示都算在这一次动作上。
+    const first = ahead.reduceRight<Command>((next, batch) => ({ scope: this.state.page, target, payload: EMPTY, kind: 'event', loading, replace: false, operation: 'batch', dispatch: { kind: 'event', transport: 'auto', updates: batch, calls: [] }, next }), action)
+    return this.pump.enqueue(first)
   }
 
   update(scope: string, target: string, value: unknown, loading: HTMLElement, tag?: CommandTag) {
@@ -267,7 +270,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     const rootEl = (typeof document.getElementById === 'function' ? document.getElementById('lc-' + this.state.page) : null) || this.state.root()
     this.hooks.hydrateRoot(rootEl)
     // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
-    this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
+    this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => batchLimits(limits?.operations, limits?.request_bytes)))
     if (!this.state.detached) {
       this.transports.start(this.state.pushTransport)
       if (this.state.pushTransport === 'none') {

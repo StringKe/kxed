@@ -10,9 +10,9 @@ use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{
-    push_style, sanitize_html as sanitize, ClosureCtx, Color, Grid, Link, PageLanguage, PreEscaped,
-    Progress, RenderSink, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
-    Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
+    push_style, ClosureCtx, Color, Grid, Link, PageLanguage, PreEscaped, Progress, RenderSink,
+    RichTextDoc, RichTextRules, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt,
+    SchemaNode, Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
 };
 use kxed::plugins::livecell::style;
 use kxed::serde_json::Value;
@@ -110,7 +110,13 @@ impl DashboardWidget for Notice {
     }
 
     fn build(&self, notice: Option<&String>) -> Block {
-        let notice_html = notice.map(|notice| sanitize(notice)).unwrap_or_default();
+        // 公告没有图片与站内目标，两个地址解析函数都不给地址。
+        let unresolved = |_: &str| -> Option<String> { None };
+        let notice_html = notice
+            .and_then(|notice| kxed::serde_json::from_str::<Value>(notice).ok())
+            .and_then(|doc| RichTextDoc::parse(&doc, &RichTextRules::all()).ok())
+            .map(|doc| doc.to_html(&unresolved, &unresolved))
+            .unwrap_or_default();
         let links = [
             ("代客下单", place::PATH),
             ("新建商品", "/products/create"),

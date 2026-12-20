@@ -16,7 +16,7 @@ export interface AlpineRuntime {
 }
 
 export type KxedComponentRegistrar = (alpine: AlpineRuntime, kxed: KxedBrowser, stack: ComponentStack) => void
-export type ComponentBundle = 'form-widgets' | 'sdui-components'
+export type ComponentBundle = 'form-widgets' | 'sdui-components' | 'richtext'
 
 export interface KxedGlobalApi {
   clients?: KxedClientsApi

@@ -1,3 +1,4 @@
+import { revealTab } from './client-validation'
 import { cssMilliseconds } from './css-time'
 
 // 忙碌不设原生 disabled：disabled 会让按钮立即换成禁用灰并丢掉焦点。
@@ -19,6 +20,21 @@ function busyTitle(target: HTMLElement): string {
   if (override) return override
   const lang = typeof document !== 'undefined' ? (document.documentElement?.lang || '').toLowerCase() : ''
   return lang.startsWith('zh') ? '正在处理，请稍候…' : 'Processing, please wait…'
+}
+
+// 组件在自己的状态元素上写 data-kxed-pending，表示还有没结束的本地工作（如图片上传），此刻提交会漏掉它。状态元素自己说明原因，这里只把焦点带过去。
+export function blockedByPending(scope: Element | null): boolean {
+  const pending = scope?.querySelector?.<HTMLElement>('[data-kxed-pending]')
+  if (!pending) return false
+  focusPending(pending, revealTab(pending) ? 5 : 0)
+  return true
+}
+
+// 状态元素在没选中的页签里时先点开那个页签；页签由 Alpine 异步切换，多等几帧才接得住焦点。
+function focusPending(pending: HTMLElement, waits: number) {
+  pending.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  pending.focus({ preventScroll: true })
+  if (waits > 0 && document.activeElement !== pending) requestAnimationFrame(() => focusPending(pending, waits - 1))
 }
 
 export class BusyState {

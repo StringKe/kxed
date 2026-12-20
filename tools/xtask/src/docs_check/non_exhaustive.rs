@@ -45,6 +45,7 @@ pub const EXEMPT: &[&str] = &[
     "RemountReason",
     "ResidentSettingRule",
     "ResourceErrorKind",
+    "RichTextErrorKind",
     "RichTextTool",
     "RichTextToolGroup",
     "RouteKind",

@@ -4,6 +4,7 @@ const BUNDLES = [
   ['browser/index.ts', 'runtime.js'],
   ['browser/bundles/sdui-components.ts', 'kxed-sdui-components.js'],
   ['browser/bundles/form-widgets.ts', 'kxed-form-widgets.js'],
+  ['browser/bundles/richtext.ts', 'kxed-richtext.js'],
   ['browser/bundles/table-grid.ts', 'kxed-table-grid.js'],
   ['browser/bundles/passkey.ts', 'kxed-passkey.js'],
   ['browser/bundles/upload.ts', 'kxed-upload.js'],

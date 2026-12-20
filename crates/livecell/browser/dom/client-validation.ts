@@ -7,7 +7,7 @@ import { failingMessage, parseRules } from './validation-rules'
 const RULES = '[data-livecell-rules]'
 const FIELD = '[data-livecell-field]'
 const INVALID = 'kxed-field-invalid'
-const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,trix-editor,[tabindex]'
+const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,[tabindex]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
 const TABPANEL = '[role="tabpanel"]'
 
@@ -33,13 +33,17 @@ function visible(carrier: HTMLElement): boolean {
   return detached(carrier) || showing(carrier)
 }
 
+// 声明自己替载体显示错误态的元素就是用户编辑的地方；它只是外壳、接不住焦点时取字段里第一个可聚焦控件。
 function focusTarget(carrier: HTMLElement): HTMLElement | null {
   if (!detached(carrier)) return carrier
-  return carrier.closest<HTMLElement>(FIELD)?.querySelector<HTMLElement>(FOCUSABLE) ?? null
+  const field = carrier.closest<HTMLElement>(FIELD)
+  const path = carrierPath(carrier)
+  const declared = Array.from(field?.querySelectorAll<HTMLElement>('[data-livecell-invalid-for]') ?? []).find((element) => element.dataset.livecellInvalidFor === path && (element.tabIndex >= 0 || element.isContentEditable))
+  return declared ?? field?.querySelector<HTMLElement>(FOCUSABLE) ?? null
 }
 
 // 由外到内点开错误所在的各层未选中页签。只点按钮页签：URL 持久化的页签是导航链接，点了会离开当前填写状态。
-function revealTab(candidate: HTMLElement): boolean {
+export function revealTab(candidate: HTMLElement): boolean {
   const panels: HTMLElement[] = []
   for (let panel = candidate.closest<HTMLElement>(TABPANEL); panel; panel = panel.parentElement?.closest<HTMLElement>(TABPANEL) ?? null) panels.unshift(panel)
   let revealed = false

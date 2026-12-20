@@ -249,3 +249,29 @@ test('completed commands distinguish validation failure from a successful action
   await valid
   assert.equal(completed[1].valid, true)
 })
+
+test('an action split over messages stops at the first one that reports validation errors', async () => {
+  bootWindow([])
+  const sent = []
+  const failed = []
+  const transports = { websocketReady: () => false, post: (message) => sent.push(message.target) }
+  const hooks = new KxedHooks()
+  const completed = []
+  hooks.hook('message.completed', (detail) => completed.push(detail.valid))
+  const pump = new CommandPump(
+    hooks,
+    transports,
+    { page: 'page-a', read: () => true },
+    (item) => ({ ...item, event_id: 'e' + sent.length }),
+    (item) => failed.push(item),
+  )
+  const split = pump.enqueue({ ...command('save'), next: command('save') })
+  const later = pump.enqueue(command('other'))
+  pump.complete('e0', { returns: [], revision: 1, effects: [{ kind: 'validation', errors: { title: ['Required'] } }] })
+  await assert.rejects(split, /validation/)
+  assert.deepEqual(sent, ['save', 'other'], 'the action is dropped and the queue moves on')
+  assert.deepEqual(completed, [false])
+  assert.deepEqual(failed, [])
+  pump.complete('e1', { returns: [], revision: 2, effects: [] })
+  await later
+})

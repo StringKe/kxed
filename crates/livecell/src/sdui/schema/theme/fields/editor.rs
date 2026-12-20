@@ -2,7 +2,7 @@
 
 use crate::sdui::ElementKind;
 
-/// 富文本槽位：Trix 的 `<trix-editor>` 是 textarea 等价的输入控件，工具栏与编辑区是它的两个兄弟节点，外观全部由仓库自写样式提供，不加载 Trix 默认样式表。
+/// 富文本槽位：`RICH_TEXT` 是可编辑元素，它由浏览器脚本创建，class 串经编辑器配置交给脚本；`RICH_TEXT_EDITOR` 是包住工具栏与编辑区的根元素。
 impl ElementKind {
     pub const RICH_TEXT: Self = Self::input_control("kxed-rich-text");
     pub const RICH_TEXT_TOOLBAR: Self = Self::new("kxed-rich-text-toolbar");

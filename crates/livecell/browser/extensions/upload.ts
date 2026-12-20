@@ -23,11 +23,8 @@ export function matchesAccept(accept: string, file: Pick<File, 'name' | 'type'>)
   const mime = (file.type || '').split(';')[0].trim().toLowerCase()
   const name = (file.name || '').trim().toLowerCase()
   return rules.some((rule) => {
-    if (rule === '*/*') return true
-    if (rule.endsWith('/*')) {
-      const prefix = rule.slice(0, -1)
-      return mime.length > 0 && mime.startsWith(prefix)
-    }
+    const [type, subtype] = rule.split('/')
+    if (subtype === '*') return type === '*' || mime.startsWith(type + '/')
     if (rule.startsWith('.')) return name.endsWith(rule)
     return mime.length > 0 && mime === rule
   })

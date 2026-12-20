@@ -5,7 +5,7 @@ import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireEffect, type WirePatchFrame, type WireResponse } from '../protocol'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
-import { beginSelectionRender, clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
+import { beginConfirmedRender, clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
 import { KxedCommandError, LivecellRemountError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 import { captureFieldFocus, captureOpenPanels, restoreFieldFocus, restoreOpenPanels } from './page-restore'
@@ -192,7 +192,8 @@ export class ResponseApply {
     const fieldFocus = previousPage !== this.state.page ? captureFieldFocus(element) : null
     const openPanels = previousPage !== this.state.page ? captureOpenPanels(element) : null
     const snapshots = command && !command.superseded && !response.error && !hasValidation ? takeCommandDirtySnapshots(command) : undefined
-    const finishSelectionRender = beginSelectionRender(snapshots)
+    const finishConfirmedRender = beginConfirmedRender(snapshots)
+    let applied = false
     try {
       const synced = await this.applyEffects(effects)
       if (!synced) {
@@ -215,13 +216,14 @@ export class ResponseApply {
       // 页内导航（排序、翻页）的 loading 是触发链接而不是页面根，只刷新所在区块，不重播整页入场。
       if (!response.error && ((command?.kind === 'navigate' && command.loading === element) || navigated)) playEntrance(element)
       dispatchServerEvents(response.dispatches, element)
+      applied = true
     } catch (error) {
       const failure = error instanceof Error ? error : new Error('Livecell morph failed')
       if (command) this.recoverCommand(response, command, failure)
       else reportError(failure)
       return
     } finally {
-      finishSelectionRender?.()
+      finishConfirmedRender(applied)
     }
     if (snapshots && !command?.superseded) confirmDirtyFields(snapshots)
     this.hooks.emit('message.received', response)

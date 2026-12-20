@@ -13,7 +13,6 @@ const check = process.argv.includes('--check')
 const LANGUAGES = ['bash', 'json', 'python', 'rust', 'sql', 'toml', 'yaml']
 const files = [
   ['alpine-csp.min.js', '@alpinejs/csp/dist/cdn.min.js'],
-  ['trix.umd.min.js', 'trix/dist/trix.umd.min.js'],
   ['echarts.min.js', 'echarts/dist/echarts.min.js'],
   // jsDelivr 的发布物在语言文件末尾多一个换行，保持与摘要表一致。
   ...LANGUAGES.map((name) => [`prism-${name}.min.js`, `prismjs/components/prism-${name}.min.js`, '\n']),

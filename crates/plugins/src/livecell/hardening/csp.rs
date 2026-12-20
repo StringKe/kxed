@@ -29,7 +29,7 @@ fn wide_error(wide: &[String]) -> String {
     )
 }
 
-/// 每项是（报告名、CSP3 回落链、是否必须放行内联）；style 属性与 `<style>` 元素各有自己的 directive，动态 CSS 变量与 morph 写 style 属性走前者，Trix 注入的样式走后者。
+/// 每项是（报告名、CSP3 回落链、是否必须放行内联）；style 属性与 `<style>` 元素各有自己的 directive，动态 CSS 变量与 morph 写 style 属性走前者，组件经 `ViewAsset::InlineCss` 输出的样式走后者。
 const CSP_CHECKS: [(&str, &[&str], bool); 4] = [
     (
         "script-src",

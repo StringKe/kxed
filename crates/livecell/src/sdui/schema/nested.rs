@@ -1,8 +1,8 @@
 //! 容器字段的子字段展开。Repeater 与 Builder 的子字段按条目限定成 `lines.0.qty` 这类名字，`Schema` 不暴露子节点，因此服务端用一次收集渲染取回它们，校验与提交面据此逐条执行子字段声明。
 
-use super::{ClosureCtx, Field};
+use super::{Closure, ClosureCtx, Field};
 use crate::sdui::store::rendered::RenderedCollection;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// 在给定上下文里渲染容器自身，结果 HTML 丢弃，只为让子字段经过 `PreparedField::new`。
@@ -84,13 +84,21 @@ pub(crate) fn register_direct_upload(ctx: &ClosureCtx<'_>, target: &str) {
     }
 }
 
-/// 上传目标 `target` 附带服务端可信元数据。收集渲染不登记，理由同上。
+/// 上传目标 `target` 附带服务端可信元数据，空键跳过，一条都没有时不登记。收集渲染不登记，理由同上。
 pub(crate) fn register_upload_context(
     ctx: &ClosureCtx<'_>,
     target: &str,
-    metadata: std::collections::BTreeMap<String, String>,
+    entries: &[(Closure<String>, Closure<String>)],
 ) {
-    if !collecting(ctx) {
+    if collecting(ctx) {
+        return;
+    }
+    let metadata: BTreeMap<String, String> = entries
+        .iter()
+        .map(|(key, value)| (key.get(ctx), value.get(ctx)))
+        .filter(|(key, _)| !key.is_empty())
+        .collect();
+    if !metadata.is_empty() {
         crate::sdui::store::rendered::upload_context(target, metadata);
     }
 }

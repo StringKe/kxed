@@ -13,6 +13,7 @@ fn source(url: &str) -> (String, AssetDescriptorSource, ScriptOrder) {
         #[cfg(feature = "sdui")]
         let order = if file == crate::sdui::bundles::SDUI_COMPONENTS_SCRIPT.source
             || file == crate::sdui::bundles::FORM_WIDGETS_SCRIPT.source
+            || file == crate::sdui::bundles::RICHTEXT_SCRIPT.source
         {
             ScriptOrder::BeforeAlpine
         } else {

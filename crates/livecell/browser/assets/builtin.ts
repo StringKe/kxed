@@ -27,9 +27,14 @@ export function componentsReady(bundle: ComponentBundle) {
   resumeComponents.delete(bundle)
 }
 
+function componentOwner(data: string): ComponentBundle {
+  if (/^kxed(Picker|TagsInput)\b/.test(data)) return 'form-widgets'
+  return /^kxedRichtext\b/.test(data) ? 'richtext' : 'sdui-components'
+}
+
 export function deferMissingComponents(alpine: AlpineRuntime) {
   if (!alpine.deferInit) return
-  for (const bundle of ['form-widgets', 'sdui-components'] as const) {
+  for (const bundle of ['form-widgets', 'sdui-components', 'richtext'] as const) {
     const hash = bundleHash(bundle)
     if (!hash) continue
     const failed = document.head?.querySelector?.(`script[data-kxed-asset="script:file:assets/kxed-${bundle}.js:${hash}"]:not([data-kxed-ready])`)
@@ -45,8 +50,7 @@ export function deferMissingComponents(alpine: AlpineRuntime) {
     }
     for (const picker of pickers) retryOn(picker)
     for (const root of failed ? document.querySelectorAll('[x-data^="kxed"]') : []) {
-      const widget = /^kxed(Picker|TagsInput)\b/.test(root.getAttribute('x-data')!)
-      if (widget !== (bundle === 'form-widgets')) continue
+      if (componentOwner(root.getAttribute('x-data')!) !== bundle) continue
       alpine.deferInit(root, ready)
       retryOn(root)
     }

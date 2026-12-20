@@ -26,7 +26,7 @@ let scopedEntries = new WeakMap<object, Map<string, number>>()
 let dirtyControls = new WeakMap<Element, number>()
 let anonymousEntries = new WeakMap<Element, number>()
 const trackedDocuments = new WeakSet<object>()
-const renderingSelections = new Set<number>()
+const renderingVersions = new Set<number>()
 export const SELECTION_PATH = /^field:\$(?:table|list)\..+\.selected$/
 
 function rowSelection(control: Element): string | undefined {
@@ -36,14 +36,16 @@ function rowSelection(control: Element): string | undefined {
   return path && SELECTION_PATH.test(path) ? path : undefined
 }
 
-// 只让本次回执写回对应版本的行选择。DOM 更新失败时仍须保留未确认的输入记录。
-export function beginSelectionRender(snapshots?: readonly DirtyFieldSnapshot[]) {
-  const selected = snapshots?.filter(({ path }) => SELECTION_PATH.test(path))
-  if (!selected?.length) return
-  for (const { version } of selected) renderingSelections.add(version)
+// 只让本次回执写回对应版本的控件。DOM 更新失败时仍须保留未确认的输入记录。
+export function beginVersionRender(snapshots: readonly DirtyFieldSnapshot[]) {
+  for (const { version } of snapshots) renderingVersions.add(version)
   return () => {
-    for (const { version } of selected) renderingSelections.delete(version)
+    for (const { version } of snapshots) renderingVersions.delete(version)
   }
+}
+
+export function changedSince({ scope, path, version }: DirtyFieldSnapshot): boolean {
+  return (scopedEntries.get(scope)?.get(path) ?? 0) > version
 }
 
 export function ensureFormDirtyTracking() {
@@ -121,7 +123,8 @@ export function hasDirtyControlRecord(control: Element): boolean {
     const entries = scopedEntries.get(resolveFormScope(target))
     const version = entries?.get(path)
     if (version !== undefined) {
-      if (rowSelection(target)) return !renderingSelections.has(version)
+      if (renderingVersions.has(version)) return false
+      if (rowSelection(target)) return true
       if (rowIdentityKey(target) && !dirtyControls.has(target)) return false
       return true
     }

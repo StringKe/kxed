@@ -1,13 +1,13 @@
 use crate::sdui::bundles::{
-    FORM_WIDGETS_SCRIPT as FORM, SDUI_COMPONENTS_SCRIPT as COMPONENTS, TABLE_GRID_SCRIPT as GRID,
-    UI_EXTRAS_SCRIPT as UI, UPLOAD_SCRIPT as UPLOAD,
+    FORM_WIDGETS_SCRIPT as FORM, RICHTEXT_SCRIPT as RICHTEXT, SDUI_COMPONENTS_SCRIPT as COMPONENTS,
+    TABLE_GRID_SCRIPT as GRID, UI_EXTRAS_SCRIPT as UI, UPLOAD_SCRIPT as UPLOAD,
 };
 use crate::sdui::*;
 use proptest::prelude::*;
 use serde_json::json;
 
 fn assert_scripts(assets: &kxed_view::Assets, expected: &[Script]) {
-    for script in [COMPONENTS, FORM, UI, UPLOAD, GRID] {
+    for script in [COMPONENTS, FORM, UI, UPLOAD, GRID, RICHTEXT] {
         let (_, reference) = render_with_assets(|sink| push_script(sink, script));
         let required = &reference.items()[0];
         let count = assets
@@ -64,6 +64,7 @@ fn standalone_controls_load_scripts_without_prior_navigation_or_suggestions() {
         &[COMPONENTS, UPLOAD],
     );
     check(Mentions::make("at"), "data-livecell-mentions", &[FORM]);
+    check(RichText::make("body"), "kxedRichtext()", &[RICHTEXT, UI]);
 }
 
 #[test]
@@ -246,13 +247,13 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
     #[test]
     fn cached_scripts_match_direct_collection_after_mixed_inserts_and_clear(
-        actions in prop::collection::vec((0usize..7, any::<bool>(), any::<bool>()), 1..96),
+        actions in prop::collection::vec((0usize..8, any::<bool>(), any::<bool>()), 1..96),
     ) {
         use crate::sdui::bundles::*;
-        let scripts = [COMPONENTS, FORM, GRID, PASSKEY_SCRIPT, UPLOAD, UI, CLIENTS_SCRIPT];
-        let pushers: [fn(&mut RenderSink<'_>); 7] = [
+        let scripts = [COMPONENTS, FORM, GRID, PASSKEY_SCRIPT, UPLOAD, UI, CLIENTS_SCRIPT, RICHTEXT];
+        let pushers: [fn(&mut RenderSink<'_>); 8] = [
             push_sdui_components, push_form_widgets, push_table_grid, push_passkey,
-            push_upload, push_ui_extras, push_clients,
+            push_upload, push_ui_extras, push_clients, push_richtext,
         ];
         let collect = |use_cache: bool| render_with_assets(|sink| {
             for &(index, cached, clear) in &actions {

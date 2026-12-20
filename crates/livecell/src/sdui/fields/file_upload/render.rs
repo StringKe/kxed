@@ -37,17 +37,8 @@ pub(super) fn render_upload(
     if core.direct && core.presign_url.is_none() && interactive && visible {
         register_direct_upload(parent_ctx, &target);
     }
-    if interactive && visible && !core.context.is_empty() {
-        let mut metadata = std::collections::BTreeMap::new();
-        for (key, value) in &core.context {
-            let k = key.get(&ctx);
-            if !k.is_empty() {
-                metadata.insert(k, value.get(&ctx));
-            }
-        }
-        if !metadata.is_empty() {
-            register_upload_context(parent_ctx, &target, metadata);
-        }
+    if interactive && visible {
+        register_upload_context(&ctx, &target, &core.context);
     }
     let size = field.size.get(&ctx);
     let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());

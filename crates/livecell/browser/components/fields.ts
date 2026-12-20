@@ -291,19 +291,6 @@ export function markdown(): Component<MarkdownState> {
   }
 }
 
-interface RichtextState {
-  sync(): void
-}
-
-// trix-change 到不了 document 上的 model 监听，让承载值的隐藏 input 自己冒泡一个 input 事件。
-export function richtext(): Component<RichtextState> {
-  return {
-    sync() {
-      emitInput((this as RichtextState & AlpineMagics).$refs.richTextValue)
-    },
-  }
-}
-
 export interface CheckboxBulkOptions {
   field: string
   values: string[]

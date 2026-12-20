@@ -105,7 +105,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 
 | Entry / 布局组件 | 用途与关键配置 |
 | --- | --- |
-| `TextEntry` | 文本展示。`monospace()` 适合 ID、编号和需要逐字比对的短文本。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出（不与 `limit`/`prefix`/`suffix` 混用） |
+| `TextEntry` | 文本展示。`monospace()` 适合 ID、编号和需要逐字比对的短文本。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出，`rich_text(rules, image_url, target_url)` 展示 `RichText` 存下的[文档](SDUI-FIELDS.md#富文本文档)（这两种都不与 `limit`/`prefix`/`suffix` 混用） |
 | `NumberEntry` | 与 `NumberColumn` 共用 `precision`、`group_separator`、`decimal_separator` 及支持闭包的 `prefix`、`suffix`、`currency("¥")` |
 | `MoneyEntry` | 默认读最小单位整数，`major_units()` 改读主单位十进制字符串。`currency_field("currency")` 读取同一条记录的币种，`currency(...)` 提供固定币种或回退值。`with_code()` 显示币种代码，`pnl()` 同时开启符号和盈亏颜色。详见[金额单位](SDUI-DISPLAY.md#金额单位与空值) |
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |

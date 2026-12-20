@@ -140,7 +140,7 @@ impl LivecellRuntime {
             self.warn_info_failure(page, (&topic, &name), &error);
             return InfoRun::Rejected;
         }
-        if write_fields(state, writes, self.inner.config.max_field_store_bytes).is_err() {
+        if write_fields(state, writes, &[], self.inner.config.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %topic, "livecell info field writes exceed the field store limit and were not all applied");
         }
         let output = ctx.into_output();

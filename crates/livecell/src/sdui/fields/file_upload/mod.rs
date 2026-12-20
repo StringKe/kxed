@@ -2,7 +2,7 @@
 
 mod accept;
 mod builders;
-mod descriptor;
+pub(super) mod descriptor;
 mod image;
 mod list;
 mod render;
@@ -43,7 +43,7 @@ pub(super) struct Limits {
 }
 
 impl Limits {
-    fn resolve(&self, ctx: &ClosureCtx<'_>) -> FilePolicy {
+    pub(in crate::sdui::fields) fn resolve(&self, ctx: &ClosureCtx<'_>) -> FilePolicy {
         FilePolicy {
             token_prefix: self
                 .token_prefix

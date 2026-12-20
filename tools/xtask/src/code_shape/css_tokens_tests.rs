@@ -165,7 +165,7 @@ fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
         "crates/livecell/assets/tokens.css",
         "crates/livecell/assets/tokens-components.css",
         "crates/livecell/assets/motion.css",
-        "crates/livecell/assets/vendor/trix.css",
+        "crates/livecell/assets/vendor/upstream.css",
         "crates/livecell/tests/fixtures/plugin.css",
         "examples/livecell-custom-field/README.md",
         "crates/livecell/src/sdui/table/render/head.rs",

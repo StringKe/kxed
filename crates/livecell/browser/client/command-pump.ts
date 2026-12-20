@@ -5,7 +5,7 @@ import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { ConnectTracker } from './connect-tracker'
-import { captureCommandDirtySnapshots, transferCommandDirtySnapshots } from './dirty-snapshots'
+import { captureCommandDirtySnapshots, confirmDelivered, transferCommandDirtySnapshots } from './dirty-snapshots'
 import { LivecellDisconnectedError, LivecellRemountError, reportError, serializationError } from './errors'
 import { LivecellPageState } from './page-state'
 
@@ -207,12 +207,16 @@ export class CommandPump {
     const entry = this.commands.finish(id)
     if (!entry) return
     window.clearTimeout(entry.timer)
-    this.busy.set(entry.loading, false)
-    const returns = response.returns
-    const result = { value: returns.length ? returns[0] : null, returns, revision: response.revision }
-    ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
     const valid = !response.effects.some((effect) => effect.kind === 'validation')
-    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid, modalPath: entry.modalPath })
+    const followed = valid && this.commands.follow(entry)
+    this.busy.set(entry.loading, followed)
+    // 同一次动作还有后一条：等待方与 message.completed 都留给最后一条。前置消息带校验错误时动作不再发出，等待方不能当作成功。
+    if (!followed) {
+      const result = { value: response.returns[0] ?? null, returns: response.returns, revision: response.revision }
+      if (entry.next) confirmDelivered(entry)
+      ;(entry.waiters || []).forEach((waiter) => (entry.next ? waiter.reject(new Error('Livecell action stopped by validation errors')) : waiter.resolve(result)))
+      this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid, modalPath: entry.modalPath })
+    }
     this.resumeConnect()
     this.pump()
   }

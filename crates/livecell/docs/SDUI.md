@@ -54,7 +54,7 @@
 
 ### 编辑器字段
 
-富文本、Markdown 与代码以字符串提交。输出 HTML 时需按类型过滤。[编辑器示例](SDUI-FIELDS.md#编辑器字段) · [输出过滤](SDUI-FIELDS.md#输出过滤)
+Markdown 与代码以字符串提交，富文本提交文档 JSON。输出 HTML 时需按类型过滤。[编辑器示例](SDUI-FIELDS.md#编辑器字段) · [富文本文档](SDUI-FIELDS.md#富文本文档) · [输出过滤](SDUI-FIELDS.md#输出过滤)
 
 ### PinInput 与 MaskInput
 

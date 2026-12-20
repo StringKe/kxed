@@ -1,4 +1,4 @@
-// 从 DOM 控件读取 Livecell 绑定值，按 data-livecell-value 声明的形状（tags/array/默认）解析；
+// 从 DOM 控件读取 Livecell 绑定值，按 data-livecell-value 声明的形状（tags/array/json/默认）解析；
 // 表单态恢复（restore-capture）复用同一形状约定与脏值判定，避免两套读取逻辑分叉。
 export type BindableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
@@ -8,9 +8,20 @@ function selectedValues(select: HTMLSelectElement): string[] {
   return values
 }
 
+// 空串是空值；解析不了的文本当作没有值，不回传。
+function jsonValue(text: string): unknown {
+  if (text === '') return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
 // controls 是同一绑定下已分好组的控件（radio/checkbox 组含全部成员），取值约定只在这里维护。
 export function controlGroupValue(controls: readonly BindableElement[]): unknown {
   const first = controls[0]
+  if (first.dataset.livecellValue === 'json') return jsonValue(first.value)
   if (first.dataset.livecellValue === 'tags') {
     const tags = splitValues(first.value, first.dataset.livecellSeparator || ',')
     // TagsInput::unique：同名 tag 只保留第一次出现，服务端另有一条规则拒绝重复值。

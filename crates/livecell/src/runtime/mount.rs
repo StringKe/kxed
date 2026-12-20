@@ -219,6 +219,7 @@ impl LivecellRuntime {
             processed: Default::default(),
             retired: false,
             written_failure: None,
+            resync_fields: false,
             loads: Default::default(),
             reactive,
             block_arena,

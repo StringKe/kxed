@@ -40,8 +40,9 @@ async fn main() -> kxed::Result<()> {
             .with_styles([foundation_style]),
     );
     let app = plugin.app_ctx();
+    let images = std::sync::Arc::new(std::sync::Mutex::new(upload::UploadStore::default()));
     let plugin = plugin
-        .with_upload_handler(upload::handler())
+        .with_upload_handler(upload::handler(images.clone()))
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
         .page("/b", move || PageB::new(app.clone()))?
@@ -84,6 +85,14 @@ async fn main() -> kxed::Result<()> {
             router.route(
                 widgets::BROKEN_IMAGE,
                 get(|| async { ([(header::CONTENT_TYPE, "image/png")], "not an image") }),
+            );
+            // 编辑器页正文里的图片按 token 从这里取，地址与页面同源，默认 CSP 的 img-src 放行。
+            router.route(
+                upload::IMAGE_ROUTE,
+                get(move |RoutePath(token): RoutePath<String>| {
+                    let images = images.clone();
+                    async move { upload::image(&images, &token) }
+                }),
             );
             let bucket = bucket.clone();
             router.route(

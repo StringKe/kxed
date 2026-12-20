@@ -28,8 +28,8 @@ function inventory(page) {
         type: input.type,
         kxed: input.matches('[class*="kxed-"]'),
         visible: box.width > 0 && box.height > 0 && getComputedStyle(input).visibility !== 'hidden',
-        // 隐藏载体是 hidden 的 text input；Trix 工具栏的链接输入框与按钮来自第三方编辑器，样式在 richtext.css 里单独覆盖。
-        known: input.hidden || input.type === 'hidden' || input.matches('.trix-input, .trix-button'),
+        // 隐藏载体是 hidden 的 text input，富文本的图片选择框带 hidden 属性。
+        known: input.hidden || input.type === 'hidden',
         html: input.outerHTML.slice(0, 160),
       }
     }),

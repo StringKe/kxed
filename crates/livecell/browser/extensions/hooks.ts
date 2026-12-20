@@ -215,7 +215,7 @@ export class KxedHooks {
           updating: (from, to, skip, skipChildren) => {
             const ignored = ignoreMode(from, to)
             if (ignored === 'self') skip()
-            else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
+            else if (ignored === 'children') skipChildren()
             else if (isStreamPair(from, to)) {
               skipChildren()
               streams.push([from as Element, to as Element])

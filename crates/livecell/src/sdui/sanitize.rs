@@ -4,7 +4,7 @@ use ammonia::{Builder, UrlRelative};
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-/// 标签集合取自 Trix 默认工具栏实际产出的元素；附件（figure、img）不在 `RichText` 合同内。
+/// 只保留排版用的块与行内元素；附件类元素（figure、img）不在其中。
 const TAGS: [&str; 12] = [
     "div",
     "br",
@@ -33,7 +33,7 @@ static POLICY: LazyLock<Builder<'static>> = LazyLock::new(|| {
     builder
 });
 
-/// 按 `RichText` 的白名单清洗一段 HTML：只保留 Trix 产出的块与行内元素，`a` 只留 `http`、`https`、`mailto` 的 `href` 并补 `rel`，其余标签剥掉外壳保留文本，`script` 与 `style` 连内容一起删除，全部 `class`、`style`、`id` 与 `data-*` 属性都不保留。
+/// 按白名单清洗一段 HTML：只保留 `TAGS` 里的块与行内元素，`a` 只留 `http`、`https`、`mailto` 的 `href` 并补 `rel`，其余标签剥掉外壳保留文本，`script` 与 `style` 连内容一起删除，全部 `class`、`style`、`id` 与 `data-*` 属性都不保留。
 pub fn sanitize_html(input: &str) -> String {
     POLICY.clean(input).to_string()
 }
@@ -46,7 +46,7 @@ mod tests {
     fn executable_markup_and_attributes_are_removed() {
         let cleaned = sanitize_html(
             "<script>alert(1)</script><img src=x onerror=alert(2)><a href=\"javascript:alert(3)\">x</a>\
-             <div class=\"c\" style=\"color:red\" id=\"i\" data-trix-attachment=\"{}\" onclick=\"alert(4)\">y</div>\
+             <div class=\"c\" style=\"color:red\" id=\"i\" data-attachment=\"{}\" onclick=\"alert(4)\">y</div>\
              <style>body{}</style><!-- note -->",
         );
         for forbidden in [
@@ -57,7 +57,7 @@ mod tests {
             "class=",
             "style",
             "id=",
-            "data-trix",
+            "data-attachment",
             "onclick",
             "<!--",
             "body{}",

@@ -31,6 +31,7 @@ const BEFORE_ALPINE_BUNDLES = [
   ['/kxed-sdui-components.js', 'browser/bundles/sdui-components.ts'],
   ['/kxed-form-widgets.js', 'browser/bundles/form-widgets.ts'],
 ]
+const RICHTEXT_BUNDLE = ['/kxed-richtext.js', 'browser/bundles/richtext.ts']
 const AFTER_ALPINE_BUNDLES = [
   ['/kxed-table-grid.js', 'browser/bundles/table-grid.ts'],
   ['/kxed-passkey.js', 'browser/bundles/passkey.ts'],
@@ -48,7 +49,9 @@ export async function launchBrowser() {
 }
 
 // files 是额外的同源资源（路径 -> { type, body, status }）；head 在三份脚本之前插入，application 在 Alpine 之后。
-export async function openPage(browser, body, { head = '', application = '', files = {}, viewport, init, runtime = true } = {}) {
+// richtext 另加载富文本 bundle：它带着整个编辑器，打包慢，只有用到的页面才要。
+export async function openPage(browser, body, { head = '', application = '', files = {}, viewport, init, runtime = true, richtext = false } = {}) {
+  const beforeAlpine = richtext ? [...BEFORE_ALPINE_BUNDLES, RICHTEXT_BUNDLE] : BEFORE_ALPINE_BUNDLES
   const context = await browser.newContext(viewport ? { viewport } : {})
   const page = await context.newPage()
   const failures = []
@@ -63,11 +66,11 @@ export async function openPage(browser, body, { head = '', application = '', fil
   if (init) await page.addInitScript(init)
   const scripts = { '/runtime.js': await runtimeBundle(), '/alpine.js': vendor('alpine-csp.min.js') }
   if (runtime) {
-    for (const [routePath, entry] of [...BEFORE_ALPINE_BUNDLES, ...AFTER_ALPINE_BUNDLES]) {
+    for (const [routePath, entry] of [...beforeAlpine, ...AFTER_ALPINE_BUNDLES]) {
       scripts[routePath] = await bundle(entry)
     }
   }
-  const beforeTags = runtime ? ['<script defer src="/runtime.js"></script>', ...BEFORE_ALPINE_BUNDLES.map(([p]) => `<script defer src="${p}"></script>`)].join('') : ''
+  const beforeTags = runtime ? ['<script defer src="/runtime.js"></script>', ...beforeAlpine.map(([p]) => `<script defer src="${p}"></script>`)].join('') : ''
   const afterTags = runtime ? AFTER_ALPINE_BUNDLES.map(([p]) => `<script defer src="${p}"></script>`).join('') : ''
   const html = `<!doctype html><html><head><meta charset="utf-8">${head}${beforeTags}<script defer src="/alpine.js"></script>${afterTags}${application}</head><body>${body}</body></html>`
   await page.route(ORIGIN + '/**', (route) => {

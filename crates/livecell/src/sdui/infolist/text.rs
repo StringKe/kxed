@@ -1,4 +1,4 @@
-//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML 输出。
+//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML、Markdown 或富文本文档输出。
 
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
@@ -6,9 +6,20 @@ use super::InfolistEntry;
 use crate::sdui::display::{display_style, state_builders, StateDisplay};
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::truncate;
-use crate::sdui::{push_style, sanitize_html, RenderSink, RenderSsr, TimeDisplay};
+use crate::sdui::{
+    push_style, sanitize_html, RenderSink, RenderSsr, RichTextDoc, RichTextRules, TimeDisplay,
+};
 use serde_json::Value;
 use std::collections::HashMap;
+
+type Resolve = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// `rich_text` 展示需要的三样：解析规则，以及把图片 token 与链接目标换成地址的函数。
+struct RichTextView {
+    rules: RichTextRules,
+    image_url: Resolve,
+    target_url: Resolve,
+}
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；除非显式调用 `html`，结果一律经 `Html::text` 转义。
 pub struct TextEntry {
@@ -19,6 +30,7 @@ pub struct TextEntry {
     limit: Option<usize>,
     html: bool,
     markdown: bool,
+    rich_text: Option<RichTextView>,
     viewer_time_zone: bool,
     raw_bool: bool,
     states: HashMap<String, StateDisplay>,
@@ -34,6 +46,7 @@ impl TextEntry {
             limit: None,
             html: false,
             markdown: false,
+            rich_text: None,
             viewer_time_zone: false,
             raw_bool: false,
             states: HashMap::new(),
@@ -68,9 +81,26 @@ impl TextEntry {
         self
     }
 
-    /// 把取值当作 HTML 输出：先经 `sanitize_html` 按 `RichText` 白名单清洗，再不转义地进入页面；截断与前后缀会切坏标签，因此对它不生效。
+    /// 把取值当作 HTML 输出：先经 `sanitize_html` 按白名单清洗，再不转义地进入页面；截断与前后缀会切坏标签，因此对它不生效。
     pub fn html(mut self) -> Self {
         self.html = true;
+        self
+    }
+
+    /// 把取值当作富文本文档渲染进 `.kxed-rich-text-body`，`RichText` 存下的字段在详情里用它展示；截断与前后缀对它不生效。
+    /// `rules` 传与字段相同的规则（没自定义协议就是 `RichTextRules::all()`），两个函数把图片 token 与链接目标换成地址。
+    /// 文档为空白或解析失败时显示空值占位。
+    pub fn rich_text(
+        mut self,
+        rules: RichTextRules,
+        image_url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+        target_url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.rich_text = Some(RichTextView {
+            rules,
+            image_url: Box::new(image_url),
+            target_url: Box::new(target_url),
+        });
         self
     }
 
@@ -103,6 +133,22 @@ impl InfolistEntry for TextEntry {
     }
 
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
+        if let Some(view) = &self.rich_text {
+            let doc = prepared
+                .resolved()
+                .and_then(|value| RichTextDoc::parse(&value, &view.rules).ok())
+                .filter(|doc| !doc.is_blank());
+            let Some(doc) = doc else {
+                prepared.placeholder(sink);
+                return;
+            };
+            let html = doc.to_html(&*view.image_url, &*view.target_url);
+            push_style(sink, crate::sdui::style!(file: "assets/richtext-body.css"));
+            sink.render(crate::view! {
+                <div class="kxed-rich-text-body">{crate::PreEscaped(&html)}</div>
+            });
+            return;
+        }
         if self.text.is_none()
             && !self.raw_bool
             && !self.html

@@ -1,93 +1,115 @@
-//! 值载体与编辑区。wire 契约挂在 hidden input 上，可见控件属性挂在 `<trix-editor>` 上，两者靠 id 关联：Trix 从 `input` 属性指向的元素读初值，并在每次变更后写回它的 value。
+//! 值载体与交给编辑器的配置。wire 契约全部在 hidden input 上：runtime 读值与恢复表单态只认 input、select、textarea。
+//! 可编辑元素由脚本建在挂载元素里，服务端渲染不到，它的 class 与 aria 因此经根元素的 `data-*` 转交。
 
+use super::rule::Policy;
 use crate::sdui::fields::pin_input::carrier::without_attrs;
+use crate::sdui::rich_text::RichTextRules;
 use crate::sdui::schema::{ClosureCtx, PreparedField};
 use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use serde_json::{json, Map, Value};
 
-/// hidden input 的 ref 名，与 runtime `kxedRichtext` 读的 `$refs.richTextValue` 一致。ref 注册在字段外壳那一层 `x-data` 上，每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
-pub(super) const VALUE_REF: &str = "richTextValue";
-
-/// 字段外壳的 `x-data`。`trix-change` 到不了 model handler，组件的 `sync()` 让 hidden input 自己冒泡一个 `input` 事件，此刻 Trix 已经把最新 HTML 写进它的 value。
-pub(super) const SCOPE: &str = "kxedRichtext()";
-
-/// 一次渲染里三个元素的 id。Trix 用 `input` 与 `toolbar` 属性按 id 查找，编辑区自己用字段名做 id，点击 label 时浏览器按 `for` 找到这个可聚焦的控件。
-pub(super) struct Ids {
-    pub editor: String,
-    pub value: String,
-    pub toolbar: String,
-}
-
-impl Ids {
-    pub(super) fn new(name: &str) -> Self {
-        Self {
-            editor: name.to_string(),
-            value: format!("{name}-value"),
-            toolbar: format!("{name}-toolbar"),
-        }
-    }
-}
-
-/// 承载字段值的 hidden input。值只进 `value` 属性，按属性规则转义，因此存进来的 HTML 不会在这里变成可执行标记。
+/// 承载字段值的 hidden input，`value` 是文档 JSON 的文本，空串即 `null`。
 pub(super) fn render_value_input(
     prepared: &PreparedField<'_>,
-    ids: &Ids,
+    control: &AttrBag,
     value: &str,
     sink: &mut RenderSink<'_>,
 ) {
-    let base = without_attrs(
-        &prepared.control_attributes(),
-        &["class", "placeholder", "autofocus"],
-    );
     let attrs = AttrBag::new()
-        .id(&ids.value)
-        .merge(&base)
+        .id(format!("{}-value", prepared.name))
+        .merge(&without_attrs(
+            control,
+            &["class", "placeholder", "autofocus"],
+        ))
         .name(&prepared.name)
         .attr("type", "hidden")
         .attr("value", value)
-        .attr("x-ref", VALUE_REF);
+        .data("livecell-value", "json")
+        .attr("x-ref", "value")
+        .attr("x-on:input", "adopt()");
     sink.render(view! { <input ..attrs> });
 }
 
-/// 编辑区。它不带任何子节点：内容由 Trix 从 hidden input 的 value 载入，服务端一侧永远不把这段 HTML 写成标记。
-/// wire 属性留在 hidden input 上，因为 runtime 的读值与表单态恢复只认 input、select、textarea 三种元素。
-pub(super) fn render_editor(
+/// 编辑器配置，任何一项变化都会让浏览器重建编辑器；锁定与 aria 会随渲染变化，不放在这里。
+pub(super) fn config(
     prepared: &PreparedField<'_>,
+    control: &AttrBag,
+    policy: &Policy,
     ctx: &ClosureCtx<'_>,
-    ids: &Ids,
-    sink: &mut RenderSink<'_>,
-) {
-    crate::sdui::bundles::push_sdui_components(sink);
-    let field = prepared.field();
-    let control = without_attrs(
-        &prepared.control_attributes(),
-        &[
-            "data-livecell-model",
-            "data-livecell-events",
-            "data-livecell-debounce",
-            "data-livecell-restore",
-            "data-livecell-bind",
-            "required",
-            "disabled",
-            "readonly",
-        ],
-    );
-    // `<trix-editor>` 不是 labelable 元素，`<label for>` 指过来也不会成为它的名称。
-    let mut attributes = AttrBag::new()
-        .id(&ids.editor)
-        .merge(&prepared.labelled(control));
-    // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住；aria 状态区分禁用与只读，读屏与外框样式据此取不同的外观。
-    if field.is_disabled(ctx) {
-        attributes = attributes
-            .attr("contenteditable", "false")
-            .aria("disabled", "true");
-    } else if field.readonly.get(ctx) {
-        attributes = attributes
-            .attr("contenteditable", "false")
-            .aria("readonly", "true");
+) -> String {
+    let tools: Vec<&str> = policy
+        .tools(ctx)
+        .into_iter()
+        .map(|tool| tool.slug())
+        .collect();
+    let mut config = json!({
+        "name": prepared.name,
+        "target": prepared.wire_target(&prepared.name),
+        "tools": tools,
+        "protocols": policy.protocols,
+        "maxDepth": RichTextRules::MAX_DEPTH,
+        "maxWireBytes": RichTextRules::MAX_WIRE_BYTES,
+        "class": attribute(control, "class"),
+        "text": {
+            "uploadFailed": ctx.sdui("sdui-richtext-image-failed"),
+            "tooLarge": ctx.sdui("sdui-file-too-large"),
+            "unsupported": ctx.sdui("sdui-file-unsupported"),
+            "uploading": ctx.sdui("sdui-richtext-image-uploading"),
+            "tooLong": ctx.sdui("sdui-richtext-too-long"),
+            "unsupportedContent": ctx.sdui("sdui-richtext-unsupported-content"),
+        },
+    });
+    if let Some(template) = policy.image_template(ctx) {
+        config["imageUrl"] = template.into();
+        config["accept"] = accept(policy, ctx).into();
+        if let Some(max_bytes) = &policy.limits.max_bytes {
+            config["maxBytes"] = max_bytes.get(ctx).into();
+        }
     }
-    let attributes = attributes
-        .data("livecell-invalid-for", &prepared.name)
-        .attr("input", &ids.value)
-        .attr("toolbar", &ids.toolbar);
-    sink.render(view! { <trix-editor ..attributes></trix-editor> });
+    config.to_string()
+}
+
+/// 图片选择框。它不带 `name` 与 `data-livecell-*`，选中的文件由组件自己上传，不会被当成普通上传字段。
+pub(super) fn render_file_input(policy: &Policy, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
+        .attr("type", "file")
+        .boolean("hidden", true)
+        .boolean("multiple", true)
+        .attr("x-ref", "file")
+        .attr("accept", accept(policy, ctx))
+        // 选中的文件传完才写进文档，选择本身不能冒泡出去把表单标成未保存。
+        .attr("x-on:input.stop", "")
+        .attr("x-on:change.stop", "pick()");
+    sink.render(view! { <input ..attrs> });
+}
+
+/// 选择框与编辑器共用的图片类型白名单。
+fn accept(policy: &Policy, ctx: &ClosureCtx<'_>) -> String {
+    policy
+        .limits
+        .accept
+        .as_ref()
+        .map(|accept| accept.get(ctx).join(","))
+        .unwrap_or_default()
+}
+
+/// 可编辑元素的可访问名称、说明与校验状态，收成一个 JSON 对象。
+pub(super) fn aria(prepared: &PreparedField<'_>, control: &AttrBag) -> String {
+    let labelled = prepared.labelled(control.clone());
+    let aria: Map<String, Value> = labelled
+        .entries()
+        .iter()
+        .filter(|(name, _)| name.starts_with("aria-"))
+        .filter_map(|(name, value)| Some((name.to_string(), value.as_deref()?.into())))
+        .collect();
+    Value::Object(aria).to_string()
+}
+
+fn attribute<'a>(attributes: &'a AttrBag, name: &str) -> &'a str {
+    attributes
+        .entries()
+        .iter()
+        .find(|(key, _)| key == name)
+        .and_then(|(_, value)| value.as_deref())
+        .unwrap_or_default()
 }

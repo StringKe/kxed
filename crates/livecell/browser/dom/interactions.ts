@@ -1,8 +1,9 @@
 import { prepareCarriers } from '../assets/builtin'
 import { KxedCommandError, reportError } from '../client/errors'
-import { restoreLimits, type RestoreLimits } from '../client/page-restore'
-import type { CommandTag, KxedResult } from '../protocol'
-import { utf8Bytes } from '../protocol/json'
+import type { RestoreLimits } from '../client/page-restore'
+import type { CommandTag, KxedResult, WireUpdate } from '../protocol'
+import { batchBytes, batchLimits, splitBatch } from './batch-split'
+import { blockedByPending } from './busy-state'
 import type { ClientValidation } from './client-validation'
 import { confirmDirtyFields, DeferredFields, snapshotDirtyFields } from './deferred-fields'
 import { FIELD_PREFIX } from './field-path'
@@ -19,7 +20,8 @@ import { isFormControl } from './patch-guards'
 export interface KxedInteractionHost {
   currentPage(): string
   navigate(url: string, loading?: HTMLElement, source?: HTMLAnchorElement): Promise<KxedResult>
-  call(target: string, loading: HTMLElement, params: unknown[], metadata: Record<string, unknown>, updates?: { path: string; value: unknown }[], tag?: CommandTag): Promise<KxedResult>
+  /** ahead 是动作装不下的字段更新，每项一条消息，按顺序先于动作发出；任何一条失败，动作不再发出。 */
+  call(target: string, loading: HTMLElement, params: unknown[], metadata: Record<string, unknown>, updates?: WireUpdate[], tag?: CommandTag, ahead?: WireUpdate[][]): Promise<KxedResult>
   update(scope: string, target: string, value: unknown, loading: HTMLElement, tag?: CommandTag): Promise<KxedResult>
 }
 
@@ -39,7 +41,7 @@ export class KxedInteractions {
   private readonly limitDialog = new ModalDialog('lc-livecell-limit')
   private composition = new WeakMap<Element, Event>()
   // 服务端经 capability 下发的单条消息上限；首屏就开始取，取到之前的动作批次先等这一次结论。
-  limits: RestoreLimits = restoreLimits()
+  limits: RestoreLimits = batchLimits()
   private limitsSource: (() => Promise<RestoreLimits>) | null = null
   private limitsLoad: Promise<void> | null = null
   private limitsTried = false
@@ -103,7 +105,7 @@ export class KxedInteractions {
     const form = event.target.closest<HTMLFormElement>('form[data-livecell-submit]')
     if (!form || event.defaultPrevented) return
     event.preventDefault()
-    if (form.dataset.kxedBusy === 'true' || !this.passes(form, (event as SubmitEvent).submitter)) return
+    if (form.dataset.kxedBusy === 'true' || !this.passes(form, true, (event as SubmitEvent).submitter)) return
     try {
       const target = form.dataset.livecellSubmit || ''
       if (!target) throw new Error('Missing Livecell submit target')
@@ -172,18 +174,20 @@ export class KxedInteractions {
     // 动作自带这次写入：再回传已乐观写好的控件值，服务端会在它上面把 toggle 切回去。
     if (op) values.delete(FIELD_PREFIX + op.path)
     const updates = [...values].map(([path, value]) => ({ path, value }))
-    const operations = updates.length + 1
-    const bytes = utf8Bytes(JSON.stringify({ updates, params, metadata }))
-    if (operations > this.limits.operations || bytes > this.limits.requestBytes) {
+    const batches = splitBatch(updates, params, metadata, this.limits)
+    if (!batches) {
       op?.fail()
-      return this.tooLarge(trigger, operations, bytes)
+      return this.tooLarge(trigger, updates.length + 1, batchBytes(updates, params, metadata))
     }
+    const ahead = batches.slice(0, -1)
+    if (ahead.length > 0) this.deferred.protect(scope, updates)
     this.flushPendingTimers()
     const snaps = snapshotDirtyFields(
       scope,
       updates.map((u) => u.path),
     )
-    void this.host.call(method, trigger, params, metadata, updates, ...(op ? [op] : [])).then(
+    const sent = ahead.length > 0 ? this.host.call(method, trigger, params, metadata, [], op ?? undefined, ahead) : this.host.call(method, trigger, params, metadata, updates, ...(op ? [op] : []))
+    void sent.then(
       () => {
         this.deferred.delivered(scope, updates)
         confirmDirtyFields(snaps)
@@ -228,11 +232,12 @@ export class KxedInteractions {
   }
 
   // 带 data-livecell-validate 的动作先过客户端校验：有错误就不发命令，错误位与焦点由校验模块处理。
-  private passes(trigger: HTMLElement, submitter: Element | null = null): boolean {
-    if (!prepareCarriers(trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]'), trigger, this.limitDialog)) return false
-    if (!this.local.validation) return true
-    if (!trigger.hasAttribute('data-livecell-validate') && !submitter?.hasAttribute('data-livecell-validate')) return true
-    return this.local.validation.check(trigger)
+  private passes(trigger: HTMLElement, submitting = false, submitter: HTMLElement | null = null): boolean {
+    const scope = trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')
+    if (!prepareCarriers(scope, trigger, this.limitDialog)) return false
+    const validated = trigger.dataset.livecellValidate !== undefined || submitter?.dataset.livecellValidate !== undefined
+    if ((submitting || validated) && blockedByPending(scope)) return false
+    return !validated || !this.local.validation || this.local.validation.check(trigger)
   }
 
   private tooLarge(trigger: HTMLElement, operations: number, bytes: number) {
@@ -294,7 +299,7 @@ export class KxedInteractions {
       this.model(event, trigger, true)
       const scope = this.host.currentPage()
       this.timing.run(element, `action:${trigger}`, action.debounce, action.throttle, () => {
-        if (!element.isConnected || scope !== this.host.currentPage() || !this.passes(element)) return
+        if (!element.isConnected || scope !== this.host.currentPage() || !this.passes(element, trigger === 'submit')) return
         this.send(element, action.method, action.params, action.metadata)
       })
     } catch (error) {

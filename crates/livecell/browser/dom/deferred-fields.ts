@@ -1,6 +1,6 @@
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue, isControlDirty, type BindableElement } from './field-value'
-import { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, ensureFormDirtyTracking, isControlUnconfirmed, markControlDirty, snapshotDirtyFields, type DirtyFieldSnapshot } from './form-dirty'
+import { beginVersionRender, changedSince, clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, ensureFormDirtyTracking, hasDirtyControlRecord, isControlUnconfirmed, markControlDirty, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from './form-dirty'
 import { isFormControl } from './patch-guards'
 
 export type { DirtyFieldSnapshot }
@@ -10,6 +10,7 @@ export { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, isControlUncon
 // 只发用户改过或与渲染值不同的控件：没碰过的字段服务端已有同一取值。type="hidden" 的值载体判不出脏值，靠它冒泡的 input/change 记为改过。
 let touched = new WeakSet<Element>()
 let staged = new Set<string>()
+const settling = new Set<Element>()
 
 export function stageField(marker: string) {
   staged.add(marker)
@@ -22,9 +23,29 @@ export function clearStagedFields() {
 // 服务端不知道非 live 字段与尚未发出的 $set 暂存的当前值，morph 会把改过的 hidden 载体打回渲染值；hooks.morph 据此保留浏览器侧的值。
 export function keepsClientValue(node: Node): node is HTMLInputElement {
   if (!(node instanceof HTMLInputElement) || node.type !== 'hidden') return false
-  if (touched.has(node)) return true
+  if (touched.has(node) && !settling.has(node)) return true
   const marker = node.dataset.livecellRestore || node.dataset.livecellBind || ''
   return marker !== '' && staged.has(marker)
+}
+
+// 回执渲染期间放开两类控件让服务端值落地：行选择，以及值已送达、之后没再变的非 live hidden 载体。
+// 载体的改动记录等 DOM 更新成功才撤掉，失败时仍按未确认保留并重发。
+export function beginConfirmedRender(snapshots: readonly DirtyFieldSnapshot[] = []) {
+  const carriers = new Map<HTMLInputElement, DirtyFieldSnapshot>()
+  const rendering = snapshots.filter((snapshot) => {
+    if (SELECTION_PATH.test(snapshot.path)) return true
+    if (changedSince(snapshot) || staged.has(snapshot.path)) return false
+    const found = Array.from(snapshot.scope.querySelectorAll?.<HTMLInputElement>('input[type="hidden"][data-livecell-bind]') ?? []).filter((element) => element.dataset.livecellBind === snapshot.path && !element.dataset.livecellModel && resolveFormScope(element) === snapshot.scope)
+    for (const element of found) carriers.set(element, snapshot)
+    return found.length > 0
+  })
+  const finishVersions = beginVersionRender(rendering)
+  for (const element of carriers.keys()) settling.add(element)
+  return (applied: boolean) => {
+    finishVersions()
+    settling.clear()
+    if (applied) for (const [element, snapshot] of carriers) if (!changedSince(snapshot)) touched.delete(element)
+  }
 }
 
 export class DeferredFields {
@@ -36,6 +57,14 @@ export class DeferredFields {
     if (!bindable(target)) return
     markControlDirty(target)
     if (target.dataset.livecellBind && !target.dataset.livecellModel) touched.add(target)
+  }
+
+  // 分条发送时前面几条的回执会先渲染一遍页面：没有键入记录的改动（$set、程序写入）先登记，排在后面的值才不会被渲染值盖掉。
+  protect(scope: ParentNode | null, updates: { path: string }[]) {
+    const paths = new Set(updates.map((update) => update.path))
+    for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind]') : []) {
+      if (paths.has(element.dataset.livecellModel || element.dataset.livecellBind || '') && !hasDirtyControlRecord(element)) this.note(element)
+    }
   }
 
   clear() {

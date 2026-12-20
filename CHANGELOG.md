@@ -15,6 +15,7 @@
 | 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
 | 后台自定义表单、分页和动作 | 重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
+| 表单里用了 `RichText` | 取值从 HTML 字符串改为文档 JSON。旧取值在编辑器里被锁定，提交被拒。先转换存量数据，再改 `value`、`RichTextTool::Heading` 和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从-html-到文档-json) |
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
@@ -393,6 +394,17 @@
 
 #### 后台页面与表单
 
+- **富文本字段支持正文图片、站内链接目标和文档读取（`kxed-livecell`：`sdui`）**。用法见[富文本文档](crates/livecell/docs/SDUI-FIELDS.md#富文本文档)。
+  - 图片：工具栏选 `RichTextTool::Image` 并声明 `RichText::image_url` 后，可以从按钮、粘贴和拖入插入图片。图片经页面的上传处理器换成 token，文档里只存 token、替代文字与宽高。`image_accept`、`image_max_size_bytes`、`image_upload_context`、`image_verify_token`、`image_unverified_tokens` 与 `FileUpload` 的同名配置同义。
+  - 链接目标：`RichText::link_targets(label, options)` 让链接面板在网址之外多一个下拉，选中的条目只存标识。`RichText::link_protocols` 设置允许的协议，浏览器与服务端各校验一次。
+  - 文档类型：`RichTextDoc::parse(value, &RichTextRules)` 校验字段值或数据库里的 JSON，`is_blank`、`plain_text`、`char_count`、`image_tokens`、`link_targets` 读取内容，`to_html` 输出已转义的 HTML。解析失败返回 `RichTextError`，分类见 `RichTextErrorKind`。`RichTextRules` 提供 `new`、`all`、`link_protocols` 与 `MAX_BYTES`、`MAX_DEPTH`、`DEFAULT_LINK_PROTOCOLS`。
+  - 详情展示：`TextEntry::rich_text(rules, image_url, target_url)` 把文档渲染成正文，排版与编辑器一致，连续空格与空行照样显示。
+  - 书写方向：编辑器与 `to_html` 只在文档最外层的块上写 `dir="auto"`。阿拉伯文、乌尔都文开头的段落、列表与引用从右到左，列表符号、缩进与引用竖线跟着换边，应用不用另写样式。
+  - `autofocus()` 在编辑器首次挂载时聚焦编辑区。
+  - 工具栏新增 `RichTextTool::Heading2`、`Heading3` 与 `Image`，`RichTextTool::DEFAULT` 是除 `Image` 外的 14 项。工具栏是一个 Tab 停靠点，方向键在按钮间移动。
+- **浏览器可以只上传文件、不写字段（`kxed-livecell`）**。`$kxed.request.uploadOnly(field, files, options)` 走同一个上传端点，返回 `{ token, name, content_type, size }` 数组，不发字段更新。鉴权、上传上下文、进度事件与重挂后的重试照常。见[接收上传文件](crates/livecell/docs/LIVECELL.md#接收上传文件)。
+- **组件可以拦住还有本地工作没结束的提交（`kxed-livecell`）**。组件在自己的状态元素上写 `data-kxed-pending`，表单提交与带 `data-livecell-validate` 的动作就不发请求，焦点移到该元素。不带校验的普通点击不受影响。富文本的图片上传用它。
+- **隐藏 input 可以承载 JSON 取值（`kxed-livecell`）**。带 `data-livecell-value="json"` 的载体按 JSON 读写，空串是 `null`。见[字段值读写合同](crates/livecell/docs/LIVECELL.md#72-字段值读写合同)。
 - **后台导航条目显示待处理数量并实时提醒（`kxed-livecell`、`kxed`：`livecell-fly`）**。注册页面后接 `.badge(PanelBadge::count(..))`，按当前管理员取数，只为侧栏里可见的条目取数。见 [Fly 菜单角标与提醒](crates/livecell/docs/FLY.md#菜单角标与提醒)。
   - 业务写入成功后 `publish` 条目的 topic，在线后台页面各自重算，集群下经 Livecell Mesh 扇出。同一页同一 topic 的信号在 `coalesce_within` 窗口（缺省 1 秒）内合并，窗口结束时只取数一次，提醒按合并后的差值只弹一次。`refresh_every` 按间隔重取兜底。
   - `alert_on_increase()` 在计数上升时弹出带「查看」链接的常驻提醒。首次进入、换页与重挂不提醒。
@@ -841,6 +853,16 @@
 
 #### 表格、弹窗和表单默认行为
 
+- **`RichText` 的取值从 HTML 改为文档 JSON，编辑器换成 Tiptap 3（破坏性，`kxed-livecell`：`sdui`）**。迁移步骤见[RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从-html-到文档-json)。
+  - 字段值是 Tiptap 文档 JSON，空白文档是 `null`。组件 state、`EventCtx::fields()` 与脱水结果读到的都是对象。旧的 HTML 取值不再读取：编辑器锁定编辑并提示，提交时服务端拒绝。状态行下的「清空内容」按钮把取值清成 `null` 并解除锁定，字段 `disabled` 或 `readonly` 时没有这个按钮。
+  - 提交时服务端按 `toolbar` 选的工具校验文档，没选的节点、标记和多余的属性都报字段错误。规则的 key 是 `rich_text`。
+  - `RichText::value` 的参数从 `impl IntoClosure<String>` 改为 `impl IntoClosure<serde_json::Value>`。
+  - `RichTextTool::Heading` 拆成 `Heading2` 与 `Heading3`，不再产生一级标题。
+  - 删除 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html`。脱水不再清洗 HTML。
+  - 界面文案删除 `sdui-richtext-heading` 与全部 `sdui-richtext-*-symbol`，新增 `sdui-richtext-heading2`、`sdui-richtext-heading3` 等 key。自己覆盖文案目录的应用按 `zh-CN.ftl` 对齐。
+  - DOM 不再有 `trix-editor` 与 `data-trix-*`。编辑区是 `.kxed-rich-text-content` 里的 `.ProseMirror`，工具栏按钮带 `data-kxed-richtext-tool`。正文排版拆到 `richtext-body.css`，类名是 `kxed-rich-text-body`。
+  - 脚本从 `kxed-sdui-components.js` 拆到按需加载的 `kxed-richtext.js`，只有渲染了富文本字段的页面加载。vendor 目录删除 Trix 与 DOMPurify。
+  - `Infolist::from_schema` 派生的条目对 `RichText` 字段显示 JSON 文本，要显式声明 `TextEntry::rich_text`。字段的 `copyable()` 复制到的也是文档 JSON。
 - **删除后台列表通用条件构造器（`FilterBuilder`），改为应用按业务声明 `AdvancedSearch`（`kxed-livecell`、`kxed-core`）**。
   - 删除 `FilterBuilder`、`FilterField`、`FilterFieldKind`、`FilterCondition`、`MAX_FILTER_RULES`、`FilterBar::{builder, advanced_modal}`、`Table::{filter_builder, advanced_filter_modal}`、`QueryFilter::{builder, advanced_modal}`、`BarFilter::builder`、`TableQuery::{conditions, filter_match, ...}`、`TableCapabilities` 旧构造器白名单方法、`SeaOrmStore::{with_allow_filter_or, with_max_filter_conditions}`、`ColumnRule::filter_ops`、`ColumnFilterOps` 及 `kxed_core::FilterOp::i18n_key`；从 `livecell::sdui` 移出 `FilterOp`/`FilterMatch` 重导出（`kxed_core::{FilterOp, FilterMatch}` 仍保留给 `procedure::ListInput`）。
   - 旧书签中的 `<表>_fc` 与 `<表>_fm` URL 参数将被静默忽略并在下一次翻页、排序或查询时自动从地址栏清除；不保留兼容开关或别名。详情见 [ADVANCED-FILTER-REWORK.md](docs/design/ADVANCED-FILTER-REWORK.md) 与 [SDUI-TABLES.md](crates/livecell/docs/SDUI-TABLES.md)。
@@ -1488,6 +1510,10 @@
   - 新增公开的 `TableState::source_query`。
 
 #### 表单、校验和上传
+
+- **一次动作带的字段更新超过单条消息上限时自动拆分**。以前改过的非 live 字段合计超过单条请求上限或 128 项，提交会被「提交内容过大」拦下。现在浏览器把字段更新拆成几条消息依次发送，最后一条带动作，任何一条失败动作都不再发出。单个更新自己装不进一条消息时仍然拦下。多语言页签里的多个长文本字段因此可以一次保存。
+
+- **服务端在同一次动作里改写刚送达的字段后，页面跟着变**。组件用 `EventCtx::write_field` 把本条消息送来的字段改回上次渲染的值时，增量结果为空，浏览器会留着用户刚输入的内容。现在这种回执按整页同步，控件显示服务端的值。改写该字段的上层或下层路径同样处理。
 
 - **抽屉里的非 live 字段随底部按钮的动作提交**。`Drawer` 打开后整块移进页面末端的 Portal，原先底部按钮找不到提交范围，键入的值没有发给服务端，回执后输入框还会被清空。现在 `.kxed-drawer` 自带 `data-livecell-validate-scope`，动作批次与客户端必填校验都只看抽屉里的字段，与 `Modal` 一致。
 

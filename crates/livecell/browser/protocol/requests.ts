@@ -64,6 +64,16 @@ export interface KxedUploadOptions {
   signal?: AbortSignal
 }
 
+export type KxedUploadOnlyOptions = Omit<KxedUploadOptions, 'multiple' | 'append'>
+
+// 一次上传成功后服务端回执的文件描述，token 是后续引用该文件的唯一句柄。
+export interface KxedUploadedFile {
+  token: string
+  name: string
+  content_type: string
+  size: number
+}
+
 // 一次动作在服务端应用后的结果：value 是本次目标的返回，returns 是整批的返回序列。
 export interface KxedResult {
   value: unknown
@@ -81,6 +91,9 @@ export interface KxedRequestBrowser {
   update(path: string, value: unknown, options?: KxedMutationOptions): Promise<KxedResult>
   batch(request: KxedMutationRequest, options?: KxedMutationOptions): Promise<KxedResult>
   upload(field: string, files: FileList | readonly File[], options?: KxedUploadOptions): Promise<KxedResult>
+  // 把文件传到上传端点并返回签发结果，不向任何字段写值；field 只用来挑登记的上传目标。
+  // 逐个上传，第一个失败就 reject；已成功的文件没有归还接口，调用方一次只传一个文件。
+  uploadOnly(field: string, files: FileList | readonly File[], options?: KxedUploadOnlyOptions): Promise<KxedUploadedFile[]>
 }
 
 export interface KxedWaiter {
@@ -132,6 +145,8 @@ export interface Command {
   optimistic?: CommandTag[]
   // 重发一条结果未知的命令：沿用原 event_id，服务端已完成的结果按 event_id 回放。
   resendEventId?: string
+  // 同一次动作被上限拆开后的后一条：本条成功才入队，失败则整串作废；等待方在最后一条结算。
+  next?: Command
 }
 
 export interface ActiveCommand extends Command {

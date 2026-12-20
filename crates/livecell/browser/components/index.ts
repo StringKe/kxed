@@ -3,7 +3,7 @@ import { appSwitcher } from './app-switcher'
 import { codeEditor, type CodeEditorOptions } from './code-editor'
 import { disclosure, type DisclosureOptions } from './disclosure'
 import { drawer, type DrawerOptions } from './drawer'
-import { checkboxBulk, markdown, richtext, search, uploadStatus, type CheckboxBulkOptions, type SearchOptions, type UploadStatusOptions } from './fields'
+import { checkboxBulk, markdown, search, uploadStatus, type CheckboxBulkOptions, type SearchOptions, type UploadStatusOptions } from './fields'
 import { formEffect } from './form-effect'
 import { navGroup, scrollShadow, sidebar, spoiler, type SpoilerOptions } from './layout'
 import { menu, submenu, type MenuOptions } from './menu'
@@ -32,7 +32,6 @@ export const registerComponents: KxedComponentRegistrar = (alpine, kxed, stack) 
   alpine.data('kxedSearch', (options?: SearchOptions) => search(options))
   alpine.data('kxedUploadStatus', (options: UploadStatusOptions) => uploadStatus(options))
   alpine.data('kxedMarkdown', () => markdown())
-  alpine.data('kxedRichtext', () => richtext())
   alpine.data('kxedCheckboxBulk', (options: CheckboxBulkOptions) => checkboxBulk(options))
   alpine.data('kxedCodeEditor', (options: CodeEditorOptions) => codeEditor(options))
   alpine.data('kxedFormEffect', () => formEffect(kxed))
