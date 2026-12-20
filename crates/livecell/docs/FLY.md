@@ -849,7 +849,7 @@ panel.register(&runtime)?;
 
 1. 总台用 `FlySwitcherHub::new(accounts, mesh, strict_production)` 创建发布器。`with_allowed_peers` 同时约束拉取和推送，传空清单会拒绝所有子站。子站用 `FlySwitcherSpoke::new(accounts, hub_peer, strict_production)` 指定唯一推送来源。
 2. 两端各自用 `Arc` 持有实例并调用 `register_on_app_state(state)`。返回 `false` 表示未找到 `MeshHandlerRegistrar`，先核对插件注册顺序。
-3. 总台调用 `publish_entries(entries).await`。空 `slug`、空名称和不安全的 `admin_url` 会被丢弃。严格模式要求 `https://`，排除 `localhost`、回环与未指定地址。清单按 `(order, slug)` 升序写入本地账户服务，再经主题 `MESH_TOPIC_SWITCHER_UPDATED`（`"fly.switcher.updated"`）推送。返回值是推送成功的对端数。
+3. 总台调用 `publish_entries(entries).await`。空 `slug`、空名称和不安全的 `admin_url` 会被丢弃。严格模式要求 `https://`，排除 `localhost`、回环与未指定地址。清单按 `(order, slug)` 升序写入本地账户服务，再经主题 `MESH_TOPIC_SWITCHER_UPDATED`（`"fly.switcher.updated"`）调用 `broadcast_all` 并发扇出到各在线子站的全部健康副本（跳过本机与排水实例），返回 `SwitcherPublishReport`（含送达实例数、对端数与失败明细 `SwitcherPublishFailure`）。
 4. 子站用 `pull_once(&mesh).await` 调用 `MESH_METHOD_SWITCHER_APPS`（`"fly.switcher.apps"`），返回本地过滤后的入口数。也可启动 `spawn_sync_task(mesh, stop, reconcile_interval)`，首次失败退避重试，成功后定期核对，最短间隔 5 秒。关闭时取消 `stop` 并等待任务退出。
 
 子站漏收推送时，先核对总台 `snapshot().entries` 是否包含目标地址，再主动拉取。清单正确但入口缺失时，分开检查用户的应用权限、实际可见项数量和目标路径权限。

@@ -34,7 +34,7 @@
 | 发布接口描述，生成调用代码 | `openapi`、`rpc-ts`、`rpc-java`、`rpc-php` | [OpenAPI](../../crates/plugins/docs/OPENAPI.md) 与 [TypeScript](../../crates/plugins/docs/RPC-TS.md)、[Java](../../crates/plugins/docs/RPC-JAVA.md)、[PHP](../../crates/plugins/docs/RPC-PHP.md) 生成入口 |
 | 为工具调用开放方法 | `rpc-jsonrpc`、`rpc-mcp` | [JSON-RPC](../../crates/plugins/docs/RPC-JSONRPC.md) 可用独立端口，出站客户端加 `http-client`。[MCP](../../crates/plugins/docs/RPC-MCP.md#快速接入) 单独配置允许访问的操作 |
 | 主动请求外部服务 | `http-client` | [HTTP 客户端](../../crates/plugins/docs/HTTP-CLIENT.md) 可分别限制重定向、重试、请求速率和目标并发 |
-| 让不同应用彼此调用 | `mesh` | [Mesh](../../crates/plugins/docs/MESH.md) 配置对端、方法权限与流。单应用副本间调度由[框架内部](../../crates/runtime/docs/FABRIC.md)处理 |
+| 让不同应用彼此调用 | `mesh` | [Mesh](../../crates/plugins/docs/MESH.md) 配置独立私网监听、对端发现、方法权限、多副本扇出与双向流。单应用副本间调度由[框架内部](../../crates/runtime/docs/FABRIC.md)处理 |
 
 ## 账户与权限
 

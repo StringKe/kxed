@@ -4,7 +4,7 @@
 
 ## 设置总台和子站
 
-两端都启用 `auth-sync`，注册 `MeshPlugin` 和 `AuthPlugin`。设置不同的 `app.slug`。确保 `mesh.enabled = true`、双方信任对应密钥和应用标识，至少一端已配置拨号地址。先用 `ctx.mesh().peers()` 确认目标在线。
+两端都启用 `auth-sync`，注册 `MeshPlugin` 和 `AuthPlugin`。设置不同的 `app.slug`。确保 `mesh.enabled = true`、双方信任对应密钥和应用标识，接听端配置 `mesh.bind`，至少一端配置拨号地址。先用 `ctx.mesh().instances()` 确认目标在线。
 
 | `auth.toml` 的 `[sync]` 字段 | 默认值 | 行为 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 1. 设置 `mode = "hub"`，在 `AuthPlugin` 上用 `with_sync_allowed_peers` 限定允许调用的子站。显式传空列表会拒绝所有对端。该限制同时作用于注册清单、查询状态、拉取快照和个人访问令牌验签。
 2. 按需调用 `with_app_role_manifest_materialization()`，自动创建 `App` 和 `AppRole` 实体。要接入业务存储逻辑时，用 `with_manifest_materializer` 指定实现。
 3. 通过 `AuthSyncHub::manifest_status` 查询持久化摘要。自建注册流程用 `register_manifest_persisted`，成功后更新本地缓存并调用 `on_manifest_updated` 注册的观察者。`register_manifest` 只写内存。
-4. 变更生效后可用 `build_invalidation` 与 `broadcast_invalidation` 通知在线子站拉取（自动跳过与总台本机 `app.slug` 同名的清单，保留清单存储行）。离线子站靠周期核对恢复。需要恢复总台的清单缓存时用 `load_persisted_manifests`，要重新生成实体时用 `materialize_persisted_manifests`。
+4. 变更生效后可用 `build_invalidation` 与 `broadcast_invalidation` 并发扇出通知全部在线子站的健康副本拉取（经 `broadcast_all` 跳过本机 `app.slug` 与排水实例，返回 `AuthzInvalidationReport`，含总实例数、已送达数、跳过排水数与失败清单 `AuthzInvalidationFailure`）。离线子站靠周期核对恢复。需要恢复总台的清单缓存时用 `load_persisted_manifests`，要重新生成实体时用 `materialize_persisted_manifests`。
 
 ### 子站
 

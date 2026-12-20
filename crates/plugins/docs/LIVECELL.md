@@ -193,7 +193,7 @@ Livecell 命令默认走 HTTP（`livecell.command_transport = "http"`），切�
 1. 用 `with_accessible_apps` 登记 `AppLink` 候选项。运行中用 `set_registered_apps` 替换整组，或 `register_app` 追加一项。渲染时按 `Fly::App.Access` 检查当前用户的可见范围，目标应用仍需独立鉴权。
 2. 要提供独立启动器，用 `FlyAccounts::app_launcher_router` 挂载页面，再用 `with_app_launcher` 设置切换器中的入口地址。`AppLauncherConfig` 的路径默认是根路径，和已有首页冲突时通过 `with_path` 指定其他地址。启用 `strict_production_urls` 后只接受非回环的 HTTPS 目标。
 3. 多应用同步需同时开启 `livecell-fly` 与 `mesh`。用 `FlySwitcherHub` 和 `FlySwitcherSpoke` 分别调用 `register_on_app_state`，检查结果。总台可用 `with_allowed_peers` 限定可拉取和接收推送的子站。
-4. 总台调用 `publish_entries`，子站用 `pull_once` 主动拉取，或 `spawn_sync_task` 周期核对。切换器使用 「fly.switcher.apps」 与 「fly.switcher.updated」，和[授权清单](AUTH-SYNC.md)分开同步。见[入口过滤与权限测试](../src/livecell/fly/tests/switcher_sync.rs)。
+4. 总台调用 `publish_entries` 并发扇出到全部在线子站健康副本并返回 `SwitcherPublishReport`，子站用 `pull_once` 主动拉取，或 `spawn_sync_task` 周期核对。切换器使用 「fly.switcher.apps」 与 「fly.switcher.updated」，和[授权清单](AUTH-SYNC.md)分开同步。见[入口过滤与权限测试](../src/livecell/fly/tests/switcher_sync.rs)。
 
 ## 跨进程 Mesh SPI
 

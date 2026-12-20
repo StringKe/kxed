@@ -1135,7 +1135,7 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 
 `login_url` 指向登录页。若使用授权同步，通过 `AuthPlugin::with_sync_manifest` 提交的 `AppAuthzManifest.admin_url` 可登记应用后台地址。要在侧栏展示入口，还需要向 `FlyAccounts` 提供应用清单。
 
-启用 `mesh` 时，由总台将入口组装成 `SwitcherAppEntry`，用 `FlySwitcherHub::publish_entries` 发布，子站用 `FlySwitcherSpoke` 同步。生产环境填完整 HTTPS 地址。按[切换器与工作台](FLY.md#侧栏多应用切换器)核对清单、应用权限和面板权限。
+启用 `mesh` 时，由总台将入口组装成 `SwitcherAppEntry`，用 `FlySwitcherHub::publish_entries` 并发扇出到各在线子站的全部健康副本（返回 `SwitcherPublishReport`），子站用 `FlySwitcherSpoke` 同步。生产环境填完整 HTTPS 地址。按[切换器与工作台](FLY.md#侧栏多应用切换器)核对清单、应用权限和面板权限。
 
 #### 区分租户成员角色与应用岗位
 
@@ -1153,7 +1153,7 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 
 | 操作或故障 | 预期结果 |
 | --- | --- |
-| 从无状态子站退出 | 子站通过 `kxed.sso.end_session` 将票据交给总台。总台验签后仅撤销对应会话，并通知其他子站。其他设备的会话不受影响 |
+| 从无状态子站退出 | 子站通过 `kxed.sso.end_session` 将票据交给总台。总台验签后仅撤销对应会话，并经 Mesh `broadcast` 向其他子站的全部健康副本推送吊销事件。其他设备的会话不受影响 |
 | 未接 Mesh、总台失联或票据缺少会话 ID | 子站清除本地会话和 SSO Cookie，停在提示页并提供总台链接。总台会话可能仍有效，直接访问登录页可能再次自动登录 |
 | 单点登录后在子站签发密钥 | 只有带会话 ID 的已验证票据支持[一次性展示密钥](FLY.md#一次性展示密钥)。旧票据缺少编号时，先回总台重新登录 |
 | 吊销检查无结论，`on_hub_unavailable = "fail_closed"`（默认） | 需要登录的页面和账户页返回 503 `authentication_unavailable`，保留 SSO Cookie，不跳转登录页 |

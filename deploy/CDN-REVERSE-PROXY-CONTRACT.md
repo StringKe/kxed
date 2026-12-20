@@ -21,7 +21,7 @@ flowchart LR
 | 路径 | 来源模块 | 默认端口与协议 | 代理与安全要求 |
 | --- | --- | --- | --- |
 | `/_livecell`（可通过 `LivecellPlugin::with_endpoint` 修改） | `crates/plugins/src/livecell/builder.rs` | 业务 HTTP 端口；同时承载 `GET`（能力探测 / WS Upgrade）、`QUERY`、`POST`（HTTP 回退） | 必须透传 `Upgrade`、`Connection`、`Host`、`Origin`、`Sec-Fetch-Site`；同端点下的 `/_livecell/upload`、`/upload/direct`、`/direct/complete`、`/locale`、`/assets/<hash>/<path>` 同步走业务端口 |
-| `/_mesh/v1`（常量 `DEFAULT_MESH_PATH`，可通过 `mesh.path` 修改） | `crates/plugins/src/mesh/config.rs` | 业务 HTTP 端口；子协议 `kxed-mesh-v1`；非 WS GET 返回 `426 Upgrade Required` | 服务端对等长连接，无浏览器 `Origin`。与 `SecurityPlugin` 同进程启用时自动纳入 `WebsocketOrigin` 精确路径豁免（拒绝 `..`、`%5f`、尾斜杠、前缀混淆）。若不跨公网组网，应在 nginx 层阻断或限制来源 IP |
+| `/_mesh/v1`（常量 `DEFAULT_MESH_PATH`，可通过 `mesh.path` 修改） | `crates/plugins/src/mesh/config.rs` | 独立私网监听端口 `mesh.bind`（非业务 HTTP 端口）；子协议 `kxed-mesh-v1`，协议版本 `2`；路径错回 `404`，非 WS GET 回 `426` | 服务端私网直连长连接（VPC / WireGuard / Tailscale），不经 CDN、nginx 或 `SecurityPlugin`，不挂载到公网入口；L4 按内核 `peer_addr` 校验 `mesh.allow_ips` 与 `mesh.max_connections`，支持原生 `mesh.tls.enabled` 与应用层 `mesh.e2e_mode` |
 | 应用自定义 WS 路由 | `App::ws_route` / Procedure WS 路由 | 默认与 HTTP 共享 `server.http.bind`；配置 `server.websocket.bind` 时由独立端口承载 | 运行 `<app> routes` 查看应用注册的全部 `ws` 路由与监听端口 |
 
 ## 3. 请求头精确要求
@@ -172,10 +172,7 @@ server {
         return 404;
     }
 
-    # 若不对外开放跨机房 Mesh，可按需在公网入口阻断 /_mesh/v1
-    # location = /_mesh/v1 {
-    #     return 404;
-    # }
+    # Mesh 使用独立私网监听端口 mesh.bind，不挂载在业务 HTTP 端口，不应经公网反代转发
 
     # 可选：供上游 LB 探测就绪状态
     location = /readyz {

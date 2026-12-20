@@ -162,7 +162,7 @@ let remaining = status.remaining();
 | 写请求只有 `Origin` | 同源或在明确列表中 |
 | 写请求没有这两个来源头 | 仅放行不带 `Cookie` 的请求 |
 
-不发送 `Origin` 的服务间长连接可列入 `security.cors.websocket_origin_exempt_paths`，其余路径保留握手检查。同端口的 `MeshPlugin` 自动加入 `mesh.path`（默认 `/_mesh/v1`）。规范路径和保留 ASCII 转义的请求路径都须精确匹配。尾斜杠、子路径、`..` 和 `/%5fmesh/v1` 均不豁免。
+不发送 `Origin` 的服务间长连接可列入 `security.cors.websocket_origin_exempt_paths`，其余路径保留握手检查。规范路径和保留 ASCII 转义的请求路径都须精确匹配。尾斜杠、子路径、`..` 和百分号转义路径均不豁免。`MeshPlugin` 使用独立的 `mesh.bind` 私网端口，不经过业务端口与该守卫。
 
 带 Cookie 的 `POST /_rpc/{name}` 和非安全 REST 方法还会由 Procedure 检查 `AllowedOrigins`。即使为[签名 Webhook](../../../docs/guide/23-signing-webhooks.md)关闭 `security.csrf.enabled`，跨站请求仍可能返回 403 `rpc_cross_site_denied`。
 

@@ -165,4 +165,4 @@ done
 
 ## 跨应用内网互联
 
-Fabric 连接同一应用的多个实例。网关调用计费服务等跨应用场景，使用 [MeshPlugin](../../crates/plugins/docs/MESH.md)。在 `[mesh]` 中配置密钥、`allow_peers` 和 `peers.<slug>.urls`。
+Fabric 连接同一应用的多个实例。网关调用计费服务等跨应用场景，使用 [MeshPlugin](../../crates/plugins/docs/MESH.md)。在 `[mesh]` 中配置独立私网监听 `bind`、共享密钥 `psk`、`allow_peers`、`allow_ips` 和 `peers.<slug>`（多副本直连可使用 `dial_mode = "all"`）。

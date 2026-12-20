@@ -711,25 +711,29 @@ require_manifest_registered = true
 
 ### 应用间通信
 
-[Mesh](../../crates/plugins/docs/MESH.md)在不同应用间建立双向连接。`fabric.*` 管理同一应用的实例，两者的密钥、对端和地址各自配置。下表的环境变量均以 `KXED__MESH__` 开头。
+[Mesh](../../crates/plugins/docs/MESH.md)在不同应用间经独立私网端口建立双向连接。`fabric.*` 管理同一应用的实例，两者的密钥、对端和地址各自配置。下表的环境变量均以 `KXED__MESH__` 开头。
 
 | 配置键 | 默认值 | 用途与限制 |
 | --- | --- | --- |
-| `mesh.enabled` | `false` | 注册 `MeshPlugin` 后显式启用 |
-| `mesh.path` | `"/_mesh/v1"` | WebSocket 接入路径。与 `SecurityPlugin` 同用时精确豁免该路径的浏览器 Origin 校验 |
-| `mesh.psk`、`mesh.previous_psks` | 未设置、`[]` | 启用时提供至少 32 字节的共享密钥。旧密钥只用于接收旧签名 |
-| `mesh.allow_peers`、`mesh.allow_ips` | `[]` | 分别限制对端的 `app.slug` 与来源 IP 或网段。空列表不额外限制对应项，仍需通过握手校验 |
-| `mesh.require_tls`、`mesh.tls_ca_pem` | `false`、未设置 | 要求安全传输，按需为出站连接添加 PEM 根证书 |
-| `mesh.e2e_encryption` | `false` | 启用消息端到端加密 |
-| `mesh.dial_timeout`、`mesh.handshake_timeout` | 各 `5s` | 建立连接和握手的时间上限 |
-| `mesh.heartbeat_interval`、`mesh.reconnect_backoff` | `10s`、`500ms` | 心跳周期和重连等待 |
-| `mesh.default_call_timeout` | `10s` | 默认调用期限。批量同步超时还要检查分块和业务处理时间 |
+| `mesh.enabled` | `false` | 注册 `MeshPlugin` 后显式启用；启用时 `mesh.bind` 与 `mesh.peers` 不能同时为空 |
+| `mesh.bind` | 未设置 | 独立私网 TCP 监听地址（`SocketAddr`），与业务 HTTP 和管理端口隔离；支持 `:0` 随机端口 |
+| `mesh.listen_in_worker` | `false` | `worker` 角色默认跳过 `mesh.bind` 仅保留出站拨号；设为 `true` 时在 `worker` 角色也绑定监听 |
+| `mesh.path` | `"/_mesh/v1"` | 独立监听器上的 WebSocket 精确升级路径；非匹配路径返回 `404`，非 WS GET 返回 `426` |
+| `mesh.psk`、`mesh.previous_psks` | 未设置、`[]` | 启用时提供至少 32 字节的共享密钥。旧密钥只用于握手验签，支持零停机轮转 |
+| `mesh.allow_peers`、`mesh.allow_ips` | `[]` | 分别限制对端 `app.slug` 与来源 IP/CIDR；`allow_ips` 在 TCP 层按内核 `peer_addr` 判定，绝不采信转发头 |
+| `mesh.require_tls`、`mesh.tls_ca_pem` | `false`、未设置 | 强制 TLS（出站禁 `ws://`，配 `mesh.bind` 时须启用 `mesh.tls.enabled`）；按需为出站添加自定义 PEM 根证书 |
+| `mesh.tls.enabled`、`mesh.tls.cert_path`、`mesh.tls.key_path` | `false`、未设置 | 独立监听器原生服务端 TLS 开关与 PEM 证书链/私钥路径；启用时两路径必填并在预检校对配对 |
+| `mesh.e2e_mode` | `"preferred"` | 应用层 ChaCha20-Poly1305 端到端加密协商策略：`off`、`preferred` 或 `required` |
+| `mesh.dial_timeout`、`mesh.handshake_timeout` | `"5s"` | 出站建链超时与入站可选 TLS/WS/Hello 握手总超时 |
+| `mesh.heartbeat_interval`、`mesh.reconnect_backoff` | `"10s"`、`"500ms"` | 心跳周期与断线重连初始退避（Equal Jitter 指数退避上限 `30s`） |
+| `mesh.default_call_timeout`、`mesh.dns_refresh_interval` | `"10s"`、`"30s"` | 默认调用/扇出期限，以及 `dial_mode = "all"` 下的周期 DNS 对账间隔 |
 | `mesh.max_frame_bytes` | `65536` | 单帧允许 `1024..=65536` 字节。较大的权限清单应按协议分块 |
-| `mesh.max_in_flight`、`mesh.max_connections` | 各 `256` | 单连接在途请求上限、并发入站连接上限 |
+| `mesh.max_in_flight`、`mesh.max_connections` | `256` | 单连接在途请求上限、TCP 层并发入站连接上限 |
 | `mesh.stream_initial_credits` | `32` | 新流初始可发送的帧数，必须大于零 |
-| `mesh.compression_threshold_bytes` | `1024` | 达到阈值且压缩后更小时才压缩，`0` 关闭压缩 |
-| `mesh.instance_id` | 未设置 | 本实例通告的标识，未指定时自动生成 |
-| `mesh.peers.<slug>.urls`、`mesh.peers.<slug>.connections` | `[]`、`1` | 轮询连接的 WebSocket 地址和并发连接数，连接数为 `1..=16` |
+| `mesh.compression_threshold_bytes` | `1024` | 达到阈值且压缩后更小时启用 Deflate 压缩（先压缩后加密），`0` 关闭 |
+| `mesh.instance_id` | 未设置 | 本实例通告的标识（`1..=128` 字节可见非空白 ASCII），省略时自动生成 UUIDv4 |
+| `mesh.peers.<slug>.urls`、`mesh.peers.<slug>.connections` | `[]`、`1` | 目标 `ws://`/`wss://` 地址列表与每端点并发连接数（`1..=16`） |
+| `mesh.peers.<slug>.dial_mode`、`mesh.peers.<slug>.e2e_mode` | `"failover"`、未设置 | 拨号拓扑（`failover` 故障转移池或 `all` 静态 IP/DNS 全记录直连，上限 64）与按对端覆盖的 E2E 策略 |
 
 ### 存储与集成（`object_store.*`、`http_client.*`、`notify.*`、`settings.*`、`client_meta.*`、`reliable_push.*`、`ledger.*`）
 
@@ -1315,7 +1319,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配；启用 `MeshPlugin` 时自动豁免 `mesh.path`） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.csrf.enabled` | `true` | 基于现代浏览器 `Sec-Fetch-Site` 与 `Origin` 头自动拦截跨站写请求（无需表单隐藏 token，反向代理须保留原始 `Host` 头） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst }`（最多 32 档），集群内必须一致 | [Security](../../crates/plugins/docs/SECURITY.md) |
 | 限流识别键来源 | 客户端 IP | 如需按 API Key 或请求头限流，可在代码调 `SecurityPlugin::with_rate_limit_key` 自定义提取闭包 | [Security](../../crates/plugins/docs/SECURITY.md#来源-key-与限流) |
