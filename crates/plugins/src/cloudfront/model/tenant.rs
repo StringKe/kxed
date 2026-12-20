@@ -155,7 +155,7 @@ impl Tenant {
                 .child("Domains")
                 .map(|domains| {
                     domains
-                        .children("DomainResult")
+                        .children("member")
                         .filter_map(|item| {
                             Some(TenantDomain {
                                 domain: item.text_of("Domain")?,
@@ -181,7 +181,7 @@ fn parse_parameters(node: &Node) -> Vec<(String, String)> {
     node.child("Parameters")
         .map(|params| {
             params
-                .children("Parameter")
+                .children("member")
                 .filter_map(|item| Some((item.text_of("Name")?, item.text_of("Value")?)))
                 .collect()
         })
@@ -191,9 +191,9 @@ fn parse_parameters(node: &Node) -> Vec<(String, String)> {
 pub(super) fn domains_xml(out: &mut String, domains: &[String]) {
     out.push_str("<Domains>");
     for domain in domains {
-        out.push_str("<DomainItem>");
+        out.push_str("<member>");
         element(out, "Domain", domain);
-        out.push_str("</DomainItem>");
+        out.push_str("</member>");
     }
     out.push_str("</Domains>");
 }
@@ -204,10 +204,10 @@ pub(super) fn parameters_xml(out: &mut String, parameters: &[(String, String)]) 
     }
     out.push_str("<Parameters>");
     for (name, value) in parameters {
-        out.push_str("<Parameter>");
+        out.push_str("<member>");
         element(out, "Name", name);
         element(out, "Value", value);
-        out.push_str("</Parameter>");
+        out.push_str("</member>");
     }
     out.push_str("</Parameters>");
 }

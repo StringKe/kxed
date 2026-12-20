@@ -1169,6 +1169,8 @@
 
 ### 修复
 
+- **CloudFront 租户与托管证书 XML 列表改为按 `<member>` 读写（`kxed-plugins`、`kxed`：`cloudfront`）**。`CreateDistributionTenant` / `UpdateDistributionTenant` 的 `Domains`、`Parameters` 请求以及 `DistributionTenant`（含 `ListDistributionTenants` 摘要）的 `Domains`、`Parameters` 和 `GetManagedCertificateDetails` 的 `ValidationTokenDetails` 响应在 AWS REST-XML 模型中均未指定自定义元素名、使用默认 `<member>`；原先按 `<DomainItem>`、`<DomainResult>`、`<Parameter>`、`<ValidationTokenDetail>` 读写会导致 `get_tenant` 读回空域名与空参数，继而 `modify_tenant` 提交空 `Domains` 被 CloudFront 拒绝（400 证书 SAN 不匹配）。现统一改为按 `<member>` 序列化与解析，保留 `Tags.Items`（`<Tag>`）、`DistributionTenantList`（`<DistributionTenantSummary>`）、`DnsConfigurationList`（`<DnsConfiguration>`）与 `Paths.Items`（`<Path>`）的显式元素名。
+
 - **框架表注释补齐在 MySQL / TiDB 上不再删建已有索引，并合并表与列注释为单条元数据 DDL（`kxed-plugins`：`seaorm`）**。
   - 原先 `seaorm::sql::comments::ensure` 为存量表补索引注释时执行 `DROP INDEX` + `ADD INDEX`，且逐列发独立 `ALTER TABLE MODIFY COLUMN`。MySQL 与 TiDB 均不支持原地修改索引注释，在 TiDB 上 `ADD INDEX` 触发全表回填长 DDL，导致部署期 `db session check` 等启动探测超时、期间索引短暂缺失并触发并发 `1091`，且中途失败后重跑会静默跳过已丢失的索引。
   - 现将单张表的表注释与需变更的列注释合并为一条纯元数据 `ALTER TABLE`（全部一致时 0 条 DDL）；已有索引原样保留、绝不删建；若声明索引缺失（含旧版中途打断删丢的场景），则按列存在性检查后幂等 `CREATE [UNIQUE] INDEX ... COMMENT '...'` 补建并容错并发 `1061`。同时补齐授权引擎、Passkey 与审计日志建表/补建索引语句的 MySQL / TiDB 索引注释，新建表一步到位带齐全部中文注释。

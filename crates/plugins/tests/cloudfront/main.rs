@@ -61,8 +61,8 @@ async fn creating_a_tenant_sends_a_signed_xml_request_and_reads_back_the_tenant(
         "{auth}"
     );
     assert!(body.contains("xmlns=\"http://cloudfront.amazonaws.com/doc/2020-05-31/\""));
-    assert!(body
-        .contains("<Domains><DomainItem><Domain>lp.example.com</Domain></DomainItem></Domains>"));
+    assert!(body.contains("<Domains><member><Domain>lp.example.com</Domain></member></Domains>"));
+    assert!(body.contains("<Parameters><member><Name>website_code</Name><Value>w1</Value></member><member><Name>release_code</Name><Value>r1</Value></member></Parameters>"));
     assert!(body.contains("<ManagedCertificateRequest><PrimaryDomainName>lp.example.com</PrimaryDomainName><ValidationTokenHost>cloudfront</ValidationTokenHost></ManagedCertificateRequest>"));
     assert!(body.contains("<OnDomainTakeover>reject</OnDomainTakeover>"));
     assert!(body.contains(
@@ -116,16 +116,34 @@ async fn attaching_an_issued_certificate_sets_customizations_and_later_updates_k
         format!("<Customizations><Certificate><Arn>{arn}</Arn></Certificate></Customizations>");
     let first_put = state.lock().unwrap().requests.last().unwrap().3.clone();
     assert!(first_put.contains(&expected), "{first_put}");
+    assert!(
+        first_put.contains("<Domains><member><Domain>lp.example.com</Domain></member></Domains>"),
+        "update preserves domains in <member>: {first_put}"
+    );
+    assert!(
+        first_put.contains("<Parameters><member><Name>website_code</Name><Value>w1</Value></member><member><Name>release_code</Name><Value>r1</Value></member></Parameters>"),
+        "update preserves parameters in <member>: {first_put}"
+    );
 
     let (switched, _) = client
         .set_tenant_parameters(&tenant.id, &[("release_code", "r2")])
         .await
         .unwrap();
     assert_eq!(switched.certificate_arn.as_deref(), Some(arn.as_str()));
+    assert_eq!(switched.domains.len(), 1);
+    assert_eq!(switched.domains[0].domain, "lp.example.com");
     let second_put = state.lock().unwrap().requests.last().unwrap().3.clone();
     assert!(
         second_put.contains(&expected),
         "certificate is resubmitted: {second_put}"
+    );
+    assert!(
+        second_put.contains("<Domains><member><Domain>lp.example.com</Domain></member></Domains>"),
+        "domains are resubmitted in <member>: {second_put}"
+    );
+    assert!(
+        second_put.contains("<Parameters><member><Name>website_code</Name><Value>w1</Value></member><member><Name>release_code</Name><Value>r2</Value></member></Parameters>"),
+        "updated parameters use <member>: {second_put}"
     );
 }
 
@@ -235,4 +253,30 @@ async fn throttling_is_retried_and_other_errors_keep_the_aws_code() {
     assert_eq!(missing.code(), "cloudfront_not_found");
     assert_eq!(missing.aws_code(), Some("EntityNotFound"));
     let _ = StatusCode::OK;
+}
+
+#[tokio::test]
+async fn list_tenants_and_verify_dns_use_aws_list_element_names() {
+    let (client, _) = start().await;
+    let multi = TenantSpec::new("EDIST", "site-multi", ["a.example.com", "b.example.com"])
+        .with_connection_group("cg-1")
+        .with_parameter("release_code", "r1");
+    let (tenant, _) = client.create_tenant(&multi).await.unwrap();
+    assert_eq!(tenant.domains.len(), 2);
+
+    let listed = client
+        .list_all_tenants(&kxed_plugins::cloudfront::TenantFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].0.domains.len(), 2);
+    assert_eq!(listed[0].0.domains[0].domain, "a.example.com");
+    assert_eq!(listed[0].0.domains[1].domain, "b.example.com");
+
+    let checks = client
+        .verify_dns_configuration(&tenant.id, None)
+        .await
+        .unwrap();
+    assert_eq!(checks.len(), 2);
+    assert!(checks.iter().all(|c| c.is_valid()));
 }

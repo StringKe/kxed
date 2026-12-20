@@ -1,6 +1,8 @@
 mod certificate;
 mod tenant;
 mod tenant_update;
+#[cfg(test)]
+mod tests;
 
 use super::xml::{element, Node};
 

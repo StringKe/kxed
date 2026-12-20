@@ -38,6 +38,8 @@ pub fn router(state: Shared) -> Router {
             "/2020-05-31/distribution-tenant",
             post(create).get(by_domain),
         )
+        .route("/2020-05-31/distribution-tenants", post(list_tenants))
+        .route("/2020-05-31/verify-dns-configuration", post(verify_dns))
         .route(
             "/2020-05-31/distribution-tenant/{id}",
             get(read).put(update).delete(remove),
@@ -92,14 +94,12 @@ fn tenant_xml(tenant: &MockTenant, deployed: bool) -> String {
     let domains: String = tenant
         .domains
         .iter()
-        .map(|d| {
-            format!("<DomainResult><Domain>{d}</Domain><Status>active</Status></DomainResult>")
-        })
+        .map(|d| format!("<member><Domain>{d}</Domain><Status>active</Status></member>"))
         .collect();
     let params: String = tenant
         .parameters
         .iter()
-        .map(|(k, v)| format!("<Parameter><Name>{k}</Name><Value>{v}</Value></Parameter>"))
+        .map(|(k, v)| format!("<member><Name>{k}</Name><Value>{v}</Value></member>"))
         .collect();
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DistributionTenant><Arn>arn:aws:cloudfront::1:distribution-tenant/{id}</Arn><ConnectionGroupId>cg-1</ConnectionGroupId>{customizations}<DistributionId>EDIST</DistributionId><Domains>{domains}</Domains><Enabled>{enabled}</Enabled><Id>{id}</Id><Name>{name}</Name><Parameters>{params}</Parameters><Status>{status}</Status></DistributionTenant>",
@@ -136,9 +136,19 @@ pub fn between<'a>(text: &'a str, open: &str, close: &str) -> Vec<&'a str> {
     out
 }
 
-fn params_of(body: &str) -> Vec<(String, String)> {
-    between(body, "<Parameter>", "</Parameter>")
+fn domains_of(body: &str) -> Vec<String> {
+    between(body, "<Domains>", "</Domains>")
         .into_iter()
+        .flat_map(|section| between(section, "<member>", "</member>"))
+        .filter_map(|m| between(m, "<Domain>", "</Domain>").first().copied())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn params_of(body: &str) -> Vec<(String, String)> {
+    between(body, "<Parameters>", "</Parameters>")
+        .into_iter()
+        .flat_map(|section| between(section, "<member>", "</member>"))
         .map(|p| {
             (
                 between(p, "<Name>", "</Name>")[0].to_owned(),
@@ -157,10 +167,7 @@ async fn create(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
     let tenant = MockTenant {
         id: format!("dt-{name}"),
         name,
-        domains: between(&body, "<Domain>", "</Domain>")
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+        domains: domains_of(&body),
         parameters: params_of(&body),
         enabled: body.contains("<Enabled>true</Enabled>"),
         version: 1,
@@ -245,10 +252,7 @@ async fn update(
         );
     }
     tenant.parameters = params_of(&body);
-    tenant.domains = between(&body, "<Domain>", "</Domain>")
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    tenant.domains = domains_of(&body);
     tenant.enabled = body.contains("<Enabled>true</Enabled>");
     tenant.certificate_arn = between(&body, "<Certificate><Arn>", "</Arn>")
         .first()
@@ -354,7 +358,49 @@ async fn certificate(
     ) {
         return r;
     }
-    "<ManagedCertificateDetails><CertificateArn>arn:aws:acm:us-east-1:1:certificate/c</CertificateArn><CertificateStatus>pending-validation</CertificateStatus><ValidationTokenDetails><ValidationTokenDetail><Domain>lp.example.com</Domain><RedirectFrom>lp.example.com/.well-known/pki-validation/a.txt</RedirectFrom><RedirectTo>validation.us-east-1.acm-validations.aws/1/a.txt</RedirectTo></ValidationTokenDetail></ValidationTokenDetails><ValidationTokenHost>cloudfront</ValidationTokenHost></ManagedCertificateDetails>".into_response()
+    "<ManagedCertificateDetails><CertificateArn>arn:aws:acm:us-east-1:1:certificate/c</CertificateArn><CertificateStatus>pending-validation</CertificateStatus><ValidationTokenDetails><member><Domain>lp.example.com</Domain><RedirectFrom>lp.example.com/.well-known/pki-validation/a.txt</RedirectFrom><RedirectTo>validation.us-east-1.acm-validations.aws/1/a.txt</RedirectTo></member></ValidationTokenDetails><ValidationTokenHost>cloudfront</ValidationTokenHost></ManagedCertificateDetails>".into_response()
+}
+
+async fn list_tenants(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    let body = String::from_utf8_lossy(&body).into_owned();
+    if let Some(r) = record(&state, "POST", "/distribution-tenants", &headers, &body) {
+        return r;
+    }
+    let guard = state.lock().unwrap();
+    let items: String = guard
+        .tenants
+        .values()
+        .map(|t| {
+            let domains: String = t
+                .domains
+                .iter()
+                .map(|d| format!("<member><Domain>{d}</Domain><Status>active</Status></member>"))
+                .collect();
+            format!(
+                "<DistributionTenantSummary><Id>{}</Id><DistributionId>EDIST</DistributionId><Name>{}</Name><Domains>{domains}</Domains><ETag>E{}</ETag><Enabled>{}</Enabled><Status>Deployed</Status></DistributionTenantSummary>",
+                t.id, t.name, t.version, t.enabled
+            )
+        })
+        .collect();
+    format!("<ListDistributionTenantsResult><DistributionTenantList>{items}</DistributionTenantList></ListDistributionTenantsResult>").into_response()
+}
+
+async fn verify_dns(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    let body = String::from_utf8_lossy(&body).into_owned();
+    if let Some(r) = record(&state, "POST", "/verify-dns-configuration", &headers, &body) {
+        return r;
+    }
+    let id = between(&body, "<Identifier>", "</Identifier>")[0];
+    let guard = state.lock().unwrap();
+    let Some(tenant) = guard.tenants.get(id) else {
+        return error(StatusCode::NOT_FOUND, "EntityNotFound", "no tenant");
+    };
+    let items: String = tenant
+        .domains
+        .iter()
+        .map(|d| format!("<DnsConfiguration><Domain>{d}</Domain><Status>valid-configuration</Status></DnsConfiguration>"))
+        .collect();
+    format!("<VerifyDnsConfigurationResult><DnsConfigurationList>{items}</DnsConfigurationList></VerifyDnsConfigurationResult>").into_response()
 }
 
 async fn connection_group(

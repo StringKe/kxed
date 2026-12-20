@@ -59,7 +59,7 @@ impl ManagedCertificateDetails {
                 .child("ValidationTokenDetails")
                 .map(|details| {
                     details
-                        .children("ValidationTokenDetail")
+                        .children("member")
                         .filter_map(|item| {
                             Some(ValidationToken {
                                 domain: item.text_of("Domain")?,
