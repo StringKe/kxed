@@ -187,11 +187,11 @@ pub use sync::map_mesh_pat_error;
 pub use sync::{
     parse_bearer_header, AppAuthzManifest, AppRoleManifestMaterializer, AppRoleMaterializeConfig,
     AuthSessionsPatVerifier, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke,
-    AuthzDeltaSnapshot, AuthzInvalidationEvent, HubPatVerifier, ManifestMaterializer,
-    ManifestStatusRequest, ManifestStatusResponse, PullDeltaRequest, RegisterManifestAck,
-    RegisterManifestOpen, RoleTemplateManifest, SpokeManifestStatus, SubjectActiveCheck,
-    VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE, MAX_MANIFEST_BYTES,
-    MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
+    AuthzDeltaSnapshot, AuthzInvalidationEvent, AuthzInvalidationFailure, AuthzInvalidationReport,
+    HubPatVerifier, ManifestMaterializer, ManifestStatusRequest, ManifestStatusResponse,
+    PullDeltaRequest, RegisterManifestAck, RegisterManifestOpen, RoleTemplateManifest,
+    SpokeManifestStatus, SubjectActiveCheck, VerifyPatRequest, VerifyPatResponse,
+    MANIFEST_ENTITY_TYPE, MAX_MANIFEST_BYTES, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
 };
 
 #[cfg(test)]

@@ -83,7 +83,7 @@ pub use stateless_spoke::FlyStatelessSpokePlugin;
 pub use switcher_sync::{
     apply_switcher_entries, filter_switcher_entries, is_loopback_url, is_public_https_url,
     is_safe_switcher_url, is_strict_production_app, SwitcherAppEntry, SwitcherAppsRequest,
-    SwitcherAppsSnapshot,
+    SwitcherAppsSnapshot, SwitcherPublishFailure, SwitcherPublishReport,
 };
 #[cfg(feature = "mesh")]
 pub use switcher_sync::{

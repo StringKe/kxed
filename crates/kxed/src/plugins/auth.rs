@@ -65,14 +65,15 @@ pub use kxed_plugins::auth::{
 pub use kxed_plugins::auth::{
     authn, engine, parse_bearer_header, sync, AppAuthzManifest, AppRoleManifestMaterializer,
     AppRoleMaterializeConfig, AuthSessionsPatVerifier, AuthSyncConfig, AuthSyncHub, AuthSyncMode,
-    AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot, AuthzInvalidationEvent, CedarAuthorizer,
-    DeactivatePrincipalReport, EntityStatus, EntityStore, HubPatVerifier, ManifestMaterializer,
-    ManifestStatusRequest, ManifestStatusResponse, MemoryAuthzAuditSink, MemoryEntityStore,
-    PullDeltaRequest, RegisterManifestAck, RegisterManifestOpen, RoleTemplateManifest,
-    SpokeManifestStatus, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
-    StoredPolicyTemplate, StoredTemplateLink, SubjectActiveCheck, TokenAbilityMap,
-    TracingAuthzAuditSink, VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE,
-    MAX_MANIFEST_BYTES, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
+    AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot, AuthzInvalidationEvent,
+    AuthzInvalidationFailure, AuthzInvalidationReport, CedarAuthorizer, DeactivatePrincipalReport,
+    EntityStatus, EntityStore, HubPatVerifier, ManifestMaterializer, ManifestStatusRequest,
+    ManifestStatusResponse, MemoryAuthzAuditSink, MemoryEntityStore, PullDeltaRequest,
+    RegisterManifestAck, RegisterManifestOpen, RoleTemplateManifest, SpokeManifestStatus,
+    StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy, StoredPolicyTemplate,
+    StoredTemplateLink, SubjectActiveCheck, TokenAbilityMap, TracingAuthzAuditSink,
+    VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE, MAX_MANIFEST_BYTES,
+    MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
 };
 #[cfg(feature = "auth-oauth")]
 pub use kxed_plugins::auth::{

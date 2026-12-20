@@ -24,8 +24,9 @@ pub use kxed_plugins::livecell::{
     FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig, OverrideHookMode, PasswordHasher,
     PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp, SsoRevocationCheck,
     SsoRevocationMode, SsoStrictOriginCheck, SsoUnavailablePolicy, StatelessSsoClaims,
-    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, Tenancy, TotpEngine, TotpSealer,
-    FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
+    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure,
+    SwitcherPublishReport, Tenancy, TotpEngine, TotpSealer, FLY_APP_ACCESS_ACTION,
+    FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 pub use kxed_plugins::livecell::{
     check_asset_directory, content_hash, current_procedures, current_upload_ctx, hooks,

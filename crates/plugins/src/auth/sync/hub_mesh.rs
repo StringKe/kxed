@@ -1,14 +1,17 @@
 use super::wire::{SingleFrameManifest, SingleFrameManifestAck};
 use super::{
-    AppAuthzManifest, AuthSyncHub, AuthzInvalidationEvent, ManifestStatusRequest, PullDeltaRequest,
-    RegisterManifestAck, RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS,
-    MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
-    MESH_TOPIC_INVALIDATE,
+    AppAuthzManifest, AuthSyncHub, AuthzInvalidationEvent, AuthzInvalidationFailure,
+    AuthzInvalidationReport, ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck,
+    RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_PULL_DELTA,
+    MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT, MESH_TOPIC_INVALIDATE,
 };
 use axum::http::StatusCode;
+use futures_util::stream::{self, StreamExt as _};
 use kxed_core::AppErr;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+
+const INVALIDATION_FANOUT_CONCURRENCY: usize = 16;
 
 impl AuthSyncHub {
     /// 在 `MeshHandlerRegistrar` 上自动注册 Hub 侧流式 `register_manifest`、`manifest_status`、`pull_delta` 与 `verify_pat` 处理器。
@@ -237,28 +240,99 @@ impl AuthSyncHub {
         Self::collect_invalidation_targets(&mesh, &self.manifests.read())
     }
 
-    /// 经由 Mesh 向全部在线 Spoke 对端广播 [`AuthzInvalidationEvent`]（自动跳过本机 `local_slug`），返回成功投递的对端数量。
-    pub async fn broadcast_invalidation(&self, event: &AuthzInvalidationEvent) -> usize {
+    /// 经由 Mesh 向全部在线 Spoke 服务的全部健康副本并发扇出 [`AuthzInvalidationEvent`]（自动跳过本机 `local_slug` 与排水实例）。
+    pub async fn broadcast_invalidation(
+        &self,
+        event: &AuthzInvalidationEvent,
+    ) -> AuthzInvalidationReport {
         let mesh = self.mesh.read().clone();
         let Some(mesh) = mesh else {
-            return 0;
+            return AuthzInvalidationReport::default();
         };
         let peer_slugs = Self::collect_invalidation_targets(&mesh, &self.manifests.read());
-        let mut delivered = 0usize;
-        for slug in peer_slugs {
-            match mesh.peer(&slug).notify(MESH_TOPIC_INVALIDATE, event).await {
-                Ok(()) => delivered += 1,
+        if peer_slugs.is_empty() {
+            return AuthzInvalidationReport::default();
+        }
+        let revision = event.revision;
+        let outcomes: Vec<(
+            String,
+            Result<crate::mesh::MeshBroadcastReport, crate::mesh::MeshError>,
+        )> = stream::iter(peer_slugs)
+            .map(|slug| {
+                let mesh = mesh.clone();
+                async move {
+                    let res = mesh
+                        .peer(&slug)
+                        .broadcast_all(MESH_TOPIC_INVALIDATE, event)
+                        .await;
+                    (slug, res)
+                }
+            })
+            .buffer_unordered(INVALIDATION_FANOUT_CONCURRENCY)
+            .collect()
+            .await;
+
+        let mut report = AuthzInvalidationReport::default();
+        for (slug, res) in outcomes {
+            match res {
+                Ok(peer_report) => {
+                    report.total_instances += peer_report.total;
+                    report.delivered_instances += peer_report.delivered;
+                    report.skipped_draining += peer_report.skipped_draining;
+                    if peer_report.delivered > 0 {
+                        report.delivered_peers += 1;
+                    }
+                    for failure in peer_report.failed {
+                        tracing::warn!(
+                            target: "kxed::auth::sync",
+                            peer = %slug,
+                            instance = %failure.instance_id,
+                            revision,
+                            error = %failure.error,
+                            "failed to broadcast authz invalidation to peer instance"
+                        );
+                        report.failed.push(AuthzInvalidationFailure {
+                            peer: slug.clone(),
+                            instance_id: Some(failure.instance_id),
+                            error: failure.error.to_string(),
+                        });
+                    }
+                }
+                Err(err @ crate::mesh::MeshError::PeerDraining { .. }) => {
+                    tracing::debug!(
+                        target: "kxed::auth::sync",
+                        peer = %slug,
+                        revision,
+                        error = %err,
+                        "skipped authz invalidation broadcast for draining peer"
+                    );
+                    report.failed.push(AuthzInvalidationFailure {
+                        peer: slug,
+                        instance_id: None,
+                        error: err.to_string(),
+                    });
+                }
                 Err(err) => {
                     tracing::warn!(
                         target: "kxed::auth::sync",
                         peer = %slug,
-                        revision = event.revision,
+                        revision,
                         error = %err,
                         "failed to broadcast authz invalidation to peer"
                     );
+                    report.failed.push(AuthzInvalidationFailure {
+                        peer: slug,
+                        instance_id: None,
+                        error: err.to_string(),
+                    });
                 }
             }
         }
-        delivered
+        report.failed.sort_by(|a, b| {
+            a.peer
+                .cmp(&b.peer)
+                .then_with(|| a.instance_id.cmp(&b.instance_id))
+        });
+        report
     }
 }

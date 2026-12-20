@@ -52,6 +52,37 @@ pub struct SwitcherAppsSnapshot {
     pub entries: Vec<SwitcherAppEntry>,
 }
 
+/// 切换器清单扇出推送的单目标失败记录。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitcherPublishFailure {
+    pub peer: String,
+    #[serde(default)]
+    pub instance_id: Option<String>,
+    pub error: String,
+}
+
+/// [`FlySwitcherHub::publish_entries`] 的多副本并发扇出汇总报告。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitcherPublishReport {
+    pub total_instances: usize,
+    pub delivered_instances: usize,
+    pub skipped_draining: usize,
+    pub delivered_peers: usize,
+    pub failed: Vec<SwitcherPublishFailure>,
+}
+
+impl SwitcherPublishReport {
+    /// 是否全部目标实例均已送达确认且无失败记录。
+    pub fn is_all_delivered(&self) -> bool {
+        self.delivered_instances == self.total_instances && self.failed.is_empty()
+    }
+
+    /// 是否存在推送失败的对端或实例。
+    pub fn has_failures(&self) -> bool {
+        !self.failed.is_empty()
+    }
+}
+
 /// 判定 URL 主机是否为回环或未指定本地地址（`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`、`::`）。
 pub fn is_loopback_url(raw: &str) -> bool {
     let trimmed = raw.trim();

@@ -84,8 +84,9 @@ pub use fly::{
     FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig, OverrideHookMode, PasswordHasher,
     PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp, SsoRevocationCheck,
     SsoRevocationMode, SsoStrictOriginCheck, SsoUnavailablePolicy, StatelessSsoClaims,
-    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, Tenancy, TotpEngine, TotpSealer,
-    FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
+    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure,
+    SwitcherPublishReport, Tenancy, TotpEngine, TotpSealer, FLY_APP_ACCESS_ACTION,
+    FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

@@ -8,9 +8,12 @@ use crate::livecell::fly::sso_stateless::hub_logout::HubSessionEnder;
 use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
 use crate::mesh::client::{MeshClient, MeshRuntime};
 use crate::mesh::plugin::MeshHandlerRegistrar;
+use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{AppCtx, AppErr};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Weak};
+
+const REVOCATION_FANOUT_CONCURRENCY: usize = 16;
 
 #[derive(Clone)]
 pub(crate) struct HubRevocationBroadcaster {
@@ -25,33 +28,56 @@ impl HubRevocationBroadcaster {
 
     pub(crate) fn broadcast(&self, event: SsoRevokedEvent) {
         let client = MeshClient::new(Some(Arc::clone(&self.runtime)), &self.app_ctx);
-        let peers = client.peers();
-        if peers.is_empty() {
+        let local_slug = client.local_slug().map(str::to_owned);
+        let mut target_slugs = BTreeSet::new();
+        for peer in client.peers() {
+            if peer.draining {
+                continue;
+            }
+            if local_slug.as_deref() == Some(peer.slug.as_str()) {
+                continue;
+            }
+            target_slugs.insert(peer.slug);
+        }
+        if target_slugs.is_empty() {
             return;
         }
         tokio::spawn(async move {
-            let mut targets = BTreeSet::new();
-            for peer in peers {
-                if !peer.draining {
-                    targets.insert((peer.slug, peer.instance_id));
-                }
-            }
-            for (slug, instance_id) in targets {
-                if let Err(error) = client
-                    .peer(&slug)
-                    .instance(&instance_id)
-                    .notify(MESH_TOPIC_SSO_REVOKED, &event)
-                    .await
-                {
-                    tracing::debug!(
-                        target: "kxed::livecell::sso",
-                        peer = %slug,
-                        instance = %instance_id,
-                        %error,
-                        "SSO revocation push notification to peer failed (Pull TTL will cover)"
-                    );
-                }
-            }
+            stream::iter(target_slugs)
+                .map(|slug| {
+                    let client = client.clone();
+                    let event = &event;
+                    async move {
+                        match client
+                            .peer(&slug)
+                            .broadcast(MESH_TOPIC_SSO_REVOKED, event)
+                            .await
+                        {
+                            Ok(report) => {
+                                for failure in report.failed {
+                                    tracing::debug!(
+                                        target: "kxed::livecell::sso",
+                                        peer = %slug,
+                                        instance = %failure.instance_id,
+                                        error = %failure.error,
+                                        "SSO revocation push notification to peer instance failed (Pull TTL will cover)"
+                                    );
+                                }
+                            }
+                            Err(error) => {
+                                tracing::debug!(
+                                    target: "kxed::livecell::sso",
+                                    peer = %slug,
+                                    %error,
+                                    "SSO revocation broadcast to peer failed (Pull TTL will cover)"
+                                );
+                            }
+                        }
+                    }
+                })
+                .buffer_unordered(REVOCATION_FANOUT_CONCURRENCY)
+                .collect::<Vec<()>>()
+                .await;
         });
     }
 }

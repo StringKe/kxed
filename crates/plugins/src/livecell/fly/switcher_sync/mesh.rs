@@ -1,10 +1,11 @@
 use super::{
     apply_switcher_entries, filter_switcher_entries, is_public_https_url, SwitcherAppEntry,
-    SwitcherAppsRequest, SwitcherAppsSnapshot,
+    SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure, SwitcherPublishReport,
 };
 use crate::livecell::fly::FlyAccounts;
 use crate::mesh::plugin::MeshHandlerRegistrar;
-use crate::mesh::{MeshClient, MeshError};
+use crate::mesh::{MeshBroadcastReport, MeshClient, MeshError};
+use futures_util::stream::{self, StreamExt as _};
 use parking_lot::RwLock;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ pub const MESH_METHOD_SWITCHER_APPS: &str = "fly.switcher.apps";
 pub const MESH_TOPIC_SWITCHER_UPDATED: &str = "fly.switcher.updated";
 
 const PUSH_TIMEOUT: Duration = Duration::from_secs(3);
+const PUSH_FANOUT_CONCURRENCY: usize = 16;
 const INITIAL_BACKOFF_MS: &[u64] = &[200, 500, 1_000, 2_000, 5_000];
 
 /// Hub 侧 `AppSwitcher` 清单发布器：维护权威清单、响应 Spoke 拉取并向在线 Spoke 扇出推送热更新。
@@ -86,8 +88,8 @@ impl FlySwitcherHub {
         );
     }
 
-    /// 刷新权威切换器清单：按 `strict_production` 过滤后更新本地 `FlyAccounts` 并向在线 Spoke 扇出推送。
-    pub async fn publish_entries(&self, entries: Vec<SwitcherAppEntry>) -> usize {
+    /// 刷新权威切换器清单：按 `strict_production` 过滤后更新本地 `FlyAccounts` 并向在线 Spoke 全部健康副本并发扇出推送。
+    pub async fn publish_entries(&self, entries: Vec<SwitcherAppEntry>) -> SwitcherPublishReport {
         let filtered = filter_switcher_entries(entries, self.strict_production);
         *self.entries.write() = filtered.clone();
         apply_switcher_entries(&self.accounts, filtered.clone(), self.strict_production);
@@ -98,32 +100,97 @@ impl FlySwitcherHub {
             .read()
             .as_ref()
             .map(|list| list.iter().map(|s| s.trim().to_owned()).collect());
-        let mut delivered = 0usize;
+        let local_slug = self.mesh.local_slug();
+        let mut target_slugs = BTreeSet::new();
         for peer in self.mesh.peers() {
+            if peer.draining {
+                continue;
+            }
+            if local_slug == Some(peer.slug.as_str()) {
+                continue;
+            }
             if let Some(ref allowed) = allowed_set {
                 if !allowed.contains(peer.slug.as_str()) {
                     continue;
                 }
             }
-            match self
-                .mesh
-                .peer(&peer.slug)
-                .timeout(PUSH_TIMEOUT)
-                .notify_ack(MESH_TOPIC_SWITCHER_UPDATED, &snapshot)
-                .await
-            {
-                Ok(()) => delivered += 1,
+            target_slugs.insert(peer.slug);
+        }
+        if target_slugs.is_empty() {
+            return SwitcherPublishReport::default();
+        }
+
+        let outcomes: Vec<(String, Result<MeshBroadcastReport, MeshError>)> =
+            stream::iter(target_slugs)
+                .map(|slug| {
+                    let mesh = self.mesh.clone();
+                    let snapshot = &snapshot;
+                    async move {
+                        let res = mesh
+                            .peer(&slug)
+                            .timeout(PUSH_TIMEOUT)
+                            .broadcast_all(MESH_TOPIC_SWITCHER_UPDATED, snapshot)
+                            .await;
+                        (slug, res)
+                    }
+                })
+                .buffer_unordered(PUSH_FANOUT_CONCURRENCY)
+                .collect()
+                .await;
+
+        let mut report = SwitcherPublishReport::default();
+        for (slug, res) in outcomes {
+            match res {
+                Ok(peer_report) => {
+                    report.total_instances += peer_report.total;
+                    report.delivered_instances += peer_report.delivered;
+                    report.skipped_draining += peer_report.skipped_draining;
+                    if peer_report.delivered > 0 {
+                        report.delivered_peers += 1;
+                    }
+                    for failure in peer_report.failed {
+                        tracing::warn!(
+                            target: "kxed::livecell::fly",
+                            peer = %slug,
+                            instance = %failure.instance_id,
+                            error = %failure.error,
+                            "failed to push app switcher snapshot to spoke instance"
+                        );
+                        report.failed.push(SwitcherPublishFailure {
+                            peer: slug.clone(),
+                            instance_id: Some(failure.instance_id),
+                            error: failure.error.to_string(),
+                        });
+                    }
+                }
+                Err(MeshError::PeerDraining { .. }) => {
+                    tracing::debug!(
+                        target: "kxed::livecell::fly",
+                        peer = %slug,
+                        "skipped app switcher snapshot push for draining spoke"
+                    );
+                }
                 Err(err) => {
                     tracing::warn!(
                         target: "kxed::livecell::fly",
-                        peer = %peer.slug,
+                        peer = %slug,
                         error = %err,
                         "failed to push app switcher snapshot to spoke"
                     );
+                    report.failed.push(SwitcherPublishFailure {
+                        peer: slug,
+                        instance_id: None,
+                        error: err.to_string(),
+                    });
                 }
             }
         }
-        delivered
+        report.failed.sort_by(|a, b| {
+            a.peer
+                .cmp(&b.peer)
+                .then_with(|| a.instance_id.cmp(&b.instance_id))
+        });
+        report
     }
 }
 

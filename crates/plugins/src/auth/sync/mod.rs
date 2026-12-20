@@ -256,6 +256,37 @@ pub struct AuthzInvalidationEvent {
     pub policy_changed: bool,
 }
 
+/// 授权失效广播的单目标失败记录（整服务离线/全排水时 `instance_id` 为 `None`，单副本失败时为 `Some(instance_id)`）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthzInvalidationFailure {
+    pub peer: String,
+    #[serde(default)]
+    pub instance_id: Option<String>,
+    pub error: String,
+}
+
+/// [`AuthSyncHub::broadcast_invalidation`] 的多副本并发扇出汇总报告。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthzInvalidationReport {
+    pub total_instances: usize,
+    pub delivered_instances: usize,
+    pub skipped_draining: usize,
+    pub delivered_peers: usize,
+    pub failed: Vec<AuthzInvalidationFailure>,
+}
+
+impl AuthzInvalidationReport {
+    /// 是否全部目标实例均已送达确认且无离线/失败记录。
+    pub fn is_all_delivered(&self) -> bool {
+        self.delivered_instances == self.total_instances && self.failed.is_empty()
+    }
+
+    /// 是否存在离线对端或投递失败的实例。
+    pub fn has_failures(&self) -> bool {
+        !self.failed.is_empty()
+    }
+}
+
 /// Mesh 同步 RPC 方法名与通知主题常量。
 pub const MESH_METHOD_REGISTER_MANIFEST: &str = "auth.sync.register_manifest";
 pub const MESH_METHOD_MANIFEST_STATUS: &str = "auth.sync.manifest_status";
