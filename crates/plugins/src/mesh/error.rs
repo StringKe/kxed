@@ -178,7 +178,7 @@ impl CallFailure for MeshError {
             Self::AuthFailed { .. } => "mesh_auth_failed",
             Self::PeerNotAllowed { .. } => "mesh_peer_forbidden",
             Self::InstanceIdConflict { .. } => "mesh_instance_id_conflict",
-            Self::DuplicateDirection { .. } => "mesh_duplicate_direction",
+            Self::DuplicateDirection { .. } => "mesh_direction_conflict",
             Self::FrameTooLarge { .. } => "mesh_frame_too_large",
             Self::Config { .. } => "mesh_config_rejected",
             Self::Encode { .. } => "mesh_encode_failed",

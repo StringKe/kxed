@@ -245,6 +245,7 @@ fn parse_dial_url(url: &str) -> Result<(bool, String, u16), MeshError> {
 }
 
 /// 拨号连接远端 Mesh WebSocket 端点（支持 `ws://` 与真实 `wss://` TLS）并协商 `kxed-mesh-v1` 子协议。
+#[cfg(test)]
 pub(crate) async fn dial_outbound(
     url: &str,
     dial_timeout: Duration,

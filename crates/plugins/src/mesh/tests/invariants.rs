@@ -33,30 +33,50 @@ fn inv22_allowlist_ipv4_mapped_ipv6_cidr_matches_ipv4_and_mapped_ipv6() {
     );
 }
 
-/// INV-23 反例：`ReplayWindow` 在达到容量上限时直接 FIFO 淘汰未过期条目，
-/// 导致在 125s TTL 窗口内（且仍在 ±60s 时钟偏差窗口内）已接受的 `(app_slug, nonce)` 可被重放。
+/// INV-23 回归护栏：`ReplayWindow` 按 `app_slug` 分桶隔离，
+/// `peer-b` 洪泛 16,384 条 nonce 仅在其自身桶内淘汰，绝不挤出 `peer-a` 未过期的 nonce；
+/// 当全局总容量被其他 peer 未过期条目占满时 fail-closed，同样不驱逐其他 peer 未过期记录。
 #[test]
-fn inv23_poc_replay_window_eviction_allows_unexpired_replay() {
-    let ttl = Duration::from_secs(125);
-    let capacity = 8;
-    let window = ReplayWindow::with_limits(ttl, capacity);
+fn inv23_replay_window_per_peer_buckets_isolate_unexpired_nonces() {
+    let window = ReplayWindow::new();
     let t0 = Instant::now();
     let victim_nonce = [0xAA; 16];
 
     assert!(window.accepts_at("peer-a", victim_nonce, t0));
     assert!(!window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(1)));
 
-    // 另一对端在 1s 内填满共享容量，挤掉未过期的 victim_nonce。
-    for i in 0..capacity {
+    // peer-b 在 1s 内洪泛 16,384 条不同 nonce，仅在其自身 2,048 桶内 FIFO 淘汰。
+    for i in 0..16_384u64 {
         let mut flood = [0u8; 16];
-        flood[..8].copy_from_slice(&(i as u64).to_le_bytes());
-        assert!(window.accepts_at("peer-b", flood, t0 + Duration::from_secs(1)));
+        flood[..8].copy_from_slice(&i.to_le_bytes());
+        assert!(
+            window.accepts_at("peer-b", flood, t0 + Duration::from_secs(1)),
+            "peer-b flood nonce {i} should be accepted in its own bucket"
+        );
     }
 
+    // peer-a 未过期 nonce 在 TTL 内仍必须被拒绝，TTL 过期后才可重新接受。
     assert!(
-        window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(2)),
-        "反例复现：距首次接受仅 2s（远小于 125s TTL），重放被再次接受"
+        !window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(2)),
+        "peer-b 洪泛不得挤掉 peer-a 未过期 nonce"
     );
+    assert!(!window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(120)));
+    assert!(window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(126)));
+
+    // 全局总容量占满时，新 peer fail-closed，绝不驱逐已有 peer 未过期 nonce。
+    let bounded = ReplayWindow::with_bucket_limits(Duration::from_secs(125), 4, 8);
+    for i in 0..4u8 {
+        assert!(bounded.accepts_at("peer-a", [i; 16], t0));
+        assert!(bounded.accepts_at("peer-b", [0x80 + i; 16], t0));
+    }
+    assert!(
+        !bounded.accepts_at("peer-c", [0xFF; 16], t0 + Duration::from_secs(1)),
+        "全局容量被未过期条目占满时，新 peer 必须 fail-closed"
+    );
+    assert!(!bounded.accepts_at("peer-a", [0; 16], t0 + Duration::from_secs(1)));
+    assert!(!bounded.accepts_at("peer-b", [0x80; 16], t0 + Duration::from_secs(1)));
+    // 过期后可自动回收并接受新 peer。
+    assert!(bounded.accepts_at("peer-c", [0xFF; 16], t0 + Duration::from_secs(126)));
 }
 
 /// INV-24 验证：E2E AEAD 解密失败（篡改帧或明文降级帧）不推进接收端 nonce counter，后续合法帧仍可正常解密。

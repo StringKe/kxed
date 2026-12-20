@@ -281,3 +281,31 @@ async fn the_config_check_rejects_the_log_filter_that_run_rejects() {
     let message = app().run().await.expect_err("run fails").to_string();
     assert_eq!(message, rejected);
 }
+
+/// 独立私网监听模式下，启用 `MeshPlugin`（配置 `mesh.bind`）不依赖主 HTTP 代理策略，预检不发出 `trusted_proxy` 提示。
+#[cfg(feature = "mesh")]
+#[test]
+fn the_config_check_emits_no_trusted_proxy_hint_for_standalone_mesh_bind() {
+    use crate::plugins::mesh::MeshPlugin;
+    let overrides = [
+        ("mesh.enabled", serde_json::json!(true)),
+        ("mesh.bind", serde_json::json!("127.0.0.1:0")),
+        (
+            "mesh.psk",
+            serde_json::json!("0123456789abcdef0123456789abcdef"),
+        ),
+    ];
+    let report = App::new()
+        .config(runtime_with(&overrides))
+        .plugin(MeshPlugin::new())
+        .check_config();
+    assert!(report.is_ok(), "{report}");
+    assert!(
+        !report
+            .hints
+            .iter()
+            .any(|hint| hint.contains("trusted_proxy")),
+        "standalone mesh.bind must not emit legacy trusted_proxy hint: {:?}",
+        report.hints
+    );
+}

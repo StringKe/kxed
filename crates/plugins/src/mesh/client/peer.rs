@@ -216,7 +216,7 @@ impl MeshPeerClient {
 
         if !failed.is_empty() {
             metrics::counter!(
-                "kxed_mesh_broadcast_failures_total",
+                "kxed_mesh_broadcast_failure_total",
                 "peer" => self.peer_slug.clone(),
                 "topic" => topic.to_owned(),
             )

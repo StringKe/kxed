@@ -101,6 +101,7 @@ impl MeshRegistry {
         self.local_draining.load(Ordering::Acquire)
     }
 
+    #[cfg(test)]
     pub(crate) fn inbound_connections(&self) -> usize {
         self.inbound_connections.load(Ordering::Acquire)
     }
@@ -207,7 +208,7 @@ impl MeshRegistry {
                     }
                     evicted.push(old);
                     metrics::counter!(
-                        "kxed_mesh_sessions_evicted_total",
+                        "kxed_mesh_sessions_evict_total",
                         "reason" => "duplicate_direction"
                     )
                     .increment(1);
@@ -244,7 +245,7 @@ impl MeshRegistry {
                     }
                     evicted.push(old);
                     metrics::counter!(
-                        "kxed_mesh_sessions_evicted_total",
+                        "kxed_mesh_sessions_evict_total",
                         "reason" => "slot_reconnect"
                     )
                     .increment(1);
@@ -285,7 +286,7 @@ impl MeshRegistry {
                 }
                 evicted.push(old);
                 metrics::counter!(
-                    "kxed_mesh_sessions_evicted_total",
+                    "kxed_mesh_sessions_evict_total",
                     "reason" => "ghost_incarnation"
                 )
                 .increment(1);

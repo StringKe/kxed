@@ -109,6 +109,7 @@ fn proptest_mesh_config_path_validation() {
         }
         let mut cfg = MeshConfig {
             enabled: true,
+            bind: Some("127.0.0.1:0".to_owned()),
             psk: Some(SecretString::from(PSK.to_owned())),
             path: valid_path.clone(),
             ..MeshConfig::default()

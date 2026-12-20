@@ -77,6 +77,7 @@ impl ReplayWindow {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn with_limits(ttl: Duration, capacity: usize) -> Self {
         let cap = capacity.max(1);
         Self::with_bucket_limits(ttl, cap, cap)

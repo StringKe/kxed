@@ -61,6 +61,7 @@ pub enum MeshE2eMode {
 
 /// 独立私网 Mesh 监听器（`mesh.bind`）的原生服务端 TLS 配置。
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MeshTlsConfig {
     #[serde(default)]
     pub enabled: bool,

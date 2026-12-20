@@ -1,5 +1,5 @@
 use super::*;
-use crate::mesh::config::MeshConfig;
+use crate::mesh::config::{MeshConfig, MeshE2eMode};
 use crate::mesh::handlers::MeshHandlers;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::types::MeshDirection;
@@ -11,22 +11,28 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
-#[tokio::test]
-async fn inbound_call_and_notify_restore_request_scope_and_caller_ctx() {
-    let (frame_tx, mut frame_rx) = mpsc::channel(16);
+fn make_test_session(
+    frame_tx: mpsc::Sender<MeshFrame>,
+    peer_drain_notify: Option<Arc<Notify>>,
+) -> PeerSession {
     let shared = Arc::new(SessionShared {
         session_id: 1,
         peer_slug: "orders".to_owned(),
         instance_id: "inst-1".to_owned(),
+        boot_id: [1u8; 16],
+        dial_slot: None,
+        conn_epoch: 0,
         direction: MeshDirection::Inbound,
         max_frame_bytes: 64 * 1024,
         max_in_flight: 16,
         stream_initial_credits: 16,
         next_stream_id: AtomicU64::new(1),
         peer_draining: AtomicBool::new(false),
+        peer_drain_notify,
         in_flight: AtomicUsize::new(0),
         ewma_rtt_us: AtomicU64::new(0),
         pending_ping: Mutex::new(None),
+        probe_waiters: Mutex::new(HashMap::new()),
         frame_tx,
         pending_calls: Mutex::new(HashMap::new()),
         pending_acks: Mutex::new(HashMap::new()),
@@ -36,7 +42,31 @@ async fn inbound_call_and_notify_restore_request_scope_and_caller_ctx() {
         global_in_flight: Arc::new(AtomicUsize::new(0)),
         drain_notify: Arc::new(Notify::new()),
     });
-    let session = PeerSession { shared };
+    PeerSession { shared }
+}
+
+fn make_test_ctx(handlers: Arc<MeshHandlers>) -> SessionContext {
+    SessionContext {
+        local_slug: "billing".to_owned(),
+        local_instance_id: "billing-1".to_owned(),
+        local_boot_id: [2u8; 16],
+        dial_slot: None,
+        conn_epoch: 0,
+        expected_peer_slug: None,
+        effective_e2e_mode: MeshE2eMode::Preferred,
+        peer_drain_notify: None,
+        config: Arc::new(MeshConfig::default()),
+        handlers,
+        registry: Arc::new(MeshRegistry::default()),
+        app_ctx: AppCtx::new(AppState::default()),
+        stop: CancellationToken::new(),
+    }
+}
+
+#[tokio::test]
+async fn inbound_call_and_notify_restore_request_scope_and_caller_ctx() {
+    let (frame_tx, mut frame_rx) = mpsc::channel(16);
+    let session = make_test_session(frame_tx, None);
 
     let handlers = Arc::new(MeshHandlers::default());
     let observed = Arc::new(Mutex::new(Vec::<(Option<String>, Option<String>)>::new()));
@@ -67,16 +97,7 @@ async fn inbound_call_and_notify_restore_request_scope_and_caller_ctx() {
         }
     });
 
-    let ctx = SessionContext {
-        local_slug: "billing".to_owned(),
-        local_instance_id: "billing-1".to_owned(),
-        expected_peer_slug: None,
-        config: Arc::new(MeshConfig::default()),
-        handlers,
-        registry: Arc::new(MeshRegistry::default()),
-        app_ctx: AppCtx::new(AppState::default()),
-        stop: CancellationToken::new(),
-    };
+    let ctx = make_test_ctx(handlers);
     let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     let payload = crate::mesh::protocol::encode_payload(&()).unwrap();
     dispatch_frame(
@@ -148,4 +169,52 @@ fn build_inbound_ctx_restores_tenant_request_id_and_deadline() {
         Some("req-99")
     );
     assert!(ctx.deadline().is_some());
+}
+
+#[tokio::test]
+async fn inbound_pong_routes_probe_vs_heartbeat_and_drain_notifies_waiter() {
+    let (frame_tx, mut frame_rx) = mpsc::channel(16);
+    let drain_notify = Arc::new(Notify::new());
+    let session = make_test_session(frame_tx, Some(Arc::clone(&drain_notify)));
+    let ctx = make_test_ctx(Arc::new(MeshHandlers::default()));
+
+    // 1. 探活 Ping 带 PROBE_PING_BIT，对应 Pong 唤醒 probe_alive 且不修改 ewma_rtt_us。
+    let probe_session = session.clone();
+    let probe_task =
+        tokio::spawn(async move { probe_session.probe_alive(Duration::from_secs(2)).await });
+    let ping = frame_rx.recv().await.expect("probe ping frame");
+    let probe_seq = match ping {
+        MeshFrame::Ping { seq } => {
+            assert_ne!(
+                seq & PROBE_PING_BIT,
+                0,
+                "probe ping must set PROBE_PING_BIT"
+            );
+            seq
+        }
+        other => panic!("expected Ping, got {other:?}"),
+    };
+    dispatch_frame(&session, &ctx, MeshFrame::Pong { seq: probe_seq });
+    assert!(probe_task.await.unwrap(), "probe_alive must resolve true");
+    assert_eq!(
+        session.ewma_rtt_us(),
+        0,
+        "probe pong must not pollute heartbeat ewma_rtt_us"
+    );
+
+    // 2. 常规心跳 Pong 更新 ewma_rtt_us。
+    *session.shared.pending_ping.lock() = Some((42, Instant::now()));
+    dispatch_frame(&session, &ctx, MeshFrame::Pong { seq: 42 });
+    assert!(session.ewma_rtt_us() > 0);
+
+    // 3. 收到 Drain 标记 peer_draining 并触发 peer_drain_notify。
+    let notified = drain_notify.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+    assert!(!session.is_draining());
+    dispatch_frame(&session, &ctx, MeshFrame::Drain);
+    assert!(session.is_draining());
+    tokio::time::timeout(Duration::from_millis(200), notified)
+        .await
+        .expect("Drain must wake peer_drain_notify");
 }

@@ -275,46 +275,117 @@ fn tls_client_config_builds_default_and_rejects_bad_pem() {
     ));
 }
 
+fn make_test_session(
+    registry: &MeshRegistry,
+    id: u64,
+    slug: &str,
+    inst: &str,
+    in_flight: usize,
+    rtt_us: u64,
+    draining: bool,
+) -> PeerSession {
+    let (tx, _rx) = mpsc::channel(4);
+    PeerSession {
+        shared: Arc::new(SessionShared {
+            session_id: id,
+            peer_slug: slug.to_owned(),
+            instance_id: inst.to_owned(),
+            boot_id: [id as u8; 16],
+            dial_slot: Some(id as u32),
+            conn_epoch: 1,
+            direction: MeshDirection::Outbound,
+            max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
+            max_in_flight: 64,
+            stream_initial_credits: 8,
+            next_stream_id: AtomicU64::new(1),
+            peer_draining: AtomicBool::new(draining),
+            peer_drain_notify: None,
+            in_flight: AtomicUsize::new(in_flight),
+            ewma_rtt_us: AtomicU64::new(rtt_us),
+            pending_ping: Mutex::new(None),
+            probe_waiters: Mutex::new(HashMap::new()),
+            frame_tx: tx,
+            pending_calls: Mutex::new(HashMap::new()),
+            pending_acks: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
+            inbound_tasks: Mutex::new(HashMap::new()),
+            closed: CancellationToken::new(),
+            global_in_flight: registry.global_in_flight(),
+            drain_notify: registry.drain_notify(),
+        }),
+    }
+}
+
+#[test]
+fn ip_allowlist_supports_ipv4_ipv6_and_ipv4_mapped_ipv6() {
+    let list = IpAllowlist::parse(&[
+        "10.61.0.0/16".to_owned(),
+        "fd00::/8".to_owned(),
+        "2001:db8::1/128".to_owned(),
+    ])
+    .expect("parse mixed allowlist");
+
+    assert!(list.allows("10.61.5.21".parse::<IpAddr>().unwrap()));
+    assert!(list.allows("::ffff:10.61.5.21".parse::<IpAddr>().unwrap()));
+    assert!(!list.allows("10.62.5.21".parse::<IpAddr>().unwrap()));
+    assert!(!list.allows("::ffff:10.62.5.21".parse::<IpAddr>().unwrap()));
+
+    assert!(list.allows("fd00::abcd".parse::<IpAddr>().unwrap()));
+    assert!(list.allows("2001:db8::1".parse::<IpAddr>().unwrap()));
+    assert!(!list.allows("2001:db8::2".parse::<IpAddr>().unwrap()));
+
+    let mapped_single =
+        IpAllowlist::parse(&["::ffff:10.61.5.21".to_owned()]).expect("parse mapped ipv6");
+    assert!(mapped_single.allows("10.61.5.21".parse::<IpAddr>().unwrap()));
+    assert!(mapped_single.allows("::ffff:10.61.5.21".parse::<IpAddr>().unwrap()));
+    assert!(!mapped_single.allows("10.61.5.22".parse::<IpAddr>().unwrap()));
+
+    let empty = IpAllowlist::parse(&[]).expect("empty allowlist");
+    assert!(empty.is_empty());
+    assert!(empty.allows("::ffff:10.61.5.21".parse::<IpAddr>().unwrap()));
+    assert!(empty.allows("2001:db8::99".parse::<IpAddr>().unwrap()));
+
+    assert!(IpAllowlist::parse(&["   ".to_owned()]).is_err());
+    assert!(IpAllowlist::parse(&["10.61.5.21/33".to_owned()]).is_err());
+}
+
 #[test]
 fn registry_select_prefers_lower_in_flight_then_lower_ewma_rtt() {
     let registry = MeshRegistry::new();
-    let make_session = |id: u64, inst: &str, in_flight: usize, rtt_us: u64| {
-        let (tx, _rx) = mpsc::channel(4);
-        PeerSession {
-            shared: Arc::new(SessionShared {
-                session_id: id,
-                peer_slug: "billing".to_owned(),
-                instance_id: inst.to_owned(),
-                direction: MeshDirection::Outbound,
-                max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
-                max_in_flight: 64,
-                stream_initial_credits: 8,
-                next_stream_id: AtomicU64::new(1),
-                peer_draining: AtomicBool::new(false),
-                in_flight: AtomicUsize::new(in_flight),
-                ewma_rtt_us: AtomicU64::new(rtt_us),
-                pending_ping: Mutex::new(None),
-                frame_tx: tx,
-                pending_calls: Mutex::new(HashMap::new()),
-                pending_acks: Mutex::new(HashMap::new()),
-                streams: Mutex::new(HashMap::new()),
-                inbound_tasks: Mutex::new(HashMap::new()),
-                closed: CancellationToken::new(),
-                global_in_flight: registry.global_in_flight(),
-                drain_notify: registry.drain_notify(),
-            }),
-        }
-    };
 
-    registry.register(make_session(1, "slow-region", 0, 180_000));
-    registry.register(make_session(2, "fast-region", 0, 12_000));
+    registry.register(make_test_session(
+        &registry,
+        1,
+        "billing",
+        "slow-region",
+        0,
+        180_000,
+        false,
+    ));
+    registry.register(make_test_session(
+        &registry,
+        2,
+        "billing",
+        "fast-region",
+        0,
+        12_000,
+        false,
+    ));
     for _ in 0..4 {
         let picked = registry.select("billing", None).expect("select peer");
         assert_eq!(picked.instance_id(), "fast-region");
     }
 
     // 当 fast-region 有在途请求而 slow-region 空闲时，优先低在途
-    registry.register(make_session(2, "fast-region", 3, 12_000));
+    registry.register(make_test_session(
+        &registry,
+        2,
+        "billing",
+        "fast-region",
+        3,
+        12_000,
+        false,
+    ));
     let picked = registry.select("billing", None).expect("select peer");
     assert_eq!(picked.instance_id(), "slow-region");
 
@@ -324,4 +395,94 @@ fn registry_select_prefers_lower_in_flight_then_lower_ewma_rtt() {
         .find(|p| p.instance_id == "slow-region")
         .unwrap();
     assert_eq!(slow.rtt_ms, Some(180));
+}
+
+#[test]
+fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
+    let registry = MeshRegistry::new();
+
+    // 1. 空注册表返回 PeerOffline。
+    assert!(matches!(
+        registry.healthy_instances_of("oracle"),
+        Err(MeshError::PeerOffline { ref peer }) if peer == "oracle"
+    ));
+
+    // 2. 全部实例处于排水状态返回 PeerDraining。
+    registry.register(make_test_session(
+        &registry, 1, "oracle", "inst-b", 0, 5_000, true,
+    ));
+    registry.register(make_test_session(
+        &registry, 2, "oracle", "inst-b", 0, 2_000, true,
+    ));
+    assert!(matches!(
+        registry.healthy_instances_of("oracle"),
+        Err(MeshError::PeerDraining { ref peer }) if peer == "oracle"
+    ));
+
+    // 3. 部分排水 + 同实例多连接：
+    // - inst-a: 1 健康 + 1 排水 -> 选健康，不计入 skipped_draining
+    // - inst-b: 2 排水 -> 计入 skipped_draining = 1
+    // - inst-c: 4 健康 -> 按 (in_flight, ewma_rtt_us, session_id) 选 id=32
+    registry.register(make_test_session(
+        &registry, 10, "oracle", "inst-a", 1, 20_000, false,
+    ));
+    registry.register(make_test_session(
+        &registry, 11, "oracle", "inst-a", 0, 1_000, true,
+    ));
+    registry.register(make_test_session(
+        &registry, 30, "oracle", "inst-c", 2, 5_000, false,
+    ));
+    registry.register(make_test_session(
+        &registry, 31, "oracle", "inst-c", 0, 50_000, false,
+    ));
+    registry.register(make_test_session(
+        &registry, 33, "oracle", "inst-c", 0, 10_000, false,
+    ));
+    registry.register(make_test_session(
+        &registry, 32, "oracle", "inst-c", 0, 10_000, false,
+    ));
+
+    let healthy = registry
+        .healthy_instances_of("oracle")
+        .expect("healthy instances");
+    assert_eq!(healthy.skipped_draining, 1);
+    assert_eq!(healthy.sessions.len(), 2);
+    assert_eq!(healthy.sessions[0].instance_id(), "inst-a");
+    assert_eq!(healthy.sessions[0].session_id(), 10);
+    assert_eq!(healthy.sessions[1].instance_id(), "inst-c");
+    assert_eq!(healthy.sessions[1].session_id(), 32);
+
+    // 4. instances() 聚合视图校验。
+    let instances = registry.instances();
+    assert_eq!(instances.len(), 3);
+    assert_eq!(instances[0].instance_id, "inst-a");
+    assert_eq!(instances[0].connections, 2);
+    assert_eq!(instances[0].healthy_connections, 1);
+    assert!(!instances[0].draining);
+    assert_eq!(instances[0].min_rtt_ms, Some(1));
+
+    assert_eq!(instances[1].instance_id, "inst-b");
+    assert_eq!(instances[1].connections, 2);
+    assert_eq!(instances[1].healthy_connections, 0);
+    assert!(instances[1].draining);
+
+    assert_eq!(instances[2].instance_id, "inst-c");
+    assert_eq!(instances[2].connections, 4);
+    assert_eq!(instances[2].healthy_connections, 4);
+    assert!(!instances[2].draining);
+    assert_eq!(instances[2].in_flight, 2);
+    assert_eq!(instances[2].min_rtt_ms, Some(5));
+
+    // 5. 入站连接并发配额守卫计数与归还校验。
+    assert_eq!(registry.inbound_connections(), 0);
+    let g1 = registry.try_acquire_inbound(2).expect("slot 1");
+    let g2 = registry.try_acquire_inbound(2).expect("slot 2");
+    assert_eq!(registry.inbound_connections(), 2);
+    assert!(registry.try_acquire_inbound(2).is_none());
+    drop(g1);
+    assert_eq!(registry.inbound_connections(), 1);
+    let _g3 = registry.try_acquire_inbound(2).expect("slot 3");
+    assert_eq!(registry.inbound_connections(), 2);
+    drop(g2);
+    assert_eq!(registry.inbound_connections(), 1);
 }
