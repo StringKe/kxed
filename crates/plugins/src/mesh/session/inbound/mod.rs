@@ -5,7 +5,7 @@ mod tests;
 use crate::mesh::client::META_TENANT_ID;
 use crate::mesh::error::RemoteError;
 use crate::mesh::protocol::MeshFrame;
-use crate::mesh::session::{PeerSession, SessionContext, SessionShared};
+use crate::mesh::session::{PeerSession, SessionContext, SessionShared, PROBE_PING_BIT};
 use crate::mesh::stream::StreamEvent;
 use crate::mesh::types::MeshCaller;
 use handlers::{handle_call, handle_cancel, handle_notify, handle_stream_open};
@@ -132,10 +132,17 @@ pub(crate) fn dispatch_frame(session: &PeerSession, ctx: &SessionContext, frame:
             let _ = session.shared.frame_tx.try_send(MeshFrame::Pong { seq });
         }
         MeshFrame::Pong { seq } => {
-            session.record_pong(seq);
+            if (seq & PROBE_PING_BIT) != 0 {
+                session.complete_probe(seq);
+            } else {
+                session.record_pong(seq);
+            }
         }
         MeshFrame::Drain => {
             session.shared.peer_draining.store(true, Ordering::Release);
+            if let Some(notify) = &session.shared.peer_drain_notify {
+                notify.notify_waiters();
+            }
             metrics::counter!("kxed_mesh_drains_total", "direction" => "inbound").increment(1);
         }
         MeshFrame::Hello(_) | MeshFrame::HelloReject { .. } => {}

@@ -8,11 +8,11 @@ pub(crate) use dialer::spawn_peer_dialers;
 pub(crate) use inbound::dispatch_frame;
 
 use crate::mesh::codec::{FrameDecoder, FrameEncoder};
-use crate::mesh::config::MeshConfig;
+use crate::mesh::config::{MeshConfig, MeshE2eMode};
 use crate::mesh::error::{MeshError, RemoteError};
 use crate::mesh::handlers::MeshHandlers;
-use crate::mesh::protocol::MeshFrame;
-use crate::mesh::registry::MeshRegistry;
+use crate::mesh::protocol::{HelloRejectCode, MeshFrame};
+use crate::mesh::registry::{MeshRegistry, RegisterAttempt};
 use crate::mesh::stream::{StreamEntry, StreamEvent};
 use crate::mesh::transport::{TransportReader, TransportWriter};
 use crate::mesh::types::MeshDirection;
@@ -21,18 +21,31 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio_util::sync::CancellationToken;
 
 type PendingCallTx = oneshot::Sender<Result<Vec<u8>, RemoteError>>;
 type PendingAckTx = oneshot::Sender<Option<RemoteError>>;
 
+/// 即时探活 `Ping`/`Pong` 序列号高位标记，与常规心跳序列号严格隔离。
+pub(crate) const PROBE_PING_BIT: u64 = 1 << 63;
+
+const MAX_CONFLICT_PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
+const MAX_CONFLICT_PROBE_ATTEMPTS: usize = 4;
+
+static NEXT_PROBE_SEQ: AtomicU64 = AtomicU64::new(1);
+
 /// 运行单条对等会话所需的本地上下文与配置。
 pub(crate) struct SessionContext {
     pub(crate) local_slug: String,
     pub(crate) local_instance_id: String,
+    pub(crate) local_boot_id: [u8; 16],
+    pub(crate) dial_slot: Option<u32>,
+    pub(crate) conn_epoch: u64,
     pub(crate) expected_peer_slug: Option<String>,
+    pub(crate) effective_e2e_mode: MeshE2eMode,
+    pub(crate) peer_drain_notify: Option<Arc<Notify>>,
     pub(crate) config: Arc<MeshConfig>,
     pub(crate) handlers: Arc<MeshHandlers>,
     pub(crate) registry: Arc<MeshRegistry>,
@@ -50,15 +63,20 @@ pub(crate) struct SessionShared {
     pub(crate) session_id: u64,
     pub(crate) peer_slug: String,
     pub(crate) instance_id: String,
+    pub(crate) boot_id: [u8; 16],
+    pub(crate) dial_slot: Option<u32>,
+    pub(crate) conn_epoch: u64,
     pub(crate) direction: MeshDirection,
     pub(crate) max_frame_bytes: usize,
     pub(crate) max_in_flight: usize,
     pub(crate) stream_initial_credits: u32,
     pub(crate) next_stream_id: AtomicU64,
     pub(crate) peer_draining: AtomicBool,
+    pub(crate) peer_drain_notify: Option<Arc<Notify>>,
     pub(crate) in_flight: AtomicUsize,
     pub(crate) ewma_rtt_us: AtomicU64,
     pub(crate) pending_ping: Mutex<Option<(u64, Instant)>>,
+    pub(crate) probe_waiters: Mutex<HashMap<u64, oneshot::Sender<()>>>,
     pub(crate) frame_tx: mpsc::Sender<MeshFrame>,
     pub(crate) pending_calls: Mutex<HashMap<u64, PendingCallTx>>,
     pub(crate) pending_acks: Mutex<HashMap<u64, PendingAckTx>>,
@@ -82,6 +100,18 @@ impl PeerSession {
         &self.shared.instance_id
     }
 
+    pub(crate) fn boot_id(&self) -> [u8; 16] {
+        self.shared.boot_id
+    }
+
+    pub(crate) fn dial_slot(&self) -> Option<u32> {
+        self.shared.dial_slot
+    }
+
+    pub(crate) fn conn_epoch(&self) -> u64 {
+        self.shared.conn_epoch
+    }
+
     pub(crate) fn direction(&self) -> MeshDirection {
         self.shared.direction
     }
@@ -101,6 +131,55 @@ impl PeerSession {
     pub(crate) fn rtt_ms(&self) -> Option<u64> {
         let us = self.ewma_rtt_us();
         (us > 0).then_some(us / 1000)
+    }
+
+    /// 唤醒与即时探活 `Ping` 匹配的等待者。
+    pub(crate) fn complete_probe(&self, seq: u64) {
+        if let Some(tx) = self.shared.probe_waiters.lock().remove(&seq) {
+            let _ = tx.send(());
+        }
+    }
+
+    /// 锁外即时探活：发送带 `PROBE_PING_BIT` 的 `Ping` 并等待 `Pong`；写通道满、会话关闭或超时立即返回 `false`。
+    pub(crate) async fn probe_alive(&self, timeout: Duration) -> bool {
+        if self.shared.closed.is_cancelled() || timeout.is_zero() {
+            return false;
+        }
+        let seq =
+            (NEXT_PROBE_SEQ.fetch_add(1, Ordering::Relaxed) & !PROBE_PING_BIT) | PROBE_PING_BIT;
+        let (tx, rx) = oneshot::channel();
+        self.shared.probe_waiters.lock().insert(seq, tx);
+
+        struct ProbeCleanup<'a> {
+            shared: &'a SessionShared,
+            seq: u64,
+        }
+
+        impl Drop for ProbeCleanup<'_> {
+            fn drop(&mut self) {
+                self.shared.probe_waiters.lock().remove(&self.seq);
+            }
+        }
+
+        let _cleanup = ProbeCleanup {
+            shared: &self.shared,
+            seq,
+        };
+
+        if self
+            .shared
+            .frame_tx
+            .try_send(MeshFrame::Ping { seq })
+            .is_err()
+        {
+            return false;
+        }
+
+        tokio::select! {
+            res = rx => res.is_ok(),
+            () = self.shared.closed.cancelled() => false,
+            () = tokio::time::sleep(timeout) => false,
+        }
     }
 
     /// 收到对端 `Pong` 后按 EWMA（α = 1/4）更新连接 RTT 并记录观测直方图。
@@ -146,14 +225,15 @@ impl PeerSession {
     }
 }
 
-/// 在已建立的底层 WebSocket 上执行双向 Hello 握手并驱动对称多路复用会话直到断开。
+/// 在已建立的底层 WebSocket 上执行双向 Hello 握手、多副本冲突仲裁并驱动对称多路复用会话直到断开。
 pub(crate) async fn run_session(
     mut reader: TransportReader,
     mut writer: TransportWriter,
     direction: MeshDirection,
     ctx: SessionContext,
 ) -> Result<(), MeshError> {
-    let outcome = handshake::perform_handshake(&mut reader, &mut writer, direction, &ctx).await?;
+    let mut outcome =
+        handshake::perform_handshake(&mut reader, &mut writer, direction, &ctx).await?;
 
     let queue_capacity = ctx.config.max_in_flight.saturating_mul(4).max(256);
     let (frame_tx, frame_rx) = mpsc::channel(queue_capacity);
@@ -166,15 +246,20 @@ pub(crate) async fn run_session(
             session_id: ctx.registry.next_session_id(),
             peer_slug: outcome.peer_slug,
             instance_id: outcome.instance_id,
+            boot_id: outcome.boot_id,
+            dial_slot: outcome.dial_slot,
+            conn_epoch: outcome.conn_epoch,
             direction,
             max_frame_bytes: ctx.config.max_frame_bytes,
             max_in_flight: ctx.config.max_in_flight,
             stream_initial_credits: ctx.config.stream_initial_credits,
             next_stream_id: AtomicU64::new(initial_id),
             peer_draining: AtomicBool::new(false),
+            peer_drain_notify: ctx.peer_drain_notify.clone(),
             in_flight: AtomicUsize::new(0),
             ewma_rtt_us: AtomicU64::new(0),
             pending_ping: Mutex::new(None),
+            probe_waiters: Mutex::new(HashMap::new()),
             frame_tx,
             pending_calls: Mutex::new(HashMap::new()),
             pending_acks: Mutex::new(HashMap::new()),
@@ -186,7 +271,104 @@ pub(crate) async fn run_session(
         }),
     };
 
-    ctx.registry.register(session.clone());
+    let probe_timeout = (ctx.config.handshake_timeout / 2)
+        .min(MAX_CONFLICT_PROBE_TIMEOUT)
+        .max(Duration::from_millis(1));
+    let mut probe_attempts = 0usize;
+    let evicted = loop {
+        match ctx.registry.try_register(
+            session.clone(),
+            &ctx.local_slug,
+            &ctx.local_instance_id,
+            ctx.local_boot_id,
+        ) {
+            RegisterAttempt::Registered { evicted } => break evicted,
+            RegisterAttempt::StaleEpoch { existing_epoch } => {
+                let reason = format!(
+                    "stale connection epoch {} (active epoch {})",
+                    session.conn_epoch(),
+                    existing_epoch
+                );
+                handshake::reject_post_handshake(
+                    &mut writer,
+                    &mut outcome.encoder,
+                    HelloRejectCode::StaleEpoch,
+                    "stale_epoch",
+                    &reason,
+                )
+                .await;
+                return Err(MeshError::AuthFailed { reason });
+            }
+            RegisterAttempt::DuplicateDirection => {
+                let peer = session.peer_slug().to_owned();
+                let reason = format!(
+                    "duplicate connection direction detected for `{peer}`/`{}`",
+                    session.instance_id()
+                );
+                tracing::warn!(
+                    target: "kxed::mesh",
+                    peer = %peer,
+                    instance_id = %session.instance_id(),
+                    direction = direction.as_label(),
+                    "mutual dialing detected; suppressing redundant direction (remove one side's [peers.*] entry)"
+                );
+                handshake::reject_post_handshake(
+                    &mut writer,
+                    &mut outcome.encoder,
+                    HelloRejectCode::DuplicateDirection,
+                    "duplicate_direction",
+                    &reason,
+                )
+                .await;
+                return Err(MeshError::DuplicateDirection { peer });
+            }
+            RegisterAttempt::NeedProbe {
+                conflicting_boot_id,
+                representative,
+            } => {
+                probe_attempts += 1;
+                let conflict_alive = probe_attempts > MAX_CONFLICT_PROBE_ATTEMPTS
+                    || representative.probe_alive(probe_timeout).await;
+                if conflict_alive {
+                    let peer = session.peer_slug().to_owned();
+                    let instance_id = session.instance_id().to_owned();
+                    let reason = format!(
+                        "instance_id `{instance_id}` is already active with a different boot_id"
+                    );
+                    tracing::error!(
+                        target: "kxed::mesh",
+                        peer = %peer,
+                        instance_id = %instance_id,
+                        existing_boot_id = ?conflicting_boot_id,
+                        incoming_boot_id = ?session.boot_id(),
+                        "rejected mesh session due to active instance_id conflict"
+                    );
+                    handshake::reject_post_handshake(
+                        &mut writer,
+                        &mut outcome.encoder,
+                        HelloRejectCode::InstanceIdConflict,
+                        "instance_conflict",
+                        &reason,
+                    )
+                    .await;
+                    return Err(MeshError::InstanceIdConflict { peer, instance_id });
+                }
+                let dead_sessions = ctx.registry.evict_boot(
+                    session.peer_slug(),
+                    session.instance_id(),
+                    conflicting_boot_id,
+                );
+                for old in dead_sessions {
+                    old.close();
+                }
+            }
+        }
+    };
+    for old in evicted {
+        old.close();
+    }
+
+    metrics::counter!("kxed_mesh_handshakes_total", "result" => "ok").increment(1);
     metrics::gauge!("kxed_mesh_connections", "direction" => direction.as_label()).increment(1.0);
     if ctx.registry.is_local_draining() {
         session.send_drain();
@@ -280,7 +462,7 @@ async fn drive_reader(
                         reason: "heartbeat timeout".to_owned(),
                     });
                 }
-                ping_seq = ping_seq.wrapping_add(1);
+                ping_seq = ping_seq.wrapping_add(1) & !PROBE_PING_BIT;
                 *session.shared.pending_ping.lock() = Some((ping_seq, Instant::now()));
                 let _ = session.shared.frame_tx.try_send(MeshFrame::Ping { seq: ping_seq });
             }
@@ -289,6 +471,19 @@ async fn drive_reader(
                     Some(bytes) => {
                         last_rx = Instant::now();
                         let frame = decoder.decode(&bytes)?;
+                        if let MeshFrame::HelloReject { code, reason } = frame {
+                            metrics::counter!(
+                                "kxed_mesh_handshakes_total",
+                                "result" => handshake::reject_metric_label(code)
+                            )
+                            .increment(1);
+                            return Err(handshake::map_hello_reject(
+                                code,
+                                reason,
+                                session.peer_slug(),
+                                &ctx.local_instance_id,
+                            ));
+                        }
                         inbound::dispatch_frame(session, ctx, frame);
                     }
                     None => return Ok(()),
@@ -305,6 +500,7 @@ fn cleanup_session(session: &PeerSession) {
         message: "mesh session disconnected".to_owned(),
         not_executed: false,
     };
+    session.shared.probe_waiters.lock().clear();
     for (_, tx) in session.shared.pending_calls.lock().drain() {
         let _ = tx.send(Err(lost.clone()));
     }

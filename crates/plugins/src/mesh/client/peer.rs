@@ -4,19 +4,26 @@ use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::stream::MeshStream;
 use crate::mesh::trace::record_mesh;
 use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport};
+use futures_util::stream::{self, StreamExt as _};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// 面向特定目标服务的调用构造器，支持定向实例、自定义超时与元数据透传。
+/// `broadcast` / `broadcast_all` 扇出通知的默认并发度。
+pub const DEFAULT_BROADCAST_CONCURRENCY: usize = 16;
+
+const MAX_BROADCAST_CONCURRENCY: usize = 256;
+
+/// 面向特定目标服务的调用构造器，支持定向实例、自定义超时、并发度与元数据透传。
 #[derive(Clone)]
 pub struct MeshPeerClient {
     pub(super) runtime: Option<Arc<MeshRuntime>>,
     pub(super) peer_slug: String,
     pub(super) instance_id: Option<String>,
     pub(super) timeout: Option<Duration>,
+    pub(super) concurrency: Option<usize>,
     pub(super) request_id: Option<String>,
     pub(super) tenant_id: Option<String>,
     pub(super) deadline: Option<Instant>,
@@ -35,6 +42,13 @@ impl MeshPeerClient {
     #[must_use]
     pub fn timeout(mut self, duration: Duration) -> Self {
         self.timeout = Some(duration);
+        self
+    }
+
+    /// 覆盖 `broadcast` / `broadcast_all` 扇出通知的最大并发度（钳制在 `1..=256`，默认 `16`）。
+    #[must_use]
+    pub fn concurrency(mut self, max_concurrency: usize) -> Self {
+        self.concurrency = Some(max_concurrency.clamp(1, MAX_BROADCAST_CONCURRENCY));
         self
     }
 
@@ -94,7 +108,16 @@ impl MeshPeerClient {
             .select(&self.peer_slug, self.instance_id.as_deref())?;
         let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
-        session.notify(topic, payload, true, timeout, meta).await
+        let started = Instant::now();
+        let res = session.notify(topic, payload, true, timeout, meta).await;
+        record_mesh(
+            "mesh.notify_ack",
+            &self.peer_slug,
+            topic,
+            started,
+            res.is_err(),
+        );
+        res
     }
 
     /// 打开一条与对端双向收发的实时流（带信用背压与取消传播）。
@@ -111,36 +134,77 @@ impl MeshPeerClient {
         session.open_stream(method, payload, meta).await
     }
 
-    /// 将异步通知扇出到目标服务的全部在线实例并等待各实例 `Ack` 汇总结果。
+    /// 将异步通知无 `Ack` 扇出到目标服务的全部健康非排水实例（有界并发、自动跳过排水实例）。
+    pub async fn broadcast<Evt: Serialize>(
+        &self,
+        topic: &str,
+        evt: &Evt,
+    ) -> Result<MeshBroadcastReport, MeshError> {
+        self.broadcast_inner(topic, evt, false).await
+    }
+
+    /// 将异步通知扇出到目标服务的全部健康非排水实例并等待各实例 `Ack` 汇总结果（有界并发、共享总截止预算）。
     pub async fn broadcast_all<Evt: Serialize>(
         &self,
         topic: &str,
         evt: &Evt,
     ) -> Result<MeshBroadcastReport, MeshError> {
-        let rt = self.require_runtime()?;
-        let payload = encode_payload(evt)?;
-        let sessions = rt.registry.instances_of(&self.peer_slug);
-        if sessions.is_empty() {
-            return Err(MeshError::PeerOffline {
-                peer: self.peer_slug.clone(),
+        self.broadcast_inner(topic, evt, true).await
+    }
+
+    async fn broadcast_inner<Evt: Serialize>(
+        &self,
+        topic: &str,
+        evt: &Evt,
+        ack: bool,
+    ) -> Result<MeshBroadcastReport, MeshError> {
+        if self.instance_id.is_some() {
+            return Err(MeshError::Config {
+                message: "broadcast/broadcast_all cannot be combined with .instance()".to_owned(),
             });
         }
+        let rt = self.require_runtime()?;
+        let payload = encode_payload(evt)?;
+        let healthy = rt.registry.healthy_instances_of(&self.peer_slug)?;
         let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
+        let started = Instant::now();
+        let deadline = started + timeout;
         let meta = self.build_meta(&rt.local_slug);
-        let total = sessions.len();
+        let total = healthy.sessions.len();
+        let skipped_draining = healthy.skipped_draining;
+        let concurrency = self
+            .concurrency
+            .unwrap_or(DEFAULT_BROADCAST_CONCURRENCY)
+            .clamp(1, MAX_BROADCAST_CONCURRENCY);
 
-        let futures = sessions.into_iter().map(|session| {
-            let payload = payload.clone();
-            let meta = meta.clone();
-            let topic = topic.to_owned();
-            async move {
-                let instance_id = session.instance_id().to_owned();
-                let res = session.notify(&topic, payload, true, timeout, meta).await;
-                (instance_id, res)
-            }
-        });
-        let outcomes = futures_util::future::join_all(futures).await;
-        let mut delivered = 0;
+        let peer_slug = self.peer_slug.clone();
+        let outcomes: Vec<(String, Result<(), MeshError>)> =
+            stream::iter(healthy.sessions.into_iter().map(|session| {
+                let payload = payload.clone();
+                let meta = meta.clone();
+                let topic = topic.to_owned();
+                let peer_slug = peer_slug.clone();
+                async move {
+                    let instance_id = session.instance_id().to_owned();
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return (
+                            instance_id,
+                            Err(MeshError::Timeout {
+                                peer: peer_slug,
+                                method: topic,
+                            }),
+                        );
+                    }
+                    let res = session.notify(&topic, payload, ack, remaining, meta).await;
+                    (instance_id, res)
+                }
+            }))
+            .buffer_unordered(concurrency)
+            .collect()
+            .await;
+
+        let mut delivered = 0usize;
         let mut failed = Vec::new();
         for (instance_id, res) in outcomes {
             match res {
@@ -148,9 +212,27 @@ impl MeshPeerClient {
                 Err(error) => failed.push(MeshBroadcastFailure { instance_id, error }),
             }
         }
+        failed.sort_by(|a, b| a.instance_id.cmp(&b.instance_id));
+
+        if !failed.is_empty() {
+            metrics::counter!(
+                "kxed_mesh_broadcast_failures_total",
+                "peer" => self.peer_slug.clone(),
+                "topic" => topic.to_owned(),
+            )
+            .increment(failed.len() as u64);
+        }
+        let op = if ack {
+            "mesh.broadcast_all"
+        } else {
+            "mesh.broadcast"
+        };
+        record_mesh(op, &self.peer_slug, topic, started, !failed.is_empty());
+
         Ok(MeshBroadcastReport {
             total,
             delivered,
+            skipped_draining,
             failed,
         })
     }

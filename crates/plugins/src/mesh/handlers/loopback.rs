@@ -52,21 +52,29 @@ struct Side {
 impl Side {
     fn new(local: &str, remote: &str) -> Self {
         let config = MeshConfig::default();
+        let effective_e2e_mode = config.e2e_mode;
+        let local_boot_id = *uuid::Uuid::new_v4().as_bytes();
+        let peer_boot_id = *uuid::Uuid::new_v4().as_bytes();
         let (frame_tx, outbound) = mpsc::channel::<MeshFrame>(64);
         let session = PeerSession {
             shared: Arc::new(SessionShared {
                 session_id: 1,
                 peer_slug: remote.to_owned(),
                 instance_id: format!("{remote}-1"),
+                boot_id: peer_boot_id,
+                dial_slot: None,
+                conn_epoch: 0,
                 direction: MeshDirection::Outbound,
                 max_frame_bytes: config.max_frame_bytes,
                 max_in_flight: 64,
                 stream_initial_credits: config.stream_initial_credits,
                 next_stream_id: AtomicU64::new(1),
                 peer_draining: AtomicBool::new(false),
+                peer_drain_notify: None,
                 in_flight: AtomicUsize::new(0),
                 ewma_rtt_us: AtomicU64::new(0),
                 pending_ping: Mutex::new(None),
+                probe_waiters: Mutex::new(HashMap::new()),
                 frame_tx,
                 pending_calls: Mutex::new(HashMap::new()),
                 pending_acks: Mutex::new(HashMap::new()),
@@ -87,13 +95,19 @@ impl Side {
                 local_instance_id: format!("{local}-1"),
                 default_call_timeout: Duration::from_secs(5),
                 registry: Arc::clone(&registry),
+                bound_addr: Arc::new(std::sync::OnceLock::new()),
             })),
             &app_ctx,
         );
         let context = Arc::new(SessionContext {
             local_slug: local.to_owned(),
             local_instance_id: format!("{local}-1"),
+            local_boot_id,
+            dial_slot: None,
+            conn_epoch: 0,
             expected_peer_slug: Some(remote.to_owned()),
+            effective_e2e_mode,
+            peer_drain_notify: None,
             config: Arc::new(config),
             handlers: Arc::new(handlers.clone()),
             registry,
