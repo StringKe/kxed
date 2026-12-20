@@ -22,10 +22,12 @@ impl fmt::Display for CidrError {
 
 impl std::error::Error for CidrError {}
 
-/// 预解析的 IPv4 / IPv6 CIDR 网段集合，匹配时自动将 IPv4-mapped IPv6 归约为规范 IPv4。
+/// 预解析的 IPv4 / IPv6 CIDR 网段集合，按有序合并区间二分查找，匹配时自动将 IPv4-mapped IPv6 归约为规范 IPv4。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CidrSet {
-    networks: Vec<IpNet>,
+    v4: Vec<(u32, u32)>,
+    v6: Vec<(u128, u128)>,
+    count: usize,
 }
 
 impl CidrSet {
@@ -35,23 +37,44 @@ impl CidrSet {
         for entry in entries {
             networks.push(parse_network(entry.as_ref())?);
         }
-        Ok(Self { networks })
+        Ok(Self::from_networks(networks))
+    }
+
+    /// 从已解析的 [`IpNet`] 迭代器构建 CIDR 集合，自动规范化 IPv4-mapped IPv6 并排序合并区间。
+    pub fn from_networks(networks: impl IntoIterator<Item = IpNet>) -> Self {
+        let mut v4 = Vec::new();
+        let mut v6 = Vec::new();
+        let mut count = 0;
+        for net in networks {
+            count += 1;
+            match canonicalize_net(net) {
+                IpNet::V4(net) => v4.push((u32::from(net.network()), u32::from(net.broadcast()))),
+                IpNet::V6(net) => v6.push((u128::from(net.network()), u128::from(net.broadcast()))),
+            }
+        }
+        Self {
+            v4: merge_ranges(v4, |end| end.saturating_add(1)),
+            v6: merge_ranges(v6, |end| end.saturating_add(1)),
+            count,
+        }
     }
 
     /// 集合是否为空。
     pub fn is_empty(&self) -> bool {
-        self.networks.is_empty()
+        self.count == 0
     }
 
     /// 集合内的网段数量。
     pub fn len(&self) -> usize {
-        self.networks.len()
+        self.count
     }
 
     /// 判断给定 IP 是否落入集合中任一网段。
     pub fn contains(&self, ip: IpAddr) -> bool {
-        let canonical = ip.to_canonical();
-        self.networks.iter().any(|net| net.contains(&canonical))
+        match ip.to_canonical() {
+            IpAddr::V4(v4) => contains_in(&self.v4, u32::from(v4)),
+            IpAddr::V6(v6) => contains_in(&self.v6, u128::from(v6)),
+        }
     }
 }
 
@@ -137,6 +160,31 @@ pub fn source_prefix(ip: IpAddr) -> IpAddr {
         IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & !u128::from(u64::MAX))),
         v4 => v4,
     }
+}
+
+fn merge_ranges<T: Ord + Copy>(
+    mut ranges: Vec<(T, T)>,
+    saturating_next: fn(T) -> T,
+) -> Vec<(T, T)> {
+    ranges.sort_unstable();
+    let mut merged: Vec<(T, T)> = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut() {
+            if start <= saturating_next(last.1) {
+                if end > last.1 {
+                    last.1 = end;
+                }
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+    merged
+}
+
+fn contains_in<T: Ord + Copy>(ranges: &[(T, T)], target: T) -> bool {
+    let idx = ranges.partition_point(|&(start, _)| start <= target);
+    idx > 0 && target <= ranges[idx - 1].1
 }
 
 fn canonicalize_net(net: IpNet) -> IpNet {

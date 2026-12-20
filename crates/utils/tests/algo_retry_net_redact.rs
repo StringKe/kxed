@@ -3,8 +3,8 @@ use kxed_utils::algo::{
     stable_percentage, LruCache,
 };
 use kxed_utils::net::{
-    is_loopback_or_link_local, is_private_ip, is_public_unicast, matches_cidr, source_prefix,
-    CidrError, CidrSet,
+    is_loopback_or_link_local, is_private_ip, is_public_unicast, matches_cidr, parse_cidr_or_ip,
+    source_prefix, CidrError, CidrSet,
 };
 use kxed_utils::redact::{
     is_sensitive_header, mask_header_map, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER,
@@ -138,6 +138,68 @@ fn ip_classification_and_cidr_matching_unmap_ipv4_mapped_ipv6_addresses() {
 }
 
 #[test]
+fn cidr_set_from_networks_merges_adjacent_overlapping_and_boundary_ranges() {
+    let parse_ip = |text: &str| text.parse::<IpAddr>().unwrap();
+    let raw = [
+        "10.0.1.0/24",
+        "10.0.0.0/24",
+        "10.0.0.128/25",
+        "255.255.255.255/32",
+        "0.0.0.0/32",
+        "::ffff:198.51.100.0/120",
+        "2600:9000::/32",
+        "2600:9001::/32",
+        "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128",
+    ];
+    let nets = raw
+        .iter()
+        .map(|entry| parse_cidr_or_ip(entry).unwrap())
+        .collect::<Vec<_>>();
+    let set = CidrSet::from_networks(nets);
+    assert_eq!(set.len(), raw.len());
+    assert!(!set.is_empty());
+    assert_eq!(set, CidrSet::parse(&raw).unwrap());
+
+    for hit in [
+        "0.0.0.0",
+        "10.0.0.0",
+        "10.0.0.255",
+        "10.0.1.0",
+        "10.0.1.255",
+        "198.51.100.42",
+        "::ffff:198.51.100.42",
+        "255.255.255.255",
+        "2600:9000::1",
+        "2600:9001:ffff::1",
+        "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    ] {
+        assert!(set.contains(parse_ip(hit)), "expected hit: {hit}");
+    }
+    for miss in [
+        "0.0.0.1",
+        "9.255.255.255",
+        "10.0.2.0",
+        "198.51.101.0",
+        "255.255.255.254",
+        "2600:9002::1",
+        "::",
+    ] {
+        assert!(!set.contains(parse_ip(miss)), "expected miss: {miss}");
+    }
+
+    let full_v4 = CidrSet::parse(&["0.0.0.0/0"]).unwrap();
+    assert!(full_v4.contains(parse_ip("0.0.0.0")));
+    assert!(full_v4.contains(parse_ip("255.255.255.255")));
+    assert!(!full_v4.contains(parse_ip("2001:db8::1")));
+
+    let empty = CidrSet::default();
+    assert!(empty.is_empty());
+    assert_eq!(empty.len(), 0);
+    assert!(!empty.contains(parse_ip("0.0.0.0")));
+    assert!(!empty.contains(parse_ip("::")));
+}
+
+#[test]
 fn header_redaction_masks_sensitive_headers_and_url_credentials() {
     assert!(is_sensitive_header("X-Api-Key"));
     assert_eq!(
@@ -173,5 +235,41 @@ proptest! {
             rebuilt.insert(key.clone(), *value);
         }
         prop_assert_eq!(rebuilt, new);
+    }
+
+    #[test]
+    fn cidr_set_binary_search_matches_linear_scan(
+        v4_entries in proptest::collection::vec((any::<u32>(), 0u8..=32), 0..24),
+        v6_entries in proptest::collection::vec((any::<u128>(), 0u8..=128), 0..16),
+        v4_queries in proptest::collection::vec(any::<u32>(), 1..16),
+        v6_queries in proptest::collection::vec(any::<u128>(), 1..16),
+    ) {
+        let mut raw = Vec::with_capacity(v4_entries.len() + v6_entries.len());
+        for (bits, prefix) in v4_entries {
+            raw.push(format!("{}/{prefix}", std::net::Ipv4Addr::from(bits)));
+        }
+        for (bits, prefix) in v6_entries {
+            raw.push(format!("{}/{prefix}", std::net::Ipv6Addr::from(bits)));
+        }
+        let nets = raw
+            .iter()
+            .map(|entry| parse_cidr_or_ip(entry).unwrap())
+            .collect::<Vec<_>>();
+        let set = CidrSet::from_networks(nets.clone());
+        prop_assert_eq!(set.len(), nets.len());
+        prop_assert_eq!(set.is_empty(), nets.is_empty());
+
+        for bits in v4_queries {
+            let v4 = std::net::Ipv4Addr::from(bits);
+            let expected = nets.iter().any(|net| net.contains(&IpAddr::V4(v4)));
+            prop_assert_eq!(set.contains(IpAddr::V4(v4)), expected);
+            prop_assert_eq!(set.contains(IpAddr::V6(v4.to_ipv6_mapped())), expected);
+        }
+        for bits in v6_queries {
+            let ip = IpAddr::V6(std::net::Ipv6Addr::from(bits));
+            let canonical = ip.to_canonical();
+            let expected = nets.iter().any(|net| net.contains(&canonical));
+            prop_assert_eq!(set.contains(ip), expected);
+        }
     }
 }

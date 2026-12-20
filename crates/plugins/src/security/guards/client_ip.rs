@@ -6,8 +6,8 @@ use crate::security::{SecurityMetrics, TrustedProxyConfig};
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::{IntoResponse, Response};
-use ipnet::IpNet;
 use kxed_core::{resolve_forwarded_client, ClientIp, RequestScheme, TrustedForwardedHost};
+use kxed_utils::net::CidrSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ const X_FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host")
 
 #[derive(Clone)]
 pub(crate) struct ForwardedClient {
-    proxies: Arc<[IpNet]>,
+    proxies: Arc<CidrSet>,
     client_ip_header: Option<HeaderName>,
     trust_forwarded_host: bool,
 }
@@ -23,10 +23,10 @@ pub(crate) struct ForwardedClient {
 impl ForwardedClient {
     pub(crate) fn new(config: &TrustedProxyConfig) -> Self {
         let proxies = config
-            .networks()
+            .cidr_set()
             .expect("validated trusted_proxy.cidrs parse");
         Self {
-            proxies: proxies.into(),
+            proxies: Arc::new(proxies),
             client_ip_header: config.client_ip_header_name(),
             trust_forwarded_host: config.trust_forwarded_host,
         }
@@ -86,10 +86,7 @@ impl ForwardedClient {
     }
 
     fn trusts(&self, address: IpAddr) -> bool {
-        let address = address.to_canonical();
-        self.proxies
-            .iter()
-            .any(|network| network.contains(&address))
+        self.proxies.contains(address)
     }
 }
 

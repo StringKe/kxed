@@ -2,12 +2,13 @@ use super::{section_error, SecurityConfig};
 use axum::http::{HeaderName, HeaderValue};
 use ipnet::IpNet;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_utils::net::CidrSet;
 use serde::Deserialize;
 use std::fmt;
 use std::sync::Arc;
 
 const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
-const MAX_TRUSTED_CIDRS: usize = 64;
+const MAX_TRUSTED_CIDRS: usize = 1_024;
 const MAX_HEADER_NAME_BYTES: usize = 128;
 const MIN_ORIGIN_SECRET_BYTES: usize = 16;
 const MAX_ORIGIN_SECRET_BYTES: usize = 1_024;
@@ -21,7 +22,7 @@ pub struct TrustedProxyConfig {
     pub policy: TrustedProxyPolicy,
     /// 进程内全局限流的哈希桶数量（`1..=65536`，默认 `4096`）。
     pub rate_key_buckets: u32,
-    /// 可信代理的 IP 或 CIDR 网段列表（仅在 `policy = "forwarded_headers"` 下允许配置，最多 64 项；为空时信任直连对端写入的最右项）。
+    /// 可信代理的 IP 或 CIDR 网段列表（仅在 `policy = "forwarded_headers"` 下允许配置，最多 1024 项；为空时信任直连对端写入的最右项）。
     pub cidrs: Vec<String>,
     /// 外置 WAF/CDN 写入真实客户端 IP 的自定义请求头名（如 `CF-Connecting-IP`、`Ali-CDN-Real-IP`；仅在 `policy = "forwarded_headers"` 下允许配置）。
     #[serde(default)]
@@ -195,6 +196,11 @@ impl TrustedProxyConfig {
                 })
             })
             .collect()
+    }
+
+    /// 解析已配置的代理 IP 与 CIDR 网段为支持二分查找的 [`CidrSet`]；报错仅包含数组下标，不回显原始配置字符串。
+    pub fn cidr_set(&self) -> Result<CidrSet, ConfigError> {
+        self.networks().map(CidrSet::from_networks)
     }
 }
 

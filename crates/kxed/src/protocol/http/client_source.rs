@@ -4,6 +4,7 @@
 use crate::plugin::AppState;
 use axum::extract::{ConnectInfo, Request};
 use axum::http::HeaderName;
+use kxed_utils::net::CidrSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ pub(super) struct Sources {
 
 #[derive(Clone, Debug)]
 struct TrustedProxySources {
-    proxies: Arc<[ipnet::IpNet]>,
+    proxies: Arc<CidrSet>,
     client_ip_header: Option<HeaderName>,
 }
 
@@ -29,9 +30,9 @@ impl Sources {
             if proxies.policy != TrustedProxyPolicy::ForwardedHeaders {
                 return None;
             }
-            let networks = proxies.networks().ok()?;
+            let cidrs = proxies.cidr_set().ok()?;
             Some(TrustedProxySources {
-                proxies: networks.into(),
+                proxies: Arc::new(cidrs),
                 client_ip_header: proxies.client_ip_header_name(),
             })
         });
@@ -47,7 +48,7 @@ impl Sources {
     pub(super) fn forwarded_through(proxies: Vec<ipnet::IpNet>) -> Self {
         Self {
             forwarded: Some(TrustedProxySources {
-                proxies: proxies.into(),
+                proxies: Arc::new(CidrSet::from_networks(proxies)),
                 client_ip_header: None,
             }),
         }
@@ -60,7 +61,7 @@ impl Sources {
     ) -> Self {
         Self {
             forwarded: Some(TrustedProxySources {
-                proxies: proxies.into(),
+                proxies: Arc::new(CidrSet::from_networks(proxies)),
                 client_ip_header: Some(client_ip_header),
             }),
         }
@@ -79,13 +80,7 @@ impl Sources {
             request.headers(),
             peer,
             !forwarded.proxies.is_empty(),
-            |address| {
-                let address = address.to_canonical();
-                forwarded
-                    .proxies
-                    .iter()
-                    .any(|network| network.contains(&address))
-            },
+            |address| forwarded.proxies.contains(address),
             forwarded.client_ip_header.as_ref(),
         );
         resolved.or(peer).map(|ip| ip.to_canonical())
@@ -130,6 +125,40 @@ mod tests {
         assert_eq!(
             sources.of(&untrusted),
             Some("198.51.100.9".parse::<IpAddr>().unwrap())
+        );
+    }
+
+    #[test]
+    fn sources_skips_cloudfront_and_vpc_hops_and_ignores_spoofed_left_entries() {
+        let mut cidrs: Vec<ipnet::IpNet> = (0..200_u16)
+            .map(|idx| format!("15.158.{idx}.0/24").parse().unwrap())
+            .collect();
+        cidrs.push("10.61.0.0/16".parse().unwrap());
+        let sources = Sources::forwarded_through(cidrs);
+
+        let mut req = Request::builder()
+            .uri("/hello")
+            .header("x-forwarded-for", "10.61.9.9, 203.0.113.50, 15.158.199.10")
+            .body(Body::empty())
+            .unwrap();
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([10, 61, 1, 20], 44321))));
+        assert_eq!(
+            sources.of(&req),
+            Some("203.0.113.50".parse::<IpAddr>().unwrap())
+        );
+
+        let mut direct = Request::builder()
+            .uri("/hello")
+            .header("x-forwarded-for", "203.0.113.50, 15.158.199.10")
+            .body(Body::empty())
+            .unwrap();
+        direct
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([198, 51, 100, 77], 55555))));
+        assert_eq!(
+            sources.of(&direct),
+            Some("198.51.100.77".parse::<IpAddr>().unwrap())
         );
     }
 }

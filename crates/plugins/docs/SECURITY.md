@@ -251,7 +251,7 @@ Redis 使用 `TIME` 和 GCRA 算法。一次 `EVALSHA` 同时检查全局档和�
 | `security.csrf.enabled` | `true` | 是否拦截浏览器跨站非安全方法写请求 |
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`（非回环监听必须显式设为后两者之一） |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | 进程内全局限流哈希桶数，范围 `1..=65536` |
-| `security.trusted_proxy.cidrs` | `[]` | 可信反向代理 IP/CIDR 列表（最多 64 项，仅配合 `forwarded_headers` 使用） |
+| `security.trusted_proxy.cidrs` | `[]` | 可信反向代理 IP/CIDR 列表（最多 1024 项，仅配合 `forwarded_headers` 使用） |
 | `security.trusted_proxy.client_ip_header` | `null` | `forwarded_headers` 下指定客户端 IP 头，可信代理必须提供单个有效地址 |
 | `security.trusted_proxy.trust_forwarded_host` | `false` | 仅限 `forwarded_headers`。采信可信代理的 `X-Forwarded-Host` |
 | `security.trusted_proxy.origin_secret_header` | `null` | 回源请求头名，配合 `origin_secret` 或 `origin_secrets` 使用 |
