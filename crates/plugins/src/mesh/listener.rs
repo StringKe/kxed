@@ -273,6 +273,7 @@ async fn handle_inbound_connection(
 
     let expected_path = config.path.clone();
     let ws_cfg = ws_config(config.max_frame_bytes);
+    #[allow(clippy::result_large_err)]
     let upgrade_future = tokio_tungstenite::accept_hdr_async_with_config(
         io,
         move |request: &Request, mut response: Response| {

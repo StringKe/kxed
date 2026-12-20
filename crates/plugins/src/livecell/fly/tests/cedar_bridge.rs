@@ -292,12 +292,14 @@ async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_ena
     use crate::mesh::plugin::MeshPlugin;
     use kxed_core::SecretString;
 
-    let mut mesh_cfg = MeshConfig::default();
-    mesh_cfg.enabled = true;
-    mesh_cfg.bind = Some("127.0.0.1:0".to_owned());
-    mesh_cfg.psk = Some(SecretString::from(
-        "0123456789abcdef0123456789abcdef".to_owned(),
-    ));
+    let mesh_cfg = MeshConfig {
+        enabled: true,
+        bind: Some("127.0.0.1:0".to_owned()),
+        psk: Some(SecretString::from(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
+        ..MeshConfig::default()
+    };
     let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
         .unwrap()
         .with_tenancy(Tenancy::Single)

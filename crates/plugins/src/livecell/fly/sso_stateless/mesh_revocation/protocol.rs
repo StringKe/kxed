@@ -20,9 +20,7 @@ pub(crate) struct SsoEndSessionResponse {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SsoCheckRevocationRequest {
     pub user_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant: Option<String>,
     pub issued_at: i64,
     pub exp: i64,
@@ -60,7 +58,6 @@ pub(crate) struct SsoCheckRevocationResponse {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum SsoRevokedEvent {
     SessionRevoked {
         user_id: String,

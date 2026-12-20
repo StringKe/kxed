@@ -280,13 +280,15 @@ async fn broadcast_invalidation_fans_out_to_three_same_slug_spokes_and_skips_dra
 
     const PSK: &str = "0123456789abcdef0123456789abcdef";
 
-    let mut hub_mesh_cfg = MeshConfig::default();
-    hub_mesh_cfg.enabled = true;
-    hub_mesh_cfg.bind = Some("127.0.0.1:0".to_owned());
-    hub_mesh_cfg.psk = Some(SecretString::from(PSK.to_owned()));
-    hub_mesh_cfg.instance_id = Some("gw-hub-1".to_owned());
-    hub_mesh_cfg.heartbeat_interval = Duration::from_millis(200);
-    hub_mesh_cfg.reconnect_backoff = Duration::from_millis(50);
+    let hub_mesh_cfg = MeshConfig {
+        enabled: true,
+        bind: Some("127.0.0.1:0".to_owned()),
+        psk: Some(SecretString::from(PSK.to_owned())),
+        instance_id: Some("gw-hub-1".to_owned()),
+        heartbeat_interval: Duration::from_millis(200),
+        reconnect_backoff: Duration::from_millis(50),
+        ..MeshConfig::default()
+    };
 
     let mut hub_harness = PluginHarness::new()
         .config_override("app.slug", "gw_hub")
@@ -359,12 +361,14 @@ async fn broadcast_invalidation_fans_out_to_three_same_slug_spokes_and_skips_dra
     let mut spoke_authzs = Vec::new();
 
     for idx in 1..=3 {
-        let mut spoke_cfg = MeshConfig::default();
-        spoke_cfg.enabled = true;
-        spoke_cfg.psk = Some(SecretString::from(PSK.to_owned()));
-        spoke_cfg.instance_id = Some(format!("gw-spoke-{idx}"));
-        spoke_cfg.heartbeat_interval = Duration::from_millis(200);
-        spoke_cfg.reconnect_backoff = Duration::from_millis(50);
+        let mut spoke_cfg = MeshConfig {
+            enabled: true,
+            psk: Some(SecretString::from(PSK.to_owned())),
+            instance_id: Some(format!("gw-spoke-{idx}")),
+            heartbeat_interval: Duration::from_millis(200),
+            reconnect_backoff: Duration::from_millis(50),
+            ..MeshConfig::default()
+        };
         spoke_cfg.peers.insert(
             "gw_hub".to_owned(),
             MeshPeerConfig::new(vec![format!("ws://{hub_addr}/_mesh/v1")]),
@@ -403,6 +407,12 @@ async fn broadcast_invalidation_fans_out_to_three_same_slug_spokes_and_skips_dra
         .filter(|p| p.slug == "gw_spoke" && !p.draining)
         .count()
         < 3
+        || !spoke_ctxs.iter().all(|ctx| {
+            ctx.mesh()
+                .peers()
+                .iter()
+                .any(|p| p.slug == "gw_hub" && !p.draining)
+        })
     {
         assert!(Instant::now() < deadline, "timed out waiting for 3 spokes");
         tokio::time::sleep(Duration::from_millis(20)).await;

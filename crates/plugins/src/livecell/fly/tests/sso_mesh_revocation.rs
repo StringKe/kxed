@@ -321,13 +321,15 @@ async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips
 
     const PSK: &str = "0123456789abcdef0123456789abcdef";
 
-    let mut hub_cfg = MeshConfig::default();
-    hub_cfg.enabled = true;
-    hub_cfg.bind = Some("127.0.0.1:0".to_owned());
-    hub_cfg.psk = Some(SecretString::from(PSK.to_owned()));
-    hub_cfg.instance_id = Some("gw-hub-1".to_owned());
-    hub_cfg.heartbeat_interval = Duration::from_millis(200);
-    hub_cfg.reconnect_backoff = Duration::from_millis(50);
+    let hub_cfg = MeshConfig {
+        enabled: true,
+        bind: Some("127.0.0.1:0".to_owned()),
+        psk: Some(SecretString::from(PSK.to_owned())),
+        instance_id: Some("gw-hub-1".to_owned()),
+        heartbeat_interval: Duration::from_millis(200),
+        reconnect_backoff: Duration::from_millis(50),
+        ..MeshConfig::default()
+    };
 
     let mut hub_harness = PluginHarness::new()
         .config_override("app.slug", "gw_hub")
@@ -357,12 +359,14 @@ async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips
     let mut spoke_hooks = Vec::new();
 
     for idx in 1..=3 {
-        let mut cfg = MeshConfig::default();
-        cfg.enabled = true;
-        cfg.psk = Some(SecretString::from(PSK.to_owned()));
-        cfg.instance_id = Some(format!("gw-sso-{idx}"));
-        cfg.heartbeat_interval = Duration::from_millis(200);
-        cfg.reconnect_backoff = Duration::from_millis(50);
+        let mut cfg = MeshConfig {
+            enabled: true,
+            psk: Some(SecretString::from(PSK.to_owned())),
+            instance_id: Some(format!("gw-sso-{idx}")),
+            heartbeat_interval: Duration::from_millis(200),
+            reconnect_backoff: Duration::from_millis(50),
+            ..MeshConfig::default()
+        };
         cfg.peers.insert(
             "gw_hub".to_owned(),
             MeshPeerConfig::new(vec![format!("ws://{hub_addr}/_mesh/v1")]),
@@ -403,6 +407,12 @@ async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips
         .filter(|p| p.slug == "gw_spoke" && !p.draining)
         .count()
         < 3
+        || !spoke_ctxs.iter().all(|ctx| {
+            ctx.mesh()
+                .peers()
+                .iter()
+                .any(|p| p.slug == "gw_hub" && !p.draining)
+        })
     {
         assert!(Instant::now() < deadline, "timed out waiting for 3 spokes");
         tokio::time::sleep(Duration::from_millis(20)).await;

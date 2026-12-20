@@ -232,7 +232,7 @@ impl AuthSyncHub {
         peer_slugs
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "auth-sync"))]
     pub(crate) fn invalidation_target_peers(&self) -> BTreeSet<String> {
         let Some(mesh) = self.mesh.read().clone() else {
             return BTreeSet::new();
