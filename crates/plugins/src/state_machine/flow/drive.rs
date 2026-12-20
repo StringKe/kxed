@@ -1,7 +1,7 @@
 use super::definition::{StepCtx, StepDef, StepDone, StepFailure, StepKind};
 use super::error::FlowError;
 use super::model::{FlowData, FlowEvent, FlowSnapshot, RunStatus, StepStatus};
-use super::runner::{is_contention, Flow, CAS_RETRIES};
+use super::runner::{Flow, CAS_RETRIES};
 use crate::state_machine::store::now_unix_ms;
 use crate::state_machine::TypedRecord;
 use serde_json::json;
@@ -51,24 +51,16 @@ impl Flow {
     }
 
     pub(super) async fn drive(&self, run_id: &str, token: &str) -> Result<FlowSnapshot, FlowError> {
-        let mut retries = 0usize;
         loop {
             let rec = self.load(run_id).await?;
             if !owns(&rec.data, token) {
                 return Err(self.lease_lost(run_id));
             }
             if rec.data.cancel_requested {
-                let mut data = rec.data.clone();
-                data.lease = None;
-                data.cancel_requested = false;
-                self.fire_owner(
-                    run_id,
-                    FlowEvent::FinishCancel,
-                    data,
-                    rec.version,
-                    None,
-                    token,
-                )
+                self.commit_owner(run_id, FlowEvent::FinishCancel, token, |data| {
+                    data.lease = None;
+                    data.cancel_requested = false;
+                })
                 .await?;
                 return self.load_snapshot(run_id).await;
             }
@@ -78,22 +70,20 @@ impl Flow {
                 .iter()
                 .position(|step| step.status != StepStatus::Succeeded)
             else {
-                let mut data = rec.data.clone();
-                data.lease = None;
-                self.fire_owner(run_id, FlowEvent::Succeed, data, rec.version, None, token)
-                    .await?;
+                self.commit_owner(run_id, FlowEvent::Succeed, token, |data| {
+                    data.lease = None;
+                })
+                .await?;
                 return self.load_snapshot(run_id).await;
             };
             let step = &rec.data.steps[index];
             if step.status != StepStatus::Pending {
-                let mut data = rec.data.clone();
-                data.error = Some(format!(
-                    "step `{}` is `{:?}` while driving",
-                    step.step, step.status
-                ));
-                data.lease = None;
-                self.fire_owner(run_id, FlowEvent::Fail, data, rec.version, None, token)
-                    .await?;
+                let message = format!("step `{}` is `{:?}` while driving", step.step, step.status);
+                self.commit_owner(run_id, FlowEvent::Fail, token, |data| {
+                    data.error = Some(message.clone());
+                    data.lease = None;
+                })
+                .await?;
                 return self.load_snapshot(run_id).await;
             }
             let def = self
@@ -102,23 +92,21 @@ impl Flow {
                 .ok_or_else(|| FlowError::UnknownStep {
                     step: step.step.clone(),
                 })?;
-            let Some(ctx) = self.step_ctx(&rec, index) else {
+            let Some(mut ctx) = self.step_ctx(&rec, index) else {
                 return Err(self.lease_lost(run_id));
             };
             let attempt = rec.data.steps[index].attempts.saturating_add(1);
-            let mut ctx = ctx;
             ctx.attempt = attempt;
-            match self.begin_step(run_id, index, token).await {
-                Ok(true) => {}
-                Ok(false) => return Err(self.lease_lost(run_id)),
-                Err(error) if is_contention(&error) && retries < CAS_RETRIES => {
-                    retries += 1;
-                    continue;
-                }
-                Err(error) => return Err(error.into()),
-            }
-            retries = 0;
             let started = now_unix_ms();
+            self.commit_owner(run_id, FlowEvent::Progress, token, |data| {
+                let record = &mut data.steps[index];
+                record.status = StepStatus::Running;
+                record.attempts += 1;
+                record.started_at_unix_ms = Some(started);
+                record.finished_at_unix_ms = None;
+                data.lease = Some(self.new_lease(token));
+            })
+            .await?;
             let outcome = self.execute(def, ctx, run_id, token).await?;
             let Some(outcome) = outcome else {
                 return Err(self.lease_lost(run_id));
@@ -132,66 +120,71 @@ impl Flow {
                     let children = match self.expand(def, &rec, index, &done) {
                         Ok(children) => children,
                         Err(FlowError::InvalidDefinition(message)) => {
-                            let mut data = rec.data.clone();
-                            let record = &mut data.steps[index];
-                            record.attempts = attempt;
-                            record.status = StepStatus::Failed;
-                            record.error = Some(message.clone());
-                            record.finished_at_unix_ms = Some(now_unix_ms());
-                            data.error = Some(message);
-                            data.lease = None;
-                            self.fire_owner(
-                                run_id,
-                                FlowEvent::Fail,
-                                data,
-                                rec.version,
-                                None,
-                                token,
-                            )
+                            let finished = now_unix_ms();
+                            self.commit_owner(run_id, FlowEvent::Fail, token, |data| {
+                                let record = &mut data.steps[index];
+                                record.attempts = attempt;
+                                record.status = StepStatus::Failed;
+                                record.error = Some(message.clone());
+                                record.finished_at_unix_ms = Some(finished);
+                                data.error = Some(message.clone());
+                                data.lease = None;
+                            })
                             .await?;
                             return self.load_snapshot(run_id).await;
                         }
                         Err(error) => return Err(error),
                     };
-                    let mut data = rec.data.clone();
-                    let record = &mut data.steps[index];
-                    record.status = StepStatus::Succeeded;
-                    record.attempts = attempt;
-                    record.input = done.input;
-                    record.output = done.output;
-                    record.error = None;
-                    record.finished_at_unix_ms = Some(now_unix_ms());
-                    data.steps.splice(index + 1..index + 1, children);
-                    self.fire_owner(run_id, FlowEvent::Progress, data, rec.version, None, token)
-                        .await?;
+                    let finished = now_unix_ms();
+                    self.commit_owner(run_id, FlowEvent::Progress, token, |data| {
+                        let record = &mut data.steps[index];
+                        record.status = StepStatus::Succeeded;
+                        record.attempts = attempt;
+                        record.input = done.input.clone();
+                        record.output = done.output.clone();
+                        record.error = None;
+                        record.finished_at_unix_ms = Some(finished);
+                        data.steps.splice(index + 1..index + 1, children.clone());
+                        data.lease = Some(self.new_lease(token));
+                    })
+                    .await?;
                 }
                 Err(failure) => {
                     let can_retry = def.effect.can_auto_retry()
                         && rec.data.steps[index].budget_used.saturating_add(1) < def.max_attempts;
-                    let mut data = rec.data.clone();
-                    let record = &mut data.steps[index];
-                    record.attempts = attempt;
-                    record.error = Some(failure.message.clone());
                     if can_retry {
-                        record.budget_used += 1;
-                        record.status = StepStatus::Pending;
-                        self.fire_owner(
-                            run_id,
-                            FlowEvent::Progress,
-                            data,
-                            rec.version,
-                            None,
-                            token,
-                        )
+                        self.commit_owner(run_id, FlowEvent::Progress, token, |data| {
+                            let record = &mut data.steps[index];
+                            record.attempts = attempt;
+                            record.error = Some(failure.message.clone());
+                            record.budget_used += 1;
+                            record.status = StepStatus::Pending;
+                            data.lease = Some(self.new_lease(token));
+                        })
                         .await?;
-                        tokio::time::sleep(self.def.retry_delay).await;
+                        if self
+                            .run_with_heartbeat(
+                                run_id,
+                                token,
+                                tokio::time::sleep(self.def.retry_delay),
+                            )
+                            .await?
+                            .is_none()
+                        {
+                            return Err(self.lease_lost(run_id));
+                        }
                     } else {
-                        record.status = StepStatus::Failed;
-                        record.finished_at_unix_ms = Some(started.max(now_unix_ms()));
-                        data.error = Some(failure.message);
-                        data.lease = None;
-                        self.fire_owner(run_id, FlowEvent::Fail, data, rec.version, None, token)
-                            .await?;
+                        let finished = started.max(now_unix_ms());
+                        self.commit_owner(run_id, FlowEvent::Fail, token, |data| {
+                            let record = &mut data.steps[index];
+                            record.attempts = attempt;
+                            record.error = Some(failure.message.clone());
+                            record.status = StepStatus::Failed;
+                            record.finished_at_unix_ms = Some(finished);
+                            data.error = Some(failure.message.clone());
+                            data.lease = None;
+                        })
+                        .await?;
                         return self.load_snapshot(run_id).await;
                     }
                 }
@@ -199,44 +192,32 @@ impl Flow {
         }
     }
 
-    /// 把步骤标为执行中并计入一次尝试；租约已被接管时返回 `false`。
-    async fn begin_step(
+    /// 以持有租约的身份提交状态变更；若仅因并发 `RequestCancel` 触发版本冲突则重读重试，
+    /// 真正失去租约时返回 `LeaseLost`。
+    async fn commit_owner(
         &self,
         run_id: &str,
-        index: usize,
+        event: FlowEvent,
         token: &str,
-    ) -> Result<bool, crate::state_machine::StateMachineError> {
+        mutate: impl Fn(&mut FlowData),
+    ) -> Result<(), FlowError> {
         for _ in 0..CAS_RETRIES {
-            let rec = self.machine.load(run_id).await?.ok_or_else(|| {
-                crate::state_machine::StateMachineError::NotFound {
-                    machine: format!("flow.{}", self.name()),
-                    entity_id: run_id.to_owned(),
-                }
-            })?;
+            let rec = self.load(run_id).await?;
             if !owns(&rec.data, token) || rec.state != RunStatus::Running {
-                return Ok(false);
+                return Err(self.lease_lost(run_id));
             }
             let mut data = rec.data.clone();
-            let record = &mut data.steps[index];
-            record.status = StepStatus::Running;
-            record.attempts += 1;
-            record.started_at_unix_ms = Some(now_unix_ms());
-            record.finished_at_unix_ms = None;
-            let options = crate::state_machine::FireOptions::new()
-                .with_next_data(data)
-                .with_expected_version(rec.version)
-                .with_metadata(json!({ "owner": token }));
+            mutate(&mut data);
             match self
-                .machine
-                .fire(run_id, FlowEvent::Progress, options)
+                .fire_owner(run_id, event, data, rec.version, None, token)
                 .await
             {
-                Ok(_) => return Ok(true),
-                Err(error) if is_contention(&error) => continue,
+                Ok(()) => return Ok(()),
+                Err(FlowError::LeaseLost { .. }) => continue,
                 Err(error) => return Err(error),
             }
         }
-        Ok(false)
+        Err(self.lease_lost(run_id))
     }
 
     /// 执行步骤并在运行期间续租；返回 `None` 表示租约被接管，已停止。
@@ -257,12 +238,26 @@ impl Flow {
                 })
             }
         };
+        self.run_with_heartbeat(run_id, token, work).await
+    }
+
+    /// 运行异步等待或步骤执行，每隔三分之一租期续租一次；失去租约时返回 `None`。
+    async fn run_with_heartbeat<T, F>(
+        &self,
+        run_id: &str,
+        token: &str,
+        work: F,
+    ) -> Result<Option<T>, FlowError>
+    where
+        F: std::future::Future<Output = T>,
+    {
         let interval = (self.def.lease / 3).max(Duration::from_millis(1));
         tokio::pin!(work);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                biased;
                 result = &mut work => return Ok(Some(result)),
                 _ = ticker.tick() => {
                     if !self.renew(run_id, token).await? {
@@ -274,18 +269,14 @@ impl Flow {
     }
 
     async fn renew(&self, run_id: &str, token: &str) -> Result<bool, FlowError> {
-        let rec = self.load(run_id).await?;
-        if !owns(&rec.data, token) || rec.state != RunStatus::Running {
-            return Ok(false);
-        }
-        let mut data = rec.data.clone();
-        data.lease = Some(self.new_lease(token));
         match self
-            .fire_owner(run_id, FlowEvent::Heartbeat, data, rec.version, None, token)
+            .commit_owner(run_id, FlowEvent::Heartbeat, token, |data| {
+                data.lease = Some(self.new_lease(token));
+            })
             .await
         {
             Ok(()) => Ok(true),
-            Err(FlowError::LeaseLost { .. }) | Err(FlowError::Busy { .. }) => Ok(false),
+            Err(FlowError::LeaseLost { .. }) => Ok(false),
             Err(error) => Err(error),
         }
     }

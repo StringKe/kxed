@@ -17,6 +17,7 @@ pub(super) const LEASE: Duration = Duration::from_secs(20);
 pub(super) const SHORT_LEASE: Duration = Duration::from_millis(30);
 pub(super) const SLOW_STEP: Duration = Duration::from_millis(120);
 
+#[derive(Clone)]
 pub(super) struct TestClock(Arc<AtomicI64>);
 
 impl TestClock {
