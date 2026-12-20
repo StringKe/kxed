@@ -423,7 +423,7 @@ sequenceDiagram
 | `lease_duration >= 4 × lease_renew_interval` | 启动失败 | 保证租约到期前至少有 3 次续期机会 |
 | `release_timeout < call_timeout` 且 `< 接管跨度` | 启动失败 | 为握手截止前的最后一次探测预留完整应答窗口（第 6 节） |
 | 开启免握手（`lease_duration + claim_grace >= 免握手下界`）时，`sweep 时限 + call_timeout + deactivate_timeout < 接管跨度` | 启动失败（`HandshakeSkipCoverage`） | 确保跳过握手的接管晚于健康前任彻底停用完毕 |
-| `call_timeout + deactivate_timeout <= 9s 600ms` | 启动失败 | 12 秒停机总预算扣除两成调度与回收余量，超出必然截断 `deactivate` |
+| `call_timeout + deactivate_timeout <= 生效停机窗口的 80%`（默认 `9s 600ms`） | 启动失败 | 按 `max(server.shutdown.timeout, 12s)` 扣除两成调度与回收余量，超出必然截断 `deactivate` |
 | `call_retry.max_backoff >= call_retry.initial_backoff` | 启动失败 | 指数退避上下界自洽 |
 | 启用组网（`fabric.seeds` 非空或开启 `fabric.discovery.mode`）时 `quorum >= 2` 且满足 `expected_nodes` 严格多数派（单机时固定为 `1`） | 启动失败 | 严防少数派分区自认 owner（第 5.2 节） |
 

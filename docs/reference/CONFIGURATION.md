@@ -252,7 +252,7 @@
 |---|---|---|
 | `tasks.control_timeout` | min(`1s`, `tasks.storage.lease_duration` / 3) | 不得超过 `lease_duration` 的 1/3 |
 | `tasks.storage.poll_interval` | min(`100ms`, `tasks.storage.lease_duration` / 3) | 不得超过 `lease_duration` 的 1/3 |
-| `residents.deactivate_timeout` | min(`2s`, `residents.call_timeout`, 停机窗口的 80% 减 `call_timeout`) | 不大于 `call_timeout`，且 `call_timeout + deactivate_timeout` 不超过 `9s 600ms` |
+| `residents.deactivate_timeout` | min(`2s`, `residents.call_timeout`, 生效停机窗口的 80% 减 `call_timeout`) | 不大于 `call_timeout`，且 `call_timeout + deactivate_timeout` 不超过 `max(server.shutdown.timeout, 12s)` 的 80%（默认 `9s 600ms`） |
 | `fabric.placement.quorum` | 未组网时取 `1`，配置了 `seeds` 或开启 `discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）时取 `expected_nodes / 2 + 1` | 必须是 `expected_nodes` 的严格多数派 |
 | `fabric.gossip.bind` | 与 `fabric.cluster.bind` 同 IP，端口号加 1 | 当 cluster 端口为 `65535` 时必须手动指定 |
 | `server.connections.max_per_source` | min(`256`, `server.connections.max`) | 不得超过 `server.connections.max` |
@@ -490,9 +490,11 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.udp.max_bindings` | `KXED__SERVER__UDP__MAX_BINDINGS` | `4096`，范围 `1..=262144`；UDP 在线对端绑定表容量上限 |
 | `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 `1..=262144`；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程长连接总数上限 |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`，范围 `1..=connections.max`；单个客户端 IP（IPv6 按 `/64` 网段）允许建立的长连接上限，超限回 429 `source_busy` |
-| `server.shutdown.drain_delay` | `KXED__SERVER__SHUTDOWN__DRAIN_DELAY` | `5s`，范围 `0s..=60s`；收到 SIGTERM 后先让 `/readyz` 返回 503 并继续接纳请求的缓冲期，等网关摘除节点后再停止接新流量（见 [SPEC 第 13 节](SPEC.md#13-生命周期)） |
-| `server.shutdown.http_drain` | `KXED__SERVER__SHUTDOWN__HTTP_DRAIN` | `5s`，范围 `100ms..=60s`；停止接新流量后等待在途 HTTP 请求处理完毕的窗口 |
-| `server.shutdown.connection_drain` | `KXED__SERVER__SHUTDOWN__CONNECTION_DRAIN` | `3s`，范围 `0s..=60s`；与 `http_drain` 同时起算，等待长连接在途帧处理完后发送关闭帧的窗口 |
+| `server.shutdown.drain_delay` | `KXED__SERVER__SHUTDOWN__DRAIN_DELAY` | `5s`，范围 `0s..=120s`；收到 SIGTERM 后先让 `/readyz` 返回 503 并继续接纳请求的缓冲期，等网关摘除节点后再停止接新流量（见 [SPEC 第 13 节](SPEC.md#13-生命周期)） |
+| `server.shutdown.timeout` | `KXED__SERVER__SHUTDOWN__TIMEOUT` | `12s`，范围 `1s..=300s`；插件停机总预算（覆盖 `begin_drain`、`drain` 与 `shutdown`，各子排空窗口均受总剩余时间限制） |
+| `server.shutdown.http_drain` | `KXED__SERVER__SHUTDOWN__HTTP_DRAIN` | `5s`，范围 `100ms..=300s`；停止接新流量后等待在途 HTTP 请求处理完毕的窗口 |
+| `server.shutdown.connection_drain` | `KXED__SERVER__SHUTDOWN__CONNECTION_DRAIN` | `3s`，范围 `0s..=300s`；与 `http_drain` 同时起算，等待长连接在途帧处理完后发送关闭帧的窗口 |
+| `server.shutdown.task_drain` | `KXED__SERVER__SHUTDOWN__TASK_DRAIN` | `3s`，范围 `0s..=300s`；等待本机在途后台任务完成的最大排空窗口（受总预算扣减后置预留约束） |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；不受单来源连接数配额限制的白名单网段（走四层代理且未透传真实 IP 时需把代理网段加进来） |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空；独立绑定内部运维端口以隔离 `/healthz`、`/readyz`、`/metrics`、`/stat` 与调试路由，公网暴露业务端口时必填（见 [运维端口](../../deploy/README.md#运维端口)） |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms..=10m`；`#[dispatch]` 远程函数调用超时时间，集群内必须一致 |
@@ -600,7 +602,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | `8388608`（8MiB），范围 `256..=268435456`（256MiB）；全进程活跃 Resident ID 字符串总字节预算 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `7500ms`，范围 `> 0` 且 `<= 60s`；单次 Resident 调用超时上限，集群内必须一致 |
 | `residents.activate_timeout` | `KXED__RESIDENTS__ACTIVATE_TIMEOUT` | `5s`，范围 `> 0` 且 `<= 60s`；Resident 初始化激活钩子的超时上限 |
-| `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | 未设置时取 min(`2s`, `call_timeout`, 停机窗口的 80% 减 `call_timeout`)，显式上限 `30s` 且 `call_timeout + deactivate_timeout <= 9s 600ms` |
+| `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | 未设置时取 min(`2s`, `call_timeout`, 生效停机窗口的 80% 减 `call_timeout`)，显式上限 `30s` 且 `call_timeout + deactivate_timeout` 不超过 `max(server.shutdown.timeout, 12s)` 的 80%（默认 `9s 600ms`） |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m`，最大 `24h`（`0s` 表示永不因空闲卸载）；作为未写 `idle` 属性的 `#[resident]` 默认值 |
 | `residents.placement.lease_renew_interval` | `KXED__RESIDENTS__PLACEMENT__LEASE_RENEW_INTERVAL` | `500ms`，范围 `50ms..=5s`；集群内必须一致 |
 | `residents.placement.lease_duration` | `KXED__RESIDENTS__PLACEMENT__LEASE_DURATION` | `3s`，范围 `<= 60s` 且 `>= 4 * lease_renew_interval`；集群内必须一致 |
@@ -1319,7 +1321,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | 限流识别键来源 | 客户端 IP | 如需按 API Key 或请求头限流，可在代码调 `SecurityPlugin::with_rate_limit_key` 自定义提取闭包 | [Security](../../crates/plugins/docs/SECURITY.md#来源-key-与限流) |
 | `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时回 503 | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `unset` | 客户端真实 IP 采信策略：`peer` 只看直连 IP，`forwarded_headers` 从代理转发头还原真实 IP（公网绑定时必填其一） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../../SECURITY.md) |
+| `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（最多 1024 项，仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../../SECURITY.md) |
 | `security.trusted_proxy.trust_forwarded_host` | `false` | 是否在命中可信代理时采信经校验的 `X-Forwarded-Host` 作为对外权威主机（默认关闭、严格 fail-closed，仅 `policy = "forwarded_headers"` 可开启） | [CDN 契约](../../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
 | `security.trusted_proxy.origin_secrets` | `[]` | 多值回源校验密钥列表（最多 16 项，支持与 `origin_secret` 并存实现零停机轮换，配合 `origin_secret_header` 使用） | [CDN 契约](../../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
 | `security.trusted_hosts` | `[]` | 允许访问的 `Host` 域名白名单（支持精确域名或 `*.example.com`），不匹配回 400 `http_host_denied` | [Security](../../crates/plugins/docs/SECURITY.md#host-白名单) |

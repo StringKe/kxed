@@ -1286,12 +1286,12 @@ flowchart LR
 2. **全图逆序 `begin_drain`**：所有插件关闭新工作入口（Resident 停止新冷激活与接管），不阻塞等待。
 3. **排空连接**。先等待 HTTP 监听循环退出并释放端口，再排空在途请求和已建立的连接。HTTP/2 发 GOAWAY，内置 SSE 发 `kxed.drain`。到期未完成的流式 gRPC 返回 `CANCELLED`，WebSocket 发送 `Close(1012, "service_restart")`。客户端应重连。
 4. **Task 根门控关闭**：停止从数据库领取新任务与扫描 Cron，允许本机已领在途任务图跑完子任务与结算。
-5. **等待在途任务**。单次最多等 3 秒。超时后取消未完成的执行，交还持久租约。清理成功时只记录警告，清理失败时返回错误。
+5. **等待在途任务**。单次最多等 `server.shutdown.task_drain`（默认 3 秒，并受 `server.shutdown.timeout` 总预算扣减预留后的剩余时间约束）。超时后取消未完成的执行，交还持久租约。清理成功时只记录警告，清理失败时返回错误。
 6. **Mailbox 与 Resident 排空**：清理远程消息通道，随后 Resident 撤销 `resident_hosting`、以 `Shutdown` 停用落盘全部激活实体，并向对端回复交接握手。
 7. **全图逆序 `shutdown`**：所有上游异步工作归零后，依次释放 Presence（限时 1s 流式发 Evict 与最终 `Empty` 快照，遇已崩溃对端自动放弃计 `kxed_presence_final_snapshot_abandon_total` 而不卡死退出）、Event、数据库连接池与自定义状态。
 8. **底座与阻塞池兜底**：`FabricKernel` 用独立 3 秒预算关闭全网状会话与 gossip；最后 `#[kxed::main]` 对多线程 Tokio 运行时执行至多 2 秒的 `shutdown_timeout` 回收残余文件读取阻塞线程。
 
-5 秒摘流、12 秒插件排空、3 秒 Fabric 收尾、2 秒阻塞池退出，按默认值相加共 22 秒。部署窗口为 30 秒时，名义上仍留 8 秒。插件保底清理和核心屏障可能继续消耗时间。上线前要用实际负载核对[部署环境](../../deploy/README.md)的终止期限。
+5 秒摘流、12 秒插件排空、3 秒 Fabric 收尾、2 秒阻塞池退出，按默认值相加共 22 秒。部署窗口为 30 秒时，名义上仍留 8 秒。插件保底清理和核心屏障可能继续消耗时间。可通过 `server.shutdown.timeout` 及各排空窗口调整插件停机预算（见[配置参考](CONFIGURATION.md#配置键)），调大后应同步放宽[部署环境](../../deploy/README.md)的终止期限。
 
 ## 14. 可观测性
 

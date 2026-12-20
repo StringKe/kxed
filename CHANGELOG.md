@@ -668,6 +668,14 @@
 
 #### 服务角色、授权和停机
 
+- **`server.shutdown.timeout` 与 `server.shutdown.task_drain` 支持自定义停机排空窗口（`kxed`、`kxed-runtime`）**。
+  - 新增 `server.shutdown.timeout`（默认 `12s`，范围 `1s..=300s`）与 `server.shutdown.task_drain`（默认 `3s`，范围 `0s..=300s`），同步将 `server.shutdown.drain_delay` 上限放宽至 `120s`、`server.shutdown.http_drain` 与 `server.shutdown.connection_drain` 上限放宽至 `300s`；默认预算保持不变。
+  - `PluginManager`、`MailboxPlugin` 任务屏障、`TaskPlugin` 排空预算与 `residents.call_timeout + residents.deactivate_timeout` 的停机窗口约束按生效的 `server.shutdown.timeout` 联动（调短时 Resident 仍按 `12s` 基线校对，不误伤默认配置）。
+
+- **可信代理 CIDR 上限升至 1024 并改用有序区间二分查找（`kxed-utils`、`kxed-plugins`、`kxed`：`security`）**。
+  - `security.trusted_proxy.cidrs` 上限由 `64` 放宽至 `1024`，默认行为不变。
+  - `kxed_utils::net::CidrSet` 构建时按 IPv4/IPv6 排序并合并重叠或相邻区间，热路径判定改为 `O(log n)` 二分查找，并同步复用于 HTTP 客户端来源与 `SecurityPlugin` 代理剥离路径。
+
 - **后台批次加入任务预排空**。通过 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 获取 `BackgroundDrain`。每批调用 `try_enter_batch()` 并持有 `BackgroundBatchGuard`，暂停时等待 `wait_resumed()`。领域事件的 outbox 转发已接入。
   - `POST /drain/tasks` 暂停接新批次，`GET /drain/tasks` 的 `in_flight` 包含持有守卫的批次。
   - 取消发布时使用 `DELETE /drain/tasks` 或 `POST /drain/tasks/resume`。恢复后取得新令牌，进程已进入停机阶段时返回 409。见[排空与恢复](docs/how-to/OPERATIONS.md#任务排空与恢复)。

@@ -375,9 +375,9 @@ SIGTERM 先撤回就绪状态，等待负载均衡器摘流。`Running::shutdown
 | `begin_drain` | 全部插件逆拓扑停止接纳 | 剩余时间的 25% 按插件数均分 | 丢弃钩子 future 并记超时 |
 | Transport | 等待 HTTP 监听循环退出并释放端口 | 全局剩余时间 | 终止监听循环并报告停机错误 |
 | Transport | HTTP 请求、SSE 和长轮询 | `server.shutdown.http_drain` 默认 5 秒 | 取消剩余连接与 `after_response` 任务，记录警告 |
-| Transport | WebSocket、TCP 与 UDP 处理函数 | `server.shutdown.connection_drain` 默认 3 秒，与 HTTP 窗口同时起算。两者均受总剩余时间限制 | 关闭剩余连接，取消未结束的 UDP 处理函数并告警 |
+| Transport | WebSocket、TCP 与 UDP 处理函数 | `server.shutdown.connection_drain` 默认 3 秒，与 HTTP 窗口同时起算。两者均受 `server.shutdown.timeout`（默认 12 秒）总剩余时间限制 | 关闭剩余连接，取消未结束的 UDP 处理函数并告警 |
 | Transport | WS/TCP 写协程排空与运行时监听协程 join | 单连接写上限 1s，汇合受全局剩余约束 | abort 残余协程并 join |
-| Mailbox | 先调用 `drain_for`，再用 `shutdown_for` 清理任务 | 单次排空上限 3 秒，还需扣除后续清理的预留时间 | 取消剩余任务，交还持久租约。清理成功时只告警 |
+| Mailbox | 先调用 `drain_for`，再用 `shutdown_for` 清理任务 | `server.shutdown.task_drain` 默认 3 秒，还需扣除后续清理的预留时间并受 `server.shutdown.timeout` 总剩余时间限制 | 取消剩余任务，交还持久租约。清理成功时只告警 |
 | Mailbox | 等待已接收的路由调用 | 为后续阶段预留总窗口的 25%，至少 1 秒 | 记录入站超时警告，继续关闭其他插件 |
 | 自定义与官方插件 | 插件 `drain` 钩子与受管任务（含 `reserve_after_drain` 预留） | 全局剩余减去声明的后置预留 | 丢弃钩子、abort 未完受管任务并 join |
 | Resident | 在册活跃实体 `deactivate` 回调与放置视图摘除确认 | `min(call + deactivate + 10%≥250ms, 剩余 - 10%≥250ms)` | abort 实体协程后在预留窗内 join 并报告清理错误 |
