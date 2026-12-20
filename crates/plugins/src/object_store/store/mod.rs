@@ -44,7 +44,8 @@ use object_store::multipart::MultipartStore;
 use object_store::path::Path;
 use object_store::signer::Signer;
 use object_store::{
-    ObjectMeta, ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload, PutResult,
+    Attribute, AttributeValue, Attributes, ObjectMeta, ObjectStore, ObjectStoreExt, PutMode,
+    PutOptions, PutPayload, PutResult,
 };
 use std::future::Future;
 use std::ops::Range;
@@ -175,7 +176,49 @@ impl ObjectStoreClient {
     ) -> Result<PutResult, ObjectStoreError> {
         let payload = payload.into();
         let written = self.bounded(self.store.put(path, payload.clone())).await?;
-        self.mirror_put(path, payload).await?;
+        self.mirror_put(path, payload, Attributes::new()).await?;
+        Ok(written)
+    }
+
+    /// 写入对象并附带 HTTP 元数据头（`Content-Type`、`Cache-Control`），并按 disk 配置同步写入镜像。
+    pub async fn put_with_headers(
+        &self,
+        path: &Path,
+        payload: impl Into<PutPayload>,
+        content_type: Option<&str>,
+        cache_control: Option<&str>,
+    ) -> Result<PutResult, ObjectStoreError> {
+        let mut attributes = Attributes::new();
+        if let Some(content_type) = content_type {
+            attributes.insert(
+                Attribute::ContentType,
+                AttributeValue::from(content_type.to_owned()),
+            );
+        }
+        if let Some(cache_control) = cache_control {
+            attributes.insert(
+                Attribute::CacheControl,
+                AttributeValue::from(cache_control.to_owned()),
+            );
+        }
+        self.put_with_attributes(path, payload.into(), attributes)
+            .await
+    }
+
+    pub(super) async fn put_with_attributes(
+        &self,
+        path: &Path,
+        payload: PutPayload,
+        attributes: Attributes,
+    ) -> Result<PutResult, ObjectStoreError> {
+        let options = PutOptions {
+            attributes: attributes.clone(),
+            ..Default::default()
+        };
+        let written = self
+            .bounded(self.store.put_opts(path, payload.clone(), options))
+            .await?;
+        self.mirror_put(path, payload, attributes).await?;
         Ok(written)
     }
 
@@ -193,7 +236,7 @@ impl ObjectStoreClient {
         let written = self
             .bounded(self.store.put_opts(path, payload.clone(), options))
             .await?;
-        self.mirror_put(path, payload).await?;
+        self.mirror_put(path, payload, Attributes::new()).await?;
         Ok(written)
     }
 
@@ -213,7 +256,7 @@ impl ObjectStoreClient {
             .put_opts(path, payload.clone(), options)
             .await
             .map_err(map_store_error)?;
-        self.mirror_put(path, payload).await?;
+        self.mirror_put(path, payload, Attributes::new()).await?;
         Ok(written)
     }
 

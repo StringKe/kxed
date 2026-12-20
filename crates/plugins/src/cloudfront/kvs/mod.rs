@@ -8,11 +8,17 @@ use super::CloudFrontETag;
 use crate::aws_sigv4::{AwsCredentials, AwsSigV4aSigner};
 use kxed_runtime::http_client::{build_client, OutboundHttpOptions};
 use reqwest::Method;
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::time::Duration;
-use wire::{account_of, classify, header, missing, parse_json, DescribeBody, GetKeyBody, ListBody};
+use wire::{
+    account_of, classify, header, missing, parse_json, DeleteItem, DescribeBody, GetKeyBody,
+    ListBody, PutItem, UpdateKeysBody,
+};
 
 const SERVICE: &str = "cloudfront-keyvaluestore";
 const MAX_ATTEMPTS: u32 = 4;
+const STALE_ETAG_MAX_RETRIES: u32 = 5;
 
 /// KeyValueStore 当前状态；`etag` 是写键时 `If-Match` 要带的版本号。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +72,13 @@ impl CloudFrontKvsClient {
     #[must_use]
     pub fn with_endpoint(mut self, url: impl Into<String>) -> Self {
         self.endpoint_override = Some(url.into());
+        self
+    }
+
+    /// 改重试退避起点，默认 500ms；本地替身测试可调小。
+    #[must_use]
+    pub fn with_retry_base(mut self, retry_base: Duration) -> Self {
+        self.retry_base = retry_base;
         self
     }
 
@@ -183,6 +196,76 @@ impl CloudFrontKvsClient {
             .etag
             .map(CloudFrontETag)
             .ok_or_else(|| missing("DeleteKey", "ETag"))
+    }
+
+    /// 原子批量写入和删除键（`UpdateKeys`），`if_match` 同 [`Self::put_key`]；`puts` 与 `deletes` 均为空时直接返回 [`Self::describe`]。
+    pub async fn update_keys(
+        &self,
+        arn: &str,
+        puts: &[(&str, &str)],
+        deletes: &[&str],
+        if_match: &CloudFrontETag,
+    ) -> Result<KvsDescription, CloudFrontError> {
+        if puts.is_empty() && deletes.is_empty() {
+            return self.describe(arn).await;
+        }
+        let payload = UpdateKeysBody {
+            puts: puts
+                .iter()
+                .map(|&(key, value)| PutItem { key, value })
+                .collect(),
+            deletes: deletes.iter().map(|&key| DeleteItem { key }).collect(),
+        };
+        let body = serde_json::to_string(&payload).map_err(|e| {
+            CloudFrontError::new(
+                Kind::Invalid,
+                format!("KVS UpdateKeys request encode failed: {e}"),
+            )
+        })?;
+        let reply = self
+            .call(
+                arn,
+                Method::POST,
+                "/keys",
+                &[],
+                Some(&if_match.0),
+                Some(body),
+                "UpdateKeys",
+            )
+            .await?;
+        let body: DescribeBody = parse_json("UpdateKeys", &reply.body)?;
+        let etag = reply
+            .etag
+            .or(body.etag)
+            .ok_or_else(|| missing("UpdateKeys", "ETag"))?;
+        Ok(KvsDescription {
+            etag: CloudFrontETag(etag),
+            item_count: body.item_count,
+            total_size_in_bytes: body.total_size_in_bytes,
+            status: body.status,
+        })
+    }
+
+    /// 取最新 `ETag` 后执行原子批量更新（`UpdateKeys`）；遇 `ETag` 过期时带短退避与抖动自动重读重试，最多重试 5 次。`puts` 与 `deletes` 均为空时直接返回 [`Self::describe`]。
+    pub async fn update_keys_latest(
+        &self,
+        arn: &str,
+        puts: &[(&str, &str)],
+        deletes: &[&str],
+    ) -> Result<KvsDescription, CloudFrontError> {
+        if puts.is_empty() && deletes.is_empty() {
+            return self.describe(arn).await;
+        }
+        for retry in 0..=STALE_ETAG_MAX_RETRIES {
+            let etag = self.describe(arn).await?.etag;
+            match self.update_keys(arn, puts, deletes, &etag).await {
+                Err(error) if error.is_stale_etag() && retry < STALE_ETAG_MAX_RETRIES => {
+                    tokio::time::sleep(stale_etag_delay(self.retry_base, retry)).await;
+                }
+                other => return other,
+            }
+        }
+        unreachable!("stale ETag retry loop always returns on the final attempt")
     }
 
     /// 取最新 `ETag` 再写；被并发写抢先时重取一次再写。
@@ -310,4 +393,16 @@ impl std::fmt::Debug for CloudFrontKvsClient {
             .field("endpoint_override", &self.endpoint_override)
             .finish_non_exhaustive()
     }
+}
+
+fn stale_etag_delay(retry_base: Duration, retry: u32) -> Duration {
+    if retry_base.is_zero() {
+        return Duration::ZERO;
+    }
+    let base = (retry_base / 10).max(Duration::from_millis(1));
+    let cap = base.saturating_mul(10).min(Duration::from_millis(500));
+    let exp = backoff(retry, base, cap);
+    let jitter_bound_ms = base.as_millis().clamp(1, 50) as u64;
+    let jitter_ms = RandomState::new().hash_one(retry) % jitter_bound_ms;
+    exp.saturating_add(Duration::from_millis(jitter_ms))
 }

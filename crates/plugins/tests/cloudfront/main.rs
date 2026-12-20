@@ -1,5 +1,6 @@
 //! CloudFront 租户客户端对本地替身的端到端用例：请求形状与签名、ETag 并发、参数切换、停用后删除、证书、连接组、清缓存与错误分类。
 
+mod kvs;
 mod mock;
 
 use axum::http::StatusCode;

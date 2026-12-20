@@ -1,5 +1,5 @@
 use super::super::error::{CloudFrontError, CloudFrontErrorKind as Kind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -34,6 +34,28 @@ pub(super) struct ListBody {
 pub(super) struct ListItem {
     pub(super) key: String,
     pub(super) value: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct UpdateKeysBody<'a> {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) puts: Vec<PutItem<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) deletes: Vec<DeleteItem<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct PutItem<'a> {
+    pub(super) key: &'a str,
+    pub(super) value: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct DeleteItem<'a> {
+    pub(super) key: &'a str,
 }
 
 pub(super) fn header(response: &reqwest::Response, name: &str) -> Option<String> {

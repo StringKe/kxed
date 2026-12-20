@@ -9,6 +9,7 @@ mod tests;
 use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
 use object_store::path::Path;
+use object_store::{Attributes, ObjectStoreExt};
 use serde::Deserialize;
 use std::future::Future;
 use std::sync::Arc;
@@ -57,6 +58,7 @@ impl ObjectStoreClient {
         &self,
         path: &Path,
         payload: object_store::PutPayload,
+        attributes: Attributes,
     ) -> Result<(), ObjectStoreError> {
         let Some(mirror) = &self.mirror else {
             return Ok(());
@@ -64,10 +66,19 @@ impl ObjectStoreClient {
         let target = &mirror.target;
         let mut first = true;
         let outcome = retried(&mirror.disk, || {
-            let payload = std::mem::replace(&mut first, false).then(|| payload.clone());
+            let initial =
+                std::mem::replace(&mut first, false).then(|| (payload.clone(), attributes.clone()));
             async move {
-                match payload {
-                    Some(payload) => Box::pin(target.put(path, payload)).await.map(drop),
+                match initial {
+                    Some((payload, attributes)) => {
+                        if attributes.is_empty() {
+                            Box::pin(target.put(path, payload)).await.map(drop)
+                        } else {
+                            Box::pin(target.put_with_attributes(path, payload, attributes))
+                                .await
+                                .map(drop)
+                        }
+                    }
                     None => match Box::pin(self.replicate(target, path)).await {
                         Err(error) if error.is_not_found() => Ok(()),
                         other => other,
@@ -142,8 +153,17 @@ impl ObjectStoreClient {
         let size = self.head(path).await?.size;
         if size <= WHOLE_OBJECT {
             let _held = self.read_budget.reserve(size, self.timeout).await?;
-            let bytes: Bytes = self.get(path).await?;
-            return target.put(path, bytes).await.map(drop);
+            let result = self.bounded(self.store.get(path)).await?;
+            let attributes = result.attributes.clone();
+            let bytes: Bytes = self.bounded(result.bytes()).await?;
+            return if attributes.is_empty() {
+                target.put(path, bytes).await.map(drop)
+            } else {
+                target
+                    .put_with_attributes(path, bytes.into(), attributes)
+                    .await
+                    .map(drop)
+            };
         }
         let mut reader = self.reader(path).await?;
         let mut writer = target.writer_bounded(path, size).await?;

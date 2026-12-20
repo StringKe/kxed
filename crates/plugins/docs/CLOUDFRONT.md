@@ -81,8 +81,9 @@ kvs.delete_key_latest(&kvs_arn, "offline:lp.example.com").await?;     // 恢复�
 | `list_keys(arn, next_token, max_results)` | 列一页键值，`next_token` 翻页 |
 | `put_key(arn, key, value, &etag)`、`delete_key(arn, key, &etag)` | 带 `If-Match` 写或删，返回新 `ETag`；版本被别人推进时 `is_stale_etag()` 为真 |
 | `put_key_latest(arn, key, value)`、`delete_key_latest(arn, key)` | 先取最新 `ETag` 再写或删，被抢先时重取一次 |
+| `update_keys(arn, puts, deletes, &etag)`、`update_keys_latest(arn, puts, deletes)` | 单次 `UpdateKeys` 原子批量写删键，返回更新后的 `KvsDescription`；`_latest` 在 `ETag` 过期时自动重读重试最多 5 次 |
 
-错误归类与租户客户端相同，`is_retryable()` 为真时已按退避重试过。IAM 需要 `cloudfront-keyvaluestore:DescribeKeyValueStore`、`GetKey`、`ListKeys`、`PutKey`、`DeleteKey`。
+错误归类与租户客户端相同，`is_retryable()` 为真时已按退避重试过。IAM 需要 `cloudfront-keyvaluestore:DescribeKeyValueStore`、`GetKey`、`ListKeys`、`PutKey`、`DeleteKey`、`UpdateKeys`。
 
 ## 接入多租户分配时要注意
 

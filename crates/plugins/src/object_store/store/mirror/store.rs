@@ -44,13 +44,14 @@ impl ObjectStore for MirroredStore {
         payload: PutPayload,
         options: PutOptions,
     ) -> object_store::Result<PutResult> {
+        let attributes = options.attributes.clone();
         let written = self
             .0
             .store
             .put_opts(location, payload.clone(), options)
             .await?;
         self.0
-            .mirror_put(location, payload)
+            .mirror_put(location, payload, attributes)
             .await
             .map_err(mirror_error)?;
         Ok(written)
