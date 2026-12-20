@@ -1,11 +1,13 @@
 use super::wire::{SingleFrameManifest, SingleFrameManifestAck};
 use super::{
-    AppAuthzManifest, AuthSyncHub, ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck,
-    RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_PULL_DELTA,
-    MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
+    AppAuthzManifest, AuthSyncHub, AuthzInvalidationEvent, ManifestStatusRequest, PullDeltaRequest,
+    RegisterManifestAck, RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS,
+    MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
+    MESH_TOPIC_INVALIDATE,
 };
 use axum::http::StatusCode;
 use kxed_core::AppErr;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 impl AuthSyncHub {
@@ -211,5 +213,52 @@ impl AuthSyncHub {
                 }
             },
         );
+    }
+
+    fn collect_invalidation_targets(
+        mesh: &crate::mesh::MeshClient,
+        manifests: &std::collections::BTreeMap<String, AppAuthzManifest>,
+    ) -> BTreeSet<String> {
+        let mut peer_slugs: BTreeSet<String> = mesh.peers().into_iter().map(|p| p.slug).collect();
+        for slug in manifests.keys() {
+            peer_slugs.insert(slug.clone());
+        }
+        if let Some(local_slug) = mesh.local_slug() {
+            peer_slugs.remove(local_slug);
+        }
+        peer_slugs
+    }
+
+    #[cfg(test)]
+    pub(crate) fn invalidation_target_peers(&self) -> BTreeSet<String> {
+        let Some(mesh) = self.mesh.read().clone() else {
+            return BTreeSet::new();
+        };
+        Self::collect_invalidation_targets(&mesh, &self.manifests.read())
+    }
+
+    /// 经由 Mesh 向全部在线 Spoke 对端广播 [`AuthzInvalidationEvent`]（自动跳过本机 `local_slug`），返回成功投递的对端数量。
+    pub async fn broadcast_invalidation(&self, event: &AuthzInvalidationEvent) -> usize {
+        let mesh = self.mesh.read().clone();
+        let Some(mesh) = mesh else {
+            return 0;
+        };
+        let peer_slugs = Self::collect_invalidation_targets(&mesh, &self.manifests.read());
+        let mut delivered = 0usize;
+        for slug in peer_slugs {
+            match mesh.peer(&slug).notify(MESH_TOPIC_INVALIDATE, event).await {
+                Ok(()) => delivered += 1,
+                Err(err) => {
+                    tracing::warn!(
+                        target: "kxed::auth::sync",
+                        peer = %slug,
+                        revision = event.revision,
+                        error = %err,
+                        "failed to broadcast authz invalidation to peer"
+                    );
+                }
+            }
+        }
+        delivered
     }
 }

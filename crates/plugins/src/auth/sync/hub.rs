@@ -1,5 +1,3 @@
-#[cfg(feature = "mesh")]
-use super::MESH_TOPIC_INVALIDATE;
 use super::{
     AppAuthzManifest, AppRoleManifestMaterializer, AuthzDeltaSnapshot, AuthzInvalidationEvent,
     HubPatVerifier, ManifestMaterializer, ManifestStatusResponse,
@@ -14,7 +12,7 @@ type ManifestObserver = Arc<dyn Fn(&AppAuthzManifest) + Send + Sync>;
 
 /// Hub 侧同步协调器：维护已注册 Spoke 清单并生成全量/增量快照与失效事件。
 pub struct AuthSyncHub {
-    manifests: RwLock<BTreeMap<String, AppAuthzManifest>>,
+    pub(super) manifests: RwLock<BTreeMap<String, AppAuthzManifest>>,
     pub(super) authorizer: Arc<CedarAuthorizer>,
     materializer: RwLock<Option<Arc<dyn ManifestMaterializer>>>,
     pub(super) pat_verifier: RwLock<Option<Arc<dyn HubPatVerifier>>>,
@@ -23,7 +21,7 @@ pub struct AuthSyncHub {
     materialize_lock: tokio::sync::Mutex<()>,
     fallback_authority_id: OnceLock<String>,
     #[cfg(feature = "mesh")]
-    mesh: RwLock<Option<crate::mesh::MeshClient>>,
+    pub(super) mesh: RwLock<Option<crate::mesh::MeshClient>>,
 }
 
 impl AuthSyncHub {
@@ -308,35 +306,5 @@ impl AuthSyncHub {
             }
         }
         Ok(snapshot)
-    }
-
-    /// 经由 Mesh 向全部在线 Spoke 对端广播 [`AuthzInvalidationEvent`]，返回成功投递的对端数量。
-    #[cfg(feature = "mesh")]
-    pub async fn broadcast_invalidation(&self, event: &AuthzInvalidationEvent) -> usize {
-        let mesh = self.mesh.read().clone();
-        let Some(mesh) = mesh else {
-            return 0;
-        };
-        let mut peer_slugs: std::collections::BTreeSet<String> =
-            mesh.peers().into_iter().map(|p| p.slug).collect();
-        for slug in self.manifests.read().keys() {
-            peer_slugs.insert(slug.clone());
-        }
-        let mut delivered = 0usize;
-        for slug in peer_slugs {
-            match mesh.peer(&slug).notify(MESH_TOPIC_INVALIDATE, event).await {
-                Ok(()) => delivered += 1,
-                Err(err) => {
-                    tracing::warn!(
-                        target: "kxed::auth::sync",
-                        peer = %slug,
-                        revision = event.revision,
-                        error = %err,
-                        "failed to broadcast authz invalidation to peer"
-                    );
-                }
-            }
-        }
-        delivered
     }
 }

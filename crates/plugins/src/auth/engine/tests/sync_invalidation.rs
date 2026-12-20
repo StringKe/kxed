@@ -1,0 +1,261 @@
+use super::support::build_record_registry;
+use crate::auth::engine::authorizer::CedarAuthorizer;
+use crate::auth::engine::store::{
+    EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy,
+};
+use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncSpoke};
+use crate::mesh::plugin::test_mesh_loopback_pair;
+use kxed_core::audit::Actor;
+use kxed_core::auth::{AttrValue, Authorizer, AuthzRequest, EntityUid, SchemaFragment};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
+use tracing::dispatcher::DefaultGuard;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Dispatch, Event, Level, Metadata, Subscriber};
+
+type Fields = BTreeMap<String, String>;
+
+#[derive(Clone, Default)]
+struct SyncWarnLogs(Arc<Mutex<Vec<Fields>>>);
+
+struct FieldVisitor(Fields);
+
+impl Visit for FieldVisitor {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
+    }
+}
+
+impl Subscriber for SyncWarnLogs {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.target() == "kxed::auth::sync" && *metadata.level() <= Level::WARN
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, event: &Event<'_>) {
+        if event.metadata().target() != "kxed::auth::sync" {
+            return;
+        }
+        let mut visitor = FieldVisitor(Fields::new());
+        event.record(&mut visitor);
+        self.0.lock().unwrap().push(visitor.0);
+    }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+struct WarnCapture {
+    logs: SyncWarnLogs,
+    _default: DefaultGuard,
+    _second: Dispatch,
+}
+
+fn capture_sync_warnings() -> WarnCapture {
+    let second = Dispatch::new(SyncWarnLogs::default());
+    let logs = SyncWarnLogs::default();
+    let default = tracing::subscriber::set_default(logs.clone());
+    kxed_core::testing::pin_callsite_interest();
+    WarnCapture {
+        logs,
+        _default: default,
+        _second: second,
+    }
+}
+
+impl WarnCapture {
+    fn take_failed_broadcast_peers(&self) -> Vec<String> {
+        let mut events = self.logs.0.lock().unwrap();
+        let peers = events
+            .iter()
+            .filter(|fields| {
+                fields.get("message").map(String::as_str)
+                    == Some("failed to broadcast authz invalidation to peer")
+            })
+            .filter_map(|fields| fields.get("peer").cloned())
+            .collect();
+        events.clear();
+        peers
+    }
+}
+
+fn sample_manifest(app_slug: &str) -> AppAuthzManifest {
+    AppAuthzManifest {
+        app_slug: app_slug.to_owned(),
+        build_version: "1.0.0".to_owned(),
+        schema_fragment: SchemaFragment::new(None),
+        action_ids: vec!["Record::View".to_owned()],
+        display_name: Some(format!("App {app_slug}")),
+        admin_url: None,
+        role_templates: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn broadcast_invalidation_skips_local_hub_slug_while_delivering_to_spokes() {
+    let ((hub_mesh, hub_registrar), (spoke_mesh, spoke_registrar)) =
+        test_mesh_loopback_pair("gw_hub", "gw_spoke");
+
+    let reg = build_record_registry();
+    let hub_store = Arc::new(MemoryEntityStore::new());
+    let spoke_store = Arc::new(MemoryEntityStore::new());
+    let hub_authz = Arc::new(CedarAuthorizer::build(&reg, "", hub_store.clone()).unwrap());
+    let spoke_authz = Arc::new(CedarAuthorizer::build(&reg, "", spoke_store).unwrap());
+
+    let hub = Arc::new(AuthSyncHub::new(hub_authz));
+    hub.attach_mesh(hub_mesh);
+    AuthSyncHub::install_mesh_handlers(&hub, &hub_registrar);
+
+    let spoke = Arc::new(
+        AuthSyncSpoke::new(sample_manifest("gw_spoke"), spoke_authz.clone())
+            .with_hub_peer("gw_hub"),
+    );
+    spoke.attach_mesh(spoke_mesh);
+    AuthSyncSpoke::install_mesh_handlers(&spoke, &spoke_registrar);
+
+    let admin = Actor::new("AdminUser", "root").unwrap();
+    // 模拟 Hub 启动时将自身应用清单落库并登记到 manifests。
+    hub.register_manifest_persisted(sample_manifest("gw_hub"), &admin, "register self manifest")
+        .await
+        .unwrap();
+    assert!(spoke.register_manifest_via_mesh().await.unwrap().accepted);
+
+    let manifest_slugs: BTreeSet<String> = hub
+        .manifests()
+        .into_iter()
+        .map(|manifest| manifest.app_slug)
+        .collect();
+    assert_eq!(
+        manifest_slugs,
+        BTreeSet::from(["gw_hub".to_owned(), "gw_spoke".to_owned()])
+    );
+    let persisted_slugs: BTreeSet<String> = hub
+        .load_persisted_manifests()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|manifest| manifest.app_slug)
+        .collect();
+    assert_eq!(
+        persisted_slugs,
+        BTreeSet::from(["gw_hub".to_owned(), "gw_spoke".to_owned()])
+    );
+
+    let alice = EntityUid::new("AdminUser", "alice").unwrap();
+    let role_reader = EntityUid::new("Role", "reader").unwrap();
+    hub_store
+        .upsert_entity(
+            StoredEntity::new(alice.clone())
+                .with_attr("tenant_id", "t1")
+                .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            &admin,
+            "seed alice",
+        )
+        .await
+        .unwrap();
+    hub_store
+        .grant_edge(
+            StoredEdge::new(alice.clone(), role_reader.clone(), &admin, "grant reader"),
+            &admin,
+            "grant reader",
+        )
+        .await
+        .unwrap();
+    hub_store
+        .put_policy(
+            StoredPolicy {
+                id: "reader-view".to_owned(),
+                source: r#"
+                    @id("reader-view")
+                    permit(
+                        principal in Role::"reader",
+                        action == Record::Action::"View",
+                        resource is Record
+                    );
+                "#
+                .to_owned(),
+                revision: 0,
+                enabled: true,
+            },
+            &admin,
+            "publish policy",
+        )
+        .await
+        .unwrap();
+
+    assert!(spoke.sync_once_via_mesh().await.unwrap());
+    let mut rec_attrs = BTreeMap::new();
+    rec_attrs.insert("id".to_owned(), AttrValue::Int(1));
+    rec_attrs.insert("tenant_id".to_owned(), AttrValue::String("t1".to_owned()));
+    rec_attrs.insert("owner_id".to_owned(), AttrValue::String("alice".to_owned()));
+    rec_attrs.insert(
+        "visibility".to_owned(),
+        AttrValue::String("public".to_owned()),
+    );
+    rec_attrs.insert("amount".to_owned(), AttrValue::Int(10));
+    rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
+    let req = AuthzRequest::new(alice.clone(), "Record::Action::\"View\"")
+        .with_resource(EntityUid::new("Record", "1").unwrap(), rec_attrs);
+    assert!(spoke_authz.inspect(&req).await.unwrap().is_allowed());
+
+    // 撤权并广播失效：必须跳过 Hub 自身 slug，同时照常投递给在线 Spoke。
+    hub_store
+        .revoke_edge(&alice, &role_reader, &admin, "revoke reader")
+        .await
+        .unwrap();
+    let inv = hub
+        .build_invalidation(vec![alice.clone()], false)
+        .await
+        .unwrap();
+
+    let capture = capture_sync_warnings();
+    let targets = hub.invalidation_target_peers();
+    let delivered = hub.broadcast_invalidation(&inv).await;
+    let failed_peers = capture.take_failed_broadcast_peers();
+
+    assert_eq!(delivered, 1);
+    assert_eq!(
+        targets,
+        BTreeSet::from(["gw_spoke".to_owned()]),
+        "broadcast targets must exclude local hub slug (failed warnings: {failed_peers:?})"
+    );
+    assert!(
+        failed_peers.is_empty(),
+        "broadcast must not warn for local hub slug, got: {failed_peers:?}"
+    );
+
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    while tokio::time::Instant::now() < deadline {
+        if !spoke_authz.inspect(&req).await.unwrap().is_allowed() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(!spoke_authz.inspect(&req).await.unwrap().is_allowed());
+
+    // 额外登记一个真实离线 Spoke：仍应进入广播目标并按原语义记录离线告警，且不恢复本机 slug。
+    hub.register_manifest(sample_manifest("gw_offline_spoke"));
+    assert_eq!(
+        hub.invalidation_target_peers(),
+        BTreeSet::from(["gw_offline_spoke".to_owned(), "gw_spoke".to_owned()])
+    );
+    let delivered_with_offline = hub.broadcast_invalidation(&inv).await;
+    assert_eq!(delivered_with_offline, 1);
+    assert_eq!(
+        capture.take_failed_broadcast_peers(),
+        vec!["gw_offline_spoke".to_owned()]
+    );
+}

@@ -18,5 +18,7 @@ mod sync_atomic_policy;
 mod sync_authority;
 #[cfg(feature = "auth-sync")]
 mod sync_base_policy;
+#[cfg(feature = "auth-sync")]
+mod sync_invalidation;
 mod sync_watermark;
 mod token_ability_map;

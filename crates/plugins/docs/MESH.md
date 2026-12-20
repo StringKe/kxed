@@ -174,7 +174,7 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 - **NAT 友好单向建链**：若服务 A 位于私网或防火墙后无法被 B 直接访问，只需由 A 主动拨号连入 B；连接建立后，B 可直接通过 `ctx.mesh().peer("a")` 反向发起 RPC、通知、广播或打开双向流，复用同一条连接。
 - **负载均衡与定向路由**：`ctx.mesh().peer("slug")` 默认在目标服务的全部健康非排水连接中按轮询起点综合 `in_flight` 与心跳测得的 EWMA RTT（优先低在途，同等在途优先低延迟）选路；需要命中特定实例时，链式调用 `.instance("instance-id")`。
 - **上下文与链路透传**：每次调用自动附加 `x-caller-app`（本地 `app.slug`），并从当前 `AppCtx` 自动继承 `x-request-id` 与 W3C `traceparent`；对端在处理器参数 `MeshCaller` 中读取 `peer_slug`、`instance_id`、`request_id`、`traceparent`、`meta` 及 `caller.ctx()`（可在处理器内部继续反向调用其他服务）。
-- **在线视图查询**：调用 `ctx.mesh().peers()` 返回排序后的 `Vec<MeshPeerInfo>`（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`、`rtt_ms`），`ctx.mesh().local_instance_id()` 返回本实例标识。
+- **在线视图查询**：调用 `ctx.mesh().peers()` 返回排序后的 `Vec<MeshPeerInfo>`（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`、`rtt_ms`），`ctx.mesh().local_slug()` 返回本机服务 `slug`，`ctx.mesh().local_instance_id()` 返回本实例标识。
 
 ### 按方法限制调用方
 

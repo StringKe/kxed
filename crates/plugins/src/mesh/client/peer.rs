@@ -1,109 +1,26 @@
+use super::{MeshRuntime, META_TENANT_ID};
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{decode_payload, encode_payload};
-use crate::mesh::registry::MeshRegistry;
 use crate::mesh::stream::MeshStream;
 use crate::mesh::trace::record_mesh;
-use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport, MeshPeerInfo};
-use kxed_core::{AppCtx, RequestContext};
+use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub(crate) const META_TENANT_ID: &str = "x-tenant-id";
-
-/// 注入到 `AppState` 的运行时共享状态。
-#[derive(Clone)]
-pub(crate) struct MeshRuntime {
-    pub(crate) local_slug: String,
-    pub(crate) local_instance_id: String,
-    pub(crate) default_call_timeout: Duration,
-    pub(crate) registry: Arc<MeshRegistry>,
-}
-
-/// 面向业务代码的 Mesh 客户端句柄，通过 `ctx.mesh()` 获取。
-#[derive(Clone)]
-pub struct MeshClient {
-    runtime: Option<Arc<MeshRuntime>>,
-    request_id: Option<String>,
-    tenant_id: Option<String>,
-    deadline: Option<Instant>,
-}
-
-impl MeshClient {
-    pub(crate) fn new(runtime: Option<Arc<MeshRuntime>>, ctx: &AppCtx) -> Self {
-        let request_id = ctx.request_context().map(|req| req.request_id().to_owned());
-        let tenant_id = ctx
-            .explicit_tenant()
-            .map(|tenant| tenant.as_str().to_owned())
-            .or_else(|| {
-                ctx.request_context()
-                    .and_then(RequestContext::identity)
-                    .and_then(|identity| identity.tenant().map(str::to_owned))
-            });
-        let deadline = ctx.deadline();
-        Self {
-            runtime,
-            request_id,
-            tenant_id,
-            deadline,
-        }
-    }
-
-    /// 返回绑定到目标服务 `slug` 的对端调用句柄（正反向连接透明复用）。
-    pub fn peer(&self, slug: impl Into<String>) -> MeshPeerClient {
-        MeshPeerClient {
-            runtime: self.runtime.clone(),
-            peer_slug: slug.into(),
-            instance_id: None,
-            timeout: None,
-            request_id: self.request_id.clone(),
-            tenant_id: self.tenant_id.clone(),
-            deadline: self.deadline,
-            meta: BTreeMap::new(),
-        }
-    }
-
-    /// 返回当前所有在线对端实例列表（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`）。
-    pub fn peers(&self) -> Vec<MeshPeerInfo> {
-        self.runtime
-            .as_ref()
-            .map_or_else(Vec::new, |rt| rt.registry.peers())
-    }
-
-    /// 主动触发本机排水通知，向全部已连接对端发送 `Drain` 帧以停止派发新请求。
-    pub fn begin_drain(&self) {
-        if let Some(rt) = &self.runtime {
-            rt.registry.begin_drain();
-        }
-    }
-
-    /// 返回本实例对外通告的 `instance_id`；未安装插件时返回 `None`。
-    pub fn local_instance_id(&self) -> Option<&str> {
-        self.runtime
-            .as_ref()
-            .map(|rt| rt.local_instance_id.as_str())
-    }
-
-    /// `mesh.default_call_timeout`：流没有调用那样的内建期限，需要整体限时的流读取沿用它。
-    #[cfg_attr(not(feature = "auth"), allow(dead_code))]
-    pub(crate) fn default_call_timeout(&self) -> Option<Duration> {
-        self.runtime.as_ref().map(|rt| rt.default_call_timeout)
-    }
-}
-
 /// 面向特定目标服务的调用构造器，支持定向实例、自定义超时与元数据透传。
 #[derive(Clone)]
 pub struct MeshPeerClient {
-    runtime: Option<Arc<MeshRuntime>>,
-    peer_slug: String,
-    instance_id: Option<String>,
-    timeout: Option<Duration>,
-    request_id: Option<String>,
-    tenant_id: Option<String>,
-    deadline: Option<Instant>,
-    meta: BTreeMap<String, String>,
+    pub(super) runtime: Option<Arc<MeshRuntime>>,
+    pub(super) peer_slug: String,
+    pub(super) instance_id: Option<String>,
+    pub(super) timeout: Option<Duration>,
+    pub(super) request_id: Option<String>,
+    pub(super) tenant_id: Option<String>,
+    pub(super) deadline: Option<Instant>,
+    pub(super) meta: BTreeMap<String, String>,
 }
 
 impl MeshPeerClient {
@@ -242,7 +159,11 @@ impl MeshPeerClient {
         self.runtime.as_ref().ok_or(MeshError::NotRegistered)
     }
 
-    fn effective_timeout(&self, method: &str, default: Duration) -> Result<Duration, MeshError> {
+    pub(super) fn effective_timeout(
+        &self,
+        method: &str,
+        default: Duration,
+    ) -> Result<Duration, MeshError> {
         let requested = self.timeout.unwrap_or(default);
         match self.deadline {
             Some(deadline) => {
@@ -259,7 +180,7 @@ impl MeshPeerClient {
         }
     }
 
-    fn build_meta(&self, local_slug: &str) -> Vec<(String, String)> {
+    pub(super) fn build_meta(&self, local_slug: &str) -> Vec<(String, String)> {
         let mut merged = self.meta.clone();
         merged
             .entry("x-caller-app".to_owned())
@@ -286,63 +207,5 @@ impl MeshPeerClient {
                 .or_insert(traceparent);
         }
         merged.into_iter().collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use kxed_core::plugin::AppState;
-    use kxed_core::{GuardName, Identity, TenantId};
-
-    #[test]
-    fn mesh_client_captures_tenant_request_id_and_deadline_from_ctx() {
-        let state = AppState::default();
-        let deadline = Instant::now() + Duration::from_millis(80);
-        let req_ctx = RequestContext::with_deadline("req-mesh-1", state, deadline);
-        let guard = GuardName::new("user").unwrap();
-        let identity = Identity::new(guard, "u-1", "session")
-            .unwrap()
-            .with_tenant("acme")
-            .unwrap();
-        req_ctx.set_identity(Arc::new(identity)).unwrap();
-        let app_ctx = AppCtx::with_request(req_ctx);
-
-        let peer = MeshClient::new(None, &app_ctx).peer("billing");
-        let meta: BTreeMap<_, _> = peer.build_meta("orders").into_iter().collect();
-        assert_eq!(meta.get("x-caller-app").map(String::as_str), Some("orders"));
-        assert_eq!(
-            meta.get("x-request-id").map(String::as_str),
-            Some("req-mesh-1")
-        );
-        assert_eq!(meta.get(META_TENANT_ID).map(String::as_str), Some("acme"));
-
-        let effective = peer
-            .effective_timeout("charge", Duration::from_secs(30))
-            .unwrap();
-        assert!(effective <= Duration::from_millis(80));
-    }
-
-    #[test]
-    fn mesh_client_prefers_explicit_tenant_and_rejects_expired_deadline() {
-        let base = AppCtx::new(AppState::default());
-        let req_ctx = RequestContext::new("req-mesh-2", AppState::default());
-        let expired = Instant::now()
-            .checked_sub(Duration::from_millis(10))
-            .unwrap_or_else(Instant::now);
-        let app_ctx = base
-            .rescoped(req_ctx, Some(TenantId::trusted("explicit-t").unwrap()))
-            .with_deadline(expired);
-
-        let peer = MeshClient::new(None, &app_ctx).peer("billing");
-        let meta: BTreeMap<_, _> = peer.build_meta("orders").into_iter().collect();
-        assert_eq!(
-            meta.get(META_TENANT_ID).map(String::as_str),
-            Some("explicit-t")
-        );
-        let err = peer
-            .effective_timeout("charge", Duration::from_secs(30))
-            .unwrap_err();
-        assert!(matches!(err, MeshError::Timeout { .. }));
     }
 }
