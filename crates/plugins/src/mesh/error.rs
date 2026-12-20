@@ -91,6 +91,12 @@ pub enum MeshError {
     /// 对端 `app_slug` 不在本地 `allow_peers` 白名单中。
     #[error("mesh peer `{peer}` is not in allow_peers")]
     PeerNotAllowed { peer: String },
+    /// 对端通告的 `instance_id` 与当前在线且存活的其他实例冲突。
+    #[error("mesh peer `{peer}` instance_id `{instance_id}` conflicts with an active instance")]
+    InstanceIdConflict { peer: String, instance_id: String },
+    /// 检测到与对端双向互拨，当前出站方向按确定性规则让步。
+    #[error("mesh outbound connection to `{peer}` suppressed due to duplicate direction")]
+    DuplicateDirection { peer: String },
     /// 编码后的帧超出 `max_frame_bytes` 限制。
     #[error("mesh frame size {size} exceeds max_frame_bytes {limit}")]
     FrameTooLarge { size: usize, limit: usize },
@@ -171,6 +177,8 @@ impl CallFailure for MeshError {
             Self::Overloaded { .. } => "mesh_busy",
             Self::AuthFailed { .. } => "mesh_auth_failed",
             Self::PeerNotAllowed { .. } => "mesh_peer_forbidden",
+            Self::InstanceIdConflict { .. } => "mesh_instance_id_conflict",
+            Self::DuplicateDirection { .. } => "mesh_duplicate_direction",
             Self::FrameTooLarge { .. } => "mesh_frame_too_large",
             Self::Config { .. } => "mesh_config_rejected",
             Self::Encode { .. } => "mesh_encode_failed",
@@ -194,6 +202,8 @@ impl CallFailure for MeshError {
             | Self::Overloaded { .. }
             | Self::AuthFailed { .. }
             | Self::PeerNotAllowed { .. }
+            | Self::InstanceIdConflict { .. }
+            | Self::DuplicateDirection { .. }
             | Self::FrameTooLarge { .. }
             | Self::Config { .. }
             | Self::Encode { .. } => FailureClass::NotExecuted,
@@ -216,7 +226,9 @@ impl From<MeshError> for AppErr {
             MeshError::NotStarted
             | MeshError::PeerOffline { .. }
             | MeshError::PeerDraining { .. }
-            | MeshError::Overloaded { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            | MeshError::Overloaded { .. }
+            | MeshError::InstanceIdConflict { .. }
+            | MeshError::DuplicateDirection { .. } => StatusCode::SERVICE_UNAVAILABLE,
             MeshError::AuthFailed { .. } => StatusCode::UNAUTHORIZED,
             MeshError::PeerNotAllowed { .. } => StatusCode::FORBIDDEN,
             MeshError::FrameTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,

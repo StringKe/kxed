@@ -5,14 +5,35 @@ use serde::{Deserialize, Serialize};
 /// WebSocket 握手子协议名。
 pub const MESH_SUBPROTOCOL: &str = "kxed-mesh-v1";
 /// 当前 Mesh 协议版本号。
-pub const MESH_PROTOCOL_VERSION: u16 = 1;
+pub const MESH_PROTOCOL_VERSION: u16 = 2;
+/// 能力位：支持应用层端到端 AEAD 加密（ChaCha20-Poly1305）。
+pub const CAP_E2E_SUPPORTED: u64 = 1 << 0;
+/// 能力位：强制要求应用层端到端 AEAD 加密（对端未置 `CAP_E2E_SUPPORTED` 时握手 fail-closed 拒绝）。
+pub const CAP_E2E_REQUIRED: u64 = 1 << 1;
 
-/// 双向握手帧：交换服务身份、实例 ID、时间戳、随机数与 `blake3` keyed-MAC。
+/// 握手拒绝的结构化机器原因码。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum HelloRejectCode {
+    AuthFailed,
+    PeerNotAllowed,
+    ReplayedNonce,
+    ProtocolMismatch,
+    CapabilityMismatch,
+    InstanceIdConflict,
+    StaleEpoch,
+    DuplicateDirection,
+}
+
+/// 双向握手帧：交换服务身份、实例 ID、进程启动 ID、拨号泳道/代次、能力位、时间戳、随机数与 `blake3` keyed-MAC。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct HelloFrame {
     pub(crate) protocol_version: u16,
     pub(crate) app_slug: String,
     pub(crate) instance_id: String,
+    pub(crate) boot_id: [u8; 16],
+    pub(crate) dial_slot: Option<u32>,
+    pub(crate) conn_epoch: u64,
+    pub(crate) capabilities: u64,
     pub(crate) timestamp_ms: u64,
     pub(crate) nonce: [u8; 16],
     pub(crate) mac: [u8; 32],
@@ -23,6 +44,7 @@ pub(crate) struct HelloFrame {
 pub(crate) enum MeshFrame {
     Hello(HelloFrame),
     HelloReject {
+        code: HelloRejectCode,
         reason: String,
     },
     Call {

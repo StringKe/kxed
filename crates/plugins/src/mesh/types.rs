@@ -20,7 +20,7 @@ impl MeshDirection {
     }
 }
 
-/// 在线对端实例快照，供 `ctx.mesh().peers()` 查询。
+/// 在线对端连接快照，供 `ctx.mesh().peers()` 查询。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MeshPeerInfo {
     pub slug: String,
@@ -29,6 +29,18 @@ pub struct MeshPeerInfo {
     pub draining: bool,
     pub in_flight: usize,
     pub rtt_ms: Option<u64>,
+}
+
+/// 按 `(slug, instance_id)` 聚合的在线对端实例视图，供 `ctx.mesh().instances()` 查询。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeshInstanceInfo {
+    pub slug: String,
+    pub instance_id: String,
+    pub connections: usize,
+    pub healthy_connections: usize,
+    pub draining: bool,
+    pub in_flight: usize,
+    pub min_rtt_ms: Option<u64>,
 }
 
 /// 服务端处理器收到的对端调用方上下文。
@@ -84,11 +96,12 @@ pub struct MeshBroadcastFailure {
     pub error: MeshError,
 }
 
-/// `broadcast_all` 扇出通知的汇总结果。
+/// `broadcast` / `broadcast_all` 扇出通知的汇总结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MeshBroadcastReport {
     pub total: usize,
     pub delivered: usize,
+    pub skipped_draining: usize,
     pub failed: Vec<MeshBroadcastFailure>,
 }
 
@@ -96,5 +109,15 @@ impl MeshBroadcastReport {
     /// 是否全部目标实例均已送达确认。
     pub fn is_all_delivered(&self) -> bool {
         self.delivered == self.total && self.failed.is_empty()
+    }
+
+    /// 是否存在投递失败的实例。
+    pub fn has_failures(&self) -> bool {
+        !self.failed.is_empty()
+    }
+
+    /// 是否为部分成功（至少 1 个实例送达且存在失败实例）。
+    pub fn is_partial(&self) -> bool {
+        self.delivered > 0 && !self.failed.is_empty()
     }
 }
