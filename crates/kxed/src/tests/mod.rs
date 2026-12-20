@@ -54,6 +54,7 @@ mod kernel;
 mod limits;
 mod mailbox;
 mod runtime;
+mod shutdown_budget;
 #[cfg(unix)]
 mod shutdown_signal;
 mod shutdown_surfaces;

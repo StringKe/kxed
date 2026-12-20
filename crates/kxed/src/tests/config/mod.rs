@@ -5,6 +5,7 @@ mod http_extras;
 mod http_protocols;
 mod livecell;
 mod residents;
+mod shutdown;
 mod task_storage;
 mod telemetry;
 mod transport;

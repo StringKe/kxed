@@ -54,13 +54,14 @@ impl RuntimeConfig {
         server.serve.static_spas = static_files.spas()?;
         repository.config::<crate::telemetry::TelemetryConfig>()?;
         let task_storage = tasks.storage(&repository)?;
+        let resident = residents.settings_for_shutdown(server.limits.shutdown.timeout)?;
         Ok(Self {
             inner,
             repository,
             server,
             task: tasks.settings()?,
             task_storage,
-            resident: residents.settings()?,
+            resident,
         })
     }
 

@@ -5,6 +5,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 
 mod cancellation;
+mod drain_budget;
 
 /// 命令进程换了工作目录时，相对路径的 SQLite 指向另一份不存在的库：不新建空库，启动失败并写出绝对路径。
 #[tokio::test]

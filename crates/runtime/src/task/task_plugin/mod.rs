@@ -16,6 +16,7 @@ mod tests;
 /// 后台任务与 Cron 定时调度的生命周期插件，负责存储连接、声明校验、调度器监管与停机排空。
 pub struct TaskPlugin {
     settings: TaskSettings,
+    drain_timeout: std::time::Duration,
     adapter: Arc<dyn TaskRouteAdapter>,
     cron_placement: Arc<dyn CronPlacement>,
     control: Arc<dyn TaskControlAdapter>,
@@ -43,6 +44,7 @@ impl TaskPlugin {
     pub fn new(settings: TaskSettings) -> Self {
         Self {
             settings,
+            drain_timeout: budget::DEFAULT_TASK_DRAIN_CAP,
             adapter: crate::task::InstalledTaskAdapter::local().inner(),
             cron_placement: Arc::new(LocalCronPlacement),
             control: Arc::new(LocalTaskControlAdapter),
@@ -150,6 +152,12 @@ impl TaskPlugin {
     /// 注入跨进程任务控制与存储变更通知适配器。
     pub fn with_control_adapter(mut self, control: Arc<dyn TaskControlAdapter>) -> Self {
         self.control = control;
+        self
+    }
+
+    /// 配置停机阶段等待在途后台任务优雅排空的上限；仍受剩余停机总预算与租约归还余量约束。
+    pub fn with_drain_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.drain_timeout = timeout;
         self
     }
 

@@ -118,6 +118,7 @@ impl App {
         self.register_health_checks();
         let custom_plugins = std::mem::take(&mut self.plugins);
         let mut plugins = PluginManager::new();
+        plugins.set_shutdown_timeout(transport.shutdown.timeout);
         plugins.hold_app_guard(app_guard)?;
         let app_keyring = repository
             .config::<kxed_core::crypto::AppConfig>()

@@ -142,7 +142,12 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .min(ctx.remaining() / 2);
             let reserve = service.shutdown_reserve(ctx.remaining());
             let drain = match service
-                .drain_for(drain_budget(ctx.remaining(), residual, reserve))
+                .drain_for(drain_budget(
+                    ctx.remaining(),
+                    residual,
+                    reserve,
+                    self.drain_timeout,
+                ))
                 .await
             {
                 Ok(()) => Ok(()),

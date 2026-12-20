@@ -214,6 +214,7 @@ impl DefaultAssembly {
             tracing::info!("tasks: database.url holds only the shared maintenance table kxed_task_control and is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");
         }
         let task = Self::task_plugin(task, task_storage, app.task_store.take())
+            .with_drain_timeout(transport.shutdown.task_drain)
             .with_adapter(adapter)
             .with_cron_placement(cron_placement)
             .with_control_adapter(control);

@@ -57,8 +57,27 @@ struct CallRetrySection {
 }
 
 impl ResidentsConfig {
-    pub(crate) fn settings(&self) -> Result<ResidentSettings, ConfigError> {
-        let settings = ResidentSettings {
+    /// 按生效的停机窗口组装并校验配置；短于默认停机窗口时仍按默认基线校对，避免调短 `server.shutdown.timeout` 误伤未启用的 Resident 缺省值。
+    pub(crate) fn settings_for_shutdown(
+        &self,
+        shutdown_window: Duration,
+    ) -> Result<ResidentSettings, ConfigError> {
+        let window = shutdown_window.max(crate::plugin::PLUGIN_SHUTDOWN_DEADLINE);
+        let deactivate_timeout = self.deactivate_timeout.unwrap_or_else(|| {
+            DEFAULT_DEACTIVATE_TIMEOUT
+                .min(self.call_timeout)
+                .min(shutdown_limit(window).saturating_sub(self.call_timeout))
+        });
+        let settings = self.build_settings(deactivate_timeout);
+        settings
+            .validate()
+            .map_err(|error| config_error(Self::NAMESPACE, describe(error)))?;
+        validate_shutdown_window(&settings, window)?;
+        Ok(settings)
+    }
+
+    fn build_settings(&self, deactivate_timeout: Duration) -> ResidentSettings {
+        ResidentSettings {
             hosting_enabled: self.hosting.enabled,
             capacity_instances: self.capacity.instances,
             capacity_mailbox: self.capacity.mailbox,
@@ -66,11 +85,7 @@ impl ResidentsConfig {
             capacity_id_bytes: self.capacity.id_bytes,
             call_timeout: self.call_timeout,
             activate_timeout: self.activate_timeout,
-            deactivate_timeout: self.deactivate_timeout.unwrap_or_else(|| {
-                DEFAULT_DEACTIVATE_TIMEOUT
-                    .min(self.call_timeout)
-                    .min(shutdown_limit().saturating_sub(self.call_timeout))
-            }),
+            deactivate_timeout,
             idle_timeout: self.idle_timeout,
             placement_lease_renew_interval: self.placement.lease_renew_interval,
             placement_lease_duration: self.placement.lease_duration,
@@ -83,19 +98,16 @@ impl ResidentsConfig {
                 initial_backoff: self.call_retry.initial_backoff,
                 max_backoff: self.call_retry.max_backoff,
             },
-        };
-        settings
-            .validate()
-            .map_err(|error| config_error(Self::NAMESPACE, describe(error)))?;
-        validate_shutdown_window(&settings)?;
-        Ok(settings)
+        }
     }
 }
 
 /// drain 里在途 handle 跑满 `call_timeout` 才轮到 `deactivate`，两段之外还要给调度余量与 abort 后的 join 各留一成停机窗口；超出时 `deactivate` 必然被截断，实体状态来不及写回。
-fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigError> {
-    let window = crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
-    let limit = shutdown_limit();
+fn validate_shutdown_window(
+    settings: &ResidentSettings,
+    window: Duration,
+) -> Result<(), ConfigError> {
+    let limit = shutdown_limit(window);
     if settings
         .call_timeout
         .saturating_add(settings.deactivate_timeout)
@@ -116,8 +128,7 @@ fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigErr
 const SHUTDOWN_RESERVE_DIVISOR: u32 = 10;
 const DEFAULT_DEACTIVATE_TIMEOUT: Duration = Duration::from_secs(2);
 
-fn shutdown_limit() -> Duration {
-    let window = crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
+fn shutdown_limit(window: Duration) -> Duration {
     window.saturating_sub(window / SHUTDOWN_RESERVE_DIVISOR * 2)
 }
 
@@ -228,7 +239,12 @@ impl ConfigSection for ResidentsConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        self.settings().map(|_| ())
+        let deactivate_timeout = self
+            .deactivate_timeout
+            .unwrap_or_else(|| Duration::from_millis(1).min(self.call_timeout));
+        self.build_settings(deactivate_timeout)
+            .validate()
+            .map_err(|error| config_error(Self::NAMESPACE, describe(error)))
     }
 }
 
