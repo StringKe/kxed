@@ -66,6 +66,24 @@ pub(super) fn about(app: &App) -> Result<Record, AppErr> {
     let discovery_mode = parts.fabric.discovery_mode.as_str();
     let membership_backend = parts.fabric.membership_backend.as_str();
     let fabric_seeds = parts.fabric.seeds.len();
+    let mesh_bind = {
+        #[cfg(feature = "mesh")]
+        {
+            repository
+                .config::<kxed_plugins::mesh::MeshConfig>()
+                .ok()
+                .filter(|cfg| {
+                    cfg.enabled
+                        && (parts.server.role != kxed_core::ProcessRole::Worker
+                            || cfg.listen_in_worker)
+                })
+                .and_then(|cfg| cfg.parsed_bind().ok().flatten())
+        }
+        #[cfg(not(feature = "mesh"))]
+        {
+            None::<std::net::SocketAddr>
+        }
+    };
     Ok(Record::new()
         .field(
             "app_version",
@@ -99,6 +117,7 @@ pub(super) fn about(app: &App) -> Result<Record, AppErr> {
             "management",
             address(app.management_addr.or(parts.server.management)),
         )
+        .field("mesh", address(mesh_bind))
         .field(
             "tcp",
             listeners(

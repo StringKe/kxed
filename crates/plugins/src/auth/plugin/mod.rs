@@ -207,10 +207,6 @@ impl Plugin for AuthPlugin {
                 .map(|name| (name.clone(), config.stateful_of(name).session_lifetime)),
         ))?;
         let anonymous = ctx.require_state::<AnonymousPaths>()?;
-        #[cfg(feature = "mesh")]
-        if let Some(mesh_path) = ctx.app_state().get::<crate::mesh::MeshEndpointPath>() {
-            anonymous.register_exact(&mesh_path.0)?;
-        }
         let registered = anonymous.seal(&config, login_pages)?;
         let transports: Vec<kxed_runtime::procedure::ProcedureTransportEndpoint> = probe
             .published::<kxed_runtime::procedure::ProcedureTransportEndpoint>()

@@ -34,6 +34,7 @@ impl TransportPlugin {
             http_listeners,
             websocket: separate_ws(app, &config.repository, server.websocket, public),
             management,
+            mesh: configured_mesh_bind(&config.repository, server.role),
             http_redirect: public
                 .then(|| {
                     server
@@ -63,12 +64,37 @@ struct Planned {
     addr: SocketAddr,
 }
 
+/// 独立私网 Mesh 监听配置地址：未启用、未配置或 `worker` 角色未开启 `listen_in_worker` 时为 `None`。
+#[cfg(feature = "mesh")]
+pub(super) fn configured_mesh_bind(
+    repository: &kxed_core::ConfigRepository,
+    role: kxed_core::ProcessRole,
+) -> Option<SocketAddr> {
+    let cfg = repository.config::<kxed_plugins::mesh::MeshConfig>().ok()?;
+    if !cfg.enabled {
+        return None;
+    }
+    if role == kxed_core::ProcessRole::Worker && !cfg.listen_in_worker {
+        return None;
+    }
+    cfg.parsed_bind().ok().flatten()
+}
+
+#[cfg(not(feature = "mesh"))]
+pub(super) fn configured_mesh_bind(
+    _repository: &kxed_core::ConfigRepository,
+    _role: kxed_core::ProcessRole,
+) -> Option<SocketAddr> {
+    None
+}
+
 /// 本进程会绑定的全部监听；`websocket` 只在单独绑定时传入，`named` 为 `None` 表示不绑定业务 TCP、UDP。
 pub(super) struct ListenerPlan<'a> {
     pub(super) http: Option<SocketAddr>,
     pub(super) http_listeners: Vec<(String, SocketAddr)>,
     pub(super) websocket: Option<SocketAddr>,
     pub(super) management: Option<SocketAddr>,
+    pub(super) mesh: Option<SocketAddr>,
     pub(super) http_redirect: Option<SocketAddr>,
     pub(super) tcp: Option<(&'a Listeners<TcpService>, &'a ListenerBinds)>,
     pub(super) udp: Option<(&'a Listeners<UdpService>, &'a ListenerBinds)>,
@@ -137,6 +163,7 @@ impl ListenerPlan<'_> {
             self.management
                 .map(|addr| tcp("server.management.bind", addr)),
         );
+        planned.extend(self.mesh.map(|addr| tcp("mesh.bind", addr)));
         planned.extend(
             self.http_redirect
                 .map(|addr| tcp("server.tls.http_redirect_bind", addr)),
@@ -181,10 +208,24 @@ mod tests {
             http_listeners: Vec::new(),
             websocket: None,
             management: management.map(addr),
+            mesh: None,
             http_redirect: None,
             tcp: None,
             udp: None,
         }
+    }
+
+    #[test]
+    fn http_and_mesh_on_one_port_are_rejected() {
+        let mut listeners = plan("0.0.0.0:28002", Some("127.0.0.1:28001"));
+        listeners.mesh = Some(addr("0.0.0.0:28002"));
+        let error = listeners.check_distinct().unwrap_err().to_string();
+        assert!(
+            error.contains("server.http.bind and mesh.bind both bind TCP 0.0.0.0:28002"),
+            "{error}"
+        );
+        listeners.mesh = Some(addr("0.0.0.0:28003"));
+        assert!(listeners.check_distinct().is_ok());
     }
 
     #[test]

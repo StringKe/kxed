@@ -191,7 +191,6 @@ impl Plugin for SecurityPlugin {
             limiter.clone(),
         ))?;
         ctx.provide(limiter)?;
-        let extra_ws_exempt = plugin_ws_origin_exempt_paths(&ctx);
         let extra_cors_exempt = plugin_cors_exemptions(&ctx);
         let transform = build_transform(
             config.as_ref(),
@@ -199,26 +198,10 @@ impl Plugin for SecurityPlugin {
             metrics,
             has_session,
             self.csp_preset,
-            &extra_ws_exempt,
+            &[],
             &extra_cors_exempt,
         )?;
         ctx.http_transform(HttpStage::Security, transform)
-    }
-}
-
-/// 收集在 `build` 阶段注册的非浏览器服务端 WebSocket 端点路径（如 `MeshPlugin`），避免同端口被 CSWSH 守卫误拦。
-fn plugin_ws_origin_exempt_paths(ctx: &PluginRun) -> Vec<String> {
-    #[cfg(feature = "mesh")]
-    {
-        ctx.app_state()
-            .get::<crate::mesh::MeshEndpointPath>()
-            .map(|mesh_path| vec![mesh_path.0.clone()])
-            .unwrap_or_default()
-    }
-    #[cfg(not(feature = "mesh"))]
-    {
-        let _ = ctx;
-        Vec::new()
     }
 }
 

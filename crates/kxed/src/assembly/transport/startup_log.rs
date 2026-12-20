@@ -41,6 +41,7 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState, http_tls:
         udp = %named(&addresses.udp),
         management = %bound(addresses.management),
         management_url = %management_url,
+        mesh = %bound(addresses.mesh),
         "kxed ready"
     );
 }

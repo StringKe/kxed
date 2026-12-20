@@ -13,6 +13,7 @@ pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
     pub management: Option<SocketAddr>,
+    pub mesh: Option<SocketAddr>,
     pub(super) http_listeners: BTreeMap<String, SocketAddr>,
     pub(super) tcp: BTreeMap<String, SocketAddr>,
     pub(super) udp: BTreeMap<String, SocketAddr>,
@@ -58,6 +59,11 @@ impl Running {
 
     pub fn management_addr(&self) -> Option<SocketAddr> {
         self.management
+    }
+
+    /// 独立私网 Mesh 监听器实际绑定的地址；未启用或纯出站模式下为 `None`。
+    pub fn mesh_addr(&self) -> Option<SocketAddr> {
+        self.mesh
     }
 
     pub fn lifecycle_phase(&self) -> LifecyclePhase {

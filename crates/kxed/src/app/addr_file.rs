@@ -41,6 +41,7 @@ pub(super) fn write(
         "tcp": transport.tcp,
         "udp": transport.udp,
         "management": transport.management,
+        "mesh": transport.mesh,
         "fabric_cluster": fabric.cluster_bound(),
         "fabric_gossip": fabric.gossip_bound(),
         "pid": std::process::id(),
@@ -72,6 +73,8 @@ pub struct AddrFile {
     pub tcp: std::collections::BTreeMap<String, SocketAddr>,
     pub udp: std::collections::BTreeMap<String, SocketAddr>,
     pub management: Option<SocketAddr>,
+    #[serde(default)]
+    pub mesh: Option<SocketAddr>,
     pub fabric_cluster: Option<SocketAddr>,
     pub fabric_gossip: Option<SocketAddr>,
     pub pid: u32,

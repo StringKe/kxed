@@ -2,13 +2,14 @@ mod peer;
 #[cfg(test)]
 mod tests;
 
-pub use peer::MeshPeerClient;
+pub use peer::{MeshPeerClient, DEFAULT_BROADCAST_CONCURRENCY};
 
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::types::MeshPeerInfo;
+use crate::mesh::types::{MeshInstanceInfo, MeshPeerInfo};
 use kxed_core::{AppCtx, RequestContext};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 pub(crate) const META_TENANT_ID: &str = "x-tenant-id";
@@ -19,6 +20,7 @@ pub(crate) struct MeshRuntime {
     pub(crate) local_slug: String,
     pub(crate) local_instance_id: String,
     pub(crate) default_call_timeout: Duration,
+    pub(crate) bound_addr: Arc<OnceLock<SocketAddr>>,
     pub(crate) registry: Arc<MeshRegistry>,
 }
 
@@ -58,6 +60,7 @@ impl MeshClient {
             peer_slug: slug.into(),
             instance_id: None,
             timeout: None,
+            concurrency: None,
             request_id: self.request_id.clone(),
             tenant_id: self.tenant_id.clone(),
             deadline: self.deadline,
@@ -65,11 +68,25 @@ impl MeshClient {
         }
     }
 
-    /// 返回当前所有在线对端实例列表（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`）。
+    /// 返回当前所有在线对端连接列表（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`）。
     pub fn peers(&self) -> Vec<MeshPeerInfo> {
         self.runtime
             .as_ref()
             .map_or_else(Vec::new, |rt| rt.registry.peers())
+    }
+
+    /// 返回按 `(slug, instance_id)` 聚合的在线对端实例视图列表。
+    pub fn instances(&self) -> Vec<MeshInstanceInfo> {
+        self.runtime
+            .as_ref()
+            .map_or_else(Vec::new, |rt| rt.registry.instances())
+    }
+
+    /// 返回本实例独立 Mesh 监听器实际绑定的地址；未开启入站监听或尚未启动时返回 `None`。
+    pub fn bound_addr(&self) -> Option<SocketAddr> {
+        self.runtime
+            .as_ref()
+            .and_then(|rt| rt.bound_addr.get().copied())
     }
 
     /// 主动触发本机排水通知，向全部已连接对端发送 `Drain` 帧以停止派发新请求。

@@ -37,6 +37,7 @@ impl TransportPlugin {
         repository: &ConfigRepository,
         extra_http: Option<&kxed_core::ExtraHttpListeners>,
         role: kxed_core::ProcessRole,
+        mesh_addr: Option<SocketAddr>,
     ) -> PluginResult<(
         TransportState,
         PendingTransport,
@@ -95,11 +96,14 @@ impl TransportPlugin {
             && (self.management_addr.is_some() || inherited.management.is_some())
             && inherited.http.is_none();
         if inherited.http.is_none() && inherited.management.is_none() {
+            let planned_mesh =
+                mesh_addr.or_else(|| super::conflicts::configured_mesh_bind(repository, role));
             self.listener_plan(
                 (!worker_mgmt_only).then_some(http_addr),
                 ws_addr.filter(|_| separate_ws),
                 http_redirect_addr,
                 planned_http_addrs,
+                planned_mesh,
             )
             .check_distinct()?;
         }
@@ -172,6 +176,7 @@ impl TransportPlugin {
                 .map(|bound| (bound.name.clone(), bound.addr))
                 .collect(),
             management: management_listener.as_ref().map(|(_, addr)| *addr),
+            mesh: mesh_addr,
         };
         Ok((
             addresses,
@@ -206,6 +211,7 @@ impl TransportPlugin {
         websocket: Option<SocketAddr>,
         http_redirect: Option<SocketAddr>,
         http_listeners: Vec<(String, SocketAddr)>,
+        mesh: Option<SocketAddr>,
     ) -> ListenerPlan<'_> {
         let public = self.public_enabled;
         ListenerPlan {
@@ -213,6 +219,7 @@ impl TransportPlugin {
             http_listeners,
             websocket,
             management: self.management_addr,
+            mesh,
             http_redirect,
             tcp: self
                 .tcp_binds

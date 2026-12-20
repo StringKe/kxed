@@ -46,6 +46,7 @@ pub(crate) struct TransportState {
     pub(crate) tcp: BTreeMap<String, SocketAddr>,
     pub(crate) udp: BTreeMap<String, SocketAddr>,
     pub(crate) management: Option<SocketAddr>,
+    pub(crate) mesh: Option<SocketAddr>,
 }
 
 pub(crate) struct TransportPlugin {
@@ -216,9 +217,22 @@ impl Plugin for TransportPlugin {
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::grpc_stream::register_metrics();
         let extra_http = ctx.app_state().get::<kxed_core::ExtraHttpListeners>();
+        #[cfg(feature = "mesh")]
+        let mesh_addr = ctx
+            .app_state()
+            .get::<kxed_plugins::mesh::MeshBoundAddr>()
+            .map(|bound| bound.0);
+        #[cfg(not(feature = "mesh"))]
+        let mesh_addr: Option<SocketAddr> = None;
         let role = ctx.process_role();
         let (addresses, pending, host_dispatch, asset_manifest) = self
-            .prepare_servers(runtime.clone(), &repository, extra_http.as_deref(), role)
+            .prepare_servers(
+                runtime.clone(),
+                &repository,
+                extra_http.as_deref(),
+                role,
+                mesh_addr,
+            )
             .await?;
         if !asset_manifest.is_empty()
             && ctx

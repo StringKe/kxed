@@ -249,6 +249,7 @@ impl App {
             tcp: transport.tcp.clone(),
             udp: transport.udp.clone(),
             management: transport.management,
+            mesh: transport.mesh,
         })))
     }
 
