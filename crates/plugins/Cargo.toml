@@ -415,8 +415,6 @@ mail-pop3 = [
 mesh = [
     "dep:kxed-runtime",
     "kxed-runtime/tls-client-ring",
-    "dep:axum",
-    "axum/ws",
     "dep:blake3",
     "dep:bytes",
     "dep:chacha20poly1305",
