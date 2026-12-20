@@ -312,4 +312,37 @@ impl<R: ResourceContract> ListPage<R> {
             )],
         )
     }
+
+    pub(super) fn render_list<'a>(
+        &'a self,
+        ctx: crate::sdui::RenderCtx<'a>,
+    ) -> impl crate::sdui::RenderSsr + 'a {
+        use crate::fly::resource::{hook_bridge, render_secret_reveal};
+        use crate::hooks::HookResourcePageKind;
+        use crate::sdui::{Lazy, SchemaRender};
+        Lazy::new(move |sink| {
+            let slug = hook_bridge::resource_slug::<R>();
+            let kind = HookResourcePageKind::List;
+            let ctx = match &self.error {
+                Some(error) => hook_bridge::error_ctx(ctx, &slug, kind, error.page_status()),
+                None => hook_bridge::resource_ctx(ctx, &slug, kind, None),
+            };
+            let body = Lazy::new(|s| {
+                if self.error.is_some() {
+                    hook_bridge::wrap_error_body(&ctx, || ctx.render(self.body()), s);
+                    return;
+                }
+                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                self.feedback.render(&ctx, s);
+                hook_bridge::render_list_body(
+                    self.resource.as_ref(),
+                    &ctx,
+                    self.render_header_widgets(ctx),
+                    || ctx.render(self.body()),
+                    s,
+                );
+            });
+            sink.render(self.chrome().render(ctx, body));
+        })
+    }
 }

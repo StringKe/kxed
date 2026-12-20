@@ -151,6 +151,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             && (target == ACTION_SELECT_RELATION
                 || target.starts_with("fly_delete:")
                 || target.starts_with("fly_action:")
+                || target.starts_with("fly_dismiss_feedback:")
                 || target.starts_with("$table."))
     }
 
@@ -203,9 +204,12 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         let Some(child) = self.mounted.get_mut(self.active).and_then(Option::as_mut) else {
             return Ok(false);
         };
+        let is_dismiss = event.target.starts_with("fly_dismiss_feedback:");
         child.event(event, ctx).await?;
-        if let Some(owner) = self.owner.clone() {
-            self.refresh_active_badge(&owner, ctx.viewer()).await;
+        if !is_dismiss {
+            if let Some(owner) = self.owner.clone() {
+                self.refresh_active_badge(&owner, ctx.viewer()).await;
+            }
         }
         Ok(true)
     }

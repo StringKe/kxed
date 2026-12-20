@@ -24,13 +24,13 @@ use super::runner_of;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
-    actions::ActionState, records::ScopedRecords, render_secret_reveal, OneTimeSecret,
-    ResourceAccess, ResourceContract, ResourceError, ResourcePage, ResourceRoutes,
+    actions::ActionState, records::ScopedRecords, OneTimeSecret, PageFeedback, ResourceAccess,
+    ResourceContract, ResourceError, ResourcePage, ResourceRoutes,
 };
 use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
 use crate::sdui::{
-    ComponentEvent, EventCtx, Language, Lazy, LiveComponent, LiveResult, MountCtx, RenderCtx,
-    RenderSsr, SchemaRender, Style,
+    ComponentEvent, EventCtx, Language, LiveComponent, LiveResult, MountCtx, RenderCtx, RenderSsr,
+    Style,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -75,6 +75,7 @@ pub struct ListPage<R: ResourceContract> {
     tabs: FilterTabs,
     filter_options: serde_json::Map<String, serde_json::Value>,
     revealed_secret: Option<OneTimeSecret>,
+    feedback: PageFeedback,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -123,6 +124,7 @@ impl<R: ResourceContract> ListPage<R> {
             tabs: FilterTabs::new(),
             filter_options: serde_json::Map::new(),
             revealed_secret: None,
+            feedback: PageFeedback::default(),
         }
     }
 
@@ -241,8 +243,12 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             Ok(options) => {
                 self.filter_options = options;
                 self.take_revealed_secret(viewer);
+                self.take_mounted_feedback(viewer);
             }
-            Err(error) => self.reject(error),
+            Err(error) => {
+                self.clear_pending_feedback(viewer);
+                self.reject(error);
+            }
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -258,7 +264,9 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             }
         }
         let mut need_row_auth = true;
-        let result = if !self.trash && self.actions.apply(&event, ctx.fields()) {
+        let result = if self.dismiss_feedback_event(&event)
+            || (!self.trash && self.actions.apply(&event, ctx.fields()))
+        {
             need_row_auth = false;
             Ok(())
         } else {
@@ -309,31 +317,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
-        use crate::fly::resource::hook_bridge;
-        use crate::hooks::HookResourcePageKind;
-        Lazy::new(move |sink| {
-            let slug = hook_bridge::resource_slug::<R>();
-            let kind = HookResourcePageKind::List;
-            let ctx = match &self.error {
-                Some(error) => hook_bridge::error_ctx(ctx, &slug, kind, error.page_status()),
-                None => hook_bridge::resource_ctx(ctx, &slug, kind, None),
-            };
-            let body = Lazy::new(|s| {
-                if self.error.is_some() {
-                    hook_bridge::wrap_error_body(&ctx, || ctx.render(self.body()), s);
-                    return;
-                }
-                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
-                hook_bridge::render_list_body(
-                    self.resource.as_ref(),
-                    &ctx,
-                    self.render_header_widgets(ctx),
-                    || ctx.render(self.body()),
-                    s,
-                );
-            });
-            sink.render(self.chrome().render(ctx, body));
-        })
+        self.render_list(ctx)
     }
 
     fn schema_state(&self) -> serde_json::Value {

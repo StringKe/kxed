@@ -15,6 +15,7 @@ mod pages;
 mod procedures;
 mod record_heading;
 mod records;
+mod result_feedback;
 mod routes;
 mod secret_reveal;
 #[cfg(test)]
@@ -50,6 +51,10 @@ pub use pages::{AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ViewP
 pub(crate) use procedures::unsortable;
 pub use procedures::ResourceProcedures;
 pub use record_heading::RecordHeading;
+pub(crate) use result_feedback::PageFeedback;
+pub use result_feedback::{
+    ResourceFeedbackStore, ACTION_DISMISS_FEEDBACK, DEFAULT_FEEDBACK_TTL, MAX_PENDING_FEEDBACKS,
+};
 pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;
 pub(crate) use secret_reveal::render_secret_reveal;

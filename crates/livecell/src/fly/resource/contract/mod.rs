@@ -4,7 +4,7 @@ mod projection;
 use super::procedures::{self as slots, slot_write, ResourceProcedures};
 use super::{
     ActionTarget, EmbeddedRelation, RecordHeading, ResourceAccess, ResourceAction, ResourceError,
-    ResourceRoutes, SecretRevealStore,
+    ResourceFeedbackStore, ResourceRoutes, SecretRevealStore,
 };
 use crate::hooks::{RenderHookCtx, ResourceHook};
 use crate::sdui::table::{FilterTabs, PaginationMode};
@@ -314,6 +314,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     /// 绑定当前操作者会话的一次性密文回显存储；`create` 或 `run_action` 写入后由页面首次渲染时原子取出并销毁。
     fn secret_reveal(&self) -> Option<&SecretRevealStore> {
+        None
+    }
+    /// 绑定当前操作者与本次命令结果的页面级操作反馈存储；`create`、`update`、`delete`、`restore`、
+    /// `run_action`、`mount_form` 或 `on_form_change` 写入 `Alert` 后，在当前页或跳转后的目标页顶部持久显示，直到关闭或下一次写操作。
+    fn feedback(&self) -> Option<&ResourceFeedbackStore> {
         None
     }
     /// 提交在执行闸门（越权、表单校验、版本冲突）被拦下时的可选审计回调；渲染期权限预检绝不触发。

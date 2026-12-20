@@ -1034,6 +1034,39 @@ Fly 为每次产生密钥的操作分配独立编号。同一登录在多个标�
 
 首次显示或再次签发时，如果卡片超出可见区域，页面会滚动到卡片处。从新建页返回列表时，新卡片优先于列表原来的滚动位置。详情页签发成功后，即使暂时读不到更新后的记录，卡片也显示本次结果。若权限已撤销，页面会隐藏卡片。操作者可复制内容，再通过 `ACTION_DISMISS_SECRET` 关闭卡片。关闭或刷新后无法再次取出。
 
+### 页面级操作结果提示
+
+写操作完成后的动态警告、草稿说明或表单挂载时的上游不可用提示，可以用 `ResourceFeedbackStore` 直接挂到 `ResourceContract::feedback()`，不必在 `render_hook` 中手写展示逻辑，也无需自己处理跨页传递。
+
+<!-- 不编译：示意 ResourceContract 实现中的 `feedback`、`mount_form` 与 `create` 写法，`self.insert` 由业务服务提供 -->
+```rust,ignore
+#[derive(Clone)]
+struct ChannelsResource {
+    feedback: ResourceFeedbackStore,
+}
+
+impl ResourceContract for ChannelsResource {
+    fn feedback(&self) -> Option<&ResourceFeedbackStore> {
+        Some(&self.feedback)
+    }
+
+    async fn mount_form(&self, viewer: &Viewer, _reason: MountReason, form: Value) -> Result<Value, ResourceError> {
+        self.feedback.set(viewer, Alert::warning("归因服务暂不可用，部分选项未能加载"));
+        Ok(form)
+    }
+
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
+        let id = self.insert(data).await?;
+        self.feedback.set(viewer, Alert::info("已保存草稿，尚未发布"));
+        Ok(id)
+    }
+}
+```
+
+- **跨页传递与隔离**：`ResourceFeedbackStore` 克隆共享底层存储，`Panel::resource` 为每张页面克隆资源后，在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form`、`on_form_change` 中写入的 `Alert` 会绑定当前操作者的 guard、主体、租户、模拟登录者、登录会话及本次命令或挂载分配的一次性结果编号。站内跳转通过 `Viewer` 内部结果作用域传递，整页重载通过 `_kxed_result` 传递并继续核对同一登录，不向其他用户、其他会话或同一登录的其他标签页泄漏。
+- **生命周期与关闭**：目标页（新建、编辑、详情、列表及详情页内嵌子表）在加载或写操作完成后原子取出提示并持久显示在页面主体顶部，直到用户点击关闭按钮（触发 `ACTION_DISMISS_FEEDBACK`，内嵌子表按命名空间隔离为 `fly_dismiss_feedback:<slug>`）或在同一页面执行下一次写操作。
+- **默认通知与共存**：写操作写入页面级提示后，页面不再额外弹出通用的「已创建」「已保存」「已删除」或动作默认成功通知，避免与警告提示冲突。新建页按 `AfterCreate::Edit` 跳转或编辑页保存后重跑 `mount_form` 时，导航或保存产生的提示与 `mount_form` 产生的提示并存，不会互相覆盖。首次显示或产生新提示时，浏览器会自动将其滚入视口并让出列表的滚动位置记忆。待取条目仅保存在本进程，默认 60 秒过期（`DEFAULT_FEEDBACK_TTL`），上限 `MAX_PENDING_FEEDBACKS`。
+
 ### 乐观锁
 
 多人同时编辑同一条记录时，乐观锁可防止后保存者静默覆盖他人的修改。当数据库实体包含 `#[lock_version]` 版本列（见 [SeaORM plugin 的乐观锁](../../plugins/docs/SEAORM.md#乐观锁)）时，只需在 Resource 上覆写 `version_field()` 返回该字段名。

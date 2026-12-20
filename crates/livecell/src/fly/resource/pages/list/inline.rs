@@ -175,14 +175,16 @@ impl<R: ResourceContract> ListPage<R> {
         };
         self.reload(ctx).await;
         match outcome {
-            Ok(()) => {
+            Ok(()) if !self.take_operation_feedback(ctx.viewer()) => {
                 let message = success_notice.unwrap_or_else(|| {
                     let resource = R::localized_label(&ctx).into();
                     i18n::text(&ctx, "fly-saved", &[("resource", resource)])
                 });
                 ctx.notify("success", message);
             }
+            Ok(()) => {}
             Err(error) => {
+                self.clear_pending_feedback(ctx.viewer());
                 notify_error(ctx, &error);
                 denied::report::<R>(&error, "update", [id.to_string()]).await;
             }
@@ -294,13 +296,9 @@ impl<R: ResourceContract> ListPage<R> {
         };
         let res = match allowed {
             Ok(()) => {
+                let target = ActionTarget::Record(id.clone());
                 self.resource
-                    .run_action(
-                        ctx.viewer(),
-                        action_name,
-                        &ActionTarget::Record(id.clone()),
-                        patch,
-                    )
+                    .run_action(ctx.viewer(), action_name, &target, patch)
                     .await
             }
             Err(error) => Err(error),

@@ -25,6 +25,35 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
+    pub(super) fn take_mounted_feedback(&mut self, viewer: &Viewer) {
+        let action = self.dismiss_feedback_action();
+        self.feedback
+            .replace_taken(self.resource.feedback(), viewer, &action);
+    }
+
+    pub(super) fn take_operation_feedback(&mut self, viewer: &Viewer) -> bool {
+        let action = self.dismiss_feedback_action();
+        self.feedback
+            .replace_taken(self.resource.feedback(), viewer, &action)
+    }
+
+    pub(super) fn clear_pending_feedback(&self, viewer: &Viewer) {
+        if let Some(store) = self.resource.feedback() {
+            store.clear(viewer);
+        }
+    }
+
+    pub(super) fn dismiss_feedback_event(&mut self, event: &ComponentEvent) -> bool {
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            return false;
+        };
+        if event.target != self.dismiss_feedback_action() {
+            return false;
+        }
+        self.feedback.dismiss(params);
+        true
+    }
+
     /// 写入之后重新取数。删光或审批清空末页时表格回到上一页，地址随之改写，同时刷新标签角标计数。
     /// 标签取不到时沿用旧标签并通知，列表本身照常刷新。
     pub(super) async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
@@ -73,11 +102,14 @@ impl<R: ResourceContract> ListPage<R> {
         match outcome {
             Ok(()) => {
                 self.reload(ctx).await;
-                let resource = R::localized_label(&ctx).into();
-                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
-                ctx.notify("success", deleted);
+                if !self.take_operation_feedback(ctx.viewer()) {
+                    let resource = R::localized_label(&ctx).into();
+                    let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
+                    ctx.notify("success", deleted);
+                }
             }
             Err(error) => {
+                self.clear_pending_feedback(ctx.viewer());
                 notify_error(ctx, &error);
                 denied::report::<R>(&error, "delete", [id.to_string()]).await;
             }
@@ -142,12 +174,16 @@ impl<R: ResourceContract> ListPage<R> {
                     self.reload(ctx).await;
                     self.clear_bulk_selection(ctx);
                     self.take_revealed_secret(ctx.viewer());
+                    self.take_operation_feedback(ctx.viewer());
                 }
                 ActionOutcome::BulkCallFailed => {
                     self.reload(ctx).await;
                     self.clear_bulk_selection(ctx);
+                    self.take_operation_feedback(ctx.viewer());
                 }
-                ActionOutcome::NoReload => {}
+                ActionOutcome::NoReload => {
+                    self.clear_pending_feedback(ctx.viewer());
+                }
             }
             return Ok(());
         }
@@ -210,10 +246,13 @@ impl<R: ResourceContract> ListPage<R> {
         self.reload(ctx).await;
         match outcome {
             Ok(()) => {
-                let notice = i18n::text(&ctx, "fly-reordered", &[]);
-                ctx.notify("success", notice);
+                if !self.take_operation_feedback(ctx.viewer()) {
+                    let notice = i18n::text(&ctx, "fly-reordered", &[]);
+                    ctx.notify("success", notice);
+                }
             }
             Err(error) => {
+                self.clear_pending_feedback(ctx.viewer());
                 notify_error(ctx, &error);
                 denied::report::<R>(&error, "reorder", keys.to_vec()).await;
             }

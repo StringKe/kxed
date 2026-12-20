@@ -112,11 +112,14 @@ function revealResult(card: HTMLElement) {
       }
     })
   show()
-  new MutationObserver(show).observe(card, { subtree: true, attributeFilter: ['data-livecell-copy'] })
+  new MutationObserver(show).observe(card, {
+    subtree: true,
+    attributeFilter: ['data-livecell-copy', 'data-kxed-feedback-id'],
+  })
 }
 
 function settle(scope: ParentNode) {
-  scope.querySelectorAll<HTMLElement>('[data-kxed-secret-reveal="once"]').forEach(revealResult)
+  scope.querySelectorAll<HTMLElement>('[data-kxed-secret-reveal="once"], [data-kxed-resource-feedback]').forEach(revealResult)
   scope.querySelectorAll<HTMLImageElement>(`img[${HIDE_BROKEN}]`).forEach((image) => {
     if (image.complete && image.naturalWidth === 0 && image.getAttribute('src')) image.style.display = 'none'
   })

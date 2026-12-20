@@ -56,6 +56,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.header_widgets.clear();
         self.filter_options.clear();
         self.revealed_secret = None;
+        self.feedback.clear();
         self.error = Some(error);
     }
 

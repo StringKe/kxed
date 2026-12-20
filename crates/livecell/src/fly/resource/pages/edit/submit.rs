@@ -4,7 +4,9 @@ use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::form_write_error;
-use crate::fly::resource::{denied, ResourceContract, ResourceError, ResourceOperation};
+use crate::fly::resource::{
+    denied, ResourceContract, ResourceError, ResourceOperation, ACTION_DISMISS_FEEDBACK,
+};
 use crate::live::SubmitRejectionKind;
 use crate::sdui::{EventCtx, MountReason};
 use serde_json::Value;
@@ -56,13 +58,20 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
         match outcome {
             Ok(()) => {
+                let has_feedback = self.feedback.replace_taken(
+                    self.resource.feedback(),
+                    ctx.viewer(),
+                    ACTION_DISMISS_FEEDBACK,
+                );
                 if self.refresh_form(version, &id, &data, ctx).await {
                     self.form.fill(self.record.clone());
                     self.version.saved();
                     self.refresh_pending = false;
-                    let resource = R::localized_label(&ctx).into();
-                    let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
-                    ctx.notify("success", saved);
+                    if !has_feedback {
+                        let resource = R::localized_label(&ctx).into();
+                        let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
+                        ctx.notify("success", saved);
+                    }
                 } else {
                     let message = i18n::text(&ctx, "fly-saved-reload-failed", &[]);
                     self.form_error = Some(message.clone());
@@ -70,6 +79,10 @@ impl<R: ResourceContract> EditPage<R> {
                 }
             }
             Err(error) => {
+                self.feedback.clear();
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(ctx.viewer());
+                }
                 self.form_error = form_write_error(ctx, &error);
                 denied::report_on(
                     &self.resource,
@@ -95,14 +108,23 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let fresh = self.resource.edit_record_value(&record);
         let expected = version.map(|field| fresh[field].clone());
+        let form_viewer = ctx.viewer().with_fresh_result();
         let Ok(prepared) = self
             .resource
-            .mount_form(ctx.viewer(), MountReason::Remount, fresh)
+            .mount_form(&form_viewer, MountReason::Remount, fresh)
             .await
         else {
+            if let Some(store) = self.resource.feedback() {
+                store.clear(&form_viewer);
+            }
             self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
             return;
         };
+        self.feedback.replace_taken(
+            self.resource.feedback(),
+            &form_viewer,
+            ACTION_DISMISS_FEEDBACK,
+        );
         ctx.discard_form_values(std::collections::BTreeSet::new());
         self.record = prepared;
         if let Some(expected) = expected {
@@ -133,11 +155,15 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let fresh = self.resource.edit_record_value(&record);
         let expected = version.map(|field| fresh[field].clone());
+        let form_viewer = ctx.viewer().with_fresh_result();
         let prepared = self
             .resource
-            .mount_form(ctx.viewer(), MountReason::Remount, fresh)
+            .mount_form(&form_viewer, MountReason::Remount, fresh)
             .await;
         let Ok(prepared) = prepared else {
+            if let Some(store) = self.resource.feedback() {
+                store.clear(&form_viewer);
+            }
             ctx.discard_form_values(std::collections::BTreeSet::new());
             self.form.fill(self.record.clone());
             self.version.saved();
@@ -145,6 +171,11 @@ impl<R: ResourceContract> EditPage<R> {
             self.refresh_pending = true;
             return false;
         };
+        self.feedback.push_taken(
+            self.resource.feedback(),
+            &form_viewer,
+            ACTION_DISMISS_FEEDBACK,
+        );
         let preserved = super::version::preserved_cursors::<R>(ctx, &prepared);
         let previous = self.form.current(ctx.fields());
         let submitted_changed = submitted.as_object().is_some_and(|fields| {
@@ -200,12 +231,23 @@ impl<R: ResourceContract> EditPage<R> {
         }
         match outcome {
             Ok(()) => {
-                let resource = R::localized_label(&ctx).into();
-                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
-                ctx.notify("success", deleted);
+                let has_feedback = self
+                    .resource
+                    .feedback()
+                    .is_some_and(|store| store.has_pending(ctx.viewer()));
+                if !has_feedback {
+                    let resource = R::localized_label(&ctx).into();
+                    let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
+                    ctx.notify("success", deleted);
+                }
                 ctx.navigate(self.list.clone());
             }
-            Err(error) => self.form_error = Some(error.localized_message(&ctx)),
+            Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(ctx.viewer());
+                }
+                self.form_error = Some(error.localized_message(&ctx));
+            }
         }
     }
 }

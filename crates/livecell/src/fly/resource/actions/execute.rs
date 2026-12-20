@@ -92,7 +92,12 @@ impl ActionState {
                     ctx.write_field(modal_open_field(&key), Value::Bool(false));
                     ctx.write_field(scope, Value::Object(Default::default()));
                 }
-                ctx.notify("success", completed);
+                let has_feedback = resource
+                    .feedback()
+                    .is_some_and(|store| store.has_pending(ctx.viewer()));
+                if !has_feedback {
+                    ctx.notify("success", completed);
+                }
                 ActionOutcome::Succeeded
             }
             Ok((outcome, _)) => outcome,

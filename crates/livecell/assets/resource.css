@@ -161,3 +161,8 @@
   align-items: center;
   gap: var(--kxed-space-2);
 }
+
+.kxed-resource-feedback {
+  display: grid;
+  gap: var(--kxed-space-3);
+}

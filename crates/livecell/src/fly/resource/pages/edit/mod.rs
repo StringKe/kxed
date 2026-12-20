@@ -13,9 +13,9 @@ use super::runner_of;
 use crate::fly::i18n;
 use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
-    access::authorize, actions::ActionState, render_secret_reveal, OneTimeSecret, ResourceAccess,
-    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
-    ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE,
+    access::authorize, actions::ActionState, render_secret_reveal, OneTimeSecret, PageFeedback,
+    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
+    ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{Button, Color, FormState, Link};
@@ -51,6 +51,7 @@ pub struct EditPage<R: ResourceContract> {
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
     revealed_secret: Option<OneTimeSecret>,
+    feedback: PageFeedback,
 }
 
 impl<R: ResourceContract> EditPage<R> {
@@ -84,6 +85,7 @@ impl<R: ResourceContract> EditPage<R> {
             refresh_pending: false,
             language: Language::default(),
             revealed_secret: None,
+            feedback: PageFeedback::default(),
         }
     }
 
@@ -217,14 +219,24 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 return Ok(());
             }
         }
-        if self.actions.apply(&event, ctx.fields())
-            || form::apply_change(&self.resource, &mut self.form, &event, ctx).await
-        {
+        if self.actions.apply(&event, ctx.fields()) {
             return Ok(());
         }
-        let ComponentOperation::Call { .. } = &event.operation else {
+        if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+            self.feedback.replace_if_taken(
+                self.resource.feedback(),
+                ctx.viewer(),
+                ACTION_DISMISS_FEEDBACK,
+            );
+            return Ok(());
+        }
+        let ComponentOperation::Call { params, .. } = &event.operation else {
             return Ok(());
         };
+        if event.target == ACTION_DISMISS_FEEDBACK {
+            self.feedback.dismiss(params);
+            return Ok(());
+        }
         if let Err(error) = self
             .actions
             .refresh(
@@ -253,6 +265,8 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 if let Some(id) = &self.id {
                     ctx.navigate(self.edit_url(&id.to_string()));
                 }
+            } else if let Some(store) = self.resource.feedback() {
+                store.clear(ctx.viewer());
             }
             return Ok(());
         }
@@ -309,6 +323,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                         self.id.as_ref().map(ToString::to_string),
                     );
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                    self.feedback.render(&ctx, s);
                     hook_bridge::wrap_edit_body(&self.resource, &ctx, &self.record, form, s);
                 });
                 sink.render(self.chrome().render(ctx, body));

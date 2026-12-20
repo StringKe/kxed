@@ -2,10 +2,15 @@
 
 use super::ViewPage;
 use crate::fly::i18n;
-use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
+use crate::fly::resource::feedback::notify_error;
+use crate::fly::resource::{
+    hook_bridge, EmbeddedRelation, ResourceContract, ResourceOperation, ResourcePage,
+    ACTION_DISMISS_FEEDBACK,
+};
 use crate::sdui::actions::CopyButton;
 use crate::sdui::{
-    ClosureCtx, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text,
+    ClosureCtx, EventCtx, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style,
+    Text,
 };
 use serde_json::Value;
 
@@ -61,6 +66,7 @@ pub(super) fn render_view_ready<R: ResourceContract>(
         .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
     let body = Lazy::new(|s| {
         crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
+        page.feedback.render(&ctx, s);
         hook_bridge::render_view_body(
             &page.resource,
             &ctx,
@@ -167,12 +173,62 @@ impl<R: ResourceContract> ViewPage<R> {
         }
     }
 
+    pub(super) fn take_operation_feedback(&mut self, viewer: &crate::sdui::Viewer) {
+        self.feedback
+            .replace_taken(self.resource.feedback(), viewer, ACTION_DISMISS_FEEDBACK);
+    }
+
+    pub(super) fn clear_pending_feedback(&self, viewer: &crate::sdui::Viewer) {
+        if let Some(store) = self.resource.feedback() {
+            store.clear(viewer);
+        }
+    }
+
+    pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
+        if !self.deletable
+            || !self.resource.supports_delete()
+            || !self.access.allows(ResourceOperation::Delete)
+        {
+            let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
+            ctx.notify("warning", denied);
+            let ids = self.id.as_ref().map(ToString::to_string);
+            crate::fly::resource::denied::refused::<R>("delete", ids).await;
+            return;
+        }
+        let Some(id) = self.id.clone() else {
+            return;
+        };
+        let outcome = self.resource.delete(ctx.viewer(), &id).await;
+        if let Err(error) = &outcome {
+            crate::fly::resource::denied::report::<R>(error, "delete", [id.to_string()]).await;
+        }
+        match outcome {
+            Ok(()) => {
+                let has_feedback = self
+                    .resource
+                    .feedback()
+                    .is_some_and(|store| store.has_pending(ctx.viewer()));
+                if !has_feedback {
+                    let resource = R::localized_label(&ctx).into();
+                    let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
+                    ctx.notify("success", deleted);
+                }
+                ctx.navigate(self.list.clone());
+            }
+            Err(error) => {
+                self.clear_pending_feedback(ctx.viewer());
+                notify_error(ctx, &error);
+            }
+        }
+    }
+
     pub(super) fn fail(&mut self, error: crate::fly::resource::ResourceError) {
         self.access = crate::fly::resource::ResourceAccess::none();
         self.record = Value::Null;
         self.actions.clear();
         self.relations.clear();
         self.revealed_secret = None;
+        self.feedback.clear();
         self.error = Some(error);
     }
 }

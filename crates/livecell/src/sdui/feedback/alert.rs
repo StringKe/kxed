@@ -53,6 +53,7 @@ pub struct Alert {
     closable: bool,
     close_label: Closure<String>,
     close_action: Option<Closure<String>>,
+    close_params: Option<String>,
     banner: bool,
     visible_when: Option<Condition>,
 }
@@ -69,6 +70,7 @@ impl Alert {
             closable: false,
             close_label: crate::sdui::i18n::msg("sdui-close"),
             close_action: None,
+            close_params: None,
             banner: false,
             visible_when: None,
         }
@@ -137,6 +139,20 @@ impl Alert {
         self
     }
 
+    /// 供 Fly 页面级操作反馈为未指定关闭动作的提示补齐可关闭按钮与服务端清理回调。
+    #[cfg(feature = "fly")]
+    pub(crate) fn ensure_close_action(
+        &mut self,
+        action: impl IntoClosure<String>,
+        params: Option<String>,
+    ) {
+        self.closable = true;
+        if self.close_action.is_none() {
+            self.close_action = Some(action.into_closure());
+            self.close_params = params;
+        }
+    }
+
     /// 字段值满足 `condition` 时才显示，例如 `Condition::field("weight").gt(100.0)`。
     /// 浏览器随字段值当帧切换，服务端求值为假时首屏即隐藏；与 `closable` 同用时两者须同时成立。
     /// 路径按所在 Repeater 条目限定，规则同字段的 `visible_when`。
@@ -158,6 +174,9 @@ impl Alert {
             .attr("x-on:click", "shown=false");
         if let Some(action) = &self.close_action {
             extra = extra.data("livecell-click", action.get(ctx));
+            if let Some(params) = &self.close_params {
+                extra = extra.data("livecell-params", params.clone());
+            }
         }
         crate::sdui::close_button(
             self.close_label.get(ctx),

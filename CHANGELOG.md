@@ -23,6 +23,7 @@
 
 ### 新增
 
+- **Fly 资源页面级操作结果提示（`kxed-livecell`、`kxed`：`fly`）**。新增 `ResourceFeedbackStore`、`ACTION_DISMISS_FEEDBACK`、`DEFAULT_FEEDBACK_TTL`、`MAX_PENDING_FEEDBACKS` 与 `ResourceContract::feedback()`，将 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form` 与 `on_form_change` 写入的 `Alert` 绑定到当前操作者会话及本次操作/挂载的一次性结果编号，在新建、编辑、详情、列表及内嵌关联子表页面顶部持久显示（可跨新建保存后的站内跳转与 `_kxed_result` 整页重载传递，不跨用户、会话或标签页泄漏），直到用户关闭或执行下一次写操作；写入页面级提示后自动跳过通用默认成功通知，并自动滚入视口。用法见[页面级操作结果提示](crates/livecell/docs/FLY.md#页面级操作结果提示)。
 - **框架内部表的中文注释（MySQL / TiDB）**。领域事件三表、状态机两表、账户会话两表、OAuth 身份绑定表、审计日志表与迁移记录表的建表语句带上简体中文表、列与索引注释；已有库经新增的幂等迁移与启动探测合并补齐表与列注释（保留已有索引不删建，仅在声明索引缺失时补建带注释索引），其它方言不写注释。设置与功能开关、动态翻译、SQL 缓存、通知、会话存储、可靠推送、汇总账本、检索同步、Webhook outbox 与入站去重、交付制品、Passkey、授权引擎与 OAuth 服务端各表同样补齐，新增的注释迁移以 `m20261220_` 开头，需要并入应用 `Migrator::migrations()` 的模块迁移数随之加一。
 - **CloudFront KeyValueStore 客户端与 SigV4A 签名（`kxed-plugins`、`kxed`：`cloudfront`、`aws-sigv4a`）**。`CloudFrontKvsClient` 按 KVS ARN 读、列、写、删键，`put_key_latest`、`delete_key_latest` 自动取最新 `ETag` 并在被抢先时重试一次；`AwsSigV4aSigner` 按 AWS SDK 的派生规则生成 ECDSA P-256 签名。`CloudFrontError::is_stale_etag()` 也识别 KeyValueStore 的 `ConflictException`。
 - **CloudFront 多租户客户端（`kxed-plugins`、`kxed`：`cloudfront`）**。`CloudFrontClient` 基于 `AwsSigner` 管理多租户分配下的租户：建租户（域名、参数、连接组、托管证书、标签）、按 `ETag` 改租户与自动重读的参数切换、停用后删除、托管证书状态与验证令牌、连接组 `routing_endpoint`、按租户清缓存与轮询；签发后的托管证书经 `TenantUpdate::certificate` 挂到租户，`Tenant::certificate_arn` 读回当前证书；限流与 5xx 自动退避重试，错误保留 AWS 原始错误码与请求号。用法见 `crates/plugins/docs/CLOUDFRONT.md`。

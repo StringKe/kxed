@@ -26,6 +26,13 @@ impl Viewer {
         self
     }
 
+    /// 为单次表单挂载派生独立的结果作用域，避免与导航带入的跨页结果或其他并发标签互相覆盖。
+    pub(crate) fn with_fresh_result(&self) -> Self {
+        let mut cloned = self.clone();
+        cloned.result = Some(Arc::default());
+        cloned
+    }
+
     pub(crate) fn result_redirect(&self, mut url: String) -> String {
         if let Some(id) = self.pending_result() {
             url.push(if url.contains('?') { '&' } else { '?' });

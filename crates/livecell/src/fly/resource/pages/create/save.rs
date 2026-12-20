@@ -31,9 +31,15 @@ impl<R: ResourceContract> CreatePage<R> {
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
-                let resource = R::localized_label(&ctx).into();
-                let created = i18n::text(&ctx, "fly-created", &[("resource", resource)]);
-                ctx.notify("success", created);
+                let has_feedback = self
+                    .resource
+                    .feedback()
+                    .is_some_and(|store| store.has_pending(ctx.viewer()));
+                if !has_feedback {
+                    let resource = R::localized_label(&ctx).into();
+                    let created = i18n::text(&ctx, "fly-created", &[("resource", resource)]);
+                    ctx.notify("success", created);
+                }
                 let url = match self.after_create {
                     AfterCreate::Index => self.list.clone(),
                     AfterCreate::Edit => self
@@ -48,6 +54,9 @@ impl<R: ResourceContract> CreatePage<R> {
                 ctx.navigate(self.list.clone());
             }
             Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(ctx.viewer());
+                }
                 self.form_error = form_write_error(ctx, &error);
                 denied::report_on(&self.resource, ctx.viewer(), &error, "create", []).await;
             }

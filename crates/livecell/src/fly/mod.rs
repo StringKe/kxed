@@ -54,7 +54,9 @@ pub use resource::{
     authorize_bounded, plan_list_filter, ActionScope, ActionTarget, AfterCreate, BulkItemFailure,
     BulkReport, CreatePage, EditPage, ExportAction, FormData, ImportAction, ListPage,
     OneTimeSecret, RecordHeading, RecordTarget, ResourceAccess, ResourceAction, ResourceActionMap,
-    ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourcePageKind,
-    ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal, SecretRevealStore, ViewPage,
-    ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_SECRET_TTL,
+    ResourceContract, ResourceError, ResourceErrorKind, ResourceFeedbackStore, ResourceOperation,
+    ResourcePageKind, ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal,
+    SecretRevealStore, ViewPage, ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET,
+    ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL,
+    MAX_PENDING_FEEDBACKS,
 };

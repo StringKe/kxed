@@ -8,8 +8,9 @@ use crate::fly::i18n;
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    hook_bridge, render_secret_reveal, OneTimeSecret, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
+    hook_bridge, render_secret_reveal, OneTimeSecret, PageFeedback, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DISMISS_FEEDBACK,
+    ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
@@ -36,6 +37,7 @@ pub struct CreatePage<R: ResourceContract> {
     error: Option<ResourceError>,
     form_error: Option<String>,
     revealed_secret: Option<OneTimeSecret>,
+    feedback: PageFeedback,
     /// 面包屑末段只写「新建」：上一段已是资源列表名，再写「新建订单」就重复了。
     crumb: String,
 }
@@ -63,6 +65,7 @@ impl<R: ResourceContract> CreatePage<R> {
             error: None,
             form_error: None,
             revealed_secret: None,
+            feedback: PageFeedback::default(),
             crumb: i18n::text(&Language::default(), "fly-create-breadcrumb", &[]),
         }
     }
@@ -122,6 +125,7 @@ impl<R: ResourceContract> CreatePage<R> {
         self.form = FormState::new();
         self.actions.clear();
         self.revealed_secret = None;
+        self.feedback.clear();
         self.error = Some(error);
     }
 
@@ -179,8 +183,9 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             return super::mount_outcome(ctx, self.error.as_ref());
         }
         let lang = ctx.language();
+        let form_viewer = ctx.viewer().with_fresh_result();
         let (form_res, actions_res) = tokio::join!(
-            form::mount_create_form(&self.resource, ctx.viewer(), reason, &lang, &mut self.form),
+            form::mount_create_form(&self.resource, &form_viewer, reason, &lang, &mut self.form),
             self.actions.refresh(
                 &self.resource,
                 ctx.viewer(),
@@ -190,13 +195,24 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             ),
         );
         if let Err(error) = form_res.and(actions_res) {
+            if let Some(store) = self.resource.feedback() {
+                store.clear(&form_viewer);
+                store.clear(ctx.viewer());
+            }
             self.fail_page(error);
-        } else if let Some(secret) = self
-            .resource
-            .secret_reveal()
-            .and_then(|store| store.take(ctx.viewer()))
-        {
-            self.revealed_secret = Some(secret);
+        } else {
+            if let Some(secret) = self
+                .resource
+                .secret_reveal()
+                .and_then(|store| store.take(ctx.viewer()))
+            {
+                self.revealed_secret = Some(secret);
+            }
+            let store = self.resource.feedback();
+            self.feedback
+                .replace_taken(store, ctx.viewer(), ACTION_DISMISS_FEEDBACK);
+            self.feedback
+                .push_taken(store, &form_viewer, ACTION_DISMISS_FEEDBACK);
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -210,14 +226,24 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.handle_auth_error(error, ctx);
             return Ok(());
         }
-        if self.actions.apply(&event, ctx.fields())
-            || form::apply_change(&self.resource, &mut self.form, &event, ctx).await
-        {
+        if self.actions.apply(&event, ctx.fields()) {
             return Ok(());
         }
-        let ComponentOperation::Call { .. } = &event.operation else {
+        if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+            self.feedback.replace_if_taken(
+                self.resource.feedback(),
+                ctx.viewer(),
+                ACTION_DISMISS_FEEDBACK,
+            );
+            return Ok(());
+        }
+        let ComponentOperation::Call { params, .. } = &event.operation else {
             return Ok(());
         };
+        if event.target == ACTION_DISMISS_FEEDBACK {
+            self.feedback.dismiss(params);
+            return Ok(());
+        }
         if let Err(error) = self
             .actions
             .refresh(
@@ -240,6 +266,8 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         {
             if success {
                 ctx.navigate(self.location());
+            } else if let Some(store) = self.resource.feedback() {
+                store.clear(ctx.viewer());
             }
             return Ok(());
         }
@@ -290,6 +318,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 let body = Lazy::new(|s| {
                     crate::store::rendered::upload_page(Some(self.routes.key().to_owned()), None);
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                    self.feedback.render(&ctx, s);
                     hook_bridge::wrap_create_body(&self.resource, &ctx, form, s);
                 });
                 sink.render(page.render(ctx, body));

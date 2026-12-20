@@ -8,8 +8,9 @@ use crate::fly::resource::feedback::{header_delete, notify_error};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    OneTimeSecret, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
-    ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
+    OneTimeSecret, PageFeedback, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_FEEDBACK,
+    ACTION_DISMISS_SECRET,
 };
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
@@ -22,9 +23,9 @@ use serde_json::Value;
 pub struct ViewPage<R: ResourceContract> {
     pub(super) resource: R,
     routes: ResourceRoutes,
-    location: String,
+    pub(super) location: String,
     /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
-    list: String,
+    pub(super) list: String,
     pub(super) id: Option<R::Id>,
     pub(super) record: Value,
     pub(super) page: ResourcePage,
@@ -42,6 +43,7 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) copyable: CopyableHeading,
     pub(super) relations: EmbeddedRelationsState<R::Id>,
     pub(super) revealed_secret: Option<OneTimeSecret>,
+    pub(super) feedback: PageFeedback,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -73,6 +75,7 @@ impl<R: ResourceContract> ViewPage<R> {
             copyable: CopyableHeading::default(),
             relations: EmbeddedRelationsState::default(),
             revealed_secret: None,
+            feedback: PageFeedback::default(),
         }
     }
 
@@ -102,35 +105,6 @@ impl<R: ResourceContract> ViewPage<R> {
         self.record = record;
         self.id = Some(id);
         Ok(())
-    }
-
-    async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
-        if !self.deletable
-            || !self.resource.supports_delete()
-            || !self.access.allows(ResourceOperation::Delete)
-        {
-            let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
-            ctx.notify("warning", denied);
-            let ids = self.id.as_ref().map(ToString::to_string);
-            crate::fly::resource::denied::refused::<R>("delete", ids).await;
-            return;
-        }
-        let Some(id) = self.id.clone() else {
-            return;
-        };
-        let outcome = self.resource.delete(ctx.viewer(), &id).await;
-        if let Err(error) = &outcome {
-            crate::fly::resource::denied::report::<R>(error, "delete", [id.to_string()]).await;
-        }
-        match outcome {
-            Ok(()) => {
-                let resource = R::localized_label(&ctx).into();
-                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
-                ctx.notify("success", deleted);
-                ctx.navigate(self.list.clone());
-            }
-            Err(error) => notify_error(ctx, &error),
-        }
     }
 
     fn report_error(&mut self, ctx: &mut EventCtx<'_>, error: ResourceError) {
@@ -240,11 +214,15 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         match loaded {
             Ok(()) => {
                 self.take_revealed_secret(ctx.viewer());
+                self.take_operation_feedback(ctx.viewer());
                 if let Some(id) = self.id.clone() {
                     self.relations.mount(id, ctx).await?;
                 }
             }
-            Err(error) => self.fail(error),
+            Err(error) => {
+                self.clear_pending_feedback(ctx.viewer());
+                self.fail(error);
+            }
         }
         let attempt = super::denied_mount(ctx, &self.routes);
         super::report_denied_mount::<R>(attempt, self.error.as_ref(), "view").await;
@@ -289,6 +267,10 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 return Ok(());
             }
         }
+        if event.target == ACTION_DISMISS_FEEDBACK {
+            self.feedback.dismiss(params);
+            return Ok(());
+        }
         let ids = self.id.iter().map(ToString::to_string);
         let procedures = runner_of(ctx.procedures());
         if let Err(err) = self
@@ -307,6 +289,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         {
             if let Some(id) = success.then(|| self.id.clone()).flatten() {
                 self.take_revealed_secret(ctx.viewer());
+                self.take_operation_feedback(ctx.viewer());
                 match self
                     .load(ctx.viewer(), runner_of(ctx.procedures()), id)
                     .await
@@ -314,6 +297,8 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                     Ok(()) => self.relations.refresh_after_parent_mutation(ctx).await?,
                     Err(err) => self.report_error(ctx, err),
                 }
+            } else if !success {
+                self.clear_pending_feedback(ctx.viewer());
             }
             return Ok(());
         }

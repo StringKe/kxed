@@ -1,6 +1,8 @@
 use super::ListPage;
 use crate::fly::resource::actions::ActionState;
-use crate::fly::resource::{with_relation_query, ResourceContract, ACTION_DELETE};
+use crate::fly::resource::{
+    with_relation_query, ResourceContract, ACTION_DELETE, ACTION_DISMISS_FEEDBACK,
+};
 use crate::sdui::EventCtx;
 
 impl<R: ResourceContract> ListPage<R> {
@@ -24,6 +26,13 @@ impl<R: ResourceContract> ListPage<R> {
         match &self.embedded_namespace {
             Some(slug) => format!("fly_delete:{slug}"),
             None => ACTION_DELETE.to_string(),
+        }
+    }
+
+    pub(crate) fn dismiss_feedback_action(&self) -> String {
+        match &self.embedded_namespace {
+            Some(slug) => format!("fly_dismiss_feedback:{slug}"),
+            None => ACTION_DISMISS_FEEDBACK.to_string(),
         }
     }
 

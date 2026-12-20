@@ -132,17 +132,20 @@ impl<R: ResourceContract> ListPage<R> {
         match restored {
             Ok(()) => {
                 self.clear_bulk_selection(ctx);
-                let resource = R::localized_label(&ctx).into();
-                let count = MessageArg::from(i64::try_from(ids.len()).unwrap_or_default());
-                let done = i18n::text(
-                    &ctx,
-                    "fly-restored",
-                    &[("resource", resource), ("count", count)],
-                );
-                ctx.notify("success", done);
+                if !self.take_operation_feedback(ctx.viewer()) {
+                    let resource = R::localized_label(&ctx).into();
+                    let count = MessageArg::from(i64::try_from(ids.len()).unwrap_or_default());
+                    let done = i18n::text(
+                        &ctx,
+                        "fly-restored",
+                        &[("resource", resource), ("count", count)],
+                    );
+                    ctx.notify("success", done);
+                }
             }
             Err(RestoreFailure { index, error }) if params.is_empty() => {
                 self.clear_bulk_selection(ctx);
+                self.clear_pending_feedback(ctx.viewer());
                 let remaining = ids.len() - index - 1;
                 let message = i18n::text(
                     &ctx,
@@ -163,6 +166,7 @@ impl<R: ResourceContract> ListPage<R> {
                 ctx.notify(error.level(), message);
             }
             Err(RestoreFailure { error, .. }) => {
+                self.clear_pending_feedback(ctx.viewer());
                 notify_error(ctx, &error);
                 denied::report::<R>(&error, "restore", keys).await;
             }

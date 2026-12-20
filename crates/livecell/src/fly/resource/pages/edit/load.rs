@@ -1,6 +1,7 @@
 use super::EditPage;
 use crate::fly::resource::{
     access::authorize, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
+    ACTION_DISMISS_FEEDBACK,
 };
 use crate::sdui::{FormState, MountReason, ProcedureRunner, Viewer};
 use serde_json::Value;
@@ -12,6 +13,7 @@ impl<R: ResourceContract> EditPage<R> {
         self.form = FormState::new();
         self.actions.clear();
         self.revealed_secret = None;
+        self.feedback.clear();
         self.error = Some(error);
     }
 
@@ -33,11 +35,12 @@ impl<R: ResourceContract> EditPage<R> {
         let resource = &self.resource;
         let schema = resource.edit_form();
         let id_str = id.to_string();
+        let form_viewer = viewer.with_fresh_result();
         let load_form = async {
             let record = resource.find(viewer, &id).await?;
             let value = resource.edit_record_value(&record);
             let expected = R::version_field().map(|field| value[field].clone());
-            let prepared = resource.mount_form(viewer, reason, value).await?;
+            let prepared = resource.mount_form(&form_viewer, reason, value).await?;
             Ok::<_, ResourceError>((prepared, expected))
         };
         let load_options = crate::sdui::fields::select::async_options::load_schema_options(
@@ -54,6 +57,10 @@ impl<R: ResourceContract> EditPage<R> {
         let (prepared, expected) = match form_res {
             Ok(pair) => pair,
             Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(&form_viewer);
+                    store.clear(viewer);
+                }
                 self.actions.clear();
                 self.error = Some(error);
                 return;
@@ -62,12 +69,20 @@ impl<R: ResourceContract> EditPage<R> {
         let options = match options_res {
             Ok(options) => options,
             Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(&form_viewer);
+                    store.clear(viewer);
+                }
                 self.actions.clear();
                 self.error = Some(error);
                 return;
             }
         };
         if let Err(error) = actions_res {
+            if let Some(store) = self.resource.feedback() {
+                store.clear(&form_viewer);
+                store.clear(viewer);
+            }
             self.actions.clear();
             self.error = Some(error);
             return;
@@ -88,5 +103,10 @@ impl<R: ResourceContract> EditPage<R> {
         {
             self.revealed_secret = Some(secret);
         }
+        let store = self.resource.feedback();
+        self.feedback
+            .replace_taken(store, viewer, ACTION_DISMISS_FEEDBACK);
+        self.feedback
+            .push_taken(store, &form_viewer, ACTION_DISMISS_FEEDBACK);
     }
 }
