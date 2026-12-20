@@ -1,9 +1,9 @@
 use crate::support::{
-    app_config, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
-    PSK_PRIMARY,
+    app_config, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
+    POLL_STEP, PSK_PRIMARY, REJECT_OBSERVE_WINDOW,
 };
 use kxed::plugins::mesh::{
-    AppCtxMesh, MeshPeerConfig, MeshPlugin, DEFAULT_MESH_PATH, MESH_SUBPROTOCOL,
+    AppCtxMesh, MeshE2eMode, MeshPeerConfig, MeshPlugin, DEFAULT_MESH_PATH, MESH_SUBPROTOCOL,
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
@@ -25,7 +25,7 @@ async fn local_round_trip(app: App, path: &str, cidr: &str) {
         .start()
         .await
         .unwrap();
-    let url = format!("ws://{}{path}", server.http_addr());
+    let url = format!("ws://{}{path}", mesh_addr_of(&server));
     let mut request = url.as_str().into_client_request().unwrap();
     request
         .headers_mut()
@@ -92,13 +92,18 @@ async fn multi_connection_pool_and_heartbeat_rtt_round_trips() {
     let server = start_node("pool_srv", None, srv_plugin).await;
 
     let mut cli_cfg = mesh_config(PSK_PRIMARY, &[], &[], "pool-cli-1", vec![]);
+    cli_cfg.bind = None;
     cli_cfg.peers.insert(
         "pool_srv".to_owned(),
-        MeshPeerConfig::new(vec![mesh_url(server.http_addr())]).with_connections(2),
+        MeshPeerConfig::new(vec![mesh_url(mesh_addr_of(&server))]).with_connections(2),
     );
     let client = start_peer("pool_cli", MeshPlugin::new().with_config(cli_cfg)).await;
     wait_for_peers(client.app(), "pool_srv", 2).await;
     assert_eq!(client.app().mesh().peers().len(), 2);
+    let instances = client.app().mesh().instances();
+    assert_eq!(instances.len(), 1);
+    assert_eq!(instances[0].connections, 2);
+    assert_eq!(instances[0].healthy_connections, 2);
 
     let deadline = Instant::now() + EVENT_LIMIT;
     loop {
@@ -133,7 +138,6 @@ async fn multi_connection_pool_and_heartbeat_rtt_round_trips() {
     let _ = server.shutdown().await;
 }
 
-#[cfg(any(feature = "tls", feature = "tls-ring"))]
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn wss_private_ca_with_multi_connection_pool_round_trips() {
     let generated =
@@ -148,36 +152,54 @@ async fn wss_private_ca_with_multi_connection_pool_round_trips() {
     std::fs::write(&cert_path, &cert_pem).expect("write cert");
     std::fs::write(&key_path, &key_pem).expect("write key");
 
+    // 仅在独立 [mesh.tls] 启用原生 TLS，主 HTTP 端口保持明文
     let mut srv_cfg = mesh_config(PSK_PRIMARY, &[], &[], "wss-srv-1", vec![]);
     srv_cfg.require_tls = true;
-    srv_cfg.e2e_encryption = true;
+    srv_cfg.tls.enabled = true;
+    srv_cfg.tls.cert_path = Some(cert_path);
+    srv_cfg.tls.key_path = Some(key_path);
+    srv_cfg.e2e_mode = MeshE2eMode::Required;
     srv_cfg.allow_ips = vec!["127.0.0.0/8".to_owned(), "::1".to_owned()];
-
-    let loader = app_config("wss_srv", None)
-        .with_override("server.tls.enabled", "true")
-        .expect("tls enabled")
-        .with_override("server.tls.cert_path", cert_path.to_str().unwrap())
-        .expect("cert path")
-        .with_override("server.tls.key_path", key_path.to_str().unwrap())
-        .expect("key path");
 
     let srv_plugin = MeshPlugin::new()
         .with_config(srv_cfg)
         .with_call_handler("secure.echo", |_caller, msg: String| async move {
             Ok(format!("wss:{msg}"))
         });
-    let server = App::new()
-        .without_logging()
-        .config(loader)
-        .plugin(srv_plugin)
-        .start()
-        .await
-        .expect("start wss mesh server");
+    let server = start_node("wss_srv", None, srv_plugin).await;
 
-    let wss_url = format!("wss://{}/_mesh/v1", server.http_addr());
+    // 主 HTTP 端口不再暴露 /_mesh/v1
+    let http_resp = reqwest::get(format!("http://{}/_mesh/v1", server.http_addr()))
+        .await
+        .expect("http request to main port");
+    assert_eq!(http_resp.status(), reqwest::StatusCode::NOT_FOUND);
+
+    let wss_url = format!("wss://{}/_mesh/v1", mesh_addr_of(&server));
+
+    // 未配置自定义 CA 的客户端无法通过自签证书校验
+    let mut untrusted_cfg = mesh_config(PSK_PRIMARY, &[], &[], "wss-untrusted", vec![]);
+    untrusted_cfg.bind = None;
+    untrusted_cfg.require_tls = true;
+    untrusted_cfg.peers.insert(
+        "wss_srv".to_owned(),
+        MeshPeerConfig::new(vec![wss_url.clone()]),
+    );
+    let untrusted = start_peer(
+        "wss_untrusted",
+        MeshPlugin::new().with_config(untrusted_cfg),
+    )
+    .await;
+    tokio::time::sleep(REJECT_OBSERVE_WINDOW).await;
+    assert!(
+        untrusted.app().mesh().peers().is_empty(),
+        "client without custom CA must not trust self-signed mesh TLS cert"
+    );
+    untrusted.shutdown().await;
+
     let mut cli_cfg = mesh_config(PSK_PRIMARY, &[], &[], "wss-cli-1", vec![]);
+    cli_cfg.bind = None;
     cli_cfg.require_tls = true;
-    cli_cfg.e2e_encryption = true;
+    cli_cfg.e2e_mode = MeshE2eMode::Required;
     cli_cfg.tls_ca_pem = Some(cert_pem);
     cli_cfg.peers.insert(
         "wss_srv".to_owned(),

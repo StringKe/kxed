@@ -1,5 +1,6 @@
 use crate::support::{
-    mesh_config, mesh_url, start_node, start_peer, wait_for_draining, wait_for_peers, PSK_PRIMARY,
+    mesh_addr_of, mesh_config, mesh_config_with_bind, mesh_url, start_node, start_peer,
+    wait_for_draining, wait_for_peers, PSK_PRIMARY,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ async fn rolling_drain_reroutes_new_calls_while_in_flight_call_completes() {
         MeshPlugin::new().with_config(mesh_config(PSK_PRIMARY, &[], &[], "caller-1", vec![])),
     )
     .await;
-    let caller_url = mesh_url(caller.http_addr());
+    let caller_url = mesh_url(mesh_addr_of(&caller));
 
     let started_clone = Arc::clone(&in_flight_started);
     let release_clone = Arc::clone(&release_in_flight);
@@ -102,7 +103,7 @@ async fn dialer_reconnects_automatically_after_peer_restart() {
             Ok(format!("gen1:{msg}"))
         });
     let target_1 = start_node("target", None, target_plugin).await;
-    let fixed_addr = target_1.http_addr();
+    let fixed_addr = mesh_addr_of(&target_1);
 
     let client = start_peer(
         "client",
@@ -130,11 +131,18 @@ async fn dialer_reconnects_automatically_after_peer_restart() {
     let _ = target_1.shutdown().await;
 
     let target_2_plugin = MeshPlugin::new()
-        .with_config(mesh_config(PSK_PRIMARY, &[], &[], "target-gen2", vec![]))
+        .with_config(mesh_config_with_bind(
+            PSK_PRIMARY,
+            &[],
+            &[],
+            "target-gen2",
+            Some(fixed_addr.to_string()),
+            vec![],
+        ))
         .with_call_handler("echo", |_caller, msg: String| async move {
             Ok(format!("gen2:{msg}"))
         });
-    let target_2 = start_node("target", Some(fixed_addr), target_2_plugin).await;
+    let target_2 = start_node("target", None, target_2_plugin).await;
 
     wait_for_peers(client.app(), "target", 1).await;
     let r2: String = client

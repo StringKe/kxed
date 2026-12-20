@@ -1,5 +1,6 @@
 use crate::support::{
-    mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP, PSK_PRIMARY,
+    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
+    PSK_PRIMARY,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshDirection, MeshError, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
@@ -81,6 +82,12 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
             }
         });
     let billing = start_node("billing", None, billing_plugin).await;
+    let billing_mesh = mesh_addr_of(&billing);
+    assert_ne!(
+        billing.http_addr(),
+        billing_mesh,
+        "mesh listener must bind independently from HTTP"
+    );
 
     let orders_plugin = MeshPlugin::new()
         .with_config(mesh_config(
@@ -88,7 +95,7 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
             &[],
             &[],
             "orders-1",
-            vec![("billing", vec![mesh_url(billing.http_addr())])],
+            vec![("billing", vec![mesh_url(billing_mesh)])],
         ))
         .with_call_handler("orders.lookup", |caller, order_id: String| async move {
             Ok(format!("order:{order_id}:from:{}", caller.peer_slug))
@@ -204,6 +211,7 @@ async fn notify_notify_ack_and_broadcast_all_reach_multiple_replicas() {
     let hub_plugin =
         MeshPlugin::new().with_config(mesh_config(PSK_PRIMARY, &[], &[], "gateway-1", vec![]));
     let gateway = start_node("gateway", None, hub_plugin).await;
+    let gateway_mesh = mesh_addr_of(&gateway);
 
     let ca = Arc::clone(&count_a);
     let ac = Arc::clone(&ack_count);
@@ -213,7 +221,7 @@ async fn notify_notify_ack_and_broadcast_all_reach_multiple_replicas() {
             &[],
             &[],
             "worker-a",
-            vec![("gateway", vec![mesh_url(gateway.http_addr())])],
+            vec![("gateway", vec![mesh_url(gateway_mesh)])],
         ))
         .with_notify_handler("cache.invalidate", move |_caller, _evt: OrderEvent| {
             let c = Arc::clone(&ca);
@@ -238,7 +246,7 @@ async fn notify_notify_ack_and_broadcast_all_reach_multiple_replicas() {
             &[],
             &[],
             "worker-b",
-            vec![("gateway", vec![mesh_url(gateway.http_addr())])],
+            vec![("gateway", vec![mesh_url(gateway_mesh)])],
         ))
         .with_notify_handler("cache.invalidate", move |_caller, _evt: OrderEvent| {
             let c = Arc::clone(&cb);

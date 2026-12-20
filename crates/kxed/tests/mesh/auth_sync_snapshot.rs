@@ -1,4 +1,6 @@
-use crate::support::{app_config, mesh_config, mesh_url, wait_for_peers, PSK_PRIMARY};
+use crate::support::{
+    app_config, mesh_addr_of, mesh_config, mesh_url, wait_for_peers, PSK_PRIMARY,
+};
 use kxed::plugins::auth::{
     AuthPlugin, AuthSyncHub, AuthSyncSpoke, CedarAuthorizer, StoredEdge, StoredEntity, StoredPolicy,
 };
@@ -128,7 +130,7 @@ async fn a_hub_snapshot_larger_than_one_frame_reaches_the_spoke_and_grants_panel
         &[],
         &[],
         "gw-gamestore-1",
-        vec![("gw_hub", vec![mesh_url(hub.http_addr())])],
+        vec![("gw_hub", vec![mesh_url(mesh_addr_of(&hub))])],
     );
     let mut spoke = PluginHarness::new()
         .config_override("app.slug", "gw_gamestore")

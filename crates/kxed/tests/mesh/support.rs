@@ -37,6 +37,7 @@ pub fn app_config(slug: &str, http_bind: Option<SocketAddr>) -> ConfigLoader {
 }
 
 /// 构造 `MeshConfig`，可指定 PSK、轮转旧密钥、白名单、实例 ID 与拨号对端表。
+/// 当未配置 `peers` 时默认开启独立私网监听 `127.0.0.1:0`；纯出站节点保持 `bind = None`。
 pub fn mesh_config(
     psk: &str,
     previous_psks: &[&str],
@@ -44,8 +45,22 @@ pub fn mesh_config(
     instance_id: &str,
     peers: Vec<(&str, Vec<String>)>,
 ) -> MeshConfig {
+    let bind = peers.is_empty().then(|| "127.0.0.1:0".to_owned());
+    mesh_config_with_bind(psk, previous_psks, allow_peers, instance_id, bind, peers)
+}
+
+/// 构造带显式 `mesh.bind` 独立监听地址的 `MeshConfig`（支持同时接听与拨号或固定端口重启）。
+pub fn mesh_config_with_bind(
+    psk: &str,
+    previous_psks: &[&str],
+    allow_peers: &[&str],
+    instance_id: &str,
+    bind: Option<String>,
+    peers: Vec<(&str, Vec<String>)>,
+) -> MeshConfig {
     let mut cfg = MeshConfig::default();
     cfg.enabled = true;
+    cfg.bind = bind;
     cfg.psk = Some(SecretString::from(psk.to_owned()));
     cfg.previous_psks = previous_psks
         .iter()
@@ -60,6 +75,11 @@ pub fn mesh_config(
         .map(|(k, urls)| (k.to_owned(), MeshPeerConfig::new(urls)))
         .collect::<BTreeMap<_, _>>();
     cfg
+}
+
+pub fn mesh_addr_of(node: &Running) -> SocketAddr {
+    node.mesh_addr()
+        .expect("mesh listener must be bound on independent port")
 }
 
 pub fn mesh_url(addr: SocketAddr) -> String {
@@ -120,6 +140,27 @@ pub async fn wait_for_peers(ctx: &AppCtx, slug: &str, expected: usize) {
         assert!(
             Instant::now() < deadline,
             "timed out waiting for {expected} healthy peers of `{slug}`; current={:?}",
+            ctx.mesh().peers()
+        );
+        tokio::time::sleep(POLL_STEP).await;
+    }
+}
+
+/// 轮询等待 `ctx` 看到指定 `slug` 的具体 `instance_id` 处于在线非排水状态。
+pub async fn wait_for_healthy_instance(ctx: &AppCtx, slug: &str, instance_id: &str) {
+    let deadline = Instant::now() + EVENT_LIMIT;
+    loop {
+        let ready = ctx
+            .mesh()
+            .peers()
+            .iter()
+            .any(|p| p.slug == slug && p.instance_id == instance_id && !p.draining);
+        if ready {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for healthy peer {slug}/{instance_id}; current={:?}",
             ctx.mesh().peers()
         );
         tokio::time::sleep(POLL_STEP).await;

@@ -174,7 +174,10 @@ async fn mesh_same_revision_different_hub_instances_rebuilds_and_persists_author
     let inv = hub_c.build_invalidation(vec![], true).await.unwrap();
     assert_eq!(inv.authority_id.as_deref(), Some(auth_c.as_str()));
     assert_eq!(inv.revision, 5);
-    assert_eq!(hub_c.broadcast_invalidation(&inv).await, 1);
+    let report = hub_c.broadcast_invalidation(&inv).await;
+    assert_eq!(report.delivered_instances, 1);
+    assert_eq!(report.delivered_peers, 1);
+    assert!(report.is_all_delivered());
 
     let c_emp = EntityUid::new("AdminUser", "c-emp").unwrap();
     for _ in 0..40 {

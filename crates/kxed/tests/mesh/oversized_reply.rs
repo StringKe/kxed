@@ -1,4 +1,6 @@
-use crate::support::{mesh_config, mesh_url, start_node, start_peer, wait_for_peers, PSK_PRIMARY};
+use crate::support::{
+    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, PSK_PRIMARY,
+};
 use kxed::plugins::mesh::{AppCtxMesh, MeshError, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Instant;
@@ -23,7 +25,7 @@ async fn oversized_compressible_reply_fails_the_call_without_dropping_the_sessio
         &[],
         &[],
         "reply-cli-1",
-        vec![("reply_srv", vec![mesh_url(server.http_addr())])],
+        vec![("reply_srv", vec![mesh_url(mesh_addr_of(&server))])],
     );
     let client = start_peer("reply_cli", MeshPlugin::new().with_config(client_cfg)).await;
     wait_for_peers(client.app(), "reply_srv", 1).await;

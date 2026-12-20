@@ -207,7 +207,10 @@ async fn invalidation_broadcast_from_new_hub_triggers_manifest_recovery() {
     AuthSyncSpoke::install_mesh_handlers(&spoke, &spoke_reg_c);
 
     let inv = hub_c.build_invalidation(vec![], false).await.unwrap();
-    assert_eq!(hub_c.broadcast_invalidation(&inv).await, 1);
+    let report = hub_c.broadcast_invalidation(&inv).await;
+    assert_eq!(report.delivered_instances, 1);
+    assert_eq!(report.delivered_peers, 1);
+    assert!(report.is_all_delivered());
 
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while tokio::time::Instant::now() < deadline {

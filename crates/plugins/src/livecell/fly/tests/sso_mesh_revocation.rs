@@ -301,3 +301,182 @@ async fn ticket_only_revocation_does_not_poison_session_id_for_reissued_cookie()
         "Hub-reissued cookie with newer issued_at under same sid must not trigger a redirect loop"
     );
 }
+
+#[cfg(feature = "mesh")]
+#[tokio::test(flavor = "multi_thread")]
+async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips_draining() {
+    use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
+        build_spoke_hook, HubRevocationBroadcaster,
+    };
+    use crate::livecell::fly::sso_stateless::mesh_revocation::{
+        SsoCheckRevocationRequest, MESH_METHOD_SSO_CHECK_REVOCATION,
+    };
+    use crate::mesh::client::MeshRuntime;
+    use crate::mesh::plugin::MeshHandlerRegistrar;
+    use crate::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
+    use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+    use kxed_core::{AppCtx, SecretString};
+    use std::sync::Weak;
+    use std::time::Instant;
+
+    const PSK: &str = "0123456789abcdef0123456789abcdef";
+
+    let mut hub_cfg = MeshConfig::default();
+    hub_cfg.enabled = true;
+    hub_cfg.bind = Some("127.0.0.1:0".to_owned());
+    hub_cfg.psk = Some(SecretString::from(PSK.to_owned()));
+    hub_cfg.instance_id = Some("gw-hub-1".to_owned());
+    hub_cfg.heartbeat_interval = Duration::from_millis(200);
+    hub_cfg.reconnect_backoff = Duration::from_millis(50);
+
+    let mut hub_harness = PluginHarness::new()
+        .config_override("app.slug", "gw_hub")
+        .plugin(MeshPlugin::new().with_config(hub_cfg))
+        .boot()
+        .await
+        .expect("boot hub harness");
+    let hub_ctx = AppCtx::new(hub_harness.app_state());
+    let hub_addr = hub_ctx.mesh().bound_addr().expect("hub bound");
+    let hub_reg = hub_harness
+        .require_state::<MeshHandlerRegistrar>()
+        .expect("hub registrar");
+    let hub_rt = hub_harness
+        .require_state::<MeshRuntime>()
+        .expect("hub mesh runtime");
+
+    hub_reg.register_call(
+        MESH_METHOD_SSO_CHECK_REVOCATION,
+        |_caller, _req: SsoCheckRevocationRequest| async move { Ok(active_resp()) },
+    );
+
+    let broadcaster = HubRevocationBroadcaster::new(hub_rt, hub_ctx.clone());
+    let rev_cfg = FlySsoRevocationConfig::default().with_cache_ttl(Duration::from_secs(60));
+
+    let mut spoke_harnesses = Vec::new();
+    let mut spoke_ctxs = Vec::new();
+    let mut spoke_hooks = Vec::new();
+
+    for idx in 1..=3 {
+        let mut cfg = MeshConfig::default();
+        cfg.enabled = true;
+        cfg.psk = Some(SecretString::from(PSK.to_owned()));
+        cfg.instance_id = Some(format!("gw-sso-{idx}"));
+        cfg.heartbeat_interval = Duration::from_millis(200);
+        cfg.reconnect_backoff = Duration::from_millis(50);
+        cfg.peers.insert(
+            "gw_hub".to_owned(),
+            MeshPeerConfig::new(vec![format!("ws://{hub_addr}/_mesh/v1")]),
+        );
+
+        let harness = PluginHarness::new()
+            .config_override("app.slug", "gw_spoke")
+            .plugin(MeshPlugin::new().with_config(cfg))
+            .boot()
+            .await
+            .expect("boot spoke harness");
+        let ctx = AppCtx::new(harness.app_state());
+        let rt = harness
+            .require_state::<MeshRuntime>()
+            .expect("spoke mesh runtime");
+        let reg = harness
+            .require_state::<MeshHandlerRegistrar>()
+            .expect("spoke registrar");
+        let hook = build_spoke_hook(
+            rt,
+            ctx.clone(),
+            "gw_hub".to_owned(),
+            &rev_cfg,
+            Some(&reg),
+            Weak::new(),
+        );
+
+        spoke_harnesses.push(harness);
+        spoke_ctxs.push(ctx);
+        spoke_hooks.push(hook);
+    }
+
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while hub_ctx
+        .mesh()
+        .peers()
+        .iter()
+        .filter(|p| p.slug == "gw_spoke" && !p.draining)
+        .count()
+        < 3
+    {
+        assert!(Instant::now() < deadline, "timed out waiting for 3 spokes");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let claims_1 = sample_claims("u-multi-1", "sid-1", -5);
+    let claims_2 = sample_claims("u-multi-2", "sid-2", -5);
+
+    // 预热全部 3 副本的本地 Active 缓存
+    for hook in &spoke_hooks {
+        assert_eq!((hook.0)(&claims_1).await, Active);
+        assert_eq!((hook.0)(&claims_2).await, Active);
+    }
+
+    // 1. 全部 3 个同 slug 副本健康 -> Hub 广播吊销同时实时失效全部 3 副本
+    broadcaster.broadcast(SsoRevokedEvent::SessionRevoked {
+        user_id: "u-multi-1".to_owned(),
+        session_id: "sid-1".to_owned(),
+        exp: claims_1.exp,
+    });
+
+    let deadline = Instant::now() + EVENT_LIMIT;
+    for (idx, hook) in spoke_hooks.iter().enumerate() {
+        while (hook.0)(&claims_1).await != Revoked {
+            assert!(
+                Instant::now() < deadline,
+                "spoke #{idx} did not receive SSO revocation push"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    // 2. 第 3 副本进入 draining -> 再次广播吊销仅失效前 2 个健康副本并跳过 draining 副本
+    spoke_ctxs[2].mesh().begin_drain();
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while !hub_ctx
+        .mesh()
+        .peers()
+        .iter()
+        .any(|p| p.slug == "gw_spoke" && p.instance_id == "gw-sso-3" && p.draining)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for gw-sso-3 draining"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    broadcaster.broadcast(SsoRevokedEvent::SessionRevoked {
+        user_id: "u-multi-2".to_owned(),
+        session_id: "sid-2".to_owned(),
+        exp: claims_2.exp,
+    });
+
+    let deadline = Instant::now() + EVENT_LIMIT;
+    for (idx, hook) in spoke_hooks.iter().take(2).enumerate() {
+        while (hook.0)(&claims_2).await != Revoked {
+            assert!(
+                Instant::now() < deadline,
+                "healthy spoke #{idx} did not receive SSO revocation push"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    // 给一点观测窗口确认 draining 副本确实未被推送
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    assert_eq!(
+        (spoke_hooks[2].0)(&claims_2).await,
+        Active,
+        "draining spoke must be skipped by HubRevocationBroadcaster"
+    );
+
+    for mut h in spoke_harnesses {
+        let _ = h.shutdown().await;
+    }
+    let _ = hub_harness.shutdown().await;
+}

@@ -291,8 +291,12 @@ async fn auth_sync_mesh_rpc_and_invalidation_loopback() {
         .build_invalidation(vec![alice.clone()], false)
         .await
         .unwrap();
-    let delivered = hub.broadcast_invalidation(&inv).await;
-    assert_eq!(delivered, 1);
+    let report = hub.broadcast_invalidation(&inv).await;
+    assert_eq!(report.total_instances, 1);
+    assert_eq!(report.delivered_instances, 1);
+    assert_eq!(report.delivered_peers, 1);
+    assert_eq!(report.skipped_draining, 0);
+    assert!(report.is_all_delivered());
 
     // 等待异步 notify 处理器完成拉取
     for _ in 0..40 {

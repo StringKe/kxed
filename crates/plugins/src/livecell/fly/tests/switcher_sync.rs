@@ -131,7 +131,7 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
     );
 
     // Hub 发布含回环与公网条目的清单 -> 仅保留公网 HTTPS 并热推送至 Spoke
-    let delivered = hub
+    let report = hub
         .publish_entries(vec![
             SwitcherAppEntry {
                 slug: "igaming".to_owned(),
@@ -151,7 +151,11 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
             },
         ])
         .await;
-    assert_eq!(delivered, 1);
+    assert_eq!(report.total_instances, 1);
+    assert_eq!(report.delivered_instances, 1);
+    assert_eq!(report.delivered_peers, 1);
+    assert_eq!(report.skipped_draining, 0);
+    assert!(report.is_all_delivered());
     let pushed = spoke_accounts.registered_apps();
     assert_eq!(pushed.len(), 1);
     assert_eq!(pushed[0].slug_text(), Some("igaming"));
@@ -197,4 +201,167 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
         spoke_accounts.registered_apps()[0].slug_text(),
         Some("igaming")
     );
+}
+
+#[cfg(feature = "mesh")]
+#[tokio::test(flavor = "multi_thread")]
+async fn fly_switcher_hub_publishes_to_three_same_slug_spokes_and_skips_draining() {
+    use crate::livecell::fly::tests::service::Directory;
+    use crate::livecell::fly::{FlyAccounts, FlySwitcherHub, FlySwitcherSpoke};
+    use crate::mesh::plugin::MeshHandlerRegistrar;
+    use crate::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
+    use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+    use kxed_core::{AppCtx, SecretString};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    const PSK: &str = "0123456789abcdef0123456789abcdef";
+
+    let mut hub_cfg = MeshConfig::default();
+    hub_cfg.enabled = true;
+    hub_cfg.bind = Some("127.0.0.1:0".to_owned());
+    hub_cfg.psk = Some(SecretString::from(PSK.to_owned()));
+    hub_cfg.instance_id = Some("gw-hub-1".to_owned());
+    hub_cfg.heartbeat_interval = Duration::from_millis(200);
+    hub_cfg.reconnect_backoff = Duration::from_millis(50);
+
+    let mut hub_harness = PluginHarness::new()
+        .config_override("app.slug", "gw_hub")
+        .plugin(MeshPlugin::new().with_config(hub_cfg))
+        .boot()
+        .await
+        .expect("boot hub harness");
+    let hub_ctx = AppCtx::new(hub_harness.app_state());
+    let hub_addr = hub_ctx.mesh().bound_addr().expect("hub bound");
+    let hub_reg = hub_harness
+        .require_state::<MeshHandlerRegistrar>()
+        .expect("hub registrar");
+
+    let hub_accounts =
+        FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap();
+    let hub = Arc::new(
+        FlySwitcherHub::new(hub_accounts, hub_ctx.mesh(), true).with_allowed_peers(["gw_igaming"]),
+    );
+    hub.install_mesh_handlers(&hub_reg);
+
+    let mut spoke_harnesses = Vec::new();
+    let mut spoke_ctxs = Vec::new();
+    let mut spoke_accounts_list = Vec::new();
+    let mut _spokes = Vec::new();
+
+    for idx in 1..=3 {
+        let mut cfg = MeshConfig::default();
+        cfg.enabled = true;
+        cfg.psk = Some(SecretString::from(PSK.to_owned()));
+        cfg.instance_id = Some(format!("gw-igaming-{idx}"));
+        cfg.heartbeat_interval = Duration::from_millis(200);
+        cfg.reconnect_backoff = Duration::from_millis(50);
+        cfg.peers.insert(
+            "gw_hub".to_owned(),
+            MeshPeerConfig::new(vec![format!("ws://{hub_addr}/_mesh/v1")]),
+        );
+
+        let harness = PluginHarness::new()
+            .config_override("app.slug", "gw_igaming")
+            .plugin(MeshPlugin::new().with_config(cfg))
+            .boot()
+            .await
+            .expect("boot spoke harness");
+        let ctx = AppCtx::new(harness.app_state());
+        let reg = harness
+            .require_state::<MeshHandlerRegistrar>()
+            .expect("spoke registrar");
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap();
+        let spoke = Arc::new(FlySwitcherSpoke::new(accounts.clone(), "gw_hub", true));
+        spoke.install_mesh_handlers(&reg);
+
+        spoke_harnesses.push(harness);
+        spoke_ctxs.push(ctx);
+        spoke_accounts_list.push(accounts);
+        _spokes.push(spoke);
+    }
+
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while hub_ctx
+        .mesh()
+        .peers()
+        .iter()
+        .filter(|p| p.slug == "gw_igaming" && !p.draining)
+        .count()
+        < 3
+    {
+        assert!(Instant::now() < deadline, "timed out waiting for 3 spokes");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // 1. 全部 3 副本健康 -> publish_entries 实时推送到全部 3 个副本
+    let report_all = hub
+        .publish_entries(vec![SwitcherAppEntry {
+            slug: "igaming".to_owned(),
+            name: "iGaming".to_owned(),
+            admin_url: "https://igaming.example.com/admin".to_owned(),
+            description: None,
+            category: None,
+            order: 10,
+        }])
+        .await;
+    assert_eq!(report_all.total_instances, 3);
+    assert_eq!(report_all.delivered_instances, 3);
+    assert_eq!(report_all.skipped_draining, 0);
+    assert_eq!(report_all.delivered_peers, 1);
+    assert!(report_all.is_all_delivered());
+    for (idx, acc) in spoke_accounts_list.iter().enumerate() {
+        let apps = acc.registered_apps();
+        assert_eq!(apps.len(), 1, "spoke #{idx} missing switcher entry");
+        assert_eq!(apps[0].slug_text(), Some("igaming"));
+    }
+
+    // 2. 第 3 副本进入 draining -> 推送新清单只送达 2 健康副本并跳过 draining 副本
+    spoke_ctxs[2].mesh().begin_drain();
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while !hub_ctx
+        .mesh()
+        .peers()
+        .iter()
+        .any(|p| p.slug == "gw_igaming" && p.instance_id == "gw-igaming-3" && p.draining)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for gw-igaming-3 draining"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let report_two = hub
+        .publish_entries(vec![SwitcherAppEntry {
+            slug: "oracle".to_owned(),
+            name: "Oracle".to_owned(),
+            admin_url: "https://oracle.example.com/admin".to_owned(),
+            description: None,
+            category: None,
+            order: 1,
+        }])
+        .await;
+    assert_eq!(report_two.total_instances, 2);
+    assert_eq!(report_two.delivered_instances, 2);
+    assert_eq!(report_two.skipped_draining, 1);
+    assert_eq!(report_two.delivered_peers, 1);
+    assert!(report_two.is_all_delivered());
+
+    for acc in spoke_accounts_list.iter().take(2) {
+        let apps = acc.registered_apps();
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].slug_text(), Some("oracle"));
+    }
+    // draining 副本被跳过，保留之前的清单
+    assert_eq!(
+        spoke_accounts_list[2].registered_apps()[0].slug_text(),
+        Some("igaming")
+    );
+
+    for mut h in spoke_harnesses {
+        let _ = h.shutdown().await;
+    }
+    let _ = hub_harness.shutdown().await;
 }

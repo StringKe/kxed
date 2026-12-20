@@ -1,9 +1,9 @@
 use crate::support::{
-    mesh_config, mesh_url, start_node, start_peer, wait_for_peers, PSK_PRIMARY,
-    REJECT_OBSERVE_WINDOW,
+    app_config, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
+    PSK_PRIMARY, REJECT_OBSERVE_WINDOW,
 };
 use futures_util::StreamExt;
-use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
+use kxed::plugins::mesh::{AppCtxMesh, MeshE2eMode, MeshError, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +13,6 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 
 const HANDSHAKE_TIMEOUT_WINDOW: Duration = Duration::from_millis(150);
-const MISMATCH_CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejection() {
@@ -21,7 +20,7 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
     let notify_counter = Arc::clone(&notify_hits);
 
     let mut srv_cfg = mesh_config(PSK_PRIMARY, &[], &[], "e2e-srv-1", vec![]);
-    srv_cfg.e2e_encryption = true;
+    srv_cfg.e2e_mode = MeshE2eMode::Required;
     srv_cfg.compression_threshold_bytes = 128;
 
     let srv_plugin = MeshPlugin::new()
@@ -50,7 +49,7 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
             },
         );
     let server = start_node("e2e_srv", None, srv_plugin).await;
-    let url = mesh_url(server.http_addr());
+    let url = mesh_url(mesh_addr_of(&server));
 
     let mut cli_cfg = mesh_config(
         PSK_PRIMARY,
@@ -59,7 +58,7 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
         "e2e-cli-1",
         vec![("e2e_srv", vec![url.clone()])],
     );
-    cli_cfg.e2e_encryption = true;
+    cli_cfg.e2e_mode = MeshE2eMode::Required;
     cli_cfg.compression_threshold_bytes = 128;
     let client = start_peer("e2e_cli", MeshPlugin::new().with_config(cli_cfg)).await;
     wait_for_peers(client.app(), "e2e_srv", 1).await;
@@ -97,7 +96,7 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
     );
     stream.close().expect("close");
 
-    // 未开启 E2E 的客户端发出的明文帧必须被服务端 fail-closed 断连
+    // e2e_mode = Off 的客户端连入 e2e_mode = Required 服务端必须在握手期 fail-closed 拒连
     let mut plain_cfg = mesh_config(
         PSK_PRIMARY,
         &[],
@@ -105,25 +104,25 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
         "plain-cli-1",
         vec![("e2e_srv", vec![url])],
     );
-    plain_cfg.e2e_encryption = false;
+    plain_cfg.e2e_mode = MeshE2eMode::Off;
     let plain_client = start_peer("plain_cli", MeshPlugin::new().with_config(plain_cfg)).await;
-    wait_for_peers(plain_client.app(), "e2e_srv", 1).await;
+    tokio::time::sleep(REJECT_OBSERVE_WINDOW).await;
+    assert!(
+        plain_client.app().mesh().peers().is_empty(),
+        "Off client must be rejected at handshake by Required server"
+    );
+    assert_eq!(server.app().mesh().peers().len(), 1);
+    assert_eq!(server.app().mesh().peers()[0].instance_id, "e2e-cli-1");
     let err = plain_client
         .app()
         .mesh()
         .peer("e2e_srv")
-        .timeout(MISMATCH_CALL_TIMEOUT)
         .call::<String, String>("echo.big", &"plaintext".to_owned())
         .await
-        .expect_err("plaintext call to e2e server must fail");
+        .expect_err("Off client must not have an active session to Required server");
     assert!(
-        matches!(
-            err,
-            kxed::plugins::mesh::MeshError::ConnectionLost { .. }
-                | kxed::plugins::mesh::MeshError::Protocol { .. }
-                | kxed::plugins::mesh::MeshError::Timeout { .. }
-        ),
-        "unexpected error: {err:?}"
+        matches!(err, MeshError::PeerOffline { .. }),
+        "expected PeerOffline, got {err:?}"
     );
 
     let _ = plain_client.shutdown().await;
@@ -133,41 +132,82 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_slug() {
+    // 1. L4 直连 allow_ips 校验：非白名单 IP 在 TCP accept 层即断开，伪造 X-Forwarded-For / X-Real-IP 无效
     let mut ip_cfg = mesh_config(PSK_PRIMARY, &[], &[], "ip-srv-1", vec![]);
     ip_cfg.allow_ips = vec!["10.0.0.0/8".to_owned()];
     let ip_server = start_node("ip_srv", None, MeshPlugin::new().with_config(ip_cfg)).await;
-    let ip_url = mesh_url(ip_server.http_addr());
+    let ip_url = mesh_url(mesh_addr_of(&ip_server));
     let mut req = ip_url.as_str().into_client_request().expect("req");
     req.headers_mut().insert(
         "Sec-WebSocket-Protocol",
         HeaderValue::from_static("kxed-mesh-v1"),
     );
-    let err = tokio_tungstenite::connect_async(req)
+    tokio_tungstenite::connect_async(req)
         .await
-        .expect_err("disallowed IP must be rejected");
-    assert!(err.to_string().contains("403"), "expected 403, got: {err}");
+        .expect_err("disallowed IP must be dropped at L4");
+
+    let mut spoofed_ip_req = ip_url.as_str().into_client_request().expect("req");
+    spoofed_ip_req.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        HeaderValue::from_static("kxed-mesh-v1"),
+    );
+    spoofed_ip_req
+        .headers_mut()
+        .insert("X-Forwarded-For", HeaderValue::from_static("10.1.2.3"));
+    spoofed_ip_req
+        .headers_mut()
+        .insert("X-Real-IP", HeaderValue::from_static("10.1.2.3"));
+    tokio_tungstenite::connect_async(spoofed_ip_req)
+        .await
+        .expect_err("spoofed X-Forwarded-For / X-Real-IP must not bypass L4 allow_ips");
+    assert!(ip_server.app().mesh().peers().is_empty());
     let _ = ip_server.shutdown().await;
+
+    // 2. require_tls = true 且配置 bind 但未开 mesh.tls 时在配置校验阶段即拒绝启动
+    let mut bad_tls_cfg = mesh_config(PSK_PRIMARY, &[], &[], "bad-tls-srv", vec![]);
+    bad_tls_cfg.require_tls = true;
+    let bad_start = App::new()
+        .without_logging()
+        .config(app_config("bad_tls_srv", None))
+        .plugin(MeshPlugin::new().with_config(bad_tls_cfg))
+        .start()
+        .await;
+    assert!(
+        bad_start.is_err(),
+        "require_tls with bind but tls.enabled=false must fail validation"
+    );
+
+    // 3. 开启原生 mesh.tls + require_tls 后，明文 ws:// 与伪造 X-Forwarded-Proto: https 均在 TLS 握手期拒绝
+    let generated =
+        rcgen::generate_simple_self_signed(vec!["localhost".to_owned(), "127.0.0.1".to_owned()])
+            .expect("generate self-signed cert");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let cert_path = dir.path().join("guard-mesh.crt");
+    let key_path = dir.path().join("guard-mesh.key");
+    std::fs::write(&cert_path, generated.cert.pem()).expect("write cert");
+    std::fs::write(&key_path, generated.signing_key.serialize_pem()).expect("write key");
 
     let mut tls_req_cfg = mesh_config(PSK_PRIMARY, &[], &[], "tls-req-srv-1", vec![]);
     tls_req_cfg.require_tls = true;
+    tls_req_cfg.tls.enabled = true;
+    tls_req_cfg.tls.cert_path = Some(cert_path);
+    tls_req_cfg.tls.key_path = Some(key_path);
     let tls_req_server = start_node(
         "tls_req_srv",
         None,
         MeshPlugin::new().with_config(tls_req_cfg),
     )
     .await;
-    let tls_req_url = mesh_url(tls_req_server.http_addr());
+    let tls_req_url = mesh_url(mesh_addr_of(&tls_req_server));
     let mut req = tls_req_url.as_str().into_client_request().expect("req");
     req.headers_mut().insert(
         "Sec-WebSocket-Protocol",
         HeaderValue::from_static("kxed-mesh-v1"),
     );
-    let err = tokio_tungstenite::connect_async(req)
+    tokio_tungstenite::connect_async(req)
         .await
-        .expect_err("plaintext ws:// must be rejected when require_tls=true");
-    assert!(err.to_string().contains("426"), "expected 426, got: {err}");
+        .expect_err("plaintext ws:// must be rejected by TLS mesh listener");
 
-    // 伪造 X-Forwarded-Proto: https 仍必须 fail-closed 拒绝返回 426
     let mut spoofed_req = tls_req_url.as_str().into_client_request().expect("req");
     spoofed_req.headers_mut().insert(
         "Sec-WebSocket-Protocol",
@@ -176,20 +216,17 @@ async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_s
     spoofed_req
         .headers_mut()
         .insert("X-Forwarded-Proto", HeaderValue::from_static("https"));
-    let spoofed_err = tokio_tungstenite::connect_async(spoofed_req)
+    tokio_tungstenite::connect_async(spoofed_req)
         .await
-        .expect_err("spoofed X-Forwarded-Proto must be rejected when require_tls=true");
-    assert!(
-        spoofed_err.to_string().contains("426"),
-        "expected 426 for spoofed header, got: {spoofed_err}"
-    );
+        .expect_err("spoofed X-Forwarded-Proto must be rejected by TLS mesh listener");
     let _ = tls_req_server.shutdown().await;
 
+    // 4. handshake_timeout、wrong_slug 与 max_connections 守卫
     let mut cap_cfg = mesh_config(PSK_PRIMARY, &[], &[], "cap-srv-1", vec![]);
     cap_cfg.max_connections = 1;
     cap_cfg.handshake_timeout = HANDSHAKE_TIMEOUT_WINDOW;
     let cap_server = start_node("cap_srv", None, MeshPlugin::new().with_config(cap_cfg)).await;
-    let cap_url = mesh_url(cap_server.http_addr());
+    let cap_url = mesh_url(mesh_addr_of(&cap_server));
 
     let mut slow_req = cap_url.as_str().into_client_request().expect("req");
     slow_req.headers_mut().insert(

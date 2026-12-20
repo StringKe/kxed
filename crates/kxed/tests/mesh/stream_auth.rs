@@ -1,6 +1,6 @@
 use crate::support::{
-    mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP, PSK_PREVIOUS,
-    PSK_PRIMARY, PSK_WRONG, REJECT_OBSERVE_WINDOW,
+    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
+    PSK_PREVIOUS, PSK_PRIMARY, PSK_WRONG, REJECT_OBSERVE_WINDOW,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
@@ -51,7 +51,7 @@ async fn bidirectional_stream_with_credit_backpressure_and_cancel() {
         &[],
         &[],
         "stream-cli-1",
-        vec![("stream_srv", vec![mesh_url(server.http_addr())])],
+        vec![("stream_srv", vec![mesh_url(mesh_addr_of(&server))])],
     );
     cli_cfg.stream_initial_credits = STREAM_CREDITS;
     let client = start_peer("stream_cli", MeshPlugin::new().with_config(cli_cfg)).await;
@@ -123,7 +123,7 @@ async fn auth_rejects_wrong_psk_and_unlisted_peer_but_accepts_previous_psk() {
             Ok(format!("pong:{msg}"))
         });
     let hub = start_node("hub", None, hub_plugin).await;
-    let hub_url = mesh_url(hub.http_addr());
+    let hub_url = mesh_url(mesh_addr_of(&hub));
 
     // 错误 PSK 被拒
     let bad_psk_client = start_peer(

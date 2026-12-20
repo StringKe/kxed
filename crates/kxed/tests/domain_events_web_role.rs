@@ -65,6 +65,7 @@ impl DomainEventTransport for RecordingTransport {
 fn mesh_cfg(instance_id: &str, peers: Vec<(&str, Vec<String>)>) -> MeshConfig {
     let mut cfg = MeshConfig::default();
     cfg.enabled = true;
+    cfg.bind = peers.is_empty().then(|| "127.0.0.1:0".to_owned());
     cfg.psk = Some(SecretString::from(PSK.to_owned()));
     cfg.instance_id = Some(instance_id.to_owned());
     cfg.heartbeat_interval = Duration::from_millis(200);
@@ -165,7 +166,9 @@ async fn web_role_registers_mesh_handlers_receives_events_and_skips_relay() {
         .await
         .expect("start web role app with MeshPlugin and DomainEventsPlugin");
 
-    let web_addr = web_app.http_addr();
+    let web_addr = web_app
+        .mesh_addr()
+        .expect("web role app must bind independent mesh listener");
 
     // 1. 在 role=web 进程写入 Outbox 后等待多个 poll_interval，确认 domain-events-relay 未启动。
     web_app
