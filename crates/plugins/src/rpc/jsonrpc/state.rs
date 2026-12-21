@@ -12,6 +12,7 @@ pub(crate) struct JsonRpcState {
     pub(crate) max_body_bytes: usize,
     pub(crate) batch_enabled: bool,
     pub(crate) notifications_enabled: bool,
+    pub(crate) require_params_field: bool,
     pub(crate) require_object_params: bool,
     pub(crate) auth_before_parse: bool,
     pub(crate) strict_single: Option<JsonRpcStrictSingleOptions>,

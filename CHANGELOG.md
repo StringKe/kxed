@@ -97,6 +97,10 @@
 
 #### HTTP、TCP、JSON-RPC 与客户端订阅
 
+- **JSON-RPC 服务端支持必传 `params` 字段约束并在自定义分发上下文区分省略与显式 `null`（`kxed-plugins`、`kxed`：`rpc-jsonrpc`）**。
+  - `JsonRpcRouter`、`JsonRpcPlugin` 与 `JsonRpcStrictSingleOptions` 新增 `with_require_params_field(bool)`（默认 `false`；`JsonRpcStrictSingleOptions` 同步提供 `is_params_field_required`），开启后省略 `params` 字段返回 `-32600 Invalid Request`，显式 `"params": null`、对象与数组可继续通过；与 `with_require_object_params(true)` 联用时先拦截省略字段（`-32600`），再对非对象值返回 `-32602`。
+  - `JsonRpcCallCtx` 新增 `params_present: bool` 与 `raw_params(&self) -> Option<&Value>`，自定义分发器与方法处理器可准确区分省略 `params` 与显式 `"params": null`，原有 `params: Value` 字段保持不变。
+
 - **独立 HTTP 监听的严格 JSON-RPC Router 与统一协作批次循环（`kxed-core`、`kxed-plugins`、`kxed`）**。
   - 新增框架级独立 HTTP 监听原语 `HttpListenerService`（支持 `with_bind_addr` 与 `with_loopback_only` 强制回环约束）、`ExtraHttpListeners`、`App::http_listener`、`PluginRun::register_http_listener`、`Running::http_listener_addr` 及 `server.http.listeners.<name>.bind` 配置键，独立端口不挂主路由且隔离 `/healthz`/`/readyz`/`/metrics`，由 `TransportPlugin` 统一绑定、冲突预检、就绪探针联动与顺序优雅关闭。
   - `kxed::plugins::rpc::jsonrpc` 新增 `JsonRpcRouter`（默认关闭全局 Procedure 回退，提供 `into_router` / `into_listener_service` 供独立监听挂载，并与主端口 `JsonRpcPlugin` 共存）及 `JsonRpcPlugin::{from_router, with_procedure_fallback, with_dedicated_listener, with_loopback_listener, with_loopback_only}`，完整复用先鉴权后解析、严格单请求解码与自定义协议错误格式。

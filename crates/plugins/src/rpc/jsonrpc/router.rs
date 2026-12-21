@@ -25,6 +25,7 @@ pub struct JsonRpcRouter {
     explicit_max_body_bytes: bool,
     batch_enabled: bool,
     notifications_enabled: bool,
+    require_params_field: bool,
     require_object_params: bool,
     auth_before_parse: bool,
     strict_single: Option<JsonRpcStrictSingleOptions>,
@@ -53,6 +54,7 @@ impl JsonRpcRouter {
             explicit_max_body_bytes: false,
             batch_enabled: true,
             notifications_enabled: true,
+            require_params_field: false,
             require_object_params: false,
             auth_before_parse: false,
             strict_single: None,
@@ -105,17 +107,23 @@ impl JsonRpcRouter {
         /// 开关无 `id` 的 Notification 请求支持（默认 `true`）；设为 `false` 时拒绝无 `id` 请求并返回 `-32600`。
         #[must_use]
         with_notifications_enabled(enabled: bool) => notifications_enabled = enabled;
+        /// 是否强制要求请求对象显式包含 `params` 字段（默认 `false`）；开启后省略 `params` 字段返回 `-32600 Invalid Request`，显式 `params: null`、对象或数组可继续通过。
+        #[must_use]
+        with_require_params_field(required: bool) => require_params_field = required;
         /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
         #[must_use]
         with_require_object_params(required: bool) => require_object_params = required;
     }
 
-    /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段与先鉴权后解析约束。
+    /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段、必传 `params` 字段与先鉴权后解析约束。
     #[must_use]
     pub fn with_strict_single(mut self, options: JsonRpcStrictSingleOptions) -> Self {
         self.batch_enabled = false;
         self.notifications_enabled = false;
         self.auth_before_parse = options.is_auth_before_parse();
+        if options.is_params_field_required() {
+            self.require_params_field = true;
+        }
         self.strict_single = Some(options);
         self
     }
@@ -249,6 +257,7 @@ impl JsonRpcRouter {
             max_body_bytes: self.max_body_bytes,
             batch_enabled: self.batch_enabled,
             notifications_enabled: self.notifications_enabled,
+            require_params_field: self.require_params_field,
             require_object_params: self.require_object_params,
             auth_before_parse: self.auth_before_parse,
             strict_single: self.strict_single.clone(),

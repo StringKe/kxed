@@ -14,6 +14,7 @@ pub struct JsonRpcStrictSingleOptions {
     max_id_bytes: Option<usize>,
     reject_unknown_fields: bool,
     reject_duplicate_fields: bool,
+    require_params_field: bool,
     auth_before_parse: bool,
 }
 
@@ -24,13 +25,14 @@ impl Default for JsonRpcStrictSingleOptions {
 }
 
 impl JsonRpcStrictSingleOptions {
-    /// 构造默认严格单请求选项：要求非空字符串 `id`（默认上限 128 字节）、拒绝未知字段与重复字段，鉴权顺序默认不变。
+    /// 构造默认严格单请求选项：要求非空字符串 `id`（默认上限 128 字节）、拒绝未知字段与重复字段，鉴权顺序与 `params` 可选性默认不变。
     pub fn new() -> Self {
         Self {
             require_non_empty_string_id: true,
             max_id_bytes: Some(DEFAULT_STRICT_MAX_ID_BYTES),
             reject_unknown_fields: true,
             reject_duplicate_fields: true,
+            require_params_field: false,
             auth_before_parse: false,
         }
     }
@@ -52,6 +54,9 @@ impl JsonRpcStrictSingleOptions {
         /// 开关是否拒绝 JSON 对象中的重复字段（顶层与嵌套对象均生效，默认 `true`）。
         #[must_use]
         with_reject_duplicate_fields(reject: bool) => reject_duplicate_fields = reject;
+        /// 开关是否强制要求请求对象显式包含 `params` 字段（默认 `false`；开启后省略 `params` 返回 `-32600`，显式 `null`/对象/数组仍允许通过）。
+        #[must_use]
+        with_require_params_field(required: bool) => require_params_field = required;
         /// 开关是否在读取和解析请求体 JSON 之前先执行鉴权（默认 `false`）。
         #[must_use]
         with_auth_before_parse(enabled: bool) => auth_before_parse = enabled;
@@ -71,6 +76,10 @@ impl JsonRpcStrictSingleOptions {
 
     pub fn should_reject_duplicate_fields(&self) -> bool {
         self.reject_duplicate_fields
+    }
+
+    pub fn is_params_field_required(&self) -> bool {
+        self.require_params_field
     }
 
     pub fn is_auth_before_parse(&self) -> bool {

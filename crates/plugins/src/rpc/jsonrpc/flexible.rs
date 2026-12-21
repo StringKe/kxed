@@ -89,7 +89,16 @@ pub struct JsonRpcCallCtx {
     pub caller: Option<JsonRpcCaller>,
     pub method: String,
     pub params: Value,
+    /// 请求对象是否显式包含 `params` 字段，用于区分省略 `params` 与显式 `"params": null`。
+    pub params_present: bool,
     pub id: Option<JsonRpcId>,
+}
+
+impl JsonRpcCallCtx {
+    /// 若请求显式包含 `params` 字段则返回 `Some(&self.params)`；省略 `params` 时返回 `None`。
+    pub fn raw_params(&self) -> Option<&Value> {
+        self.params_present.then_some(&self.params)
+    }
 }
 
 /// 非 Procedure 自定义分发结论：`NotHandled` 时自动回退到标准 Procedure 注册表。
@@ -207,6 +216,7 @@ pub(crate) async fn try_dispatch_custom(
         headers: headers.clone(),
         caller,
         method: resolved_method.to_owned(),
+        params_present: parsed.params.is_some(),
         params: parsed.params.clone().unwrap_or(Value::Null),
         id: parsed.id.clone(),
     };

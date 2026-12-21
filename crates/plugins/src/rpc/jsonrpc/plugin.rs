@@ -90,6 +90,13 @@ impl JsonRpcPlugin {
         self
     }
 
+    /// 是否强制要求请求对象显式包含 `params` 字段（默认 `false`）；开启后省略 `params` 字段返回 `-32600 Invalid Request`，显式 `params: null`、对象或数组可继续通过。
+    #[must_use]
+    pub fn with_require_params_field(mut self, required: bool) -> Self {
+        self.router = self.router.with_require_params_field(required);
+        self
+    }
+
     /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
     #[must_use]
     pub fn with_require_object_params(mut self, required: bool) -> Self {
@@ -97,7 +104,7 @@ impl JsonRpcPlugin {
         self
     }
 
-    /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段与先鉴权后解析约束。
+    /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段、必传 `params` 字段与先鉴权后解析约束。
     #[must_use]
     pub fn with_strict_single(mut self, options: JsonRpcStrictSingleOptions) -> Self {
         self.router = self.router.with_strict_single(options);

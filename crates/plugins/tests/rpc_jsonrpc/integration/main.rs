@@ -4,6 +4,7 @@ mod client;
 mod client_strict;
 mod direct_retry;
 mod flexible;
+mod params_presence;
 mod pipeline;
 mod server;
 mod strict;

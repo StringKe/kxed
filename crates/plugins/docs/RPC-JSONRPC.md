@@ -94,12 +94,13 @@ async fn main() -> kxed::Result<()> {
 | `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
 | `with_batch_enabled(bool)` | `true` | 设为 `false` 时数组批量请求返回 `-32600` |
 | `with_notifications_enabled(bool)` | `true` | 设为 `false` 时无 `id` 通知返回 `-32600` |
+| `with_require_params_field(bool)` | `false` | 开启后请求对象必须显式包含 `params` 字段；省略返回 `-32600`，显式 `null`、对象或数组可继续通过。同时开启 `with_require_object_params(true)` 时，省略返回 `-32600`，显式 `null` 或数组返回 `-32602` |
 | `with_require_object_params(bool)` | `false` | 开启后 `params` 必须存在且为对象。缺失、`null` 或数组都返回 `-32602` |
-| `with_strict_single(opts)` | 关闭 | 启用严格单请求模式（禁用批与通知，按 `JsonRpcStrictSingleOptions` 校验非空字符串 `id`、上限、未知/重复字段与鉴权顺序） |
+| `with_strict_single(opts)` | 关闭 | 启用严格单请求模式（禁用批与通知，按 `JsonRpcStrictSingleOptions` 校验非空字符串 `id`、上限、未知/重复字段、必传 `params` 字段与鉴权顺序） |
 | `with_auth_before_parse(bool)` | `false` | 设为 `true` 时先鉴权再检查 `Content-Type` 并读取、解析请求体 JSON（无凭据且无类型返回 401 而非 415） |
 | `with_protocol_error_formatter(fmt)` | 无 | 按 `JsonRpcProtocolErrorCtx` 自定义协议错误的 HTTP 状态码与响应体 |
 | `with_authenticator(auth)` | 无 | 自定义 `JsonRpcAuthenticator`，支持返 HTTP 错误或 JSON-RPC 错误 |
-| `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发；`JsonRpcPlugin` 默认回退 Procedure 注册表，`JsonRpcRouter` 默认关闭回退 |
+| `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发，通过 `JsonRpcCallCtx` 的 `params_present` 与 `raw_params()` 区分省略 `params` 与显式 `null`；`JsonRpcPlugin` 默认回退 Procedure 注册表，`JsonRpcRouter` 默认关闭回退 |
 | `with_procedure_fallback(bool)` | 插件 `true` / 独立 Router `false` | 控制自定义分发未命中时是否回退到全局 Procedure 注册表 |
 | `with_dedicated_listener(name, bind)` / `with_loopback_listener(name, bind)` | 主路由 | `JsonRpcPlugin` 改挂独立具名 HTTP 监听（不挂主路由，也不暴露探针端口）；`with_loopback_listener` 强制回环校验 |
 | `with_bind_policy(policy)` / `with_allow_when_public_disabled(bool)` / `with_worker_only()` | `PublicEnabled` | 控制独立监听在 `public_enabled = false` 与 `server.role = worker` 下是否绑定；`AllowWhenPublicDisabled` 与 `WorkerOnly` 须配合回环地址并在停机时照常排空 |
@@ -108,7 +109,7 @@ async fn main() -> kxed::Result<()> {
 
 将 `JsonRpcRouter` 转为 `HttpListenerService` 后，可用 `App::http_listener` 注册。插件也可以在 `start` 中调用 `ctx.register_http_listener`。独立监听可与主端口的 `JsonRpcPlugin` 共存，由 `TransportPlugin` 检查端口冲突、处理就绪与优雅停机。
 
-`JsonRpcStrictSingleOptions::new()` 禁用批量和通知。默认要求 `id` 为非空、非纯空白字符串，最长 128 字节。只接受 `jsonrpc`、`method`、`params` 和 `id` 四个顶层字段，嵌套对象也会检查重复键。传 `with_max_id_bytes(None)` 取消长度限制，`Some(0)` 会导致配置检查失败。
+`JsonRpcStrictSingleOptions::new()` 禁用批量和通知。默认要求 `id` 为非空、非纯空白字符串，最长 128 字节。只接受 `jsonrpc`、`method`、`params` 和 `id` 四个顶层字段，嵌套对象也会检查重复键。传 `with_max_id_bytes(None)` 取消长度限制，`Some(0)` 会导致配置检查失败。按需链式调用 `with_require_params_field(true)` 可拒绝省略 `params` 字段的请求，同时允许显式 `"params": null` 与对象参数进入分发。
 
 严格模式默认保留原鉴权顺序。下面的配置先做来源检查，再用 `auth` 验证请求头，通过后才检查媒体类型、读取请求体并解析 JSON。`auth` 和 `handle_rtp_set` 由应用提供。该示例只在 `server.role = "worker"` 时绑定。
 

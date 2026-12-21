@@ -276,6 +276,14 @@ fn validate_call_constraints(
             invalid_request("Invalid Request: notifications are not allowed"),
         ));
     }
+    if state.require_params_field && parsed.params.is_none() {
+        let id = parsed.id.clone().unwrap_or(JsonRpcId::Null);
+        return Some((
+            JsonRpcProtocolErrorKind::InvalidRequest,
+            id,
+            invalid_request("Invalid Request: params field is required"),
+        ));
+    }
     if state.require_object_params && !matches!(parsed.params, Some(Value::Object(_))) {
         let id = parsed.id.clone().unwrap_or(JsonRpcId::Null);
         return Some((
