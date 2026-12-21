@@ -104,11 +104,11 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
 
     // 键名仅存储摘要且记录值不含原始会话 ID，同时受匿名存活期限约束。
     let pool = running.state::<RedisPool>().unwrap();
-    let raw: i64 = pool.exists(format!("kxed:session:{id}")).await.unwrap();
+    let raw: i64 = pool.exists(format!("kxed:session:{{{id}}}")).await.unwrap();
     assert_eq!(raw, 0);
-    let ttl: i64 = pool.ttl(format!("kxed:session:{key}")).await.unwrap();
+    let ttl: i64 = pool.ttl(format!("kxed:session:{{{key}}}")).await.unwrap();
     assert!((1..=60).contains(&ttl), "anonymous ttl {ttl}");
-    let stored: Vec<u8> = pool.get(format!("kxed:session:{key}")).await.unwrap();
+    let stored: Vec<u8> = pool.get(format!("kxed:session:{{{key}}}")).await.unwrap();
     assert!(!String::from_utf8_lossy(&stored).contains(&id.to_string()));
     running.shutdown().await.unwrap();
 }
@@ -131,7 +131,7 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
     let pool = running.state::<RedisPool>().unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
     let id = Id::default();
-    let key = format!("kxed:session:{}", SessionKey::of(&id));
+    let key = format!("kxed:session:{{{}}}", SessionKey::of(&id));
     let _: () = pool
         .set(
             key.as_str(),
@@ -173,7 +173,7 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
             let _: () = slot
                 .get()
                 .unwrap()
-                .del(format!("kxed:session:{}", SessionKey::of(&id)))
+                .del(format!("kxed:session:{{{}}}", SessionKey::of(&id)))
                 .await
                 .unwrap();
             session.insert("counter", value + 1).await.unwrap();
@@ -201,7 +201,7 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
-    let key = format!("kxed:session:{}", SessionKey::of(&id));
+    let key = format!("kxed:session:{{{}}}", SessionKey::of(&id));
 
     let raced = http
         .oneshot(request("/logout-race", Some(&cookie)))

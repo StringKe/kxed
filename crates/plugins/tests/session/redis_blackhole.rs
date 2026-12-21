@@ -98,7 +98,7 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
         .expect("a dropped connection must end the create");
     assert!(created.is_err(), "{created:?}");
     proxy.swallow.store(false, Ordering::SeqCst);
-    let key = format!("kxed:session:{id}");
+    let key = store.record_key(id);
     let exists = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if let Ok(exists) = pool.exists::<i64, _>(key.as_str()).await {

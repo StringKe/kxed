@@ -12,12 +12,14 @@ fn cluster_hash_tag(key: &str) -> Option<&str> {
 
 #[test]
 fn cluster_hash_tag_is_identical_non_empty_and_injective_for_arbitrary_topics() {
+    use crate::redis::fred::util::redis_keyslot;
+
     const TOPIC_CHARS: &[char] = &[
         'a', 'b', '0', '1', ':', '-', '_', '/', '{', '}', '%', '7', 'B', 'D', '2', '5', ' ', '中',
         '🚀',
     ];
     run_cases(512, 0xc105_7e01, |rng, seed| {
-        let prefix = format!("{}:push:", rng.ident(1, 6));
+        let prefix = format!("{}:push:", rng.string_from(TOPIC_CHARS, 1, 10));
         let t1 = rng.string_from(TOPIC_CHARS, 0, 24);
         let t2 = rng.string_from(TOPIC_CHARS, 0, 24);
 
@@ -29,11 +31,25 @@ fn cluster_hash_tag_is_identical_non_empty_and_injective_for_arbitrary_topics() 
         assert_ne!(seq1, ep1, "seed={seed} t1={t1:?}");
         assert_ne!(log1, ep1, "seed={seed} t1={t1:?}");
 
-        let tag_seq = cluster_hash_tag(&seq1).expect("seq key must have non-empty hash tag");
-        let tag_log = cluster_hash_tag(&log1).expect("log key must have non-empty hash tag");
-        let tag_ep = cluster_hash_tag(&ep1).expect("epoch key must have non-empty hash tag");
-        assert_eq!(tag_seq, tag_log, "seed={seed} t1={t1:?}");
-        assert_eq!(tag_seq, tag_ep, "seed={seed} t1={t1:?}");
+        let expected_tag = format!("topic:{}", escape_hash_tag(&t1));
+        assert_eq!(
+            cluster_hash_tag(&seq1),
+            Some(expected_tag.as_str()),
+            "seed={seed} prefix={prefix:?} t1={t1:?}"
+        );
+        assert_eq!(
+            cluster_hash_tag(&log1),
+            Some(expected_tag.as_str()),
+            "seed={seed} prefix={prefix:?} t1={t1:?}"
+        );
+        assert_eq!(
+            cluster_hash_tag(&ep1),
+            Some(expected_tag.as_str()),
+            "seed={seed} prefix={prefix:?} t1={t1:?}"
+        );
+        let slot = redis_keyslot(seq1.as_bytes());
+        assert_eq!(slot, redis_keyslot(log1.as_bytes()), "seed={seed}");
+        assert_eq!(slot, redis_keyslot(ep1.as_bytes()), "seed={seed}");
 
         if t1 != t2 {
             assert_ne!(

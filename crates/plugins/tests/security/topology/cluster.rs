@@ -6,7 +6,7 @@ use super::{
 use axum::http::StatusCode;
 use kxed_plugins::redis::fred::prelude::Server;
 use kxed_plugins::redis::RedisPool;
-use kxed_plugins::security::{RateLimiter, SecurityRejectReason};
+use kxed_plugins::security::{RateBudget, RateLimitError, RateLimiter, SecurityRejectReason};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
@@ -64,6 +64,43 @@ async fn handler_rate_limiters_share_counters_on_every_primary() {
     let mut second = process(&url, Limits::Loose).await;
     let limiters = [&first, &second].map(|running| running.require_state::<RateLimiter>().unwrap());
     shares_handler_counters(&limiters[0], &limiters[1], 64).await;
+
+    // 覆盖 quota.lua 的 refund 与动态配额（hit_dynamic / refund_dynamic / clear_dynamic）在 Cluster 多主节点上的行为。
+    let budget = RateBudget::try_per_minute(2, 2).unwrap();
+    for idx in 0..16 {
+        let subject = format!("dyn-cluster-{}-{idx}", std::process::id());
+        assert_eq!(
+            limiters[0]
+                .hit_dynamic("cluster_dyn", &subject, budget, 2)
+                .await
+                .map(|s| s.remaining()),
+            Ok(0)
+        );
+        assert!(matches!(
+            limiters[1]
+                .hit_dynamic("cluster_dyn", &subject, budget, 1)
+                .await,
+            Err(RateLimitError::Limited { .. })
+        ));
+        assert_eq!(
+            limiters[1]
+                .refund_dynamic("cluster_dyn", &subject, budget, 1)
+                .await
+                .map(|s| s.remaining()),
+            Ok(1)
+        );
+        limiters[0]
+            .clear_dynamic("cluster_dyn", &subject)
+            .await
+            .unwrap();
+        assert_eq!(
+            limiters[1]
+                .peek_dynamic("cluster_dyn", &subject, budget)
+                .await
+                .map(|s| s.remaining()),
+            Ok(2)
+        );
+    }
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

@@ -12,6 +12,72 @@ static BATCH_XADD_SCRIPT: LuaScript = LuaScript::new(
     "1b79997c78bd26e75f0861334cd8336baaf23fb2",
 );
 
+// 单键原子执行 XACK + XDEL（XDEL 异常经 pcall 捕获回传，不掩盖 XACK 结果），避免 Cluster pipeline 在 MOVED/ASK 重定向下的部分失败。
+static XACK_AND_DEL_SCRIPT: LuaScript = LuaScript::from_source(
+    "local acked = redis.call('XACK', KEYS[1], ARGV[1], unpack(ARGV, 2)); local del = redis.pcall('XDEL', KEYS[1], unpack(ARGV, 2)); if type(del) == 'table' and del.err then return {acked, del.err} end; return {acked, ''}",
+);
+
+/// 单次 Lua `unpack` 的安全分批上限，避免超大确认批次触碰 Lua 5.1 栈上限。
+const XACK_CHUNK_SIZE: usize = 512;
+
+pub(super) async fn eval_xack_and_del(
+    pool: &RedisPool,
+    stream_key: &str,
+    group: &str,
+    ids: &[String],
+) -> Result<u64, String> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let mut total_acked = 0_u64;
+    for chunk in ids.chunks(XACK_CHUNK_SIZE) {
+        let mut args = Vec::with_capacity(1 + chunk.len());
+        args.push(group.to_owned());
+        args.extend(chunk.iter().cloned());
+        let reply: RedisValue = eval_script(
+            pool,
+            &XACK_AND_DEL_SCRIPT,
+            vec![stream_key.to_owned()],
+            args,
+        )
+        .await
+        .map_err(|err| err.to_string())?;
+        let (acked, del_err) = parse_xack_del_reply(reply)?;
+        if let Some(error) = del_err {
+            tracing::debug!(
+                stream_key = %stream_key,
+                count = chunk.len(),
+                error = %error,
+                "redis XDEL after XACK failed"
+            );
+        }
+        total_acked = total_acked.saturating_add(acked);
+    }
+    Ok(total_acked)
+}
+
+pub(super) fn parse_xack_del_reply(value: RedisValue) -> Result<(u64, Option<String>), String> {
+    let RedisValue::Array(mut parts) = value else {
+        return Err(format!(
+            "expected array reply from XACK+XDEL script, got {value:?}"
+        ));
+    };
+    if parts.len() != 2 {
+        return Err(format!(
+            "unexpected XACK+XDEL reply length: {}",
+            parts.len()
+        ));
+    }
+    let raw_del_err = parts.pop().unwrap();
+    let raw_acked = parts.pop().unwrap();
+    let acked = match raw_acked {
+        RedisValue::Integer(n) if n >= 0 => u64::try_from(n).unwrap_or(u64::MAX),
+        other => return Err(format!("invalid XACK count in script reply: {other:?}")),
+    };
+    let del_err = value_to_string(raw_del_err).filter(|msg| !msg.is_empty());
+    Ok((acked, del_err))
+}
+
 pub(super) async fn eval_batch_xadd(
     pool: &RedisPool,
     stream_key: &str,
@@ -156,5 +222,28 @@ mod tests {
         ]);
         assert!(parse_batch_add_reply(count_mismatch, 2).is_err());
         assert!(parse_batch_add_reply(RedisValue::Null, 1).is_err());
+    }
+
+    #[test]
+    fn parse_xack_del_reply_decodes_ok_partial_error_and_malformed_values() {
+        let ok = RedisValue::Array(vec![RedisValue::Integer(3), RedisValue::String("".into())]);
+        assert_eq!(parse_xack_del_reply(ok).unwrap(), (3, None));
+
+        let with_del_err = RedisValue::Array(vec![
+            RedisValue::Integer(2),
+            RedisValue::String("ERR mock xdel failure".into()),
+        ]);
+        assert_eq!(
+            parse_xack_del_reply(with_del_err).unwrap(),
+            (2, Some("ERR mock xdel failure".to_owned()))
+        );
+
+        assert!(parse_xack_del_reply(RedisValue::Null).is_err());
+        assert!(parse_xack_del_reply(RedisValue::Array(vec![RedisValue::Integer(1)])).is_err());
+        assert!(parse_xack_del_reply(RedisValue::Array(vec![
+            RedisValue::Integer(-1),
+            RedisValue::String("".into()),
+        ]))
+        .is_err());
     }
 }

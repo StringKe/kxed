@@ -1,3 +1,4 @@
+use crate::redis::escape_hash_tag;
 use crate::redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use crate::redis::fred::types::config::Options;
 use crate::redis::fred::types::scan::Scanner;
@@ -33,20 +34,15 @@ impl RedisSessionStore {
         Self::with_namespace(pool, DEFAULT_NAMESPACE)
     }
 
-    /// 使用指定的命名空间前缀构造存储后端（会话键 `<ns>:session:<key>`、租约键 `<ns>:session_lease:<key>`）。
+    /// 使用指定的命名空间前缀构造存储后端（会话键 `<ns>:session:{<key>}`、租约键 `<ns>:session_lease:{<key>}`）。
+    /// 同一会话的数据键与租约键通过 `{<key>}` 绑定同一 Cluster 槽位，同时各会话仍按独立哈希均匀分片。
     pub fn with_namespace(pool: RedisPool, namespace: impl Into<String>) -> Self {
-        let ns = namespace.into();
-        let ns = if ns.is_empty() {
-            DEFAULT_NAMESPACE.to_owned()
-        } else {
-            ns
-        };
+        let (key_prefix, scan_pattern, lease_prefix) = build_prefixes(&namespace.into());
         Self {
             pool,
-            key_prefix: format!("{ns}:session:"),
-            scan_pattern: format!("{ns}:session:*"),
-            // 独立于 scan_pattern 前缀，避免 session stat 将并发租约计入会话数。
-            lease_prefix: format!("{ns}:session_lease:"),
+            key_prefix,
+            scan_pattern,
+            lease_prefix,
         }
     }
 
@@ -55,13 +51,33 @@ impl RedisSessionStore {
         &self.key_prefix
     }
 
-    fn key(&self, session: SessionKey) -> String {
-        format!("{}{session}", self.key_prefix)
+    /// 返回指定会话的记录键名（`<ns>:session:{<session>}`）。
+    pub fn record_key(&self, session: SessionKey) -> String {
+        format!("{}{{{session}}}", self.key_prefix)
     }
 
-    fn lease_key(&self, session: SessionKey) -> String {
-        format!("{}{session}", self.lease_prefix)
+    /// 返回指定会话的租约键名（`<ns>:session_lease:{<session>}`），与 [`Self::record_key`] 位于同一 Cluster 槽位。
+    pub fn lease_key(&self, session: SessionKey) -> String {
+        format!("{}{{{session}}}", self.lease_prefix)
     }
+
+    fn key(&self, session: SessionKey) -> String {
+        self.record_key(session)
+    }
+}
+
+fn build_prefixes(namespace: &str) -> (String, String, String) {
+    let ns = if namespace.is_empty() {
+        DEFAULT_NAMESPACE.to_owned()
+    } else {
+        escape_hash_tag(namespace)
+    };
+    (
+        format!("{ns}:session:"),
+        format!("{ns}:session:*"),
+        // 独立于 scan_pattern 前缀，避免 session stat 将并发租约计入会话数。
+        format!("{ns}:session_lease:"),
+    )
 }
 
 async fn set(
@@ -142,7 +158,7 @@ impl SessionBackend for RedisSessionStore {
 
     /// 通过 `SCAN` 遍历全部 `<ns>:session:*` 键（Cluster 模式逐个主节点扫描），耗时与总键数成正比，仅面向低频运维统计。
     async fn count(&self) -> session_store::Result<Option<u64>> {
-        let client = self.pool.next();
+        let client = self.pool.next_connected();
         let pattern = self.scan_pattern.as_str();
         let mut pages: BoxStream<'_, _> = if client.is_clustered() {
             client.scan_cluster(pattern, Some(SCAN_PAGE), None).boxed()
@@ -215,4 +231,38 @@ impl RedisSessionStore {
 
 fn owner_text(owner: u128) -> String {
     format!("{owner:032x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redis::fred::util::redis_keyslot;
+    use std::collections::BTreeSet;
+    use tower_sessions::session::Id;
+
+    #[test]
+    fn record_and_lease_keys_co_locate_per_session_and_escape_namespace() {
+        for ns in ["", "kxed", "{prod}", "a}b{c", "pct%7Bns%7D"] {
+            let (key_prefix, scan_pattern, lease_prefix) = build_prefixes(ns);
+            assert!(!key_prefix.contains('{') && !key_prefix.contains('}'));
+            assert!(!lease_prefix.contains('{') && !lease_prefix.contains('}'));
+            let expected_scan_base = scan_pattern.strip_suffix('*').unwrap();
+
+            let mut slots = BTreeSet::new();
+            for _ in 0..64 {
+                let session = SessionKey::of(&Id::default());
+                let record = format!("{key_prefix}{{{session}}}");
+                let lease = format!("{lease_prefix}{{{session}}}");
+                assert!(record.starts_with(expected_scan_base));
+                assert!(!lease.starts_with(expected_scan_base));
+                let slot = redis_keyslot(record.as_bytes());
+                assert_eq!(slot, redis_keyslot(lease.as_bytes()));
+                slots.insert(slot);
+            }
+            assert!(
+                slots.len() > 16,
+                "sessions under `{ns}` must shard across cluster slots: {slots:?}"
+            );
+        }
+    }
 }

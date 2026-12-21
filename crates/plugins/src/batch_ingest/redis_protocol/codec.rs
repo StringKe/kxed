@@ -1,5 +1,6 @@
 //! Redis Streams 载荷信封与 RESP2/RESP3 响应解析（兼容 `XREADGROUP` 与 Redis 6.2/7+ `XAUTOCLAIM`）。
 
+use crate::redis::escape_hash_tag;
 use crate::redis::fred::types::Value as RedisValue;
 use std::collections::BTreeMap;
 
@@ -68,9 +69,13 @@ pub fn is_busygroup_error(message: &str) -> bool {
     message.contains("BUSYGROUP")
 }
 
-/// 生成单条管道对应的 Redis Stream 键名。
+/// 生成单条管道对应的 Redis Stream 键名：转义前缀与管道名中的 `{`/`}`/`%` 并以 `{pipeline:<name>}` 规范绑定 Cluster 槽位。
 pub fn stream_key_for_pipeline(prefix: &str, pipeline: &str) -> String {
-    format!("{prefix}{pipeline}")
+    format!(
+        "{}{{pipeline:{}}}",
+        escape_hash_tag(prefix),
+        escape_hash_tag(pipeline)
+    )
 }
 
 /// 兼容 RESP2 与 RESP3 解析 `XREADGROUP` 返回值。

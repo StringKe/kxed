@@ -100,6 +100,15 @@ fn cluster_hash_tag(key: &str) -> Option<&str> {
 
 #[test]
 fn seq_and_log_keys_share_identical_cluster_hash_tag_for_any_topic() {
+    use crate::redis::fred::util::redis_keyslot;
+
+    let prefixes = [
+        "kxed:push:",
+        "{hijack}:push:",
+        "open{push:",
+        "}lead:push:",
+        "pct%7Btag%7D:push:",
+    ];
     let topics = [
         "orders",
         "room:42",
@@ -108,27 +117,79 @@ fn seq_and_log_keys_share_identical_cluster_hash_tag_for_any_topic() {
         "}leading{trailing}",
         "percent%7Bescaped%7D",
     ];
-    let mut seen_seq = std::collections::BTreeSet::new();
-    for topic in topics {
-        let seq = seq_key_for("kxed:push:", topic);
-        let log = log_key_for("kxed:push:", topic);
-        let epoch = epoch_key_for("kxed:push:", topic);
-        assert_ne!(seq, log);
-        assert_ne!(seq, epoch);
-        assert_ne!(log, epoch);
-        let seq_tag = cluster_hash_tag(&seq).expect("seq_key must have non-empty hash tag");
-        let log_tag = cluster_hash_tag(&log).expect("log_key must have non-empty hash tag");
-        let epoch_tag = cluster_hash_tag(&epoch).expect("epoch_key must have non-empty hash tag");
-        assert_eq!(seq_tag, log_tag, "topic `{topic}` must map to same slot");
-        assert_eq!(
-            seq_tag, epoch_tag,
-            "topic `{topic}` epoch must map to same slot"
-        );
-        assert!(
-            seen_seq.insert(seq),
-            "distinct topic `{topic}` must not collide"
-        );
+    for prefix in prefixes {
+        let mut seen_seq = std::collections::BTreeSet::new();
+        for topic in topics {
+            let seq = seq_key_for(prefix, topic);
+            let log = log_key_for(prefix, topic);
+            let epoch = epoch_key_for(prefix, topic);
+            assert_ne!(seq, log);
+            assert_ne!(seq, epoch);
+            assert_ne!(log, epoch);
+            let expected_tag = format!("topic:{}", escape_hash_tag(topic));
+            assert_eq!(cluster_hash_tag(&seq), Some(expected_tag.as_str()));
+            assert_eq!(cluster_hash_tag(&log), Some(expected_tag.as_str()));
+            assert_eq!(cluster_hash_tag(&epoch), Some(expected_tag.as_str()));
+            let slot = redis_keyslot(seq.as_bytes());
+            assert_eq!(slot, redis_keyslot(log.as_bytes()));
+            assert_eq!(slot, redis_keyslot(epoch.as_bytes()));
+            assert!(
+                seen_seq.insert(seq),
+                "distinct topic `{topic}` must not collide under `{prefix}`"
+            );
+        }
     }
+}
+
+#[tokio::test]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL pointing to a Redis Cluster"]
+async fn redis_cluster_append_and_replay_work_with_braces_in_prefix_and_topic() {
+    use crate::redis::fred::prelude::{ClientLike, Config, Pool};
+
+    let url = std::env::var("KXED_TEST_REDIS_CLUSTER_URL")
+        .expect("set KXED_TEST_REDIS_CLUSTER_URL to a Redis Cluster");
+    let config = Config::from_url(&url).expect("valid cluster url");
+    let pool = Pool::new(config, None, None, None, 2).expect("build pool");
+    let conn = pool.connect();
+    pool.wait_for_connect().await.expect("connect cluster");
+
+    let prefix = format!("{{test}}:push:{}:", std::process::id());
+    let push = RedisPush::new(pool.clone(), 16, Duration::from_secs(60), prefix);
+    let ctx = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
+    for topic in ["orders", "room:{1}%7B}x", "alerts:2", "chat:3"] {
+        let (seq1, ep1) = push
+            .append_with_epoch(
+                ctx.clone(),
+                topic.to_owned(),
+                "Created".to_owned(),
+                json!({"i": 1}),
+            )
+            .await
+            .expect("first append on cluster");
+        let (seq2, ep2) = push
+            .append_with_epoch(
+                ctx.clone(),
+                topic.to_owned(),
+                "Updated".to_owned(),
+                json!({"i": 2}),
+            )
+            .await
+            .expect("second append on cluster");
+        assert_eq!(seq1, 1);
+        assert_eq!(seq2, 2);
+        assert_eq!(ep1, ep2);
+        let replayed = push
+            .replay_with_epoch(ctx.clone(), topic.to_owned(), 0, ep1, 10)
+            .await
+            .expect("replay on cluster");
+        assert!(!replayed.lagged);
+        assert_eq!(replayed.events.len(), 2);
+        assert_eq!(replayed.events[0].seq, 1);
+        assert_eq!(replayed.events[1].seq, 2);
+    }
+
+    let _ = pool.quit().await;
+    conn.abort();
 }
 
 #[test]

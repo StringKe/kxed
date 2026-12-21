@@ -77,19 +77,27 @@ fn ttl_to_redis_secs(ttl: Duration) -> u64 {
     ttl.as_secs().max(1)
 }
 
-/// 转义 Cluster hash tag 保留字符，保证任意 topic（含 `{`/`}`/`%` 或空串）都能落入唯一且非空的同槽位标签。
+/// 转义前缀与 topic 内的 Cluster hash tag 保留字符，保证前缀不会抢占 `{topic:...}` 且任意 topic 落入唯一非空槽位。
 use crate::redis::escape_hash_tag;
 
+fn topic_key_base(prefix: &str, topic: &str) -> String {
+    format!(
+        "{}{{topic:{}}}",
+        escape_hash_tag(prefix),
+        escape_hash_tag(topic)
+    )
+}
+
 fn seq_key_for(prefix: &str, topic: &str) -> String {
-    format!("{prefix}{{topic:{}}}:seq", escape_hash_tag(topic))
+    format!("{}:seq", topic_key_base(prefix, topic))
 }
 
 fn log_key_for(prefix: &str, topic: &str) -> String {
-    format!("{prefix}{{topic:{}}}:log", escape_hash_tag(topic))
+    format!("{}:log", topic_key_base(prefix, topic))
 }
 
 fn epoch_key_for(prefix: &str, topic: &str) -> String {
-    format!("{prefix}{{topic:{}}}:epoch", escape_hash_tag(topic))
+    format!("{}:epoch", topic_key_base(prefix, topic))
 }
 
 fn encode_payload(name: String, payload: Value) -> Result<String, AppErr> {

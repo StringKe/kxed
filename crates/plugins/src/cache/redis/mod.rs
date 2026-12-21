@@ -10,9 +10,8 @@ mod touch;
 
 use crate::cache::lock::lock_ignoring_poison;
 use crate::cache::{CacheError, CacheValue};
-use crate::redis::fred::prelude::{
-    Error, Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
-};
+use crate::redis::escape_hash_tag;
+use crate::redis::fred::prelude::{Error, Expiration, KeysInterface, SetOptions};
 use crate::redis::RedisPool;
 use format::{Stored, HEADER};
 use outcome::not_a_counter;
@@ -70,6 +69,10 @@ fn px(milliseconds: u64) -> i64 {
     i64::try_from(milliseconds.max(1)).unwrap_or(i64::MAX)
 }
 
+fn cache_prefix(prefix: &str) -> String {
+    format!("kxed:cache:{}:", escape_hash_tag(prefix))
+}
+
 impl RedisCache {
     pub(crate) fn new(
         pool: RedisPool,
@@ -82,7 +85,7 @@ impl RedisCache {
         Self {
             inner: Arc::new(Inner {
                 pool,
-                prefix: format!("kxed:cache:{prefix}:"),
+                prefix: cache_prefix(prefix),
                 expire,
                 max_value_bytes: usize::try_from(max_value_bytes).unwrap_or(usize::MAX),
                 refresh,
@@ -189,7 +192,7 @@ impl RedisCache {
         Ok(reply.is_some())
     }
 
-    /// 在同一 `MULTI` 事务内执行 `SET NX PX` 与 `INCRBY`，确保初始 TTL 与累加原子生效且不会留下无期限计数。
+    /// 通过单键原子 Lua 脚本执行 `SET NX PX` + `INCRBY` + `GET`，单次 RTT 保证初始 TTL 与 64 位精确累加且在 Cluster 重定向下安全路由。
     pub(crate) async fn increment(
         &self,
         key: &str,
@@ -197,17 +200,12 @@ impl RedisCache {
         ttl: Duration,
     ) -> Result<i64, CacheError> {
         let key = self.value_key(key).await?;
-        let transaction = self.inner.pool.multi();
-        let expiration = Some(Expiration::PX(px(millis(ttl))));
-        let executed = async {
-            transaction
-                .set::<(), _, _>(key.as_str(), 0_i64, expiration, Some(SetOptions::NX), false)
-                .await?;
-            transaction.incr_by::<(), _>(key.as_str(), delta).await?;
-            transaction.exec::<(Value, i64)>(true).await
-        };
-        match executed.await {
-            Ok((_, count)) => Ok(count),
+        let args = vec![delta.to_string(), px(millis(ttl)).to_string()];
+        match script::INCREMENT
+            .eval::<_, String, _, _>(&self.inner.pool, vec![key], args)
+            .await
+        {
+            Ok(raw) => raw.parse::<i64>().map_err(|_| CacheError::NotACounter),
             Err(error) if not_a_counter(error.details()) => Err(CacheError::NotACounter),
             Err(error) => Err(self.unsettled(error)),
         }
@@ -271,5 +269,28 @@ impl RedisCache {
         let value = fetched.unwrap_or(0);
         *lock_ignoring_poison(&self.inner.generation) = Some((value, Instant::now()));
         Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redis::fred::util::redis_keyslot;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn cache_prefix_escapes_braces_so_keys_distribute_across_cluster_slots() {
+        assert_eq!(cache_prefix("default"), "kxed:cache:default:");
+        let escaped = cache_prefix("{team}");
+        assert_eq!(escaped, "kxed:cache:%7Bteam%7D:");
+        assert!(!escaped.contains('{') && !escaped.contains('}'));
+
+        let slots: BTreeSet<u16> = (0..64)
+            .map(|i| redis_keyslot(format!("{escaped}0:user:{i}").as_bytes()))
+            .collect();
+        assert!(
+            slots.len() > 16,
+            "escaped prefix must not pin keys to one slot: {slots:?}"
+        );
     }
 }

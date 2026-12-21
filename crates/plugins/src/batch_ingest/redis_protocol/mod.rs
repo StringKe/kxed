@@ -181,34 +181,8 @@ impl RedisStreamTransport for FredStreamTransport {
     }
 
     async fn xack(&self, stream_key: &str, group: &str, ids: &[String]) -> Result<u64, String> {
-        if ids.is_empty() {
-            return Ok(0);
-        }
-        // 单次 pipeline 顺序执行 XACK + XDEL，回收已确认消息以使 XLEN 准确反映未消费积压。
-        let pipeline = self.pool.next_connected().pipeline();
-        pipeline
-            .xack::<(), _, _, _>(stream_key, group, ids.to_vec())
-            .await
-            .map_err(|error| error.to_string())?;
-        pipeline
-            .xdel::<(), _, _>(stream_key, ids.to_vec())
-            .await
-            .map_err(|error| error.to_string())?;
-        let mut results = pipeline.try_all::<RedisValue>().await.into_iter();
-        let acked = match results.next() {
-            Some(Ok(value)) => value.convert::<u64>().map_err(|error| error.to_string())?,
-            Some(Err(error)) => return Err(error.to_string()),
-            None => 0,
-        };
-        if let Some(Err(error)) = results.next() {
-            tracing::debug!(
-                stream_key = %stream_key,
-                count = ids.len(),
-                error = %error,
-                "redis XDEL after XACK failed"
-            );
-        }
-        Ok(acked)
+        // 单键原子 Lua 脚本执行 XACK + XDEL，回收已确认消息并彻底规避 Cluster pipeline 在 MOVED/ASK 下的路由脆弱性。
+        batch_script::eval_xack_and_del(&self.pool, stream_key, group, ids).await
     }
 
     async fn xlen(&self, stream_key: &str) -> Result<usize, String> {

@@ -124,3 +124,24 @@ async fn sqlite_store_satisfies_contract() {
     let store = crate::state_machine::SqlStateMachineStore::new(db).unwrap();
     assert_store_contract(Arc::new(store)).await;
 }
+
+#[cfg(feature = "state-machine-redis")]
+#[tokio::test]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL pointing to a Redis Cluster"]
+async fn redis_cluster_store_satisfies_contract_with_braces_in_prefix() {
+    use crate::redis::fred::prelude::{ClientLike, Config, Pool};
+
+    let url = std::env::var("KXED_TEST_REDIS_CLUSTER_URL")
+        .expect("set KXED_TEST_REDIS_CLUSTER_URL to a Redis Cluster");
+    let config = Config::from_url(&url).expect("valid cluster url");
+    let pool = Pool::new(config, None, None, None, 2).expect("build cluster pool");
+    let conn = pool.connect();
+    pool.wait_for_connect().await.expect("connect cluster");
+
+    let prefix = format!("kxed:{{sm}}:{}", std::process::id());
+    let store = crate::state_machine::RedisStateMachineStore::new(pool.clone(), prefix, 16);
+    assert_store_contract(Arc::new(store)).await;
+
+    let _ = pool.quit().await;
+    conn.abort();
+}

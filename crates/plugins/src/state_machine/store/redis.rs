@@ -1,3 +1,4 @@
+use crate::redis::escape_hash_tag;
 use crate::redis::fred::prelude::{HashesInterface, KeysInterface, ListInterface, SetOptions};
 use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
@@ -68,12 +69,7 @@ impl RedisStateMachineStore {
 
     /// 构造带 hash tag 的键名，保证同实例的快照、历史与幂等表落在同一 Cluster slot。
     fn keys(&self, machine: &str, entity_id: &str) -> (String, String, String) {
-        let base = format!("{}:{{{machine}:{entity_id}}}", self.key_prefix);
-        (
-            format!("{base}:inst"),
-            format!("{base}:hist"),
-            format!("{base}:idem"),
-        )
+        instance_keys(&self.key_prefix, machine, entity_id)
     }
 
     async fn eval_cas(&self, request: &CommitRequest) -> Result<CommitResult, StoreError> {
@@ -230,7 +226,101 @@ impl StateMachineStore for RedisStateMachineStore {
     }
 }
 
+fn instance_keys(key_prefix: &str, machine: &str, entity_id: &str) -> (String, String, String) {
+    let base = format!(
+        "{}:{{{}:{}}}",
+        escape_hash_tag(key_prefix),
+        escape_hash_tag(machine),
+        escape_hash_tag(entity_id),
+    );
+    (
+        format!("{base}:inst"),
+        format!("{base}:hist"),
+        format!("{base}:idem"),
+    )
+}
+
 fn backend_error(error: impl std::fmt::Display) -> StoreError {
     tracing::debug!(error = %error, "state machine redis command failed");
     StoreError::Unavailable("redis backend command failed".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proptest_support::run_cases;
+    use crate::redis::fred::util::redis_keyslot;
+
+    fn first_hash_tag(key: &str) -> Option<&str> {
+        let start = key.find('{')? + 1;
+        let end = key[start..].find('}')?;
+        (end > 0).then_some(&key[start..start + end])
+    }
+
+    #[test]
+    fn instance_keys_preserve_format_and_co_locate_special_chars_in_same_slot() {
+        assert_eq!(
+            instance_keys("kxed:sm", "order", "e-1"),
+            (
+                "kxed:sm:{order:e-1}:inst".to_owned(),
+                "kxed:sm:{order:e-1}:hist".to_owned(),
+                "kxed:sm:{order:e-1}:idem".to_owned(),
+            )
+        );
+
+        let prefixes = [
+            "kxed:sm",
+            "{hijack}:sm",
+            "unclosed{sm",
+            "}lead:sm",
+            "pct%7Btag%7D:sm",
+        ];
+        let pairs = [
+            ("order", "e-1"),
+            ("ord{er}", "id}1{2"),
+            ("m%25", "%7Bentity%7D"),
+            ("", ""),
+            ("}a{", "{b}"),
+        ];
+        for prefix in prefixes {
+            for (machine, entity_id) in pairs {
+                let (inst, hist, idem) = instance_keys(prefix, machine, entity_id);
+                let expected_tag = format!(
+                    "{}:{}",
+                    escape_hash_tag(machine),
+                    escape_hash_tag(entity_id)
+                );
+                for key in [&inst, &hist, &idem] {
+                    assert_eq!(
+                        first_hash_tag(key),
+                        Some(expected_tag.as_str()),
+                        "prefix={prefix:?} machine={machine:?} entity={entity_id:?} key={key:?}"
+                    );
+                }
+                let slot = redis_keyslot(inst.as_bytes());
+                assert_eq!(slot, redis_keyslot(hist.as_bytes()));
+                assert_eq!(slot, redis_keyslot(idem.as_bytes()));
+            }
+        }
+    }
+
+    #[test]
+    fn instance_keys_same_slot_and_injective_property() {
+        const CHARS: &[char] = &[
+            'a', 'b', '0', ':', '-', '{', '}', '%', '7', 'B', 'D', '2', '5',
+        ];
+        run_cases(256, 0x57a7_e001, |rng, seed| {
+            let prefix = rng.string_from(CHARS, 1, 14);
+            let m = rng.string_from(CHARS, 0, 12);
+            let e1 = rng.string_from(CHARS, 0, 14);
+            let e2 = rng.string_from(CHARS, 0, 14);
+            let (inst, hist, idem) = instance_keys(&prefix, &m, &e1);
+            let slot = redis_keyslot(inst.as_bytes());
+            assert_eq!(slot, redis_keyslot(hist.as_bytes()), "seed={seed}");
+            assert_eq!(slot, redis_keyslot(idem.as_bytes()), "seed={seed}");
+            if e1 != e2 {
+                assert_ne!(instance_keys(&prefix, &m, &e2).0, inst, "seed={seed}");
+            }
+        });
+    }
 }

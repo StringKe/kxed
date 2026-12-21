@@ -83,13 +83,13 @@ async fn visit(running: &RunningPluginHarness, path: &str, cookie: &str) -> Visi
     }
 }
 
-/// 第一次访问签发 session，返回 cookie 与它的记录 key；README 写明 key 是 `kxed:session:<SessionKey>`。
+/// 第一次访问签发 session，返回 cookie 与它的记录 key；键格式为 `kxed:session:{<SessionKey>}`。
 async fn fresh(running: &RunningPluginHarness) -> (String, Id, String) {
     let first = visit(running, "/", "").await;
     assert_eq!((first.status, first.body.as_str()), (StatusCode::OK, "0"));
     let cookie = first.cookie.expect("a new session sets its cookie");
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
-    let key = format!("kxed:session:{}", SessionKey::of(&id));
+    let key = format!("kxed:session:{{{}}}", SessionKey::of(&id));
     (cookie, id, key)
 }
 
@@ -177,7 +177,7 @@ async fn session_stat_counts_records_on_every_primary() {
     let primaries = primaries(password(&url)).await;
     let mut per_primary = BTreeMap::new();
     for key in &keys {
-        let port = owner(&primaries, &format!("kxed:session:{key}")).await;
+        let port = owner(&primaries, &store.record_key(*key)).await;
         *per_primary.entry(port).or_insert(0_u32) += 1;
     }
     assert_eq!(per_primary.len(), 3, "{per_primary:?}");
@@ -255,5 +255,61 @@ async fn a_primary_failover_keeps_sessions_readable_and_writable() {
     assert_eq!(next.body, (recovered + 1).to_string());
     rejoin_cluster(&container, primary, password(&url)).await;
     reader.delete(id).await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
+/// 同一会话的记录键与租约键通过 `{<SessionKey>}` 绑定到同一主节点，跨主节点并发租约获取与原子释放正常。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL and the redis-cluster compose profile"]
+async fn session_leases_co_locate_with_records_across_all_primaries() {
+    let url = env(URL);
+    let mut running = harness(&url).boot().await.unwrap();
+    let pool = running.state::<RedisPool>().unwrap();
+    let store = RedisSessionStore::new(pool.as_ref().clone());
+    let record = StoredRecord {
+        bytes: b"{}".to_vec(),
+        expiry: OffsetDateTime::now_utc() + time::Duration::minutes(5),
+        class: SessionClass::Anonymous,
+    };
+    let keys: Vec<SessionKey> = (0..36).map(|_| SessionKey::of(&Id::default())).collect();
+    let primaries = primaries(password(&url)).await;
+    let mut seen_primaries = BTreeMap::new();
+
+    for key in &keys {
+        assert!(store.create(*key, &record).await.unwrap());
+        assert!(store
+            .try_lease(*key, 1, std::time::Duration::from_secs(30))
+            .await
+            .unwrap());
+        assert!(!store
+            .try_lease(*key, 2, std::time::Duration::from_secs(30))
+            .await
+            .unwrap());
+        let record_port = owner(&primaries, &store.record_key(*key)).await;
+        let lease_port = owner(&primaries, &store.lease_key(*key)).await;
+        assert_eq!(
+            record_port, lease_port,
+            "record and lease must share primary"
+        );
+        *seen_primaries.entry(record_port).or_insert(0_u32) += 1;
+
+        // 错误的 owner 不能释放，正确 owner 释放后可重新获取。
+        store.release_lease(*key, 2).await.unwrap();
+        assert!(!store
+            .try_lease(*key, 2, std::time::Duration::from_secs(30))
+            .await
+            .unwrap());
+        store.release_lease(*key, 1).await.unwrap();
+        assert!(store
+            .try_lease(*key, 2, std::time::Duration::from_secs(30))
+            .await
+            .unwrap());
+        store.release_lease(*key, 2).await.unwrap();
+        store.delete(*key).await.unwrap();
+    }
+    assert_eq!(seen_primaries.len(), 3, "{seen_primaries:?}");
+    for (_, client) in primaries {
+        client.quit().await.unwrap();
+    }
     running.shutdown().await.unwrap();
 }

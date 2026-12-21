@@ -65,7 +65,7 @@ async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     .unwrap_or_else(|_| panic!("{what} did not settle within STORAGE_SETTLE"));
 }
 
-/// 一个进程的写入、计数、条件写与 `invalidate_all` 对另一个进程可见；`increment` 的 `MULTI` 只涉及一个 key。
+/// 一个进程的写入、计数、条件写与 `invalidate_all` 对另一个进程可见；`increment` 经单键 Lua 原子执行。
 async fn shares_values_and_invalidations(a: &Cache, b: &Cache, key: &str) {
     a.insert(key, &b"alice"[..]).await.unwrap();
     assert_eq!(b.get(key).await.unwrap().as_deref(), Some(&b"alice"[..]));

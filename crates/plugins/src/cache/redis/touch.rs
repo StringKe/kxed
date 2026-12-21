@@ -1,5 +1,5 @@
 use super::script::TOUCH;
-use super::{millis, now_ms, Expire, RedisCache};
+use super::{millis, now_ms, px, Expire, RedisCache};
 use crate::cache::CacheError;
 use std::time::Duration;
 
@@ -15,7 +15,7 @@ impl RedisCache {
         let args = vec![
             now.to_string(),
             now.saturating_add(millis(ttl)).to_string(),
-            expire.initial().to_string(),
+            px(expire.initial()).to_string(),
         ];
         TOUCH
             .run(&self.inner.pool, key, args)

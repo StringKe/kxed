@@ -10,6 +10,11 @@ pub(crate) static REMOVE_IF_EQUAL: Script = Script::new(
     "fb2a07d043b50b8b1b94edfa32d750e8306a5f15",
 );
 
+/// 单键原子计数：首次写入时 `SET NX PX` 初始化 0 与毫秒 TTL，随后 `INCRBY` 累加并以字符串读回完整 64 位整数（避免 Lua 5.1 双精度截断 `i64::MAX`/`i64::MIN`）。
+pub(crate) static INCREMENT: Script = Script::from_source(
+    r#"redis.call("SET", KEYS[1], 0, "PX", ARGV[2], "NX") redis.call("INCRBY", KEYS[1], ARGV[1]) return redis.call("GET", KEYS[1])"#,
+);
+
 /// 值 key 存在且未到期时，把头里的绝对期限改为 ARGV[2]（Unix 毫秒）并 `PEXPIRE` ARGV[3]，返回 1；ARGV[1] 是当前 Unix 毫秒，头里的期限不晚于它视为已到期。非值 key（计数、缺失）返回 0。读头、改头与续期在一次执行里完成。
 pub(crate) static TOUCH: Script = Script::new(
     r#"local h = redis.call("GETRANGE", KEYS[1], 0, 8) if #h < 9 or string.byte(h, 1) ~= 1 then return 0 end local old = 0 for i = 2, 9 do old = old * 256 + string.byte(h, i) end if old <= tonumber(ARGV[1]) then return 0 end local d = tonumber(ARGV[2]) local b = {} for i = 8, 1, -1 do b[i] = string.char(d % 256) d = math.floor(d / 256) end redis.call("SETRANGE", KEYS[1], 1, table.concat(b)) redis.call("PEXPIRE", KEYS[1], ARGV[3]) return 1"#,

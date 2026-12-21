@@ -1,10 +1,12 @@
 use super::redis_topology::{docker, env, owner, password, rejoin_cluster, Partition};
 use super::{
     generation_key, prefix, process, rides_out_failover, rides_out_partition,
-    shares_values_and_invalidations, value_key,
+    shares_values_and_invalidations, value_key, WINDOW,
 };
+use kxed_plugins::cache::CacheError;
 use kxed_plugins::redis::fred::prelude::KeysInterface;
 use kxed_plugins::redis::RedisPool;
+use std::time::Duration;
 
 const URL: &str = "KXED_TEST_REDIS_CLUSTER_URL";
 const CONTAINER_PREFIX: &str = "KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX";
@@ -73,6 +75,102 @@ async fn a_primary_failover_keeps_cache_calls_bounded_then_recovers() {
     docker(&["kill", &container]);
     rides_out_failover(&a, &b, &key).await;
     rejoin_cluster(&container, primary.port, password(&url)).await;
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+/// 覆盖 `increment`（含 64 位边界与溢出）、`compare_and_swap`、`touch`、`lock`/`renew` 与 `sorted_*` 在 Redis Cluster 多主节点上的共享行为。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL and the redis-cluster compose profile"]
+async fn cluster_supports_increment_cas_touch_lock_and_sorted_across_primaries() {
+    let url = env(URL);
+    let prefix = prefix("cluster-primitives");
+    let (mut first, a) = process(&url, &prefix).await;
+    let (mut second, b) = process(&url, &prefix).await;
+    let pool = first.require_state::<RedisPool>().unwrap();
+    let key = key_off_the_generation_primary(&pool, &prefix);
+
+    let counter = format!("{key}:i64max");
+    assert_eq!(
+        a.increment(counter.as_str(), i64::MAX, WINDOW).await,
+        Ok(i64::MAX)
+    );
+    assert_eq!(
+        b.increment(counter.as_str(), 1, WINDOW).await,
+        Err(CacheError::NotACounter)
+    );
+    a.insert(key.as_str(), &b"v1"[..]).await.unwrap();
+    assert_eq!(
+        b.increment(key.as_str(), 1, WINDOW).await,
+        Err(CacheError::NotACounter)
+    );
+
+    let cas_key = format!("{key}:cas");
+    assert_eq!(
+        a.compare_and_swap(cas_key.as_str(), None, &b"init"[..], WINDOW)
+            .await,
+        Ok(true)
+    );
+    assert_eq!(
+        b.compare_and_swap(cas_key.as_str(), Some(&b"wrong"[..]), &b"next"[..], WINDOW)
+            .await,
+        Ok(false)
+    );
+    assert_eq!(
+        b.compare_and_swap(cas_key.as_str(), Some(&b"init"[..]), &b"next"[..], WINDOW)
+            .await,
+        Ok(true)
+    );
+    assert_eq!(
+        a.get(cas_key.as_str()).await.unwrap().as_deref(),
+        Some(&b"next"[..])
+    );
+
+    assert_eq!(
+        a.touch(cas_key.as_str(), Duration::from_secs(300)).await,
+        Ok(true)
+    );
+    assert_eq!(
+        b.touch(counter.as_str(), Duration::from_secs(300)).await,
+        Ok(false)
+    );
+
+    let lock_name = format!("{key}:lock");
+    let held = a
+        .try_lock(lock_name.as_str(), Duration::from_secs(30))
+        .await
+        .unwrap()
+        .expect("cluster lock acquired");
+    assert!(b
+        .try_lock(lock_name.as_str(), Duration::from_secs(30))
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(held.renew(Duration::from_secs(60)).await, Ok(true));
+    assert_eq!(held.release().await, Ok(true));
+    let taken = b
+        .try_lock(lock_name.as_str(), Duration::from_secs(30))
+        .await
+        .unwrap()
+        .expect("cluster lock released and re-acquired");
+    assert_eq!(taken.release().await, Ok(true));
+
+    let board = a.sorted("cluster-board");
+    let board_b = b.sorted("cluster-board");
+    board.add("alice", 10).await.unwrap();
+    assert_eq!(board_b.incr("alice", 5).await, Ok(15));
+    board_b.add("bob", 20).await.unwrap();
+    assert_eq!(
+        board.top(2).await.unwrap(),
+        vec![("bob".to_owned(), 20), ("alice".to_owned(), 15)]
+    );
+    assert_eq!(board.rank("alice").await, Ok(Some(1)));
+    assert_eq!(board.score("bob").await, Ok(Some(20)));
+    assert_eq!(board.expire(WINDOW).await, Ok(true));
+    assert_eq!(board.remove("bob").await, Ok(true));
+    board.clear().await.unwrap();
+    assert!(board_b.top(5).await.unwrap().is_empty());
+
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

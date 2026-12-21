@@ -1,5 +1,6 @@
 //! 基于 Redis 的跨进程共享 HTTP 限流计数：单次 Lua 脚本同时核验全局档与命中的最长路径前缀档。
 
+use crate::redis::escape_hash_tag;
 use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use crate::security::rate::{Client, ClientKey};
@@ -25,7 +26,13 @@ pub(crate) fn rate_key_prefix(app: &kxed_core::crypto::AppConfig) -> String {
 }
 
 fn rate_key(prefix: &str, client: &str, scope: &str) -> String {
-    format!("{prefix}{{{client}}}:{scope}")
+    let escaped_prefix = escape_hash_tag(prefix);
+    let tag = if client.is_empty() {
+        "unknown".to_owned()
+    } else {
+        escape_hash_tag(client)
+    };
+    format!("{escaped_prefix}{{{tag}}}:{scope}")
 }
 
 struct Tier {
@@ -164,5 +171,55 @@ mod tests {
             rate_key(&alpha_prefix, "127.0.0.1", GLOBAL_SCOPE),
             rate_key(&beta_prefix, "127.0.0.1", GLOBAL_SCOPE)
         );
+    }
+
+    #[test]
+    fn rate_key_escapes_prefix_and_client_to_keep_tiers_in_same_slot() {
+        use crate::redis::fred::util::redis_keyslot;
+
+        fn first_hash_tag(key: &str) -> Option<&str> {
+            let start = key.find('{')? + 1;
+            let end = key[start..].find('}')?;
+            (end > 0).then_some(&key[start..start + end])
+        }
+
+        let prefixes = [
+            "kxed:security:rate:",
+            "{tenant}:security:rate:",
+            "unclosed{rate:",
+            "p%7B1%7D:rate:",
+        ];
+        let clients = [
+            "127.0.0.1",
+            "2001:db8::1",
+            "key:0123456789abcdef",
+            "raw{client}tag%25",
+            "",
+        ];
+        for prefix in prefixes {
+            for client in clients {
+                let global = rate_key(prefix, client, GLOBAL_SCOPE);
+                let route = rate_key(prefix, client, "/login");
+                let expected_tag = if client.is_empty() {
+                    "unknown".to_owned()
+                } else {
+                    escape_hash_tag(client)
+                };
+                assert_eq!(first_hash_tag(&global), Some(expected_tag.as_str()));
+                assert_eq!(first_hash_tag(&route), Some(expected_tag.as_str()));
+                assert_eq!(
+                    redis_keyslot(global.as_bytes()),
+                    redis_keyslot(route.as_bytes()),
+                    "prefix={prefix:?} client={client:?}"
+                );
+            }
+            let key_a = rate_key(prefix, "10.0.0.1", GLOBAL_SCOPE);
+            let key_b = rate_key(prefix, "10.0.0.2", GLOBAL_SCOPE);
+            assert_ne!(
+                first_hash_tag(&key_a),
+                first_hash_tag(&key_b),
+                "prefix `{prefix}` must not hijack client tags"
+            );
+        }
     }
 }

@@ -1,5 +1,6 @@
 use super::status::{emission_micros, status, status_raw, RateStatus};
 use super::{RateBudget, RateLimitError, RateQuota};
+use crate::redis::escape_hash_tag;
 use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use fred::error::Error;
@@ -150,14 +151,19 @@ impl SharedCounter {
 /// 动态配额计数键仅按 `scope` 与主体键 hash tag 隔离，允许同一主体动态调整配额并平滑延续在途消耗。
 fn dynamic_counter_key(key_prefix: &str, scope: &str, key: &str) -> String {
     let digest = blake3::hash(key.as_bytes()).to_hex();
-    format!("{key_prefix}{{key:{}}}:dyn:{scope}", &digest[..16])
+    format!(
+        "{}{{key:{}}}:dyn:{scope}",
+        escape_hash_tag(key_prefix),
+        &digest[..16]
+    )
 }
 
 /// 以主体键摘要作为 Cluster hash tag，并将配额名称、次数、周期与突发上限编码进键名以隔离不同配额计数器。
 fn counter_key(key_prefix: &str, quota: &RateQuota, key: &str) -> String {
     let digest = blake3::hash(key.as_bytes()).to_hex();
     format!(
-        "{key_prefix}{{key:{}}}:op:{}:{}/{}ns:{}",
+        "{}{{key:{}}}:op:{}:{}/{}ns:{}",
+        escape_hash_tag(key_prefix),
         &digest[..16],
         quota.name(),
         quota.count(),
@@ -197,6 +203,38 @@ mod tests {
         assert!(beta_key.starts_with("beta_app:security:rate:{key:"));
         assert_ne!(alpha_key, beta_key);
         assert_ne!(alpha_key, default_key);
+    }
+
+    #[test]
+    fn counter_and_dynamic_keys_escape_prefix_braces_and_align_subject_slot() {
+        use crate::redis::fred::util::redis_keyslot;
+
+        let quota = RateQuota::new("login", 5, 5);
+        for prefix in [
+            "{hijack}:security:rate:",
+            "open{prefix:",
+            "}close:rate:",
+            "pct%7Btag%7D:",
+        ] {
+            let op_a = counter_key(prefix, &quota, "alice");
+            let dyn_a = dynamic_counter_key(prefix, "login", "alice");
+            let op_b = counter_key(prefix, &quota, "bob");
+            assert_eq!(
+                redis_keyslot(op_a.as_bytes()),
+                redis_keyslot(dyn_a.as_bytes()),
+                "prefix={prefix:?}"
+            );
+            assert!(op_a.contains("{key:"), "prefix={prefix:?} key={op_a:?}");
+            assert!(
+                !op_a.starts_with("{hijack}"),
+                "prefix braces must be escaped"
+            );
+            assert_ne!(
+                op_a.split('{').nth(1).and_then(|s| s.split('}').next()),
+                op_b.split('{').nth(1).and_then(|s| s.split('}').next()),
+                "distinct subjects must keep distinct hash tags under prefix={prefix:?}"
+            );
+        }
     }
 
     #[test]
