@@ -145,7 +145,7 @@ impl IdentityCliOps {
                 return Ok(user);
             }
         }
-        let (user, _) = self
+        let (mut user, _) = self
             .identity
             .register(RegisterRequest {
                 realm_id: req.realm_id.clone(),
@@ -164,6 +164,16 @@ impl IdentityCliOps {
                 actor: req.actor.clone(),
             })
             .await?;
+
+        if let Some(custom_pid) = req
+            .public_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            user.public_id = custom_pid.to_owned();
+            user = self.identity.store().update_user(user).await?;
+        }
 
         for (extra_type, extra_id, extra_verified) in req.identities.into_iter().skip(1) {
             let _ = self

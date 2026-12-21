@@ -16,6 +16,9 @@ pub mod store;
 pub mod tenancy;
 pub mod types;
 
+#[cfg(test)]
+pub(crate) mod tests;
+
 pub use cli::{BootstrapAdminOutput, IdentityCliOps, IdentityDryRunReport};
 pub use compat::{AuditActorStamp, BlindIndexRing, UtcTimestamp};
 pub use config::{

@@ -245,7 +245,7 @@ impl IdentityService {
             if let Some(ref imp) = pair.impersonator {
                 if imp
                     .revoked_before_at
-                    .is_some_and(|w| pair.session.created_at <= w)
+                    .is_some_and(|w| pair.session.created_at < w)
                 {
                     return Err(IdentityError::Unauthenticated(
                         "impersonator sessions revoked".to_owned(),
@@ -259,7 +259,7 @@ impl IdentityService {
         if pair
             .user
             .revoked_before_at
-            .is_some_and(|watermark| pair.session.created_at <= watermark)
+            .is_some_and(|watermark| pair.session.created_at < watermark)
         {
             return Err(IdentityError::Unauthenticated(
                 "session invalidated by revocation watermark".to_owned(),
