@@ -216,7 +216,7 @@ impl MemoryIdentityStore {
             .filter(|e| e.user_id == Some(user_id))
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.occurred_at.cmp(&a.occurred_at));
+        list.sort_by_key(|a| std::cmp::Reverse(a.occurred_at));
         list.truncate(limit as usize);
         Ok(list)
     }

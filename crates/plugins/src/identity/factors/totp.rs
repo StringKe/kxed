@@ -28,6 +28,7 @@ impl TotpFactor {
     }
 
     /// 生成新 TOTP 密钥、二维码 URI、AAD 密文与指定数量的一次性恢复码（明文 + 加盐摘要）。
+    #[allow(clippy::type_complexity)]
     pub fn generate_enrollment(
         &self,
         user_id: i64,

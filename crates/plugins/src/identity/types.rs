@@ -76,6 +76,7 @@ impl fmt::Debug for IssuedSession {
 
 /// 登录流程结果：直接签发正式会话，或返回受限半认证挑战（MFA / 强制改密 / 自定义合规项）。
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum LoginOutcome {
     Authenticated(IssuedSession),
     Challenge {

@@ -85,12 +85,11 @@ impl MemoryIdentityStore {
             .collect();
         match sort {
             UserSortBy::IdAsc => items.sort_by_key(|u| u.id),
-            UserSortBy::IdDesc => items.sort_by(|a, b| b.id.cmp(&a.id)),
+            UserSortBy::IdDesc => items.sort_by_key(|a| std::cmp::Reverse(a.id)),
             UserSortBy::CreatedAtDesc => {
                 items.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)))
             }
-            UserSortBy::IdentifierAsc => items
-                .sort_by(|a, b| primary_key_of(&guard, a.id).cmp(&primary_key_of(&guard, b.id))),
+            UserSortBy::IdentifierAsc => items.sort_by_key(|a| primary_key_of(&guard, a.id)),
         }
         let total = items.len() as u64;
         let paged = items
