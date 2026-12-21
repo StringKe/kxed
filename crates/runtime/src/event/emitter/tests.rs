@@ -413,6 +413,36 @@ mod durable_tests {
         assert_eq!(UNIFIED_LOCAL_RAN.load(Ordering::Relaxed), 2);
         assert_eq!(UNIFIED_DURABLE_RAN.load(Ordering::Relaxed), 2);
 
+        // 4. 经 kxed_core::event_bus::PluginEventBus SPI 发射声明事件：同样触发本机与 durable 订阅者。
+        let bus = kxed_core::event_bus::PluginEventBus::from_state(&manager.app_state())
+            .expect("EventPlugin must inject PluginEventBus");
+        bus.emit(UnifiedMixed::NAME, &UnifiedMixed { tag: 4 })
+            .await
+            .unwrap();
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+            while UNIFIED_LOCAL_RAN.load(Ordering::Relaxed) < 3
+                || UNIFIED_DURABLE_RAN.load(Ordering::Relaxed) < 3
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("PluginEventBus emit should run both local and durable subscribers");
+        assert_eq!(UNIFIED_LOCAL_RAN.load(Ordering::Relaxed), 3);
+        assert_eq!(UNIFIED_DURABLE_RAN.load(Ordering::Relaxed), 3);
+        // 未声明 `#[event]` 的动态插件事件放行，但超跳数信封必须被拦截。
+        bus.emit_json("plugin.dynamic.ping", serde_json::json!({"ok": true}))
+            .await
+            .unwrap();
+        let over_hops =
+            kxed_core::event_bus::EventEnvelope::new("plugin.dynamic.loop", serde_json::json!({}))
+                .unwrap()
+                .with_meta(kxed_core::event_bus::EventMeta::new().with_hop_count(9));
+        assert!(matches!(
+            bus.emit_envelope(over_hops).await,
+            Err(kxed_core::event_bus::EventEmitError::HopLimitExceeded { .. })
+        ));
+
         manager.shutdown().await.unwrap();
         fabric.shutdown().await;
     }

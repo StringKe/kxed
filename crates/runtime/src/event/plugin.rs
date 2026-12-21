@@ -102,8 +102,10 @@ impl Plugin for EventPlugin {
         // 先绑定全图 activation 再暴露服务，保证可见时刻起即受启动屏障门控约束。
         service.bind_activation(ctx.activation());
         let service = ctx.provide(service)?;
-        // 同步注入统一事件发射器，运行时动态桥接 EventService 与可选 TaskService。
-        ctx.provide(RuntimeEventEmitter::new(ctx.app_state()).with_max_hops(max_hops))?;
+        // 同步注入统一事件发射器与 core PluginEventBus SPI，运行时动态桥接 EventService 与可选 TaskService。
+        let emitter =
+            ctx.provide(RuntimeEventEmitter::new(ctx.app_state()).with_max_hops(max_hops))?;
+        ctx.provide(kxed_core::event_bus::PluginEventBus::new(emitter).with_max_hops(max_hops))?;
         self.service = Some(service.clone());
         for (index, runner) in runners.into_iter().enumerate() {
             ctx.spawn(

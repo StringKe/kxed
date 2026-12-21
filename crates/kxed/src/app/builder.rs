@@ -318,6 +318,12 @@ impl App {
         self
     }
 
+    /// 将一组组合插件展开为标准顶层 Plugin 注册到默认 assembly。
+    pub fn bundle<B: crate::plugin::PluginBundle>(mut self, bundle: B) -> Self {
+        self.plugins.register_bundle(bundle);
+        self
+    }
+
     /// 把第三方或业务提供的 Plugin collection 追加到默认 assembly。
     pub fn plugins(mut self, plugins: PluginRegistry) -> Self {
         self.plugins.extend(plugins);

@@ -1,3 +1,4 @@
+mod core_bridge;
 mod error;
 mod options;
 #[cfg(test)]
