@@ -53,7 +53,7 @@ impl IdentityCliOps {
         let rule = self
             .identity
             .policy()
-            .rule_for(&IdentityType::Username)
+            .rule_for_realm(realm_id, &IdentityType::Username)
             .ok_or_else(|| IdentityError::FeatureDisabled("username".to_owned()))?;
         let norm =
             crate::identity::normalize::normalize_identifier(&IdentityType::Username, username)?;
@@ -126,7 +126,7 @@ impl IdentityCliOps {
         let rule = self
             .identity
             .policy()
-            .rule_for(&first_type)
+            .rule_for_realm(&req.realm_id, &first_type)
             .ok_or_else(|| IdentityError::FeatureDisabled(first_type.as_db_str()))?;
         let norm = crate::identity::normalize::normalize_identifier(&first_type, &first_id)?;
         let scope_key = rule.scope.resolve(&req.realm_id, None);

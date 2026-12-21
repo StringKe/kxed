@@ -183,6 +183,10 @@ impl AccountService for FlyIdentityService {
         self.adapter.compliance_state(viewer).await
     }
 
+    async fn requires_totp_enrollment(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        self.adapter.requires_totp_enrollment(viewer).await
+    }
+
     async fn update_profile(
         &self,
         viewer: &Viewer,

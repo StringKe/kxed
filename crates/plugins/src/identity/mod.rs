@@ -85,8 +85,8 @@ pub use store::{
 };
 pub use tenancy::{IssuedTenantInvitation, TenancyService};
 pub use types::{
-    BindIdentityRequest, DeleteAccountRequest, ImportUserRequest, IssueApiKeyRequest,
-    IssueSessionOptions, IssuedApiKey, IssuedSession, LoginOutcome, PasswordLoginRequest,
-    RebindIdentityRequest, RegisterRequest, RekeyReport, ReopenAccountRequest,
-    TotpEnrollmentOutput, TxOutput, UserAccountSummary, VerifiedApiKey,
+    AutoPasswordLoginRequest, BindIdentityRequest, DeleteAccountRequest, ImportUserRequest,
+    IssueApiKeyRequest, IssueSessionOptions, IssuedApiKey, IssuedSession, LoginOutcome,
+    PasswordLoginRequest, RebindIdentityRequest, RegisterRequest, RekeyReport,
+    ReopenAccountRequest, TotpEnrollmentOutput, TxOutput, UserAccountSummary, VerifiedApiKey,
 };

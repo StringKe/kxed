@@ -64,6 +64,10 @@ impl SharedAccountService {
         ErasedAccountService::compliance_state(&*self.0, viewer).await
     }
 
+    pub async fn requires_totp_enrollment(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        ErasedAccountService::requires_totp_enrollment(&*self.0, viewer).await
+    }
+
     pub async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {
         ErasedAccountService::update_profile(&*self.0, viewer, name).await
     }

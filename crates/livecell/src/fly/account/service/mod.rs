@@ -63,6 +63,14 @@ pub trait AccountService: Send + Sync + 'static {
         }
     }
 
+    /// 账户服务侧是否要求当前主体强制绑定 TOTP（例如统一身份内核开启 `require_mfa_all` 热覆盖）；缺省 `false`。
+    fn requires_totp_enrollment(
+        &self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send {
+        async { Ok(false) }
+    }
+
     fn update_profile(
         &self,
         viewer: &Viewer,

@@ -26,7 +26,7 @@ curl -i -X POST http://127.0.0.1:8080/mcp \
 
 ### 测试范围
 
-集成测试覆盖员工开户、Passkey 绑定与登录、Fly 登录页、OIDC 发现文档与客户端准入校验（`check_client_access`）、受限 MCP 的 RFC 9728 401 响应头以及员工 PAT 签发、调用与吊销即时失效。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
+集成测试覆盖员工开户、工号绑定与 Fly 表单登录（`SessionPlugin` / `AuthPlugin` 会话直接走通 OIDC 授权码签发）、Passkey 绑定与登录、既有 `kxed_sid_staff` 会话与 OIDC 客户端准入校验（`check_client_access`）、受限 MCP 的 RFC 9728 401 响应头以及员工 PAT 签发、调用与吊销即时失效。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
 
 ```bash
 cargo test --locked -p kxed-example-identity-staff-oidc

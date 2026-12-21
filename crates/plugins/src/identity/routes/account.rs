@@ -94,7 +94,7 @@ pub(super) async fn reset_password(
     let Some(rule) = state
         .handle
         .policy()
-        .rule_for(&req.identity_type)
+        .rule_for_realm(&state.realm_id, &req.identity_type)
         .filter(|r| r.enabled)
     else {
         return identity_error_response(IdentityError::FeatureDisabled(

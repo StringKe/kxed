@@ -40,6 +40,7 @@ mod flows;
 mod frontend_page;
 mod guards;
 mod i18n;
+mod identity_login_gaps;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod identity_unification;
 #[cfg(feature = "livecell-fly-seaorm")]

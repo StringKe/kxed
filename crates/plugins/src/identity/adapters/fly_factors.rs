@@ -6,11 +6,11 @@ use crate::identity::compat::{is_constant_time_str_eq, AuditActorStamp, UtcTimes
 use crate::identity::error::IdentityError;
 use crate::identity::hooks::RiskCtx;
 use crate::identity::model::{
-    CredentialStatus, CredentialType, IdentityStatus, IdentityType, UserKind,
+    CredentialStatus, CredentialType, IdentityStatus, IdentityType, RequiredAction, UserKind,
 };
 use crate::identity::store::is_tenant_active;
 use crate::identity::types::{
-    IssueSessionOptions, LoginOutcome, PasswordLoginRequest, RegisterRequest,
+    AutoPasswordLoginRequest, IssueSessionOptions, LoginOutcome, RegisterRequest,
 };
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::fly::account::{
@@ -53,19 +53,8 @@ impl FlyIdentityAdapter {
         password: &str,
         source: Option<IpAddr>,
     ) -> Result<AccountLogin, AccountError> {
-        let trimmed = identifier.trim();
-        let enabled =
-            |t: &IdentityType| self.handle.policy().rule_for(t).is_some_and(|r| r.enabled);
-        let id_type = if trimmed.contains('@') && enabled(&IdentityType::Email) {
-            IdentityType::Email
-        } else if trimmed.starts_with('+') && enabled(&IdentityType::Phone) {
-            IdentityType::Phone
-        } else {
-            IdentityType::Username
-        };
-        let req = PasswordLoginRequest {
+        let req = AutoPasswordLoginRequest {
             realm_id: self.realm_id.clone(),
-            identity_type: id_type,
             identifier: identifier.to_owned(),
             scope_override: None,
             password: SecretString::from(password.to_owned()),
@@ -78,7 +67,7 @@ impl FlyIdentityAdapter {
         };
         match self
             .handle
-            .login_with_password(req)
+            .login_with_password_auto(req)
             .await
             .map_err(map_identity_to_account_err)?
         {
@@ -88,7 +77,11 @@ impl FlyIdentityAdapter {
                     security_stamp: issued.user.security_stamp,
                 }))
             }
-            LoginOutcome::Challenge { user_id, .. } => {
+            LoginOutcome::Challenge {
+                user_id,
+                required_actions,
+                ..
+            } => {
                 let user = self
                     .handle
                     .store()
@@ -96,10 +89,25 @@ impl FlyIdentityAdapter {
                     .await
                     .map_err(map_identity_to_account_err)?
                     .ok_or(AccountError::InvalidCredentials)?;
-                Ok(AccountLogin::Challenge(AccountPrincipal {
+                let principal = AccountPrincipal {
                     subject: user.id.to_string(),
                     security_stamp: user.security_stamp,
-                }))
+                };
+                if required_actions.contains(&RequiredAction::VerifyTotp) {
+                    return Ok(AccountLogin::Challenge(principal));
+                }
+                let handled_by_fly_compliance = !required_actions.is_empty()
+                    && required_actions.iter().all(|action| {
+                        matches!(
+                            action,
+                            RequiredAction::RotatePassword | RequiredAction::EnrollTotp
+                        )
+                    });
+                if handled_by_fly_compliance {
+                    Ok(AccountLogin::Authenticated(principal))
+                } else {
+                    Err(AccountError::Denied)
+                }
             }
         }
     }

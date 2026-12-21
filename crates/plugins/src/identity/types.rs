@@ -108,6 +108,26 @@ impl fmt::Debug for PasswordLoginRequest {
     }
 }
 
+/// 单输入框自动识别标识类型的密码登录请求（按 Realm 策略已启用标识顺序解析，恒定防枚举）。
+#[derive(Clone)]
+pub struct AutoPasswordLoginRequest {
+    pub realm_id: String,
+    pub identifier: String,
+    pub scope_override: Option<String>,
+    pub password: SecretString,
+    pub session: IssueSessionOptions,
+    pub risk: RiskCtx,
+}
+
+impl fmt::Debug for AutoPasswordLoginRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AutoPasswordLoginRequest")
+            .field("realm_id", &self.realm_id)
+            .field("password", &"[REDACTED]")
+            .finish()
+    }
+}
+
 /// 绑定新身份请求参数。
 #[derive(Clone, Debug)]
 pub struct BindIdentityRequest {

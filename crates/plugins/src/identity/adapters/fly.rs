@@ -160,6 +160,11 @@ impl AccountService for FlyIdentityAdapter {
         })
     }
 
+    async fn requires_totp_enrollment(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        let _ = self.guard.account_id_of(viewer)?;
+        Ok(self.handle.runtime_overrides().require_mfa_all == Some(true))
+    }
+
     async fn update_profile(
         &self,
         viewer: &Viewer,

@@ -169,19 +169,65 @@ impl Default for IdentityPolicy {
 }
 
 impl IdentityPolicy {
-    /// 查找指定 `identity_type` 的规则；未显式配置时按前缀通配或默认关闭。
+    /// 查找指定 `identity_type` 的全局规则；未显式配置时按前缀通配或默认关闭。
     pub fn rule_for(&self, identity_type: &IdentityType) -> Option<&IdentityRule> {
-        let key = identity_type.as_db_str();
-        if let Some(rule) = self.identity_rules.get(&key) {
-            return Some(rule);
+        lookup_identity_rule(&self.identity_rules, identity_type)
+    }
+
+    /// 查找指定 `realm_id` 生效的标识规则（优先读取该 Realm 的 `identity_rules` 覆写，否则回落全局规则）。
+    pub fn rule_for_realm(
+        &self,
+        realm_id: &str,
+        identity_type: &IdentityType,
+    ) -> Option<&IdentityRule> {
+        if let Some(realm) = self.realms.get(realm_id) {
+            if let Some(rule) = lookup_identity_rule(&realm.identity_rules, identity_type) {
+                return Some(rule);
+            }
         }
-        if matches!(identity_type, IdentityType::Oidc(_)) {
-            return self.identity_rules.get("oidc");
+        self.rule_for(identity_type)
+    }
+
+    /// 返回指定 `realm_id` 在单输入框密码登录时按确定顺序尝试解析的已启用标识类型列表。
+    pub fn enabled_login_identifiers(&self, realm_id: &str) -> Vec<IdentityType> {
+        let mut out = Vec::new();
+        if let Some(realm) = self.realms.get(realm_id) {
+            if !realm.login_identifiers.is_empty() {
+                for id_type in &realm.login_identifiers {
+                    if self
+                        .rule_for_realm(realm_id, id_type)
+                        .is_some_and(|rule| rule.enabled)
+                        && !out.contains(id_type)
+                    {
+                        out.push(id_type.clone());
+                    }
+                }
+                return out;
+            }
         }
-        if matches!(identity_type, IdentityType::External { .. }) {
-            return self.identity_rules.get("external");
+        let mut merged = self.identity_rules.clone();
+        if let Some(realm) = self.realms.get(realm_id) {
+            for (k, v) in &realm.identity_rules {
+                merged.insert(k.clone(), v.clone());
+            }
         }
-        None
+        let mut enabled_types: Vec<IdentityType> = merged
+            .iter()
+            .filter(|(_, rule)| rule.enabled)
+            .filter_map(|(key, _)| IdentityType::parse(key))
+            .filter(is_default_password_login_type)
+            .collect();
+        enabled_types.sort_by(|a, b| {
+            default_login_priority(a)
+                .cmp(&default_login_priority(b))
+                .then_with(|| a.as_db_str().cmp(&b.as_db_str()))
+        });
+        for id_type in enabled_types {
+            if !out.contains(&id_type) {
+                out.push(id_type);
+            }
+        }
+        out
     }
 
     /// 计算某个 `identity_type` 最终生效的账号删除再注册策略（标识级覆盖优先于全局默认）。
@@ -214,5 +260,44 @@ impl IdentityPolicy {
             }
         }
         Ok(())
+    }
+}
+
+fn lookup_identity_rule<'a>(
+    rules: &'a BTreeMap<String, IdentityRule>,
+    identity_type: &IdentityType,
+) -> Option<&'a IdentityRule> {
+    let key = identity_type.as_db_str();
+    if let Some(rule) = rules.get(&key) {
+        return Some(rule);
+    }
+    if matches!(identity_type, IdentityType::Oidc(_)) {
+        return rules.get("oidc");
+    }
+    if matches!(identity_type, IdentityType::External { .. }) {
+        return rules.get("external");
+    }
+    None
+}
+
+fn is_default_password_login_type(identity_type: &IdentityType) -> bool {
+    !matches!(
+        identity_type,
+        IdentityType::Google | IdentityType::Apple | IdentityType::Facebook | IdentityType::Oidc(_)
+    )
+}
+
+fn default_login_priority(identity_type: &IdentityType) -> u8 {
+    match identity_type {
+        IdentityType::Email => 0,
+        IdentityType::Phone => 1,
+        IdentityType::Username => 2,
+        IdentityType::EmployeeNo => 3,
+        IdentityType::Telegram => 4,
+        IdentityType::External { .. } => 5,
+        IdentityType::Google
+        | IdentityType::Apple
+        | IdentityType::Facebook
+        | IdentityType::Oidc(_) => 6,
     }
 }

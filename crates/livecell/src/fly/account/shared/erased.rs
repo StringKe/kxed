@@ -33,6 +33,7 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
     ) -> AccountFuture<'a, bool>;
     fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile>;
     fn compliance_state<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountCompliance>;
+    fn requires_totp_enrollment<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, bool>;
     fn update_profile<'a>(&'a self, viewer: &'a Viewer, name: &'a str) -> AccountFuture<'a, ()>;
     fn change_password<'a>(
         &'a self,
@@ -143,6 +144,10 @@ impl<S: AccountService> ErasedAccountService for S {
 
     fn compliance_state<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountCompliance> {
         Box::pin(AccountService::compliance_state(self, viewer))
+    }
+
+    fn requires_totp_enrollment<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, bool> {
+        Box::pin(AccountService::requires_totp_enrollment(self, viewer))
     }
 
     fn update_profile<'a>(&'a self, viewer: &'a Viewer, name: &'a str) -> AccountFuture<'a, ()> {

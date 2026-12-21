@@ -24,6 +24,11 @@
 
 ### 新增
 
+- **Identity 与 Fly 后台登录协同补齐（2026-12-22，`kxed-livecell`、`kxed-plugins`、`kxed`：`identity`、`livecell-fly`、`auth-oauth-provider`）**：
+  - **OIDC 识别框架已认证会话**：`IdentityOidcSubjects::resolve_session` 在保留既有 `CurrentIdentity` 与 `kxed_sid` Cookie 路径的同时，回落从框架 `RequestContext` / `AuthGuards` / `AuthSessions` 解析 `SessionPlugin` + `AuthPlugin` 浏览器会话（新增 `with_auth_guard` 与 `with_tenancy`），实时核验 Realm、用户可用状态、`security_stamp`、撤销水位 `revoked_before_at`、模拟操作人及租户成员资格，填充 `auth_time`、`sid`、`amr`、`tid` 与 `prompt=login` 一次性重认证标记；存储不可用时严格返回 `StorageUnavailable`（HTTP 503）。`end_local_session` 同步退出框架会话。
+  - **区分两步验证与强制改密**：`FlyIdentityAdapter::login` 按 `required_actions` 区分「需要 TOTP（含与改密叠加）」与「仅需强制改密 / 强制绑定 TOTP」，仅需改密时不再误送 `/account/challenge`，直接经 Fly 合规门禁进入 `/account/password/setup` 并在改密前拦截所有后台与 OIDC 授权访问；「先过 TOTP 再改密」原地重签会话时保留 `amr` 中的已认证第二因子。`AccountService` 新增带默认实现的 `requires_totp_enrollment`。
+  - **按 Realm 策略多标识解析登录框**：`RealmConfig` 新增 `identity_rules`（Realm 级规则覆写）与 `login_identifiers`（显式解析顺序），`IdentityRule` 新增 `employee_no_default()`，`IdentityPolicy` 新增 `rule_for_realm` 与 `enabled_login_identifiers`，`IdentityService` 新增 `login_with_password_auto` 与 `AutoPasswordLoginRequest`。`FlyIdentityAdapter::login` 改为按本 Realm 策略已启用标识的确定顺序解析（不再硬编码邮箱/手机/用户名），失败统一走单次 `DUMMY_HASH` 校验与 `InvalidCredentials` 错误防枚举。示例 [`identity-staff-oidc`](examples/identity-staff-oidc/README.md) 同步补齐工号登录与 Fly 会话直通 OIDC 回归验证。
+
 - **SDUI 与 Fly 历史版本管理组件族及通用契约（2026-12-21，`kxed-livecell`、`kxed`：`livecell-sdui`、`livecell-fly`）**：
   - **SDUI 通用版本组件（`kxed::plugins::livecell::sdui::versioning`）**：新增 `VersionStatus`、`VersionTimeline` / `VersionItem`、`DiffViewer`（结构化 `FieldDiff` 含 `Redacted` 脱敏保护与 `+N / ~M / -K` 汇总、纯 Rust 有界行级 `LineDiff` 支持 Unified/Split 切换与上下文折叠）、`VersionBanner` 与 `VersionCompareBar`；附亮暗双主题响应式样式与三语词条。
   - **Fly 资源级版本管理契约与面板（`kxed::plugins::livecell::fly::versioning`）**：新增 `VersionHistorySource`、`VersionHistoryPanel`（支持嵌入式 Tab/独立页/抽屉模式、只读预览、A/B 对比、二次确认回滚与 `expected_version` 乐观锁及权限复核），内置 `AuditVersionHistory`（`AuditHistoryVersionSource` 别名，直接映射 `kxed_audit_log` 历史记录）与 `InMemoryVersionHistory`。

@@ -4,7 +4,7 @@ use super::{
 };
 
 impl AuthSessions {
-    pub(super) async fn valid_record(
+    pub(crate) async fn valid_record(
         &self,
         id: &str,
         touch: bool,

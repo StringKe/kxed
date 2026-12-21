@@ -85,4 +85,15 @@ impl IdentityRule {
             re_registration: None,
         }
     }
+
+    pub fn employee_no_default() -> Self {
+        Self {
+            enabled: true,
+            scope: ScopeRule::ByRealm,
+            single_active_per_user: true,
+            require_verify_on_signup: false,
+            auto_link_verified_oauth_email: false,
+            re_registration: None,
+        }
+    }
 }

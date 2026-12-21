@@ -42,7 +42,7 @@ impl IdentityService {
         let rule = self
             .config
             .policy
-            .rule_for(identity_type)
+            .rule_for_realm(realm_id, identity_type)
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(identity_type.as_db_str()))?;
         let norm = normalize_identifier(identity_type, identifier)?;
@@ -67,7 +67,7 @@ impl IdentityService {
         let rule = self
             .config
             .policy
-            .rule_for(&identity_type)
+            .rule_for_realm(realm_id, &identity_type)
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(identity_type.as_db_str()))?;
         let norm = normalize_identifier(&identity_type, identifier)?;
@@ -178,7 +178,7 @@ impl IdentityService {
         let rule = self
             .config
             .policy
-            .rule_for(&profile.identity_type)
+            .rule_for_realm(realm_id, &profile.identity_type)
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(profile.identity_type.as_db_str()))?;
         let norm_sub = normalize_identifier(&profile.identity_type, &profile.external_sub)?;
@@ -250,7 +250,7 @@ impl IdentityService {
         let Some(email_rule) = self
             .config
             .policy
-            .rule_for(&IdentityType::Email)
+            .rule_for_realm(realm_id, &IdentityType::Email)
             .filter(|r| r.enabled && r.auto_link_verified_oauth_email)
         else {
             return Ok(None);

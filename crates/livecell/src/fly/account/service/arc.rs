@@ -58,6 +58,13 @@ impl<S: AccountService> AccountService for Arc<S> {
         S::compliance_state(self, viewer)
     }
 
+    fn requires_totp_enrollment(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send {
+        S::requires_totp_enrollment(self, viewer)
+    }
+
     fn update_profile(
         &self,
         viewer: &Viewer,

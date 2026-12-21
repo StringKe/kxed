@@ -11,7 +11,7 @@ use kxed::plugins::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeyS
 use kxed::plugins::auth::{AuthPlugin, CedarAuthorizer, MemoryAuthStore};
 use kxed::plugins::identity::{
     IdentityConfig, IdentityHandle, IdentityMcpAuthenticator, IdentityOidcSubjects, IdentityPlugin,
-    IdentityService, MemoryIdentityStore, PasskeyRealmConfig, RealmConfig, UserKind,
+    IdentityRule, IdentityService, MemoryIdentityStore, PasskeyRealmConfig, RealmConfig, UserKind,
 };
 use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
 use kxed::plugins::rpc::mcp::McpPlugin;
@@ -85,6 +85,10 @@ pub fn staff_identity_config() -> IdentityConfig {
 
     let mut realm = RealmConfig::new(STAFF_REALM);
     realm.default_kind = UserKind::Staff;
+    realm.identity_rules.insert(
+        "employee_no".to_owned(),
+        IdentityRule::employee_no_default(),
+    );
     let mut passkey = PasskeyRealmConfig::new("127.0.0.1", ISSUER);
     passkey.rp_name = Some("KXED Staff Console".to_owned());
     passkey.allowed_origins = vec![ISSUER.to_owned()];

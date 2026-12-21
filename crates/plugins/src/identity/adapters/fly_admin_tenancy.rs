@@ -39,7 +39,7 @@ impl FlyIdentityAdapter {
     pub(super) fn username_scope(&self) -> String {
         self.handle
             .policy()
-            .rule_for(&IdentityType::Username)
+            .rule_for_realm(&self.realm_id, &IdentityType::Username)
             .map(|r| r.scope.resolve(&self.realm_id, None))
             .unwrap_or_else(|| "global".to_owned())
     }

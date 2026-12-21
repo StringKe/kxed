@@ -1,5 +1,7 @@
 //! OAuth 2.1 / OIDC Provider 宿主主体适配器：桥接四表统一身份与 [`OAuthSubjectSource`]。
 
+mod auth_session;
+
 use crate::auth::provider::{
     AuthenticatedSubject, ClientAccessDecision, LogoutOutcome, OAuthProviderError,
     OAuthSubjectSource, SubjectClaims, SubjectFuture, SubjectRevocationStatus,
@@ -10,6 +12,8 @@ use crate::identity::middleware::{
 };
 use crate::identity::model::IdentityType;
 use crate::identity::service::IdentityHandle;
+use crate::identity::tenancy::TenancyService;
+use auth_session::{map_identity_to_oauth_err, user_revocation_extra};
 use axum::http::header::SET_COOKIE;
 use axum::http::{Extensions, HeaderMap, HeaderValue};
 use serde_json::{Map, Value};
@@ -22,9 +26,11 @@ type AppRolesFn = Arc<dyn Fn(i64, &str) -> Option<Vec<String>> + Send + Sync>;
 /// 面向 [`OAuthSubjectSource`] 的统一身份宿主适配器。
 #[derive(Clone)]
 pub struct IdentityOidcSubjects {
-    handle: IdentityHandle,
-    realm_id: String,
+    pub(super) handle: IdentityHandle,
+    pub(super) realm_id: String,
     login_path: String,
+    pub(super) auth_guard: Option<String>,
+    pub(super) tenancy: Option<TenancyService>,
     client_access: Option<ClientAccessFn>,
     app_roles: Option<AppRolesFn>,
 }
@@ -39,6 +45,8 @@ impl IdentityOidcSubjects {
             handle,
             realm_id,
             login_path: login_path.into(),
+            auth_guard: None,
+            tenancy: None,
             client_access: None,
             app_roles: None,
         }
@@ -47,6 +55,20 @@ impl IdentityOidcSubjects {
     #[must_use]
     pub fn with_realm(mut self, realm_id: impl Into<String>) -> Self {
         self.realm_id = realm_id.into();
+        self
+    }
+
+    /// 指定用于解析框架 `SessionPlugin` / `AuthPlugin` 会话的守卫名称；省略时使用当前请求主守卫。
+    #[must_use]
+    pub fn with_auth_guard(mut self, guard: impl Into<String>) -> Self {
+        self.auth_guard = Some(guard.into());
+        self
+    }
+
+    /// 绑定租户服务以实时核验多租户活性与成员资格（启用 `enable_tenancy_tables` 时也会自动核验）。
+    #[must_use]
+    pub fn with_tenancy(mut self, tenancy: TenancyService) -> Self {
+        self.tenancy = Some(tenancy);
         self
     }
 
@@ -113,15 +135,6 @@ impl IdentityOidcSubjects {
     }
 }
 
-fn user_revocation_extra(u: &crate::identity::model::User) -> BTreeMap<String, Value> {
-    BTreeMap::from([
-        ("realm_id".into(), Value::String(u.realm_id.clone())),
-        ("public_id".into(), Value::String(u.public_id.clone())),
-        ("kind".into(), Value::String(u.kind.as_str().into())),
-        ("status".into(), Value::String(u.status.as_str().into())),
-    ])
-}
-
 impl OAuthSubjectSource for IdentityOidcSubjects {
     fn resolve_session<'a>(
         &'a self,
@@ -136,31 +149,31 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
                         Ok(Some((cur, _))) => Some(cur),
                         Ok(None) => None,
                         Err(err) if err.is_unavailable() => {
-                            return Err(map_identity_to_oauth_err(err))
+                            return Err(map_identity_to_oauth_err(err));
                         }
                         Err(_) => None,
                     }
                 }
             };
-            let Some(current) = current else {
-                return Ok(None);
-            };
-            let summary = self
-                .handle
-                .account_summary(current.user.id)
-                .await
-                .map_err(map_identity_to_oauth_err)?;
-            let mut auth_sub = AuthenticatedSubject::new(
-                current.user.id.to_string(),
-                current.session.created_at.as_unix_secs(),
-            )
-            .with_sid(current.session.id.to_string())
-            .with_amr(current.session.amr)
-            .with_requires_reauth(summary.is_must_rotate_password);
-            if let Some(tid) = current.session.tenant_id {
-                auth_sub = auth_sub.with_tenant(tid);
+            if let Some(current) = current {
+                let summary = self
+                    .handle
+                    .account_summary(current.user.id)
+                    .await
+                    .map_err(map_identity_to_oauth_err)?;
+                let mut auth_sub = AuthenticatedSubject::new(
+                    current.user.id.to_string(),
+                    current.session.created_at.as_unix_secs(),
+                )
+                .with_sid(current.session.id.to_string())
+                .with_amr(current.session.amr)
+                .with_requires_reauth(summary.is_must_rotate_password);
+                if let Some(tid) = current.session.tenant_id {
+                    auth_sub = auth_sub.with_tenant(tid);
+                }
+                return Ok(Some(auth_sub));
             }
-            Ok(Some(auth_sub))
+            self.resolve_framework_session(extensions).await
         })
     }
 
@@ -317,6 +330,7 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
                     .logout_session(cur.session.id, cur.user.id, &self.realm_id)
                     .await;
             }
+            self.end_framework_session(extensions, subject, sid).await;
             let cookie_policy = self
                 .handle
                 .session_policy_for_realm(&self.realm_id)
@@ -329,13 +343,5 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
             }
             Ok(outcome)
         })
-    }
-}
-
-fn map_identity_to_oauth_err(err: IdentityError) -> OAuthProviderError {
-    if err.is_unavailable() {
-        OAuthProviderError::storage_unavailable(err.to_string())
-    } else {
-        OAuthProviderError::internal(err.to_string())
     }
 }

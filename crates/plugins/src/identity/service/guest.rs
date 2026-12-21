@@ -102,7 +102,7 @@ impl IdentityService {
         let rule = self
             .config
             .policy
-            .rule_for(&identity_type)
+            .rule_for_realm(&user.realm_id, &identity_type)
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(identity_type.as_db_str()))?;
         let norm = normalize_identifier(&identity_type, identifier)?;

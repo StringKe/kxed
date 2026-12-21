@@ -96,6 +96,17 @@ pub(in crate::livecell::fly::http) async fn submit(
             .await;
         }
     };
+    // 改密前快照原会话的已认证因子（例如先通过 TOTP 再强制改密时保留 "otp"）。
+    let mut refreshed_amr = vec!["pwd".to_owned()];
+    if let (Ok(installed), Some(sid)) = (accounts.installed(), viewer.auth_session()) {
+        if let Ok(Some(meta)) = installed.auth.session(sid).await {
+            for method in meta.amr {
+                if !refreshed_amr.iter().any(|existing| existing == &method) {
+                    refreshed_amr.push(method);
+                }
+            }
+        }
+    }
     if let Err(error) = accounts
         .service()?
         .complete_forced_password_change(&viewer, password)
@@ -124,7 +135,7 @@ pub(in crate::livecell::fly::http) async fn submit(
         &accounts,
         &session,
         &viewer,
-        vec!["pwd".to_owned()],
+        refreshed_amr,
         target.as_deref(),
     )
     .await?

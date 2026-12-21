@@ -2,7 +2,8 @@ use super::{ALLOWED_OIDC_CLIENT, RESTRICTED_OIDC_CLIENT, STAFF_MCP_SCOPE, STAFF_
 use kxed::config::ExposeSecret;
 use kxed::plugins::identity::factors::{PasskeyFinishLoginInput, PasskeyFinishRegisterInput};
 use kxed::plugins::identity::{
-    AuditActorStamp, IdentityHandle, IssueApiKeyRequest, IssueSessionOptions,
+    AuditActorStamp, BindIdentityRequest, IdentityHandle, IdentityType, IssueApiKeyRequest,
+    IssueSessionOptions,
 };
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::FlyAccounts;
@@ -105,7 +106,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         .json();
     assert_eq!(pr["resource"], super::MCP_RESOURCE);
 
-    // 3. OIDC 授权客户端准入校验：未放行客户端被拒，已放行客户端签发授权码。
+    // 3. OIDC 授权客户端准入校验（原有 kxed_sid_staff 会话不变）：未放行客户端被拒，已放行客户端签发授权码。
     let staff_cookie = format!("kxed_sid_staff={}", pk_sess.raw_token.expose_secret());
     let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     let denied = app
@@ -129,6 +130,81 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
     assert_eq!(allowed.status(), 303);
     let allowed_loc = allowed.headers().get("location").unwrap().to_str().unwrap();
     assert!(allowed_loc.contains("code="), "{allowed_loc}");
+
+    // 3b. 员工绑定工号后经 Fly 表单登录拿到 SessionPlugin/AuthPlugin Cookie，再走 OIDC 授权直接签发授权码。
+    handle
+        .bind_identity(BindIdentityRequest {
+            user_id: staff.id,
+            identity_type: IdentityType::EmployeeNo,
+            identifier: "10086".to_owned(),
+            scope_override: None,
+            verified: true,
+            verified_source: Some("hr".to_owned()),
+            set_primary: false,
+            actor: AuditActorStamp::system(),
+        })
+        .await
+        .unwrap();
+    let login_page = app.client().get("/account/login").await;
+    assert_eq!(login_page.status(), 200);
+    let mut jar: Vec<String> = login_page
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|s| s.split(';').next())
+        .map(str::to_owned)
+        .collect();
+    let page_html = login_page.text();
+    let csrf = page_html
+        .split("<input")
+        .filter_map(|p| p.split_once('>'))
+        .map(|(tag, _)| tag)
+        .find(|tag| tag.contains("name=\"csrf\""))
+        .unwrap()
+        .split_once("value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+    let form_resp = app
+        .client()
+        .post("/account/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("cookie", jar.join("; "))
+        .body(format!(
+            "csrf={csrf}&username=10086&password=StaffStrong%232026"
+        ))
+        .await;
+    assert_eq!(form_resp.status(), 303);
+    for val in form_resp.headers().get_all("set-cookie") {
+        if let Some(pair) = val.to_str().ok().and_then(|s| s.split(';').next()) {
+            let name = pair.split('=').next().unwrap_or("");
+            jar.retain(|existing| existing.split('=').next() != Some(name));
+            jar.push(pair.to_owned());
+        }
+    }
+    let fly_oidc = app
+        .client()
+        .get(&format!(
+            "/oauth2/authorize?response_type=code&client_id={ALLOWED_OIDC_CLIENT}&redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fcallback&scope=openid%20profile&state=s3&code_challenge={challenge}&code_challenge_method=S256"
+        ))
+        .header("cookie", jar.join("; "))
+        .await;
+    assert_eq!(fly_oidc.status(), 303);
+    let fly_oidc_loc = fly_oidc
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(
+        fly_oidc_loc.starts_with("http://127.0.0.1:8080/callback?")
+            && fly_oidc_loc.contains("code="),
+        "Fly session cookie should issue OIDC authorization code, got: {fly_oidc_loc}"
+    );
 
     // 4. 受限 MCP：匿名返回 401 + RFC 9728 WWW-Authenticate；员工 PAT 调用成功，吊销后立即 401。
     let list_req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });

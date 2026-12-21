@@ -98,8 +98,15 @@ pub(in crate::livecell::fly::http) async fn refresh_current_session(
         return Ok(None);
     };
     let auth = &accounts.installed()?.auth;
+    // 凭据刚变更已轮换安全戳，用 load_record 读取当前已验会话元数据（保留 remember/ip/ua/amr）。
     let current_meta = match viewer.auth_session() {
-        Some(id) => auth.session(id).await.ok().flatten(),
+        Some(id) => auth
+            .load_record(id)
+            .await
+            .ok()
+            .flatten()
+            .filter(|record| record.principal.subject == subject)
+            .map(|record| record.info),
         None => None,
     };
     let remember = current_meta.as_ref().is_some_and(|info| info.remember);
@@ -107,6 +114,14 @@ pub(in crate::livecell::fly::http) async fn refresh_current_session(
     let user_agent = current_meta
         .as_ref()
         .and_then(|info| info.user_agent.clone());
+    let mut merged_amr = amr;
+    if let Some(meta) = &current_meta {
+        for method in &meta.amr {
+            if !merged_amr.iter().any(|existing| existing == method) {
+                merged_amr.push(method.clone());
+            }
+        }
+    }
     let tenant = viewer.tenant().map(str::to_owned);
     if let Err(error) = auth.revoke(subject, RevokeScope::All).await {
         tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but revoking previous sessions failed");
@@ -118,7 +133,7 @@ pub(in crate::livecell::fly::http) async fn refresh_current_session(
             session,
             principal,
             session::EstablishContext {
-                amr,
+                amr: merged_amr,
                 remember,
                 ip,
                 user_agent,

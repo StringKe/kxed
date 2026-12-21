@@ -31,23 +31,32 @@ impl FlyAccounts {
             return Ok(Some(self.path("password/setup")));
         }
         if !state.totp_enabled
-            && self
+            && (self
                 .totp_required_for(viewer, &installed.config.require_totp)
                 .await?
+                || service.requires_totp_enrollment(viewer).await?)
         {
             return Ok(Some(self.path("totp/setup")));
         }
         Ok(None)
     }
 
-    /// 判断当前已登录账户是否受 `require_totp` 策略约束。
+    /// 判断当前已登录账户是否受 `require_totp` 或账户服务侧强制 MFA 策略约束。
     pub(in crate::livecell::fly) async fn is_totp_required(
         &self,
         viewer: &Viewer,
     ) -> Result<bool, AccountError> {
         let installed = self.installed()?;
-        self.totp_required_for(viewer, &installed.config.require_totp)
-            .await
+        if self
+            .totp_required_for(viewer, &installed.config.require_totp)
+            .await?
+        {
+            return Ok(true);
+        }
+        let Ok(service) = self.service() else {
+            return Ok(false);
+        };
+        service.requires_totp_enrollment(viewer).await
     }
 
     async fn totp_required_for(

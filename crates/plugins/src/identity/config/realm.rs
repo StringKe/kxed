@@ -1,9 +1,9 @@
 //! 多 Realm 独立配置、作用域规则、自助注销策略与 Settings 运行时热策略覆盖结构。
 
-use crate::identity::config::{DeleteMode, ReRegistrationPolicy, SessionPolicy};
-use crate::identity::model::UserKind;
+use crate::identity::config::{DeleteMode, IdentityRule, ReRegistrationPolicy, SessionPolicy};
+use crate::identity::model::{IdentityType, UserKind};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 标识唯一性作用域规则（生成 `<p>_user_identities.scope_key`）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +72,12 @@ pub struct RealmConfig {
     pub default_locale: Option<String>,
     #[serde(default)]
     pub default_timezone: Option<String>,
+    /// Realm 级标识规则覆写（按 `IdentityType::as_db_str()` 或 `"oidc"`/`"external"` 匹配，优先于全局 `identity_rules`）。
+    #[serde(default)]
+    pub identity_rules: BTreeMap<String, IdentityRule>,
+    /// 单输入框密码登录时按顺序解析的标识类型列表；为空时按确定默认顺序从本 Realm 已启用标识派生。
+    #[serde(default)]
+    pub login_identifiers: Vec<IdentityType>,
 }
 
 fn default_user_kind() -> UserKind {
@@ -88,6 +94,8 @@ impl RealmConfig {
             allowed_redirect_origins: Vec::new(),
             default_locale: None,
             default_timezone: None,
+            identity_rules: BTreeMap::new(),
+            login_identifiers: Vec::new(),
         }
     }
 }
