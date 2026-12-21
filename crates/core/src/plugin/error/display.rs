@@ -12,6 +12,14 @@ impl Display for PluginError {
                 None => write!(formatter, "{error}"),
             },
             Self::DuplicatePlugin { plugin } => write!(formatter, "duplicate plugin {plugin}"),
+            Self::EmbeddedPluginConflict {
+                plugin,
+                first,
+                second,
+            } => write!(
+                formatter,
+                "plugin {plugin} is registered twice through {first} and {second}; remove the duplicate registration or use a bundle that does not embed {plugin}"
+            ),
             Self::MissingDependency { plugin, dependency } => {
                 write!(
                     formatter,

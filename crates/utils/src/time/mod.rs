@@ -17,6 +17,25 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// 单个 UTC 自然日的秒数。
 pub const SECONDS_PER_DAY: i64 = 86_400;
 
+/// 校验并规范化 IANA 时区名称（如 `"Asia/Dubai"`、`"UTC"`）；无效或含空白外非法文本返回 [`TimeError::InvalidTimeZone`]。
+pub fn normalize_iana_timezone(iana: &str) -> Result<String, TimeError> {
+    let trimmed = iana.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return Err(TimeError::InvalidTimeZone(iana.to_owned()));
+    }
+    let tz = jiff::tz::TimeZone::get(trimmed)
+        .map_err(|_| TimeError::InvalidTimeZone(trimmed.to_owned()))?;
+    let canonical = tz
+        .iana_name()
+        .ok_or_else(|| TimeError::InvalidTimeZone(trimmed.to_owned()))?;
+    Ok(canonical.to_owned())
+}
+
+/// 判断字符串是否为合法的 IANA 时区名称。
+pub fn is_valid_iana_timezone(iana: &str) -> bool {
+    normalize_iana_timezone(iana).is_ok()
+}
+
 /// 将时长换算为毫秒（`i64`），溢出时饱和到 `i64::MAX`。
 pub fn duration_ms_i64(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
@@ -278,5 +297,24 @@ fn unix_nanos_to_system_time(total_nanos: i128) -> Option<SystemTime> {
         let secs = u64::try_from(abs / 1_000_000_000).ok()?;
         let nanos = u32::try_from(abs % 1_000_000_000).ok()?;
         UNIX_EPOCH.checked_sub(Duration::new(secs, nanos))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iana_timezone_validation_and_normalization_work_for_common_zones() {
+        assert_eq!(normalize_iana_timezone("Asia/Dubai").unwrap(), "Asia/Dubai");
+        assert_eq!(normalize_iana_timezone("  UTC  ").unwrap(), "UTC");
+        assert_eq!(
+            normalize_iana_timezone("America/New_York").unwrap(),
+            "America/New_York"
+        );
+        assert!(is_valid_iana_timezone("Asia/Kolkata"));
+        assert!(!is_valid_iana_timezone(""));
+        assert!(!is_valid_iana_timezone("   "));
+        assert!(!is_valid_iana_timezone("Mars/Phobos"));
     }
 }

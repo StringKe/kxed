@@ -1,11 +1,17 @@
 //! 文本规范化、HTML/XML 转义、文件名清洗、安全截断、公式防注入清洗、敏感字段脱敏以及 URL / Host 规范化。
 
 mod escape;
+mod invisible;
 mod mask;
 
 pub use escape::{
     escape_html, escape_html_attr, escape_html_text, escape_xml, sanitize_filename,
     sanitize_filename_ascii,
+};
+pub use invisible::{
+    contains_invisible_or_control, is_forbidden_identifier_char, is_invisible_or_bidi_char,
+    is_safe_display_text, normalize_display_text, normalize_identifier,
+    strip_invisible_and_control,
 };
 pub use mask::{mask_email, mask_phone, mask_token, mask_url_credentials};
 

@@ -39,6 +39,12 @@ pub enum PluginError {
     DuplicatePlugin {
         plugin: &'static str,
     },
+    /// 某插件既单独注册又被组合插件经 `embedded_plugins()` 内嵌，或被两个组合插件同时内嵌。
+    EmbeddedPluginConflict {
+        plugin: &'static str,
+        first: &'static str,
+        second: &'static str,
+    },
     MissingDependency {
         plugin: &'static str,
         dependency: &'static str,
@@ -181,6 +187,7 @@ impl PluginError {
             Self::Config(_)
             | Self::ConfigRejected(_)
             | Self::DuplicatePlugin { .. }
+            | Self::EmbeddedPluginConflict { .. }
             | Self::MissingDependency { .. }
             | Self::DuplicateCapability { .. }
             | Self::MissingCapability { .. }

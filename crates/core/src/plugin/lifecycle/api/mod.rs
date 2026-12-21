@@ -1,7 +1,7 @@
 use crate::plugin::lifecycle::{ManagerState, PluginManager};
 use crate::plugin::{
-    AppState, CleanupBarrier, Plugin, PluginLifecycle, PluginReadiness, PluginRegistry,
-    PluginResult,
+    AppState, CleanupBarrier, Plugin, PluginBundle, PluginLifecycle, PluginReadiness,
+    PluginRegistry, PluginResult,
 };
 use crate::request::HttpPipelineRegistry;
 use std::sync::Arc;
@@ -34,6 +34,16 @@ impl PluginManager {
             .as_mut()
             .expect("registry exists while registering")
             .try_register(plugin)?;
+        Ok(self)
+    }
+
+    /// 展开注册一个 [`PluginBundle`]，其成员全部作为标准顶层插件进入依赖图与生命周期。
+    pub fn register_bundle<B: PluginBundle>(&mut self, bundle: B) -> PluginResult<&mut Self> {
+        self.ensure(ManagerState::Registering, "register")?;
+        self.registry
+            .as_mut()
+            .expect("registry exists while registering")
+            .try_register_bundle(bundle)?;
         Ok(self)
     }
 

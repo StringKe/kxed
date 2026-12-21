@@ -98,6 +98,7 @@ impl RequestContext {
             principal,
             auth_context,
             authorizer,
+            timezone,
             deferred: _,
             attachments,
         } = self.0.as_ref();
@@ -108,18 +109,25 @@ impl RequestContext {
                 .and_then(IdentitySet::primary)
                 .is_some_and(|parent| same_scoped_identity(parent, target))
         });
-        let (next_identities, next_principal, next_auth_context) = match who {
+        let (next_identities, next_principal, next_auth_context, next_timezone) = match who {
             Some(target) if same_identity => (
                 once_with(IdentitySet::single(target)),
                 clone_once(principal),
                 clone_once(auth_context),
+                clone_once(timezone),
             ),
             Some(target) => (
                 once_with(IdentitySet::single(target)),
                 OnceLock::new(),
                 OnceLock::new(),
+                OnceLock::new(),
             ),
-            None => (OnceLock::new(), OnceLock::new(), OnceLock::new()),
+            None => (
+                OnceLock::new(),
+                OnceLock::new(),
+                OnceLock::new(),
+                OnceLock::new(),
+            ),
         };
 
         Self(Arc::new(RequestContextInner {
@@ -132,6 +140,7 @@ impl RequestContext {
             principal: next_principal,
             auth_context: next_auth_context,
             authorizer: clone_once(authorizer),
+            timezone: next_timezone,
             deferred: Deferred::new(false),
             attachments: clone_attachments(attachments),
         }))
@@ -156,6 +165,7 @@ impl RequestContext {
             principal: _,
             auth_context: _,
             authorizer,
+            timezone: _,
             deferred: _,
             attachments,
         } = self.0.as_ref();
@@ -170,6 +180,7 @@ impl RequestContext {
             principal: once_with(principal),
             auth_context: once_with(auth_context),
             authorizer: clone_once(authorizer),
+            timezone: OnceLock::new(),
             deferred: Deferred::new(false),
             attachments: clone_attachments(attachments),
         }))
@@ -193,6 +204,7 @@ impl RequestContext {
             principal,
             auth_context,
             authorizer,
+            timezone,
             deferred: _,
             attachments,
         } = self.0.as_ref();
@@ -207,6 +219,7 @@ impl RequestContext {
             principal: clone_once(principal),
             auth_context: clone_once(auth_context),
             authorizer: clone_once(authorizer),
+            timezone: clone_once(timezone),
             deferred: Deferred::new(false),
             attachments: clone_attachments(attachments),
         }))

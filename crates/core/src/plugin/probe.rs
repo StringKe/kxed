@@ -1,14 +1,17 @@
-use super::{AppState, Plugin, PluginError, PluginId, PluginResult};
+use super::{
+    AppState, Plugin, PluginCapability, PluginCapabilityId, PluginError, PluginId, PluginResult,
+};
 use crate::{ConfigLoader, ConfigRepository, ConfigSection, HttpBodyLimit, HttpHandlerTimeout};
 use std::any::Any;
 use std::sync::Arc;
 
-/// [`Plugin::process_local_surfaces`] 的输入：配置、本 App 注册了哪些 plugin，以及它们在 `declare` 里 [`publish`](super::PluginDeclaration::publish) 的值。
+/// [`Plugin::process_local_surfaces`] 的输入：配置、本 App 注册了哪些 plugin、已提供的 capability，以及它们在 `declare` 里 [`publish`](super::PluginDeclaration::publish) 的值。
 /// 选 `redis` 或 `database` 后端的配置是否成立取决于 `RedisPlugin`、`SeaOrmPlugin` 是否注册，只看配置判断不了。
 #[derive(Clone)]
 pub struct ProcessLocalProbe {
     config: ConfigRepository,
     plugins: Arc<[PluginId]>,
+    capabilities: Arc<[PluginCapabilityId]>,
     published: Published,
     http_body_limit: Option<HttpBodyLimit>,
     http_handler_timeout: Option<HttpHandlerTimeout>,
@@ -18,18 +21,30 @@ pub struct ProcessLocalProbe {
 #[derive(Clone, Default)]
 pub struct Published(pub(crate) Arc<[Arc<dyn Any + Send + Sync>]>);
 
-/// manager 在 build 前写入的注册清单，start 阶段的 probe 据此与预检看到同一组 plugin 与发布值。
-pub(crate) struct RegisteredPlugins(pub(crate) Arc<[PluginId]>, pub(crate) Published);
+/// manager 在 build 前写入的注册清单，start 阶段的 probe 据此与预检看到同一组 plugin、capability 与发布值。
+pub(crate) struct RegisteredPlugins(
+    pub(crate) Arc<[PluginId]>,
+    pub(crate) Arc<[PluginCapabilityId]>,
+    pub(crate) Published,
+);
 
 impl ProcessLocalProbe {
     pub fn new(config: ConfigRepository, plugins: Vec<PluginId>) -> Self {
         Self {
             config,
             plugins: plugins.into(),
+            capabilities: Arc::from([]),
             published: Published::default(),
             http_body_limit: None,
             http_handler_timeout: None,
         }
+    }
+
+    /// 装入 [`PluginRegistry::provided_capabilities`](super::PluginRegistry::provided_capabilities)，让预检与 start 看到同一组已提供的能力。
+    #[must_use]
+    pub fn with_capabilities(mut self, capabilities: Vec<PluginCapabilityId>) -> Self {
+        self.capabilities = capabilities.into();
+        self
     }
 
     /// host 在预检里按 start 注入的同一个值设置，plugin 才能在预检与 start 里做同一个 body 上限判定。
@@ -64,14 +79,18 @@ impl ProcessLocalProbe {
         let plugins = registered
             .as_ref()
             .map_or_else(|| Arc::from([]), |registered| registered.0.clone());
+        let capabilities = registered
+            .as_ref()
+            .map_or_else(|| Arc::from([]), |registered| registered.1.clone());
         let published = registered
-            .map(|registered| registered.1.clone())
+            .map(|registered| registered.2.clone())
             .unwrap_or_default();
         let http_body_limit = state.get::<HttpBodyLimit>().map(|limit| *limit);
         let http_handler_timeout = state.get::<HttpHandlerTimeout>().map(|timeout| *timeout);
         Ok(Self {
             config,
             plugins,
+            capabilities,
             published,
             http_body_limit,
             http_handler_timeout,
@@ -110,6 +129,16 @@ impl ProcessLocalProbe {
 
     pub fn is_registered<P: Plugin>(&self) -> bool {
         self.plugins.contains(&PluginId::of::<P>())
+    }
+
+    /// 是否有已注册插件通过 `provide_capability::<C>()` 声明了该能力；兼容独立插件与组合入口。
+    pub fn has_capability<C: PluginCapability>(&self) -> bool {
+        self.capabilities.contains(&PluginCapabilityId::of::<C>())
+    }
+
+    /// 按能力标识判断是否已有插件提供该能力。
+    pub fn has_capability_id(&self, id: PluginCapabilityId) -> bool {
+        self.capabilities.contains(&id)
     }
 
     /// 配置来源里显式写了 `path`；section 缺省值不算，plugin 据此区分「没写」与「写了缺省值」。

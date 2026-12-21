@@ -12,9 +12,9 @@ use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
-pub struct RequestContext(Arc<RequestContextInner>);
+pub struct RequestContext(pub(super) Arc<RequestContextInner>);
 
-struct RequestContextInner {
+pub(super) struct RequestContextInner {
     request_id: Arc<str>,
     started_at: Instant,
     deadline: Option<Instant>,
@@ -24,6 +24,7 @@ struct RequestContextInner {
     principal: OnceLock<PrincipalUid>,
     auth_context: OnceLock<AuthContext>,
     authorizer: OnceLock<Arc<dyn Authorizer>>,
+    pub(super) timezone: OnceLock<Arc<str>>,
     deferred: Deferred,
     attachments: OnceLock<RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>>,
 }
@@ -67,6 +68,7 @@ impl RequestContext {
             principal: OnceLock::new(),
             auth_context: OnceLock::new(),
             authorizer: OnceLock::new(),
+            timezone: OnceLock::new(),
             deferred: Deferred::new(after_response),
             attachments: OnceLock::new(),
         }))
@@ -117,6 +119,7 @@ impl RequestContext {
             principal: OnceLock::new(),
             auth_context: OnceLock::new(),
             authorizer: OnceLock::new(),
+            timezone: OnceLock::new(),
             deferred: Deferred::new(false),
             attachments: OnceLock::new(),
         }))

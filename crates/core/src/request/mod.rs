@@ -16,6 +16,7 @@ mod pipeline;
 mod raw_uri;
 mod scheme;
 mod tenant;
+mod timezone;
 
 pub use client_ip::ClientIp;
 pub use context::RequestContext;
@@ -57,6 +58,10 @@ pub use scheme::RequestScheme;
 pub use tenant::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
     TENANT_MISMATCH, TENANT_REQUIRED,
+};
+pub use timezone::{
+    RequestTimezone, TimezoneError, TimezoneOrigin, ALT_TIMEZONE_HEADER, DEFAULT_TIMEZONE,
+    TIMEZONE_HEADER,
 };
 
 #[cfg(test)]

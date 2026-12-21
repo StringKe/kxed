@@ -1,7 +1,9 @@
 //! kernel 自己的扩展 trait：全部上下文共用的 [`AppCtxAccess`] 与取应用密钥句柄的 [`AppCtxCrypto`]。
 
 use crate::auth::AuthHandle;
-use crate::crypto::{AppKey, AppKeyRing, Crypto, Signer, Webhook, WebhookSource};
+use crate::crypto::{
+    AppKey, AppKeyRing, BlindIndexKeyRing, Crypto, Signer, Webhook, WebhookSource,
+};
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
 use std::future::Future;
 use std::sync::Arc;
@@ -100,6 +102,9 @@ pub trait AppCtxCrypto {
     /// 读取应用密钥环（`app.key` 与 `app.previous_keys`）。
     fn app_keyring(&self) -> Result<AppKeyRing, AppErr>;
 
+    /// 从应用密钥环按用途派生可轮换的 HMAC-SHA256 盲索引密钥环。
+    fn blind_index(&self, purpose: &str) -> Result<BlindIndexKeyRing, AppErr>;
+
     fn crypto(&self) -> Result<Crypto, AppErr>;
 
     fn signer(&self) -> Result<Signer, AppErr>;
@@ -132,6 +137,13 @@ where
     #[track_caller]
     fn app_keyring(&self) -> Result<AppKeyRing, AppErr> {
         self.as_ref().app_keyring()
+    }
+
+    #[track_caller]
+    fn blind_index(&self, purpose: &str) -> Result<BlindIndexKeyRing, AppErr> {
+        let keyring = self.app_keyring()?;
+        BlindIndexKeyRing::derive_from_app_keyring(&keyring, purpose)
+            .map_err(|error| AppErr::wiring(error).with_code("app_error"))
     }
 
     #[track_caller]

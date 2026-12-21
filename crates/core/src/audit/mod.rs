@@ -4,6 +4,7 @@ mod actor;
 #[doc(hidden)]
 pub mod actor_wire;
 mod events;
+mod mapper;
 mod scope;
 mod sql;
 
@@ -12,6 +13,7 @@ pub use events::{
     AuthzChangeEvent, AuthzChangeKind, AuthzDecisionEvent, AuthzDecisionOutcome,
     AUDIT_KIND_AUTHZ_CHANGE, AUDIT_KIND_AUTHZ_DECISION,
 };
+pub use mapper::{AuditActorMapper, CanonicalAuditActorKind, MappedAuditActor};
 pub use scope::{
     current_actor, current_request_id, poll_within_request, within_actor, within_current_actor,
     within_request,
@@ -48,6 +50,9 @@ pub enum ActorIdType {
 pub struct AuditConfig {
     pub actor_id_type: ActorIdType,
     pub actor_id_length: u16,
+    /// 可选审计表前缀（未设置时继承 [`crate::database::AppStorageDefaults`] 或默认 `"kxed"`）。
+    #[serde(default)]
+    pub table_prefix: Option<String>,
 }
 
 impl AuditConfig {
@@ -73,14 +78,17 @@ impl ConfigSection for AuditConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        if (1..=255).contains(&self.actor_id_length) {
-            Ok(())
-        } else {
-            Err(ConfigError::section(
+        if !(1..=255).contains(&self.actor_id_length) {
+            return Err(ConfigError::section(
                 Self::NAMESPACE,
                 "actor_id_length must be between 1 and 255",
-            ))
+            ));
         }
+        if let Some(prefix) = self.table_prefix.as_deref() {
+            crate::database::validate_table_prefix(prefix)
+                .map_err(|error| ConfigError::section(Self::NAMESPACE, error.to_string()))?;
+        }
+        Ok(())
     }
 }
 

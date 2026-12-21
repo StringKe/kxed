@@ -16,7 +16,7 @@ mod tasks;
 mod trace;
 
 pub use crate::request::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
-pub use api::{Plugin, PluginDeclaration, PluginId, PluginResult};
+pub use api::{Plugin, PluginBundle, PluginDeclaration, PluginId, PluginResult};
 pub use background_drain::{BackgroundBatchGuard, BackgroundDrain};
 pub use batch_loop::{
     BatchLoop, BatchLoopControl, BatchLoopCtx, BatchLoopOptions, BatchLoopSchedule,

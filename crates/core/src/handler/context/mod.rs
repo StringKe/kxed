@@ -205,6 +205,16 @@ impl AppCtx {
         self.request.as_ref()
     }
 
+    /// 读取当前请求上下文绑定的规范化 IANA 时区名称；非 HTTP 请求或未设置时返回 `None`。
+    pub fn timezone(&self) -> Option<&str> {
+        self.request.as_ref().and_then(RequestContext::timezone)
+    }
+
+    /// 读取装配期注入 `AppState` 的 [`crate::event_bus::PluginEventBus`] 句柄。
+    pub fn event_bus(&self) -> Option<crate::event_bus::PluginEventBus> {
+        crate::event_bus::PluginEventBus::from_state(&self.state)
+    }
+
     /// 统一授权判定与查询过滤入口（`core::auth::AuthHandle`）。
     pub fn auth(&self) -> crate::auth::AuthHandle<'_> {
         crate::auth::AuthHandle::new(self)

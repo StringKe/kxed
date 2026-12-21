@@ -13,6 +13,8 @@ pub enum HttpStage {
     /// 套在 `Security` 外侧，让 Security、认证与授权在外层返回的 4xx 也能被改写成错误页。
     ErrorPages,
     Security,
+    /// 位于 `Security` 内侧、`Session`/`Authentication` 外侧的非单例请求作用域阶段（如写后读主库 sticky、请求级上下文采集）。
+    RequestScope,
     Session,
     Authentication,
     Authorization,
@@ -21,7 +23,7 @@ pub enum HttpStage {
 
 impl HttpStage {
     fn is_singleton(self) -> bool {
-        self != Self::ApplicationHooks
+        !matches!(self, Self::RequestScope | Self::ApplicationHooks)
     }
 }
 

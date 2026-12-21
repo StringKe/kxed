@@ -1,6 +1,8 @@
 use super::context::{PluginBuild, PluginRun, PluginStop};
 use super::error::PluginError;
-use super::{CleanupBarrier, PluginCapability, PluginCapabilityId, ProcessLocalProbe};
+use super::{
+    CleanupBarrier, PluginCapability, PluginCapabilityId, PluginRegistry, ProcessLocalProbe,
+};
 use crate::command::RouteInfo;
 use crate::{ConfigRepository, ProcessLocalUse};
 use std::any::{type_name, Any, TypeId};
@@ -44,6 +46,7 @@ pub struct PluginDeclaration {
     required: Vec<PluginId>,
     ordered_after: Vec<PluginId>,
     required_capabilities: Vec<PluginCapabilityId>,
+    ordered_after_capabilities: Vec<PluginCapabilityId>,
     provided_capabilities: Vec<PluginCapabilityId>,
     cleanup: CleanupBarrier,
     published: Vec<Arc<dyn Any + Send + Sync>>,
@@ -53,6 +56,7 @@ pub(crate) struct DeclarationParts {
     pub(crate) required: Vec<PluginId>,
     pub(crate) ordered_after: Vec<PluginId>,
     pub(crate) required_capabilities: Vec<PluginCapabilityId>,
+    pub(crate) ordered_after_capabilities: Vec<PluginCapabilityId>,
     pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
     pub(crate) cleanup: CleanupBarrier,
     pub(crate) published: Vec<Arc<dyn Any + Send + Sync>>,
@@ -75,6 +79,15 @@ impl PluginDeclaration {
         let capability = PluginCapabilityId::of::<C>();
         if !self.required_capabilities.contains(&capability) {
             self.required_capabilities.push(capability);
+        }
+        self
+    }
+
+    /// 弱序能力依赖：存在提供 `C` 的插件时排在其后启动；没有提供方时不报错。
+    pub fn after_capability<C: PluginCapability>(&mut self) -> &mut Self {
+        let capability = PluginCapabilityId::of::<C>();
+        if !self.ordered_after_capabilities.contains(&capability) {
+            self.ordered_after_capabilities.push(capability);
         }
         self
     }
@@ -113,11 +126,18 @@ impl PluginDeclaration {
             required: self.required,
             ordered_after: self.ordered_after,
             required_capabilities: self.required_capabilities,
+            ordered_after_capabilities: self.ordered_after_capabilities,
             provided_capabilities: self.provided_capabilities,
             cleanup: self.cleanup,
             published: self.published,
         }
     }
+}
+
+/// 一组展开为标准顶层插件注册的插件组合。
+/// 经 [`PluginBundle`] 注册的成员全部进入顶层依赖图、配置预检、生命周期与 [`ProcessLocalProbe`]，替代黑盒 `embedded_plugins()`。
+pub trait PluginBundle {
+    fn register(self, registry: &mut PluginRegistry) -> PluginResult;
 }
 
 /// 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，`begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有三个只读配置的判定方法、离线 `routes` 与类型级 `embedded_plugins` 两个声明。future 必须是 `Send`。

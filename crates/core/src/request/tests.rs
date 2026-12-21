@@ -284,3 +284,76 @@ async fn registration_requires_an_active_lifecycle_context() {
     ));
     manager.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn request_scope_stage_allows_multiple_plugins_between_security_and_session() {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sealed = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    manager.register(Sealer(sealed.clone())).unwrap();
+    manager
+        .register(stage::<0>(HttpStage::Security, "sec.in", "sec.out", &log))
+        .unwrap();
+    manager
+        .register(stage::<1>(
+            HttpStage::RequestScope,
+            "scope1.in",
+            "scope1.out",
+            &log,
+        ))
+        .unwrap();
+    manager
+        .register(stage::<2>(
+            HttpStage::RequestScope,
+            "scope2.in",
+            "scope2.out",
+            &log,
+        ))
+        .unwrap();
+    manager
+        .register(stage::<3>(HttpStage::Session, "sess.in", "sess.out", &log))
+        .unwrap();
+    manager
+        .register(stage::<4>(
+            HttpStage::Authentication,
+            "auth.in",
+            "auth.out",
+            &log,
+        ))
+        .unwrap();
+    manager.boot().await.unwrap();
+
+    let pipeline = sealed.lock().unwrap().take().unwrap();
+    let (router, _) = pipeline
+        .apply(PublicHttpGraphs::new(
+            Router::new().route("/", get(|| async { "ok" })),
+            None,
+        ))
+        .into_parts();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert_eq!(
+        *log.lock().unwrap(),
+        [
+            "sec.in",
+            "scope1.in",
+            "scope2.in",
+            "sess.in",
+            "auth.in",
+            "auth.out",
+            "sess.out",
+            "scope2.out",
+            "scope1.out",
+            "sec.out",
+        ]
+    );
+    manager.shutdown().await.unwrap();
+}

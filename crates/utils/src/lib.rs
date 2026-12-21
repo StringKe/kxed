@@ -24,3 +24,5 @@ pub mod sync;
 pub mod text;
 pub mod time;
 pub mod url;
+
+pub use codec::is_constant_time_eq;

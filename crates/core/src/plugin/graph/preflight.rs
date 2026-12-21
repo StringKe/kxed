@@ -1,8 +1,9 @@
 use super::{resolve_graph, resolve_partial_graph, PluginRegistry, RegisteredPlugin};
 use crate::command::RouteInfo;
 use crate::plugin::probe::Published;
-use crate::plugin::{PluginError, PluginId, PluginResult, ProcessLocalProbe};
+use crate::plugin::{PluginCapabilityId, PluginError, PluginId, PluginResult, ProcessLocalProbe};
 use crate::{ConfigRepository, ProcessLocalUse, ProcessTopology};
+use std::sync::Arc;
 
 impl RegisteredPlugin {
     /// `config check` 对一个条目下的两类结论：[`Plugin::check_config`](crate::plugin::Plugin::check_config) 与进程内实现面在集群下是否被承认。
@@ -28,10 +29,68 @@ pub(crate) fn published_of(entries: &[RegisteredPlugin]) -> Published {
     )
 }
 
+/// 已注册条目声明提供的全部能力标识（去重保序），预检与 start 的 probe 共用这一份。
+pub(crate) fn capabilities_of(entries: &[RegisteredPlugin]) -> Arc<[PluginCapabilityId]> {
+    let mut capabilities = Vec::new();
+    for entry in entries {
+        for capability in &entry.provided_capabilities {
+            if !capabilities.contains(capability) {
+                capabilities.push(*capability);
+            }
+        }
+    }
+    capabilities.into()
+}
+
+/// 拦截直接重复注册以及经 `embedded_plugins()` 引入的重复注册冲突。
+pub(super) fn check_entry_conflict(
+    existing: &[&RegisteredPlugin],
+    incoming: &RegisteredPlugin,
+) -> PluginResult {
+    for current in existing {
+        if current.id == incoming.id {
+            return Err(PluginError::DuplicatePlugin {
+                plugin: incoming.id.name(),
+            });
+        }
+        if current.embedded.contains(&incoming.id) {
+            return Err(PluginError::EmbeddedPluginConflict {
+                plugin: incoming.id.name(),
+                first: current.id.name(),
+                second: incoming.id.name(),
+            });
+        }
+        if incoming.embedded.contains(&current.id) {
+            return Err(PluginError::EmbeddedPluginConflict {
+                plugin: current.id.name(),
+                first: current.id.name(),
+                second: incoming.id.name(),
+            });
+        }
+        if let Some(shared) = incoming
+            .embedded
+            .iter()
+            .find(|embedded| current.embedded.contains(embedded))
+        {
+            return Err(PluginError::EmbeddedPluginConflict {
+                plugin: shared.name(),
+                first: current.id.name(),
+                second: incoming.id.name(),
+            });
+        }
+    }
+    Ok(())
+}
+
 impl PluginRegistry {
     /// 已注册条目在 `declare` 里发布的值，预检的 probe 经 [`ProcessLocalProbe::with_published`] 装入它。
     pub fn published(&self) -> Published {
         published_of(&self.entries)
+    }
+
+    /// 已注册条目声明提供的能力集合，预检的 probe 经 [`ProcessLocalProbe::with_capabilities`] 装入它。
+    pub fn provided_capabilities(&self) -> Vec<PluginCapabilityId> {
+        capabilities_of(&self.entries).to_vec()
     }
 
     /// 已注册的 plugin 加上它们的 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)，用于判定配置 section 有没有读者。
@@ -87,11 +146,8 @@ impl PluginRegistry {
             .collect();
         let mut entries: Vec<&RegisteredPlugin> = framework.entries.iter().collect();
         for entry in &self.entries {
-            if entries.iter().any(|current| current.id == entry.id) {
-                let duplicate = PluginError::DuplicatePlugin {
-                    plugin: entry.id.name(),
-                };
-                errors.push(duplicate.to_string());
+            if let Err(conflict) = check_entry_conflict(&entries, entry) {
+                errors.push(conflict.to_string());
             } else {
                 entries.push(entry);
             }

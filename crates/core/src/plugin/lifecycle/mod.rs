@@ -3,7 +3,9 @@ mod cleanup;
 mod drop_guard;
 
 use super::context::RunParts;
-use super::graph::{published_of, resolve_graph, PluginRegistry, RegisteredPlugin};
+use super::graph::{
+    capabilities_of, published_of, resolve_graph, PluginRegistry, RegisteredPlugin,
+};
 use super::health::{PluginHealth, PluginReadiness};
 use super::task_group::TaskGroup;
 use super::trace::{catch_sync, hook_finished, hook_started, run_hook};
@@ -129,7 +131,11 @@ impl PluginManager {
         let registered: std::sync::Arc<[_]> = registrations.iter().map(|entry| entry.id).collect();
         if let Err(error) = self.app_state.insert(
             "kxed",
-            super::RegisteredPlugins(registered, published_of(&registrations)),
+            super::RegisteredPlugins(
+                registered,
+                capabilities_of(&registrations),
+                published_of(&registrations),
+            ),
         ) {
             self.app_state.clear();
             self.state = ManagerState::Stopped;

@@ -1,6 +1,7 @@
 //! 应用级加解密、签名 URL、签名 token、签名或加密的 cookie 与 webhook 验签，共用配置 `app.key` 与 `app.previous_keys`。
 //! 格式、密钥派生与轮换见同目录 `README.md`。
 
+mod blind_index;
 mod cipher;
 mod config;
 mod cookies;
@@ -16,6 +17,8 @@ mod slug;
 mod url;
 mod webhook;
 
+#[cfg(test)]
+mod blind_index_tests;
 #[cfg(test)]
 mod cipher_tests;
 #[cfg(test)]
@@ -33,6 +36,10 @@ mod slug_tests;
 #[cfg(test)]
 mod tests;
 
+pub use blind_index::{
+    BlindIndexKeyError, BlindIndexKeyRing, BLIND_INDEX_HEX_LEN, BLIND_INDEX_KEY_BYTES,
+    MIN_BLIND_INDEX_KEY_BYTES,
+};
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;
 pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};

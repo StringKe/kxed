@@ -227,3 +227,141 @@ fn build_reports_every_deferred_registration_error() {
         "{message}"
     );
 }
+
+struct WeakConsumer;
+
+impl Plugin for WeakConsumer {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.after_capability::<Database>();
+    }
+}
+
+#[test]
+fn after_capability_orders_after_provider_when_present_and_ignores_absence() {
+    // 没有提供方时不报错。
+    let alone = vec![RegisteredPlugin::new(WeakConsumer, None).unwrap()];
+    assert_eq!(resolve_graph(&alone).unwrap(), vec![0]);
+
+    // 存在提供方时必须排在提供方之后，不受注册顺序影响。
+    let with_provider = vec![
+        RegisteredPlugin::new(WeakConsumer, None).unwrap(),
+        RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
+    ];
+    assert_eq!(resolve_graph(&with_provider).unwrap(), vec![1, 0]);
+}
+
+struct SecondaryBundlePlugin;
+
+impl Plugin for SecondaryBundlePlugin {
+    fn embedded_plugins() -> Vec<PluginId> {
+        vec![PluginId::of::<DatabasePlugin>()]
+    }
+}
+
+#[test]
+fn registry_rejects_embedded_plugin_duplicates_across_all_registration_orders() {
+    let mut single_then_bundle = PluginRegistry::new();
+    single_then_bundle.try_register(DatabasePlugin).unwrap();
+    let error = single_then_bundle
+        .try_register(BundlePlugin)
+        .err()
+        .expect("expected conflict");
+    assert!(
+        matches!(error, PluginError::EmbeddedPluginConflict { .. }),
+        "{error}"
+    );
+    assert!(error.is_configuration());
+
+    let mut bundle_then_single = PluginRegistry::new();
+    bundle_then_single.try_register(BundlePlugin).unwrap();
+    let error = bundle_then_single
+        .try_register(DatabasePlugin)
+        .err()
+        .expect("expected conflict");
+    assert!(
+        matches!(error, PluginError::EmbeddedPluginConflict { .. }),
+        "{error}"
+    );
+
+    let mut bundle_then_bundle = PluginRegistry::new();
+    bundle_then_bundle.try_register(BundlePlugin).unwrap();
+    let error = bundle_then_bundle
+        .try_register(SecondaryBundlePlugin)
+        .err()
+        .expect("expected conflict");
+    assert!(
+        matches!(error, PluginError::EmbeddedPluginConflict { .. }),
+        "{error}"
+    );
+
+    // 跨 framework 与 custom 预检同样拦截 embedded_plugins 冲突。
+    let mut framework = PluginRegistry::new();
+    framework.register(DatabasePlugin);
+    let mut custom = PluginRegistry::new();
+    custom.register(BundlePlugin);
+    let errors = custom.graph_errors(&framework, false);
+    assert!(
+        errors.iter().any(|item| item.contains("registered twice")),
+        "{errors:?}"
+    );
+}
+
+struct SampleBundle;
+
+impl PluginBundle for SampleBundle {
+    fn register(self, registry: &mut PluginRegistry) -> PluginResult {
+        registry.try_register(DatabasePlugin)?;
+        registry.try_register(RepositoryPlugin)?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn plugin_bundle_expands_top_level_plugins_and_exposes_capabilities_on_probe() {
+    use crate::plugin::{PluginManager, PluginRun, ProcessLocalProbe};
+    use crate::ConfigLoader;
+    use std::sync::Mutex;
+
+    struct CapabilityProbeReader(Arc<Mutex<(bool, bool, bool)>>);
+
+    impl Plugin for CapabilityProbeReader {
+        async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+            let probe = ctx.process_local_probe()?;
+            *self.0.lock().unwrap() = (
+                probe.is_registered::<DatabasePlugin>(),
+                probe.has_capability::<Database>(),
+                probe.has_capability::<HintedCapability>(),
+            );
+            Ok(())
+        }
+    }
+
+    let mut registry = PluginRegistry::new();
+    registry.try_register_bundle(SampleBundle).unwrap();
+    let preflight_probe =
+        ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), registry.ids())
+            .with_capabilities(registry.provided_capabilities());
+    assert!(preflight_probe.is_registered::<DatabasePlugin>());
+    assert!(preflight_probe.is_registered::<RepositoryPlugin>());
+    assert!(preflight_probe.has_capability::<Database>());
+    assert!(!preflight_probe.has_capability::<HintedCapability>());
+
+    // 重复注册 bundle 成员应立即被拒绝且不污染原 registry。
+    assert!(matches!(
+        registry.try_register_bundle(SampleBundle),
+        Err(PluginError::DuplicatePlugin { .. })
+    ));
+
+    let seen = Arc::new(Mutex::new((false, false, false)));
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager.register_bundle(SampleBundle).unwrap();
+    manager
+        .register(CapabilityProbeReader(seen.clone()))
+        .unwrap();
+    manager.boot().await.unwrap();
+    manager.shutdown().await.unwrap();
+    assert_eq!(*seen.lock().unwrap(), (true, true, false));
+}
