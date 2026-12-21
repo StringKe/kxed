@@ -1,16 +1,20 @@
 //! 通用安全豁免注册表、组合插件 Session CSRF 检测、结构化 `AppErr` 拒绝与 `SecurityTraceContributor` 回归测试。
 
 use super::support::{body_text, repository, secured};
+#[cfg(feature = "session")]
+use crate::security::SecurityRejectReason;
 use crate::security::{
     CorsExemptPaths, CsrfExemptPaths, SecurityCapability, SecurityMetrics, SecurityPlugin,
-    SecurityRejectReason, WsOriginExemptPaths,
+    WsOriginExemptPaths,
 };
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, CONNECTION, COOKIE, HOST, ORIGIN, RETRY_AFTER, UPGRADE, VARY,
 };
-use axum::http::{Method, Request, StatusCode};
+#[cfg(feature = "session")]
+use axum::http::Method;
+use axum::http::{Request, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
 use kxed_core::debug_trace::{

@@ -23,3 +23,13 @@ pub use kxed_plugins::session::{
     lease, AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError,
     DeviceLeasePlugin, Lease,
 };
+#[cfg(all(
+    any(
+        feature = "session-sql",
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    ),
+    feature = "seaorm-migration"
+))]
+pub use kxed_plugins::session::{session_migrations, session_migrations_with_tables};

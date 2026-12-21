@@ -4,7 +4,9 @@
 pub mod grpc {
     //! `kxed-plugins::rpc::grpc` 的 facade 再导出。
 
-    pub use kxed_plugins::rpc::grpc::GrpcProceduresPlugin;
+    pub use kxed_plugins::rpc::grpc::{
+        GrpcEvent, GrpcEventHook, GrpcEventOutcome, GrpcProceduresPlugin,
+    };
 }
 
 #[cfg(feature = "rpc-jsonrpc")]
@@ -13,12 +15,13 @@ pub mod jsonrpc {
 
     pub use kxed_plugins::rpc::jsonrpc::{
         JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
-        JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcId,
-        JsonRpcPlugin, JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorFormatter,
-        JsonRpcProtocolErrorKind, JsonRpcRequest, JsonRpcResponse, JsonRpcRouter,
-        JsonRpcStrictSingleOptions, APP_ERROR_MAX, APP_ERROR_MIN, DEFAULT_MAX_BATCH_SIZE,
-        DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, DEFAULT_STRICT_MAX_ID_BYTES, INTERNAL_ERROR,
-        INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
+        JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcEvent, JsonRpcEventHook,
+        JsonRpcEventOutcome, JsonRpcFuture, JsonRpcId, JsonRpcPlugin, JsonRpcProtocolErrorCtx,
+        JsonRpcProtocolErrorFormatter, JsonRpcProtocolErrorKind, JsonRpcRequest, JsonRpcResponse,
+        JsonRpcRouter, JsonRpcStrictSingleOptions, APP_ERROR_MAX, APP_ERROR_MIN,
+        DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, DEFAULT_STRICT_MAX_ID_BYTES,
+        INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND,
+        PARSE_ERROR,
     };
     #[cfg(feature = "http-client")]
     pub use kxed_plugins::rpc::jsonrpc::{
@@ -32,11 +35,11 @@ pub mod mcp {
     //! `kxed-plugins::rpc::mcp` 的 facade 再导出。
 
     pub use kxed_plugins::rpc::mcp::{
-        McpGovernanceConfig, McpPlugin, ProcedureGovernance, ProcedureRisk, RestrictedMcpAuthError,
-        RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity,
-        RestrictedMcpRequest, DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT,
-        DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES, DEFAULT_RESTRICTED_TIMEOUT, DEFAULT_SEARCH_LIMIT,
-        EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+        McpAuditOutcome, McpEvent, McpEventHook, McpGovernanceConfig, McpPlugin,
+        ProcedureGovernance, ProcedureRisk, RestrictedMcpAuthError, RestrictedMcpAuthenticator,
+        RestrictedMcpConfig, RestrictedMcpIdentity, RestrictedMcpRequest,
+        DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES,
+        DEFAULT_RESTRICTED_TIMEOUT, DEFAULT_SEARCH_LIMIT, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
     };
 }
 

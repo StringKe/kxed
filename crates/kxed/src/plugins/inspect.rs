@@ -1,4 +1,4 @@
 pub use kxed_plugins::inspect::{
-    layer, InspectConfig, InspectPlugin, InspectedLog, InspectedRequest, InspectedRequests,
-    InspectedStatement, MAX_ENTRIES,
+    layer, InspectConfig, InspectPlugin, InspectedLog, InspectedPanelPayload, InspectedPanelTrace,
+    InspectedPanels, InspectedRequest, InspectedRequests, InspectedStatement, MAX_ENTRIES,
 };
