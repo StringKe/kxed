@@ -49,7 +49,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
     let mut stmts = vec![
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
-                {id_col}, \
+                {id_col}{}, \
                 app_id VARCHAR(128) NOT NULL{}, \
                 channel VARCHAR(64) NOT NULL{}, \
                 bundle_format VARCHAR(32) NOT NULL DEFAULT 'web_bundle'{}, \
@@ -66,6 +66,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
                 {bundle_inline}\
             ){options}{}",
             tables.bundles,
+            c("发布记录 ID（雪花编号）"),
             c("应用标识"),
             c("发布通道（如 stable）"),
             c("包格式（web_bundle/nsh_package 等）"),
@@ -83,7 +84,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
-                {id_col}, \
+                {id_col}{}, \
                 app_id VARCHAR(128) NOT NULL{}, \
                 channel VARCHAR(64) NOT NULL{}, \
                 version VARCHAR(64) NOT NULL{}, \
@@ -95,6 +96,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
                 {runtime_inline}\
             ){options}{}",
             tables.runtimes,
+            c("发布记录 ID（雪花编号）"),
             c("应用标识"),
             c("发布通道（如 stable）"),
             c("底座版本号"),
@@ -107,7 +109,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {} (\
-                {id_col}, \
+                {id_col}{}, \
                 app_id VARCHAR(128) NOT NULL{}, \
                 channel VARCHAR(64) NOT NULL{}, \
                 pack_id VARCHAR(128) NOT NULL{}, \
@@ -125,6 +127,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
                 {pack_inline}\
             ){options}{}",
             tables.packs,
+            c("发布记录 ID（雪花编号）"),
             c("应用标识"),
             c("发布通道（如 stable）"),
             c("分包标识"),
@@ -275,4 +278,35 @@ async fn ensure_column_exists<C: ConnectionTrait>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::create_statements;
+    use crate::delivery::DeliveryTables;
+    use crate::seaorm::SqlDialect;
+
+    #[test]
+    fn snowflake_primary_keys_carry_inline_comments_on_mysql_and_tidb() {
+        let tables = DeliveryTables::default();
+        for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
+            let stmts = create_statements(dialect, &tables);
+            for index in 0..3 {
+                assert!(
+                    stmts[index].contains(
+                        "id BIGINT NOT NULL PRIMARY KEY COMMENT '发布记录 ID（雪花编号）'"
+                    ),
+                    "{dialect:?} stmt[{index}]: {}",
+                    stmts[index]
+                );
+            }
+        }
+        for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
+            let stmts = create_statements(dialect, &tables);
+            for index in 0..3 {
+                assert!(stmts[index].contains("id BIGINT NOT NULL PRIMARY KEY,"));
+                assert!(!stmts[index].contains("COMMENT '"));
+            }
+        }
+    }
 }

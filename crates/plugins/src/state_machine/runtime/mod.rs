@@ -1,5 +1,6 @@
 //! 状态机运行期句柄与强类型执行器。
 
+mod commit;
 mod execute;
 #[cfg(any(
     feature = "state-machine-sql",
@@ -14,6 +15,9 @@ mod tx;
 pub use tx::PendingTxTransition;
 
 use crate::state_machine::core::{EventKey, MachineDefinition, StateKey};
+use crate::state_machine::events::{
+    StateMachineEventEmitter, StateMachineEventListener, StateMachineTransitionEvent,
+};
 #[cfg(any(
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")
@@ -52,6 +56,7 @@ pub struct StateMachineHandle {
     ))]
     sql_store: Option<SqlStateMachineStore>,
     backend_timeout: Duration,
+    events: StateMachineEventEmitter,
 }
 
 impl std::fmt::Debug for StateMachineHandle {
@@ -74,6 +79,7 @@ impl StateMachineHandle {
             ))]
             sql_store: None,
             backend_timeout,
+            events: StateMachineEventEmitter::new(),
         }
     }
 
@@ -95,7 +101,27 @@ impl StateMachineHandle {
             store: dyn_store,
             sql_store: Some(store),
             backend_timeout,
+            events: StateMachineEventEmitter::new(),
         }
+    }
+
+    /// 绑定自定义脱敏事件发射器。
+    #[must_use]
+    pub fn with_event_emitter(mut self, emitter: StateMachineEventEmitter) -> Self {
+        self.events = emitter;
+        self
+    }
+
+    /// 登记脱敏事件同步回调。
+    pub fn on_event(&self, listener: StateMachineEventListener) {
+        self.events.add_listener(listener);
+    }
+
+    /// 订阅脱敏事件广播流。
+    pub fn subscribe_events(
+        &self,
+    ) -> tokio::sync::broadcast::Receiver<StateMachineTransitionEvent> {
+        self.events.subscribe()
     }
 
     /// 返回底层存储适配器引用。
@@ -144,6 +170,7 @@ impl StateMachineHandle {
                 .map(|store| store.tables().clone())
                 .unwrap_or_default(),
             backend_timeout: self.backend_timeout,
+            events: self.events.clone(),
         }
     }
 }
@@ -158,6 +185,7 @@ pub struct BoundMachine<S, E, C = serde_json::Value> {
     ))]
     pub(crate) sql_tables: StateMachineTables,
     pub(crate) backend_timeout: Duration,
+    pub(crate) events: StateMachineEventEmitter,
 }
 
 impl<S: Clone, E, C> Clone for BoundMachine<S, E, C> {
@@ -171,6 +199,7 @@ impl<S: Clone, E, C> Clone for BoundMachine<S, E, C> {
             ))]
             sql_tables: self.sql_tables.clone(),
             backend_timeout: self.backend_timeout,
+            events: self.events.clone(),
         }
     }
 }
@@ -183,6 +212,66 @@ where
     /// 返回绑定的状态机拓扑定义。
     pub fn definition(&self) -> &MachineDefinition<S, E, C> {
         &self.definition
+    }
+
+    pub(super) fn observe_created(&self, record: &TypedRecord<S, C>, started: std::time::Instant) {
+        crate::state_machine::trace::record_op(
+            "create",
+            &record.machine,
+            record.state.as_str(),
+            started,
+            false,
+        );
+        self.events.emit(StateMachineTransitionEvent::created(
+            record.machine.clone(),
+            &record.entity_id,
+            record.state.as_str(),
+            record.version,
+            record.created_at_unix_ms,
+        ));
+    }
+
+    pub(super) fn observe_transition(
+        &self,
+        outcome: &crate::state_machine::core::TransitionOutcome<S, E, C>,
+        actor: Option<&str>,
+        has_idem: bool,
+        started: std::time::Instant,
+    ) {
+        let summary = format!("{}->{}", outcome.from.as_str(), outcome.to.as_str());
+        crate::state_machine::trace::record_op("fire", &outcome.machine, &summary, started, false);
+        self.events.emit(StateMachineTransitionEvent::transitioned(
+            outcome.machine.clone(),
+            &outcome.entity_id,
+            outcome.from.as_str(),
+            outcome.to.as_str(),
+            outcome.event.as_str(),
+            outcome.version,
+            actor,
+            has_idem,
+            outcome.idempotent_replay,
+            outcome.occurred_at_unix_ms,
+        ));
+    }
+
+    pub(super) fn observe_rejected(
+        &self,
+        entity_id: &str,
+        from: Option<&str>,
+        event: &str,
+        actor: Option<&str>,
+        started: std::time::Instant,
+    ) {
+        let machine = self.definition.name();
+        crate::state_machine::trace::record_op("fire", machine, event, started, true);
+        self.events.emit(StateMachineTransitionEvent::rejected(
+            machine,
+            entity_id,
+            from,
+            event,
+            actor,
+            crate::state_machine::store::now_unix_ms(),
+        ));
     }
 }
 

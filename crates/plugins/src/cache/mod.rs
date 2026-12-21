@@ -16,6 +16,7 @@ mod lock;
 mod plugin;
 #[cfg(feature = "cache-redis")]
 mod redis;
+mod select;
 mod sorted;
 #[cfg(feature = "cache-sql")]
 mod sql;

@@ -1,8 +1,13 @@
 //! 基于 SeaORM 的状态机存储适配器，支持独立连接与外部数据库事务协同。
 
 mod codec;
+#[cfg(feature = "seaorm-migration")]
+mod migration;
 mod queries;
 mod schema;
+
+#[cfg(feature = "seaorm-migration")]
+pub use migration::{state_machine_migrations, state_machine_migrations_with_tables};
 
 use crate::state_machine::store::sql::codec::{
     decode_instance, serialize_json, to_i64, unavailable,

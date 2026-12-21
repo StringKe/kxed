@@ -9,15 +9,17 @@ use crate::delivery::crypto::{
     validate_entry_path, validate_pack_id, validate_permission, validate_platform_target,
     DeliverySigningKey,
 };
+use crate::delivery::events::{DeliveryEvent, DeliveryEventEmitter, DeliveryEventListener};
 use crate::delivery::{
     BundleRelease, DeliveryError, DeliveryStore, NewBundleRelease, NewPackRelease,
-    NewRuntimeRelease, PackRelease, RevocationList, RuntimeRelease,
+    NewRuntimeRelease, PackRelease, RuntimeRelease,
 };
 use kxed_core::{AppCtx, AppErr};
+use kxed_utils::time::now_unix_ms_i64;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 type ManifestCache = Arc<RwLock<HashMap<(String, String), CachedManifest>>>;
 type PackManifestCache = Arc<RwLock<HashMap<(String, String, String), CachedPackManifest>>>;
@@ -32,6 +34,7 @@ pub struct DeliveryHandle {
     pub(super) public_base_url: Option<String>,
     manifest_cache: ManifestCache,
     pack_cache: PackManifestCache,
+    pub(super) events: DeliveryEventEmitter,
 }
 
 impl DeliveryHandle {
@@ -47,7 +50,25 @@ impl DeliveryHandle {
             public_base_url: None,
             manifest_cache: Arc::new(RwLock::new(HashMap::new())),
             pack_cache: Arc::new(RwLock::new(HashMap::new())),
+            events: DeliveryEventEmitter::new(),
         }
+    }
+
+    /// 绑定自定义脱敏事件发射器。
+    #[must_use]
+    pub fn with_event_emitter(mut self, emitter: DeliveryEventEmitter) -> Self {
+        self.events = emitter;
+        self
+    }
+
+    /// 登记脱敏事件同步回调。
+    pub fn on_event(&self, listener: DeliveryEventListener) {
+        self.events.add_listener(listener);
+    }
+
+    /// 订阅脱敏事件广播流。
+    pub fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<DeliveryEvent> {
+        self.events.subscribe()
     }
 
     /// 配置对外公共基础 URL（用于 Tauri Updater 投影将相对资产路径解析为绝对 URL）。
@@ -91,6 +112,7 @@ impl DeliveryHandle {
         &self,
         input: NewBundleRelease,
     ) -> Result<BundleRelease, DeliveryError> {
+        let started = Instant::now();
         validate_app_id(&input.app_id)?;
         validate_channel(&input.channel)?;
         validate_asset_file_name(&input.file_name)?;
@@ -129,13 +151,29 @@ impl DeliveryHandle {
             release_key_id: input.release_key_id,
             notes: input.notes,
             localized_notes: input.localized_notes,
-            created_at_ms: now_unix_ms(),
+            created_at_ms: now_unix_ms_i64(),
         };
         self.store
             .put_asset_blob(&input.app_id, &input.channel, &input.file_name, input.bytes)
             .await?;
         self.store.put_bundle(record.clone()).await?;
         self.invalidate_channel_cache(&record.app_id, &record.channel);
+        crate::delivery::trace::record_op(
+            "publish_bundle",
+            &record.app_id,
+            &record.channel,
+            started,
+            false,
+        );
+        self.events.emit(DeliveryEvent::bundle_published(
+            record.app_id.clone(),
+            record.channel.clone(),
+            record.version.clone(),
+            record.build,
+            &record.sha256,
+            record.size_bytes,
+            record.created_at_ms,
+        ));
         Ok(record)
     }
 
@@ -144,6 +182,7 @@ impl DeliveryHandle {
         &self,
         input: NewRuntimeRelease,
     ) -> Result<RuntimeRelease, DeliveryError> {
+        let started = Instant::now();
         validate_app_id(&input.app_id)?;
         validate_channel(&input.channel)?;
         for (target, asset) in &input.platforms {
@@ -167,15 +206,30 @@ impl DeliveryHandle {
             notes: input.notes,
             localized_notes: input.localized_notes,
             platforms: input.platforms,
-            created_at_ms: now_unix_ms(),
+            created_at_ms: now_unix_ms_i64(),
         };
         self.store.put_runtime_release(release.clone()).await?;
         self.invalidate_channel_cache(&release.app_id, &release.channel);
+        crate::delivery::trace::record_op(
+            "publish_runtime",
+            &release.app_id,
+            &release.channel,
+            started,
+            false,
+        );
+        self.events.emit(DeliveryEvent::runtime_published(
+            release.app_id.clone(),
+            release.channel.clone(),
+            release.version.clone(),
+            release.build,
+            release.created_at_ms,
+        ));
         Ok(release)
     }
 
     /// 发布新的按需大资源分包或子应用包（`packs/<pack-id>`），含 `min_shell_build`、可选 `entry` 与 `permissions` ACL。
     pub async fn publish_pack(&self, input: NewPackRelease) -> Result<PackRelease, DeliveryError> {
+        let started = Instant::now();
         validate_app_id(&input.app_id)?;
         validate_channel(&input.channel)?;
         validate_pack_id(&input.pack_id)?;
@@ -222,7 +276,7 @@ impl DeliveryHandle {
             entry: input.entry,
             permissions: input.permissions,
             notes: input.notes,
-            created_at_ms: now_unix_ms(),
+            created_at_ms: now_unix_ms_i64(),
         };
         self.store
             .put_pack_blob(
@@ -235,27 +289,24 @@ impl DeliveryHandle {
             .await?;
         self.store.put_pack(record.clone()).await?;
         self.invalidate_pack_cache(&record.app_id, &record.channel, &record.pack_id);
+        crate::delivery::trace::record_op(
+            "publish_pack",
+            &record.app_id,
+            &record.channel,
+            started,
+            false,
+        );
+        self.events.emit(DeliveryEvent::pack_published(
+            record.app_id.clone(),
+            record.channel.clone(),
+            record.pack_id.clone(),
+            record.version.clone(),
+            record.build,
+            &record.sha256,
+            record.size_bytes,
+            record.created_at_ms,
+        ));
         Ok(record)
-    }
-
-    /// 发布或更新吊销列表（`sequence` 严格单调递增，防止旧列表重放恢复已吊销包、分包或密钥）。
-    pub async fn publish_revocation_list(
-        &self,
-        list: RevocationList,
-    ) -> Result<RevocationList, DeliveryError> {
-        validate_app_id(&list.app_id)?;
-        self.store.put_revocation_list(list.clone()).await?;
-        self.invalidate_app_caches(&list.app_id);
-        Ok(list)
-    }
-
-    /// 读取指定应用的最新吊销列表。
-    pub async fn latest_revocation_list(
-        &self,
-        app_id: &str,
-    ) -> Result<Option<RevocationList>, DeliveryError> {
-        validate_app_id(app_id)?;
-        self.store.latest_revocation_list(app_id).await
     }
 }
 
@@ -268,11 +319,4 @@ impl AppCtxDelivery for AppCtx {
     fn delivery(&self) -> Result<Arc<DeliveryHandle>, AppErr> {
         self.require_state::<DeliveryHandle>()
     }
-}
-
-fn now_unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
 }

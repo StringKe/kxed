@@ -1,16 +1,24 @@
 use crate::delivery::{
     DeliveryCapability, DeliveryHandle, DeliverySigningKey, DeliveryStore, MemoryDeliveryStore,
 };
+use crate::nsh::events::{NshEventEmitter, NshEventListener};
+#[cfg(feature = "nsh-sql")]
+use crate::nsh::routes::PROCESS_LOCAL_DATABASE;
+use crate::nsh::routes::{
+    collect_routes, parse_config_signing_key, warn_memory_if_clustered, PROCESS_LOCAL_MEMORY,
+};
 use crate::nsh::store::{NshStore, NshTables, NshToDeliveryStoreAdapter};
 #[cfg(feature = "nsh-sql")]
 use crate::nsh::NshTablesError;
 use crate::nsh::{http, web, NshConfig, NshHandle, NshSigningKey, NshWebConfig};
-use axum::http::Method;
+#[cfg(feature = "nsh-sql")]
+use kxed_core::command::CommandProcess;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    ProcessLocalProbe,
 };
-use kxed_core::{is_path_rule, ConfigRepository, ExposeSecret};
+use kxed_core::{is_path_rule, ConfigRepository, ProcessLocalSurface, ProcessLocalUse};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,6 +38,7 @@ pub struct NshPlugin {
     #[cfg(feature = "nsh-ssr")]
     ssr: Option<super::NshSsr>,
     tables: NshTables,
+    listeners: Vec<NshEventListener>,
     #[cfg(feature = "nsh-sql")]
     use_sql_store: bool,
     shared_delivery: bool,
@@ -72,6 +81,13 @@ impl NshPlugin {
     #[must_use]
     pub fn with_signing_key(mut self, key: NshSigningKey) -> Self {
         self.signing_key = Some(key);
+        self
+    }
+
+    /// 注册标准脱敏事件回调钩子（发布 `.nshpkg`、原生 App、吊销列表、上传资产与构建清单时通知）。
+    #[must_use]
+    pub fn with_event_listener(mut self, listener: NshEventListener) -> Self {
+        self.listeners.push(listener);
         self
     }
 
@@ -147,6 +163,26 @@ impl NshPlugin {
         self.web.clone().or_else(|| config.web_config())
     }
 
+    fn validate_effective(&self, config: &NshConfig) -> PluginResult<Option<DeliverySigningKey>> {
+        let prefix = self.effective_prefix(config);
+        if !is_path_rule(&prefix) {
+            return Err(PluginError::config(format!(
+                "NshPlugin prefix {prefix:?} is not a valid path rule"
+            )));
+        }
+        if let Some(web) = self.effective_web(config) {
+            web.validate().map_err(PluginError::config)?;
+        }
+        self.tables
+            .validate()
+            .map_err(|err| PluginError::config(err.to_string()))?;
+        if self.shared_delivery {
+            Ok(None)
+        } else {
+            self.effective_signing_key(config)
+        }
+    }
+
     fn effective_signing_key(
         &self,
         config: &NshConfig,
@@ -154,12 +190,7 @@ impl NshPlugin {
         if let Some(key) = &self.signing_key {
             return Ok(Some(key.clone()));
         }
-        if let Some(secret) = &config.signing_key_base64 {
-            let key = DeliverySigningKey::from_base64(secret.expose_secret())
-                .map_err(|err| PluginError::config(format!("nsh.signing_key_base64: {err}")))?;
-            return Ok(Some(key));
-        }
-        Ok(None)
+        parse_config_signing_key(config)
     }
 }
 
@@ -184,77 +215,74 @@ impl Plugin for NshPlugin {
         }
     }
 
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::nsh::trace::NshTraceContributor))
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        if self.shared_delivery || self.store.is_some() {
+            return Ok(Vec::new());
+        }
+        #[cfg(feature = "nsh-sql")]
+        if self.use_sql_store {
+            if probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
+                && probe
+                    .config::<crate::seaorm::DatabaseConfig>()?
+                    .is_process_local()
+            {
+                return Ok(vec![ProcessLocalUse::new(
+                    ProcessLocalSurface::ObjectStore,
+                    PROCESS_LOCAL_DATABASE,
+                )]);
+            }
+            return Ok(Vec::new());
+        }
+        let _ = probe;
+        Ok(vec![ProcessLocalUse::new(
+            ProcessLocalSurface::ObjectStore,
+            PROCESS_LOCAL_MEMORY,
+        )])
+    }
+
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        probe.config::<NshConfig>().map(drop)
+        let config = probe.config::<NshConfig>()?;
+        let _ = parse_config_signing_key(&config)?;
+        Ok(())
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<NshConfig>()?;
-        let prefix = self.effective_prefix(&config);
-        if !is_path_rule(&prefix) {
-            return Err(PluginError::config(format!(
-                "NshPlugin prefix {prefix:?} is not a valid path rule"
-            )));
+        let _ = self.validate_effective(&config)?;
+        #[cfg(feature = "nsh-sql")]
+        if !self.shared_delivery
+            && self.use_sql_store
+            && self.store.is_none()
+            && probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
+        {
+            probe.config::<crate::seaorm::DatabaseConfig>()?;
         }
-        if let Some(web) = self.effective_web(&config) {
-            web.validate().map_err(PluginError::config)?;
-        }
-        self.tables
-            .validate()
-            .map_err(|err| PluginError::config(err.to_string()))?;
-        let _ = self.effective_signing_key(&config)?;
         Ok(())
     }
 
     fn routes(&self, config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
         let cfg = config.config::<NshConfig>()?;
-        let base = self.effective_prefix(&cfg);
-        let base = base.trim_end_matches('/');
-        let mut routes = vec![
-            RouteInfo::http(
-                [Method::GET],
-                format!("{base}/updates/{{app_id}}/{{channel}}/{{file}}"),
-            ),
-            RouteInfo::http(
-                [Method::GET],
-                format!("{base}/updates/{{app_id}}/{{channel}}/assets/{{file_name}}"),
-            ),
-            RouteInfo::http(
-                [Method::GET],
-                format!("{base}/updates/{{app_id}}/{{channel}}/packs/{{pack_id}}/{{file}}"),
-            ),
-            RouteInfo::http(
-                [Method::GET],
-                format!(
-                    "{base}/updates/{{app_id}}/{{channel}}/packs/{{pack_id}}/assets/{{file_name}}"
-                ),
-            ),
-            RouteInfo::http(
-                [Method::GET],
-                format!("{base}/revocations/{{app_id}}/{{file}}"),
-            ),
-        ];
-        if let Some(web) = self.effective_web(&cfg) {
-            let mount = web.mount_path.trim_end_matches('/');
-            let root = if mount.is_empty() {
-                "/".to_owned()
-            } else {
-                mount.to_owned()
-            };
-            routes.push(RouteInfo::http([Method::GET], root));
-            routes.push(RouteInfo::http([Method::GET], format!("{mount}/{{*path}}")));
-        }
-        Ok(routes)
+        Ok(collect_routes(
+            &self.effective_prefix(&cfg),
+            self.effective_web(&cfg),
+        ))
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<NshConfig>()?;
+        let signing_key = self.validate_effective(&config)?;
         let prefix = self.effective_prefix(&config);
 
         let delivery_handle: Arc<DeliveryHandle> = if self.shared_delivery {
             ctx.require_state::<DeliveryHandle>()?
         } else {
-            let signing_key = self.effective_signing_key(&config)?;
             let store: Arc<dyn DeliveryStore> = if let Some(custom) = &self.store {
                 Arc::new(NshToDeliveryStoreAdapter(custom.clone()))
             } else {
@@ -265,25 +293,37 @@ impl Plugin for NshPlugin {
                         (*db).clone(),
                         self.tables.to_delivery_tables(),
                     );
-                    sql.ensure_schema()
-                        .await
-                        .map_err(|err| PluginError::message(err.to_string()))?;
+                    if !CommandProcess::is_active(&ctx.app_state()) {
+                        sql.ensure_schema()
+                            .await
+                            .map_err(|err| PluginError::message(err.to_string()))?;
+                    }
                     Arc::new(sql)
                 } else {
+                    warn_memory_if_clustered(&ctx);
                     Arc::new(MemoryDeliveryStore::new())
                 }
                 #[cfg(not(feature = "nsh-sql"))]
                 {
+                    warn_memory_if_clustered(&ctx);
                     Arc::new(MemoryDeliveryStore::new())
                 }
             };
             Arc::new(DeliveryHandle::new(store, signing_key, prefix.clone()))
         };
 
-        let nsh_handle = ctx.provide(NshHandle::from_delivery_with_prefix(
-            delivery_handle.clone(),
-            prefix.clone(),
-        ))?;
+        let emitter = NshEventEmitter::new();
+        for listener in &self.listeners {
+            emitter.add_listener(Arc::clone(listener));
+        }
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        let emitter =
+            emitter.with_event_service(ctx.app_state().get::<kxed_runtime::event::EventService>());
+
+        let nsh_handle = ctx.provide(
+            NshHandle::from_delivery_with_prefix(delivery_handle.clone(), prefix.clone())
+                .with_event_emitter(emitter),
+        )?;
         let mount_api = !self.shared_delivery
             || prefix.trim_end_matches('/') != delivery_handle.prefix().trim_end_matches('/');
         let web_router = self.effective_web(&config).as_ref().map(|web| {

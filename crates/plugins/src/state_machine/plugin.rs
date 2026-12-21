@@ -1,16 +1,31 @@
-use crate::state_machine::config::{StateMachineBackendKind, StateMachineConfig};
+use crate::state_machine::config::StateMachineConfig;
+use crate::state_machine::events::{StateMachineEventEmitter, StateMachineEventListener};
 use crate::state_machine::runtime::StateMachineHandle;
-use crate::state_machine::store::{MemoryStateMachineStore, StateMachineStore};
+use crate::state_machine::select::{choose, install_configured, Choice};
+use crate::state_machine::store::StateMachineStore;
 use crate::state_machine::StateMachineTables;
 use kxed_core::database::TableNameError;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
+#[cfg(all(
+    any(
+        feature = "state-machine-sql",
+        all(feature = "state-machine", feature = "seaorm")
+    ),
+    feature = "seaorm-migration"
+))]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const PROCESS_LOCAL_MEMORY: &str = "state_machine.backend = \"memory\" stores instances in process memory and loses transitions across restarts or peers; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends), or set fabric.allow_process_local = [\"state_machine\"]";
+#[cfg(any(
+    feature = "state-machine-sql",
+    all(feature = "state-machine", feature = "seaorm")
+))]
+const PROCESS_LOCAL_DATABASE: &str = "state_machine.backend = \"database\" points at an in-memory SQLite database, so instances are lost across restarts or peers; use PostgreSQL/MySQL/TiDB, switch to state_machine.backend = \"redis\", or set fabric.allow_process_local = [\"state_machine\"]";
 
 enum StoreSource {
     Configured,
@@ -26,23 +41,49 @@ impl PluginCapability for StateMachineCapability {}
 pub struct StateMachinePlugin {
     source: StoreSource,
     tables: Result<StateMachineTables, TableNameError>,
+    listeners: Vec<StateMachineEventListener>,
+    #[cfg(all(
+        any(
+            feature = "state-machine-sql",
+            all(feature = "state-machine", feature = "seaorm")
+        ),
+        feature = "seaorm-migration"
+    ))]
+    sql_migrations_active: Arc<AtomicBool>,
 }
 
 impl StateMachinePlugin {
+    fn from_source(source: StoreSource) -> Self {
+        Self {
+            source,
+            tables: Ok(StateMachineTables::default()),
+            listeners: Vec::new(),
+            #[cfg(all(
+                any(
+                    feature = "state-machine-sql",
+                    all(feature = "state-machine", feature = "seaorm")
+                ),
+                feature = "seaorm-migration"
+            ))]
+            sql_migrations_active: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
     /// 按 `[state_machine] backend` 配置选择存储适配器：`memory`（默认）、`database` 或 `redis`。
     pub fn new() -> Self {
-        Self {
-            source: StoreSource::Configured,
-            tables: Ok(StateMachineTables::default()),
-        }
+        Self::from_source(StoreSource::Configured)
     }
 
     /// 注入自定义 [`StateMachineStore`] 适配器（此时不得在配置文件中再写 `state_machine.backend`）。
     pub fn adapter(store: impl StateMachineStore) -> Self {
-        Self {
-            source: StoreSource::Adapter(Some(Arc::new(store))),
-            tables: Ok(StateMachineTables::default()),
-        }
+        Self::from_source(StoreSource::Adapter(Some(Arc::new(store))))
+    }
+
+    /// 注册标准脱敏事件回调钩子（创建、状态转移与拒绝时同步通知）。
+    #[must_use]
+    pub fn with_event_listener(mut self, listener: StateMachineEventListener) -> Self {
+        self.listeners.push(listener);
+        self
     }
 
     /// 为 SQL 状态机后端配置统一表名前缀（`<prefix>_sm_instances` 与 `<prefix>_sm_transitions`）；非法前缀将在配置校验与启动阶段被拒绝。
@@ -85,7 +126,45 @@ impl Plugin for StateMachinePlugin {
         ))]
         if matches!(self.source, StoreSource::Configured) {
             declaration.after::<crate::seaorm::SeaOrmPlugin>();
+            #[cfg(feature = "seaorm-migration")]
+            if let Ok(tables) = self.tables.as_ref() {
+                let tables = tables.clone();
+                let active = Arc::clone(&self.sql_migrations_active);
+                declaration.publish(crate::seaorm::PluginMigrations::new(
+                    "state_machine",
+                    crate::seaorm::PRIORITY_PLUGIN,
+                    move || {
+                        if active.load(Ordering::Acquire) {
+                            crate::state_machine::state_machine_migrations_with_tables(
+                                tables.clone(),
+                            )
+                        } else {
+                            Vec::new()
+                        }
+                    },
+                ));
+            }
         }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(
+            crate::state_machine::trace::StateMachineTraceContributor,
+        ))?;
+        #[cfg(all(
+            any(
+                feature = "state-machine-sql",
+                all(feature = "state-machine", feature = "seaorm")
+            ),
+            feature = "seaorm-migration"
+        ))]
+        if matches!(self.source, StoreSource::Configured) {
+            let probe = ctx.process_local_probe()?;
+            let config = ctx.config::<StateMachineConfig>()?;
+            let is_sql = matches!(choose(&probe, config.backend)?, Choice::Database { .. });
+            self.sql_migrations_active.store(is_sql, Ordering::Release);
+        }
+        Ok(())
     }
 
     fn process_local_surfaces(
@@ -96,35 +175,65 @@ impl Plugin for StateMachinePlugin {
             return Ok(Vec::new());
         }
         let config = probe.config::<StateMachineConfig>()?;
-        Ok(match config.backend {
-            StateMachineBackendKind::Memory => vec![ProcessLocalUse::new(
-                ProcessLocalSurface::StateMachine,
-                PROCESS_LOCAL_MEMORY,
-            )],
-            StateMachineBackendKind::Redis | StateMachineBackendKind::Database => Vec::new(),
-        })
+        let detail = match choose(probe, config.backend)? {
+            Choice::Memory => Some(PROCESS_LOCAL_MEMORY),
+            Choice::Redis
+            | Choice::Database {
+                process_local: false,
+            } => None,
+            #[cfg(any(
+                feature = "state-machine-sql",
+                all(feature = "state-machine", feature = "seaorm")
+            ))]
+            Choice::Database {
+                process_local: true,
+            } => Some(PROCESS_LOCAL_DATABASE),
+            #[cfg(not(any(
+                feature = "state-machine-sql",
+                all(feature = "state-machine", feature = "seaorm")
+            )))]
+            Choice::Database {
+                process_local: true,
+            } => unreachable!("checked by choose"),
+        };
+        Ok(detail
+            .into_iter()
+            .map(|reason| ProcessLocalUse::new(ProcessLocalSurface::StateMachine, reason))
+            .collect())
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<StateMachineConfig>()?;
-        validate_backend_requirements(probe, config.backend)
+        choose(probe, config.backend).map(drop)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         self.resolve_tables()?;
-        let config = probe.config::<StateMachineConfig>()?;
         match &self.source {
-            StoreSource::Configured => validate_backend_requirements(probe, config.backend),
-            StoreSource::Adapter(_) if !probe.configured("state_machine.backend")? => Ok(()),
-            StoreSource::Adapter(_) => Err(PluginError::message(
-                "state_machine.backend only applies to StateMachinePlugin::new(); remove state_machine.backend when using StateMachinePlugin::adapter",
-            )),
+            StoreSource::Configured => Self::check_type_config(probe),
+            StoreSource::Adapter(_) => {
+                probe.config::<StateMachineConfig>()?;
+                if !probe.configured("state_machine.backend")? {
+                    Ok(())
+                } else {
+                    Err(PluginError::message(
+                        "state_machine.backend only applies to StateMachinePlugin::new(); remove state_machine.backend when using StateMachinePlugin::adapter",
+                    ))
+                }
+            }
         }
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<StateMachineConfig>()?;
         let tables = self.resolve_tables()?.clone();
+        let emitter = StateMachineEventEmitter::new();
+        for listener in &self.listeners {
+            emitter.add_listener(Arc::clone(listener));
+        }
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        let emitter =
+            emitter.with_event_service(ctx.app_state().get::<kxed_runtime::event::EventService>());
         let handle = match &mut self.source {
             StoreSource::Adapter(slot) => {
                 let store = slot.take().ok_or_else(|| {
@@ -134,138 +243,7 @@ impl Plugin for StateMachinePlugin {
             }
             StoreSource::Configured => install_configured(&ctx, &config, &tables).await?,
         };
-        ctx.provide(handle)?;
+        ctx.provide(handle.with_event_emitter(emitter))?;
         Ok(())
-    }
-}
-
-fn validate_backend_requirements(
-    probe: &ProcessLocalProbe,
-    backend: StateMachineBackendKind,
-) -> PluginResult {
-    match backend {
-        StateMachineBackendKind::Memory => Ok(()),
-        StateMachineBackendKind::Redis => check_redis(probe),
-        StateMachineBackendKind::Database => check_database(probe),
-    }
-}
-
-#[cfg(feature = "state-machine-redis")]
-fn check_redis(probe: &ProcessLocalProbe) -> PluginResult {
-    if crate::redis::RedisPlugin::provides_pool(probe)? {
-        return Ok(());
-    }
-    Err(PluginError::message(
-        "state_machine.backend = \"redis\" requires RedisPlugin and redis.url",
-    ))
-}
-
-#[cfg(not(feature = "state-machine-redis"))]
-fn check_redis(_: &ProcessLocalProbe) -> PluginResult {
-    Err(PluginError::message(
-        "state_machine.backend = \"redis\" requires the kxed feature `state-machine-redis` or `cluster-backends` (kxed-plugins feature `state-machine-redis`)",
-    ))
-}
-
-#[cfg(any(
-    feature = "state-machine-sql",
-    all(feature = "state-machine", feature = "seaorm")
-))]
-fn check_database(probe: &ProcessLocalProbe) -> PluginResult {
-    if probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
-        return Ok(());
-    }
-    Err(PluginError::message(
-        "state_machine.backend = \"database\" requires SeaOrmPlugin and database.url",
-    ))
-}
-
-#[cfg(not(any(
-    feature = "state-machine-sql",
-    all(feature = "state-machine", feature = "seaorm")
-)))]
-fn check_database(_: &ProcessLocalProbe) -> PluginResult {
-    Err(PluginError::message(
-        "state_machine.backend = \"database\" requires any `seaorm-*` feature (or kxed-plugins feature `state-machine-sql`) and SeaOrmPlugin",
-    ))
-}
-
-async fn install_configured(
-    ctx: &PluginRun,
-    config: &StateMachineConfig,
-    #[cfg_attr(
-        not(any(
-            feature = "state-machine-sql",
-            all(feature = "state-machine", feature = "seaorm")
-        )),
-        expect(unused_variables)
-    )]
-    tables: &StateMachineTables,
-) -> PluginResult<StateMachineHandle> {
-    match config.backend {
-        StateMachineBackendKind::Memory => {
-            if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                if !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine) {
-                    topology.when_clustered(|| {
-                        tracing::warn!(
-                            "state_machine: this process is part of a cluster but state_machine.backend = \"memory\" is process-local; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends)"
-                        );
-                    });
-                }
-            }
-            let store = MemoryStateMachineStore::new(config.max_history_per_entity);
-            Ok(StateMachineHandle::new(
-                Arc::new(store),
-                config.backend_timeout,
-            ))
-        }
-        #[cfg(feature = "state-machine-redis")]
-        StateMachineBackendKind::Redis => {
-            let pool = ctx.require_state::<crate::redis::RedisPool>()?;
-            let prefix = if ctx
-                .process_local_probe()?
-                .configured("state_machine.redis_key_prefix")?
-            {
-                config.redis_key_prefix.clone()
-            } else {
-                ctx.config::<kxed_core::crypto::AppConfig>()?
-                    .redis_prefix("sm")
-            };
-            let store = crate::state_machine::store::RedisStateMachineStore::new(
-                pool.as_ref().clone(),
-                prefix,
-                config.max_history_per_entity,
-            );
-            Ok(StateMachineHandle::new(
-                Arc::new(store),
-                config.backend_timeout,
-            ))
-        }
-        #[cfg(not(feature = "state-machine-redis"))]
-        StateMachineBackendKind::Redis => Err(PluginError::config(
-            "state_machine.backend = \"redis\" requires the kxed feature `state-machine-redis` or `cluster-backends` (kxed-plugins feature `state-machine-redis`)",
-        )),
-        #[cfg(any(
-            feature = "state-machine-sql",
-            all(feature = "state-machine", feature = "seaorm")
-        ))]
-        StateMachineBackendKind::Database => {
-            let db = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-            crate::state_machine::store::SqlStateMachineStore::migrate_with_tables(&db, tables)
-                .await
-                .map_err(|error| PluginError::context("state machine migration", error))?;
-            let store = crate::state_machine::store::SqlStateMachineStore::new((*db).clone())
-                .map_err(|error| PluginError::context("state machine sql store", error))?
-                .with_tables(tables.clone())
-                .map_err(|error| PluginError::config(error.to_string()))?;
-            Ok(StateMachineHandle::with_sql(store, config.backend_timeout))
-        }
-        #[cfg(not(any(
-            feature = "state-machine-sql",
-            all(feature = "state-machine", feature = "seaorm")
-        )))]
-        StateMachineBackendKind::Database => Err(PluginError::config(
-            "state_machine.backend = \"database\" requires any `seaorm-*` feature (or kxed-plugins feature `state-machine-sql`) and SeaOrmPlugin",
-        )),
     }
 }

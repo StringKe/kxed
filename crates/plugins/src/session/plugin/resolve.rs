@@ -49,8 +49,69 @@ pub(super) fn resolve_cookie_backend(
     Ok((max_bytes, keys))
 }
 
+pub(super) fn check_provided_config(probe: &ProcessLocalProbe) -> PluginResult {
+    let session = probe.config::<SessionConfig>()?;
+    let app = probe.config::<AppConfig>()?;
+    let overrides = crate::session::overrides::resolve_overrides(probe, None)?;
+    resolve_effective_cookie(probe, &session, &app, &overrides)?;
+    resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
+    if !probe.configured("session.backend")? {
+        Ok(())
+    } else {
+        Err(PluginError::message(
+            "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
+        ))
+    }
+}
+
+#[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
+pub(super) fn check_embedded_db_config(probe: &ProcessLocalProbe) -> PluginResult {
+    let session = probe.config::<SessionConfig>()?;
+    let app = probe.config::<AppConfig>()?;
+    let overrides = crate::session::overrides::resolve_overrides(probe, None)?;
+    resolve_effective_cookie(probe, &session, &app, &overrides)?;
+    resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
+    crate::session::store::select::check_embedded_database(probe, session.backend)
+}
+
+pub(super) fn check_embedded_cookie_config(probe: &ProcessLocalProbe) -> PluginResult {
+    let session = probe.config::<SessionConfig>()?;
+    let app = probe.config::<AppConfig>()?;
+    let overrides = crate::session::overrides::resolve_overrides(probe, None)?;
+    resolve_effective_cookie(probe, &session, &app, &overrides)?;
+    resolve_cookie_backend(probe, &session, &app, overrides.shared_key.as_ref())?;
+    crate::session::store::select::check_embedded_cookie(probe, session.backend)
+}
+
 pub(super) fn evaluated(scope: &mut Option<SessionStoreScope>) -> PluginResult<SessionStoreScope> {
     scope
         .take()
         .ok_or_else(|| PluginError::message("session store scope was not evaluated in build"))
+}
+
+#[cfg(all(
+    any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+pub(super) fn publish_sql_migrations(
+    dependencies: &mut kxed_core::plugin::PluginDeclaration,
+    tables: &Result<crate::session::SessionTables, kxed_core::database::TableNameError>,
+    active: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
+    let Ok(tables) = tables.as_ref() else {
+        return;
+    };
+    let tables = tables.clone();
+    let active = std::sync::Arc::clone(active);
+    dependencies.publish(crate::seaorm::PluginMigrations::new(
+        "session",
+        crate::seaorm::PRIORITY_PLUGIN,
+        move || {
+            if active.load(std::sync::atomic::Ordering::Acquire) {
+                crate::session::session_migrations_with_tables(tables.clone())
+            } else {
+                Vec::new()
+            }
+        },
+    ));
 }

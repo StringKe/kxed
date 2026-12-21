@@ -72,6 +72,18 @@ pub use store::redis::RedisSessionStore;
     doc(cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm"))))
 )]
 pub use store::sql::SqlSessionStore;
+#[cfg(all(
+    any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use store::sql::{session_migrations, session_migrations_with_tables};
 
 pub use tower_sessions;
 

@@ -13,10 +13,11 @@ use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
+use parking_lot::Mutex;
 use std::sync::Arc;
 
 /// 依赖预聚合能力的插件通过 `require_capability::<RollupsCapability>()` 排在本插件之后。
@@ -39,6 +40,7 @@ pub struct RollupsPlugin {
     custom_store: Option<Arc<dyn RollupLedgerStore>>,
     tables: Option<RollupTables>,
     tables_error: Option<String>,
+    resolved_tables: Arc<Mutex<Option<RollupTables>>>,
 }
 
 impl RollupsPlugin {
@@ -130,6 +132,37 @@ impl Plugin for RollupsPlugin {
             .provide_capability::<RollupsCapability>();
         #[cfg(feature = "cache")]
         dependencies.after::<crate::cache::CachePlugin>();
+        if self.custom_store.is_none() && self.tables_error.is_none() {
+            let resolved = Arc::clone(&self.resolved_tables);
+            let explicit = self.tables.clone();
+            dependencies.publish(crate::seaorm::PluginMigrations::new(
+                "rollups",
+                crate::seaorm::PRIORITY_PLUGIN,
+                move || {
+                    resolved
+                        .lock()
+                        .clone()
+                        .or_else(|| explicit.clone())
+                        .map(RollupStore::migrations_unchecked)
+                        .unwrap_or_default()
+                },
+            ));
+        }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        if self.custom_store.is_some() {
+            *self.resolved_tables.lock() = None;
+            return Ok(());
+        }
+        let config = ctx.config::<RollupsConfig>()?;
+        let tables = match self.tables.clone() {
+            Some(tables) => tables,
+            None => RollupTables::with_prefix(&config.table_prefix)
+                .map_err(|error| PluginError::config(error.to_string()))?,
+        };
+        *self.resolved_tables.lock() = Some(tables);
+        Ok(())
     }
 
     fn process_local_surfaces(

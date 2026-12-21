@@ -298,3 +298,33 @@ async fn custom_rollup_ledger_store_and_custom_tables_via_plugin() {
         .await;
     assert!(invalid.is_err(), "invalid rollup table prefix must fail");
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn rollups_plugin_auto_publishes_sql_migrations_with_configured_prefix() {
+    use crate::rollups::RollupsPlugin;
+    use crate::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
+    use kxed_core::testing::PluginHarness;
+    use sea_orm::DatabaseConnection;
+    use sea_orm_migration::SchemaManager;
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("rollups.scheduler_enabled", false)
+        .config_override("rollups.table_prefix", "auto_")
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("kxed.test.rollups.auto")))
+        .plugin(RollupsPlugin::new())
+        .boot()
+        .await
+        .expect("RollupsPlugin auto-migration must create configured tables");
+    let migrations = running.require_state::<SeaOrmMigrations>().unwrap();
+    assert!(migrations
+        .plugin_migration_names()
+        .iter()
+        .any(|name| name.contains("kxed_rollups_ledger_tables")));
+    let db = running.require_state::<DatabaseConnection>().unwrap();
+    let manager = SchemaManager::new(db.as_ref());
+    assert!(manager.has_table("auto_rollup_windows").await.unwrap());
+    assert!(manager.has_table("auto_rollup_marks").await.unwrap());
+    running.shutdown().await.unwrap();
+}

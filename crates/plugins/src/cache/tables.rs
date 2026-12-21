@@ -1,3 +1,6 @@
+use kxed_core::database::validate_table_name;
+#[cfg(feature = "cache-sql")]
+use kxed_core::database::{derived_index_name, MAX_TABLE_NAME_LEN};
 use std::collections::BTreeSet;
 
 pub const DEFAULT_ENTRIES_TABLE: &str = "kxed_cache_entries";
@@ -83,41 +86,59 @@ impl CacheTables {
 
     #[cfg(feature = "cache-sql")]
     pub(crate) fn index_names(&self, dialect: crate::seaorm::SqlDialect) -> [String; 4] {
-        crate::sql_identifier::index_names(
-            dialect,
-            &[&self.entries, &self.locks, &self.meta, &self.sorted_sets],
-            [
-                (&self.entries, "expiry"),
-                (&self.locks, "expiry"),
-                (&self.sorted_sets, "rank"),
-                (&self.sorted_sets, "expiry"),
-            ],
-        )
+        use crate::seaorm::SqlDialect;
+        let tables = [
+            self.entries.as_str(),
+            self.locks.as_str(),
+            self.meta.as_str(),
+            self.sorted_sets.as_str(),
+        ];
+        let keys = [
+            (self.entries.as_str(), "expiry"),
+            (self.locks.as_str(), "expiry"),
+            (self.sorted_sets.as_str(), "rank"),
+            (self.sorted_sets.as_str(), "expiry"),
+        ];
+        let mut names = keys.map(|(table, suffix)| format!("{table}_{suffix}"));
+        let limit = match dialect {
+            SqlDialect::Sqlite => return names,
+            SqlDialect::Postgres => MAX_TABLE_NAME_LEN,
+            SqlDialect::MySql | SqlDialect::TiDb => 64,
+        };
+        if names.iter().all(|name| name.len() <= limit) {
+            return names;
+        }
+        let mut reserved: BTreeSet<_> = tables
+            .iter()
+            .copied()
+            .chain(
+                names
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|name| name.len() <= limit),
+            )
+            .map(|name| name.to_ascii_lowercase())
+            .collect();
+        for (name, (table, suffix)) in names.iter_mut().zip(keys) {
+            if name.len() <= limit {
+                continue;
+            }
+            if dialect == SqlDialect::Postgres {
+                if reserved.insert(name[..limit].to_ascii_lowercase()) {
+                    name.truncate(limit);
+                } else {
+                    *name = derived_index_name(&table.to_ascii_lowercase(), suffix);
+                }
+            } else {
+                *name = derived_index_name(table, suffix);
+            }
+        }
+        names
     }
 }
 
 fn validate_ident(field: &str, name: &str) -> Result<(), String> {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > 63 {
-        return Err(format!(
-            "cache {field} table name {name:?} must be 1..=63 ASCII bytes"
-        ));
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return Err(format!(
-            "cache {field} table name {name:?} must start with an ASCII letter or `_`"
-        ));
-    }
-    if !bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-    {
-        return Err(format!(
-            "cache {field} table name {name:?} may only contain ASCII letters, digits and `_`"
-        ));
-    }
-    Ok(())
+    validate_table_name(name).map_err(|error| format!("cache {field} table name: {error}"))
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
-use kxed_core::{RequestScheme, SecretString};
+use kxed_core::{AppErr, RequestScheme, SecretString};
 use percent_encoding::percent_decode_str;
 use std::sync::Arc;
 
@@ -132,7 +132,9 @@ async fn rewrite_login_redirect(
             login_url = %config.sso_login_url,
             "rejecting SSO login redirect: request Host is missing, invalid, or not in allowed_redirect_hosts"
         );
-        let mut rejected = (StatusCode::BAD_REQUEST, "invalid redirect host").into_response();
+        let mut rejected = AppErr::new(StatusCode::BAD_REQUEST, "invalid redirect host")
+            .with_code("invalid_redirect_host")
+            .into_response();
         rejected
             .headers_mut()
             .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -242,5 +244,59 @@ mod tests {
             https_login.as_deref(),
             Some("https://192.168.1.10:18000/account/login")
         );
+    }
+
+    #[tokio::test]
+    async fn rejected_redirect_host_returns_structured_app_err_response() {
+        use axum::body::Body;
+        use axum::routing::get;
+        use axum::Router;
+        use tower::ServiceExt;
+
+        let redirect = Arc::new(SessionLoginRedirect {
+            local_login_path: "/login".to_owned(),
+            sso_login_url: "{scheme}://{host}/sso".to_owned(),
+            allowed_redirect_hosts: vec!["allowed.example.com".to_owned()],
+            excluded_routes: vec!["/login".to_owned()],
+            strict_origin_check: None,
+        });
+        let app = Router::new()
+            .route(
+                "/protected",
+                get(|| async { (StatusCode::SEE_OTHER, [(LOCATION, "/login?return_to=/app")]) }),
+            )
+            .layer(axum::middleware::from_fn_with_state(
+                redirect,
+                rewrite_login_redirect,
+            ));
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/protected")
+                    .header(HOST, "evil.example.net")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(
+            response.headers().get(REFERRER_POLICY).unwrap(),
+            "same-origin"
+        );
+        let content_type = response
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(content_type.contains("application/json"), "{content_type}");
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"], "invalid_redirect_host", "{json}");
+        assert_eq!(json["message"], "invalid redirect host", "{json}");
     }
 }

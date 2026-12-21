@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime};
 
 /// 不可变的 UTC 自然日（`YYYY-MM-DD`），用于按天重算、回填、重扫与切片日期过滤。
@@ -240,11 +240,7 @@ pub struct SystemRollupClock;
 
 impl RollupClock for SystemRollupClock {
     fn now(&self) -> DateTimeUtc {
-        let elapsed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        let micros = i64::try_from(elapsed.as_micros()).unwrap_or(i64::MAX);
-        micros_to_datetime(micros)
+        micros_to_datetime(kxed_utils::time::now_unix_micros_i64())
     }
 }
 

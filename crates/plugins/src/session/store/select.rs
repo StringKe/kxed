@@ -155,9 +155,11 @@ pub(crate) async fn install_database(
     tables: &SessionTables,
 ) -> PluginResult<InstalledStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-    crate::session::SqlSessionStore::migrate_with_tables(&database, tables)
-        .await
-        .map_err(|error| PluginError::context("session table migration", error))?;
+    if !kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
+        crate::session::SqlSessionStore::migrate_with_tables(&database, tables)
+            .await
+            .map_err(|error| PluginError::context("session table migration", error))?;
+    }
     let store = crate::session::SqlSessionStore::new((*database).clone())
         .await
         .map_err(|error| PluginError::context("session store", error))?

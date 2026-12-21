@@ -16,11 +16,15 @@ pub use tables::{
     ReliablePushTables, ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,
 };
 
+#[cfg(feature = "reliable-push-sql")]
+use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
+    Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use kxed_runtime::procedure::{ReliablePush, SharedReliablePush};
+#[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// 为新建或重建的主题生成稳定、非空、仅含小写十六进制字符的 16 字节代际标识。
@@ -52,6 +56,8 @@ pub struct ReliablePushPlugin {
     custom_store: Option<Arc<dyn ReliablePush>>,
     tables: ReliablePushTables,
     table_error: Option<String>,
+    #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
+    sql_migrations_active: Arc<AtomicBool>,
 }
 
 impl ReliablePushPlugin {
@@ -170,12 +176,31 @@ impl Plugin for ReliablePushPlugin {
         #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
         if self.table_error.is_none() && self.tables.validate().is_ok() {
             let tables = self.tables.clone();
+            let active = Arc::clone(&self.sql_migrations_active);
             _declaration.publish(crate::seaorm::PluginMigrations::new(
                 "reliable_push",
                 crate::seaorm::PRIORITY_PLUGIN,
-                move || reliable_push_migrations_with_tables(tables.clone()),
+                move || {
+                    if active.load(Ordering::Acquire) {
+                        reliable_push_migrations_with_tables(tables.clone())
+                    } else {
+                        Vec::new()
+                    }
+                },
             ));
         }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
+        if self.custom_store.is_none() {
+            let probe = ctx.process_local_probe()?;
+            let config = ctx.config::<ReliablePushConfig>()?;
+            let is_sql = matches!(choose(&probe, config.backend)?, Choice::Database { .. });
+            self.sql_migrations_active.store(is_sql, Ordering::Release);
+        }
+        let _ = ctx;
+        Ok(())
     }
 
     fn process_local_surfaces(
@@ -272,11 +297,13 @@ impl Plugin for ReliablePushPlugin {
                     let namespace = ctx
                         .config::<kxed_core::crypto::AppConfig>()?
                         .namespace("kxed");
-                    sql::SqlPush::migrate_with_tables(&database, &self.tables)
-                        .await
-                        .map_err(|error| {
-                            PluginError::context("reliable_push table migration", error)
-                        })?;
+                    if !CommandProcess::is_active(&ctx.app_state()) {
+                        sql::SqlPush::migrate_with_tables(&database, &self.tables)
+                            .await
+                            .map_err(|error| {
+                                PluginError::context("reliable_push table migration", error)
+                            })?;
+                    }
                     let sql_push =
                         sql::SqlPush::new((*database).clone(), config.retention, config.ttl)
                             .with_tables(self.tables.clone())

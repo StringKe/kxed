@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const X_CACHE: HeaderName = HeaderName::from_static("x-cache");
 
@@ -148,9 +148,5 @@ pub(crate) fn declared_content_length(headers: &HeaderMap) -> Option<usize> {
 }
 
 pub(crate) fn now_epoch_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| {
-            duration.as_millis().min(u128::from(u64::MAX)) as u64
-        })
+    kxed_utils::time::now_unix_ms_u64()
 }

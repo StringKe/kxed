@@ -11,6 +11,8 @@ mod csrf;
 #[cfg(all(feature = "session", feature = "seaorm-sqlite"))]
 mod database;
 mod flash;
+#[cfg(all(feature = "session", feature = "seaorm-sqlite"))]
+mod governance;
 mod http;
 mod invariants;
 mod keys;

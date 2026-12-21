@@ -4,15 +4,18 @@
 
 mod config;
 mod error;
+mod events;
 mod handle;
 mod http;
 mod model;
 mod plugin;
+mod routes;
 #[cfg(feature = "nsh-ssr")]
 mod ssr;
 mod store;
 #[cfg(test)]
 mod tests;
+mod trace;
 mod web;
 
 pub use crate::delivery::{
@@ -21,6 +24,7 @@ pub use crate::delivery::{
 };
 pub use config::{NshConfig, NshWebConfig, DEFAULT_NSH_CHANNEL, DEFAULT_NSH_PREFIX};
 pub use error::{NshError, NshTablesError};
+pub use events::{NshEvent, NshEventEmitter, NshEventKind, NshEventListener};
 pub use handle::{AppCtxNsh, NshHandle};
 pub use model::{
     NewNshAppRelease, NewNshPackage, NshAppRelease, NshManifest, NshManifestNotesEntry,

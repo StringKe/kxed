@@ -1,4 +1,5 @@
 mod edge_cases;
+mod governance;
 mod http;
 mod sparkle;
 #[cfg(all(feature = "delivery-sql", feature = "seaorm-sqlite"))]

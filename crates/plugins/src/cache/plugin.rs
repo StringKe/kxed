@@ -1,14 +1,21 @@
 use crate::cache::handle::Backend;
 use crate::cache::local::LocalCache;
-use crate::cache::{
-    Cache, CacheBackend, CacheBackendKind, CacheConfig, CacheLocality, CacheScope, CacheTables,
-};
+#[cfg(not(feature = "cache-sql"))]
+use crate::cache::select::database_missing;
+#[cfg(feature = "cache-redis")]
+use crate::cache::select::redis_backend;
+#[cfg(not(feature = "cache-redis"))]
+use crate::cache::select::redis_missing;
+use crate::cache::select::{choose, Choice};
+use crate::cache::{Cache, CacheBackend, CacheConfig, CacheScope, CacheTables};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     PluginStopToken, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalUse, ProcessTopology};
+#[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{interval, timeout, MissedTickBehavior};
@@ -41,30 +48,14 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
     }
 }
 
-/// `cache.backend` 选出的后端。
-#[derive(Clone, Copy)]
-enum Choice {
-    Memory,
-    Redis,
-    Database(CacheLocality),
-}
-
-impl Choice {
-    fn locality(self) -> CacheLocality {
-        match self {
-            Self::Memory => CacheLocality::ProcessLocal,
-            Self::Redis => CacheLocality::Shared,
-            Self::Database(locality) => locality,
-        }
-    }
-}
-
 /// 按 `cache.backend` 或自定义 [`CacheBackend`] 装配缓存并提供 [`Cache`] 与 [`CacheScope`] 的插件。
 #[derive(Default)]
 pub struct CachePlugin {
     local: Option<Arc<LocalCache>>,
     custom_backend: Option<Arc<dyn CacheBackend>>,
     tables: Option<Result<CacheTables, String>>,
+    #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
+    sql_migrations_active: Arc<AtomicBool>,
 }
 
 impl CachePlugin {
@@ -118,10 +109,17 @@ impl Plugin for CachePlugin {
                     .as_ref()
                     .and_then(|res| res.as_ref().ok().cloned())
                     .unwrap_or_default();
+                let active = Arc::clone(&self.sql_migrations_active);
                 dependencies.publish(crate::seaorm::PluginMigrations::new(
                     "cache",
                     crate::seaorm::PRIORITY_PLUGIN,
-                    move || crate::cache::sql::cache_migrations_unchecked(tables.clone()),
+                    move || {
+                        if active.load(Ordering::Acquire) {
+                            crate::cache::sql::cache_migrations_unchecked(tables.clone())
+                        } else {
+                            Vec::new()
+                        }
+                    },
                 ));
             }
         }
@@ -147,6 +145,15 @@ impl Plugin for CachePlugin {
     }
 
     fn build(&mut self, ctx: &mut kxed_core::plugin::PluginBuild) -> PluginResult {
+        #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
+        if self.custom_backend.is_none() {
+            let probe = ctx.process_local_probe()?;
+            let is_sql = matches!(
+                choose(&probe, ctx.config::<CacheConfig>()?.backend)?,
+                Choice::Database(_)
+            );
+            self.sql_migrations_active.store(is_sql, Ordering::Release);
+        }
         ctx.register_trace_contributor(Arc::new(crate::cache::trace::CacheTraceContributor))
     }
 
@@ -212,9 +219,11 @@ impl Plugin for CachePlugin {
             #[cfg(feature = "cache-sql")]
             Choice::Database(_) => {
                 let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-                crate::cache::SqlCacheStore::migrate_with_tables(&database, &tables)
-                    .await
-                    .map_err(|error| PluginError::context("cache table migration", error))?;
+                if !CommandProcess::is_active(&ctx.app_state()) {
+                    crate::cache::SqlCacheStore::migrate_with_tables(&database, &tables)
+                        .await
+                        .map_err(|error| PluginError::context("cache table migration", error))?;
+                }
                 let namespace = if probe.configured("cache.redis.prefix")? {
                     config.redis.prefix.clone()
                 } else {
@@ -253,82 +262,4 @@ impl Plugin for CachePlugin {
         .await
         .map_err(|_| PluginError::message("cache shutdown timed out"))
     }
-}
-
-/// 只读配置与注册清单；预检与 start 都经这里选后端。
-fn choose(probe: &ProcessLocalProbe, kind: CacheBackendKind) -> PluginResult<Choice> {
-    match kind {
-        CacheBackendKind::Memory => Ok(Choice::Memory),
-        CacheBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
-        CacheBackendKind::Redis => Err(redis_missing()),
-        CacheBackendKind::Database => database_locality(probe).map(Choice::Database),
-    }
-}
-
-fn redis_missing() -> PluginError {
-    PluginError::message(if cfg!(feature = "cache-redis") {
-        "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
-    } else {
-        "cache.backend = \"redis\" requires the kxed feature `cache-redis` or `cluster-backends` (kxed-plugins feature `cache-redis`)"
-    })
-}
-
-fn database_missing() -> PluginError {
-    PluginError::message(if cfg!(feature = "cache-sql") {
-        "cache.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
-    } else {
-        "cache.backend = \"database\" requires the kxed feature `cache-sql` (kxed-plugins feature `cache-sql`) and a registered SeaOrmPlugin"
-    })
-}
-
-#[cfg(feature = "cache-sql")]
-fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<CacheLocality> {
-    if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
-        return Err(database_missing());
-    }
-    let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
-    Ok(if database.is_process_local() {
-        CacheLocality::ProcessLocal
-    } else {
-        CacheLocality::Shared
-    })
-}
-
-#[cfg(not(feature = "cache-sql"))]
-fn database_locality(_: &ProcessLocalProbe) -> PluginResult<CacheLocality> {
-    Err(database_missing())
-}
-
-#[cfg(feature = "cache-redis")]
-fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
-    crate::redis::RedisPlugin::provides_pool(probe)
-}
-
-#[cfg(not(feature = "cache-redis"))]
-fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
-    Ok(false)
-}
-
-/// 期限已由 [`Plugin::check_type_config`] 保证至少有一个。
-#[cfg(feature = "cache-redis")]
-fn redis_backend(
-    pool: crate::redis::RedisPool,
-    config: &CacheConfig,
-    prefix: &str,
-    scope: &CacheScope,
-) -> crate::cache::redis::RedisCache {
-    use crate::cache::redis::{Expire, RedisCache};
-    let expire = Expire {
-        live: config.time_to_live,
-        idle: config.time_to_idle,
-    };
-    let redis = &config.redis;
-    RedisCache::new(
-        pool,
-        prefix,
-        expire,
-        redis.max_value_bytes,
-        redis.generation_refresh_interval,
-        scope.unknown_format(),
-    )
 }

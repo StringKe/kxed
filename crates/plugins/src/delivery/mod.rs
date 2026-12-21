@@ -4,6 +4,7 @@
 mod config;
 mod crypto;
 mod error;
+mod events;
 mod handle;
 mod http;
 mod model;
@@ -12,6 +13,7 @@ mod rollout;
 mod store;
 #[cfg(test)]
 mod tests;
+mod trace;
 
 pub use config::{DeliveryConfig, DEFAULT_DELIVERY_CHANNEL, DEFAULT_DELIVERY_PREFIX};
 pub use crypto::{
@@ -20,6 +22,7 @@ pub use crypto::{
     DeliverySigningKey,
 };
 pub use error::{DeliveryError, DeliveryTablesError};
+pub use events::{DeliveryEvent, DeliveryEventEmitter, DeliveryEventKind, DeliveryEventListener};
 pub use handle::{AppCtxDelivery, DeliveryHandle};
 #[cfg(feature = "nsh")]
 pub(crate) use http::router_with_prefix;

@@ -54,6 +54,28 @@ pub(super) async fn migrate(
     transaction.commit().await.map_err(unavailable)
 }
 
+/// 供 SeaORM 迁移条目在任意 [`ConnectionTrait`]（含迁移事务连接）上幂等建表与补齐索引/注释。
+#[cfg(feature = "seaorm-migration")]
+pub(super) async fn migrate_connection(
+    database: &impl ConnectionTrait,
+    tables: &SessionTables,
+) -> session_store::Result<()> {
+    tables
+        .validate()
+        .map_err(|error| Error::Backend(error.to_string()))?;
+    let indexes = [
+        Index::new(&tables.records, tables.records_expiry_index(), "expires_at")
+            .with_comment(RECORDS_EXPIRY_INDEX_COMMENT),
+        Index::new(
+            &tables.leases,
+            tables.leases_expiry_index(),
+            "expires_unix_ms",
+        )
+        .with_comment(LEASES_EXPIRY_INDEX_COMMENT),
+    ];
+    create(database, database.get_database_backend(), tables, &indexes).await
+}
+
 /// MySQL `BLOB` 上限仅 64 KiB，使用 `MEDIUMBLOB`（16 MiB）承载最高 1 MiB 的 `session.max_record_bytes`。
 async fn create(
     database: &impl ConnectionTrait,

@@ -14,14 +14,25 @@ impl DeliveryHandle {
         file_name: &str,
         bytes: impl Into<Bytes>,
     ) -> Result<String, DeliveryError> {
+        let started = std::time::Instant::now();
         validate_app_id(app_id)?;
         validate_channel(channel)?;
         validate_asset_file_name(file_name)?;
         let bytes = bytes.into();
+        let size_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let digest = sha256_hex(&bytes);
         self.store
             .put_asset_blob(app_id, channel, file_name, bytes)
             .await?;
+        crate::delivery::trace::record_op("upload_asset", app_id, channel, started, false);
+        self.events
+            .emit(crate::delivery::DeliveryEvent::asset_uploaded(
+                app_id,
+                channel,
+                &digest,
+                size_bytes,
+                kxed_utils::time::now_unix_ms_i64(),
+            ));
         Ok(digest)
     }
 
@@ -89,5 +100,36 @@ impl DeliveryHandle {
         self.store
             .get_pack_blob_with_sha256(app_id, channel, pack_id, file_name)
             .await
+    }
+
+    /// 发布或更新吊销列表（`sequence` 严格单调递增，防止旧列表重放恢复已吊销包、分包或密钥）。
+    pub async fn publish_revocation_list(
+        &self,
+        list: crate::delivery::RevocationList,
+    ) -> Result<crate::delivery::RevocationList, DeliveryError> {
+        let started = std::time::Instant::now();
+        validate_app_id(&list.app_id)?;
+        self.store.put_revocation_list(list.clone()).await?;
+        self.invalidate_app_caches(&list.app_id);
+        let count =
+            list.revoked_keys.len() + list.revoked_packages.len() + list.revoked_packs.len();
+        crate::delivery::trace::record_op("publish_revocation", &list.app_id, "-", started, false);
+        self.events
+            .emit(crate::delivery::DeliveryEvent::revocation_published(
+                list.app_id.clone(),
+                list.sequence,
+                count,
+                list.updated_at_ms,
+            ));
+        Ok(list)
+    }
+
+    /// 读取指定应用的最新吊销列表。
+    pub async fn latest_revocation_list(
+        &self,
+        app_id: &str,
+    ) -> Result<Option<crate::delivery::RevocationList>, DeliveryError> {
+        validate_app_id(app_id)?;
+        self.store.latest_revocation_list(app_id).await
     }
 }

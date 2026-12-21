@@ -265,11 +265,12 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &RollupTables) -> V
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {marks_table} (\
-             {id_col}, \
+             {id_col}{}, \
              rollup VARCHAR(128) NOT NULL{}, \
              slice_json TEXT NOT NULL{}, \
              created_at BIGINT NOT NULL{}\
              {inline_marks}){options}{}",
+            c("标记记录 ID（雪花编号）"),
             c("所属汇总任务名称"),
             c("切片标记内容 JSON"),
             c("创建时刻，Unix 微秒 UTC"),
@@ -309,13 +310,20 @@ mod tests {
         for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 2, "{dialect:?}");
-            assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY"));
+            assert!(
+                statements[1]
+                    .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '标记记录 ID（雪花编号）'"),
+                "{dialect:?}: {}",
+                statements[1]
+            );
             assert!(!statements[1].contains("AUTO_INCREMENT"));
             assert!(statements[1].contains("INDEX idx_kxed_rollup_marks_rollup_created"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 4, "{dialect:?}");
+            assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY,"));
+            assert!(!statements[1].contains("COMMENT '"));
             assert!(statements[2].starts_with("CREATE INDEX IF NOT EXISTS"));
             assert!(statements[3].starts_with("CREATE INDEX IF NOT EXISTS"));
         }

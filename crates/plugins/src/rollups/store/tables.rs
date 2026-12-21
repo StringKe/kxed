@@ -3,19 +3,17 @@
 use super::{MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX};
 use crate::rollups::config::DEFAULT_TABLE_PREFIX;
 use crate::rollups::error::RollupError;
-pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
+#[cfg(test)]
+use kxed_core::database::MAX_TABLE_NAME_LEN as MAX_SQL_IDENTIFIER_LEN;
 
-/// 生成不超过 63 字节的合法 SQL 索引名：`idx_{table}_{suffix}`，超长时截断表名并附 8 位哈希防冲突。
+/// 校验单个 SQL 标识符是否符合 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`。
+pub fn is_valid_sql_identifier(name: &str) -> bool {
+    kxed_core::database::validate_table_name(name).is_ok()
+}
+
+/// 生成不超过 63 字节的合法 SQL 索引名，统一复用 `kxed_core::database::derived_index_name`。
 pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {
-    let full = format!("idx_{table}_{suffix}");
-    if full.len() <= MAX_SQL_IDENTIFIER_LEN {
-        return full;
-    }
-    let hash = blake3::hash(full.as_bytes()).to_hex();
-    let tag = &hash.as_str()[..8];
-    let overhead = "idx_".len() + 1 + tag.len() + 1 + suffix.len();
-    let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-    format!("idx_{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
+    kxed_core::database::derived_index_name(table, suffix)
 }
 
 /// `RollupStore` 使用的两张账本表名配置；`Default` 保留 `kxed_rollup_windows` 与 `kxed_rollup_marks`。

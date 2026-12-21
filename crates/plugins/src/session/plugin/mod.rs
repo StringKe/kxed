@@ -43,16 +43,30 @@ pub struct SessionPlugin {
     source: StoreSource,
     scope: Option<SessionStoreScope>,
     tables: Result<SessionTables, TableNameError>,
+    #[cfg(all(
+        any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+        feature = "seaorm-migration"
+    ))]
+    sql_migrations_active: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl SessionPlugin {
-    /// 按 `session.backend` 配置选择存储后端：`memory`（默认）驻留当前进程，`redis` 复用 `RedisPlugin` 连接池，`database` 写入 `SeaOrmPlugin` 数据库，`cookie` 使用 AEAD 加密客户端 Cookie。
-    pub fn new() -> Self {
+    fn from_source(source: StoreSource) -> Self {
         Self {
-            source: StoreSource::Configured,
+            source,
             scope: None,
             tables: Ok(SessionTables::default()),
+            #[cfg(all(
+                any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+                feature = "seaorm-migration"
+            ))]
+            sql_migrations_active: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
+    }
+
+    /// 按 `session.backend` 配置选择存储后端：`memory`（默认）驻留当前进程，`redis` 复用 `RedisPlugin` 连接池，`database` 写入 `SeaOrmPlugin` 数据库，`cookie` 使用 AEAD 加密客户端 Cookie。
+    pub fn new() -> Self {
+        Self::from_source(StoreSource::Configured)
     }
 
     /// 为 SQL 会话后端配置统一表名前缀（`<prefix>_session_records` 与 `<prefix>_session_leases`）；非法前缀将在配置校验与启动阶段被拒绝。
@@ -81,21 +95,13 @@ impl SessionPlugin {
 
     #[doc(hidden)]
     pub fn embedded_cookie() -> Self {
-        Self {
-            source: StoreSource::Cookie,
-            scope: None,
-            tables: Ok(SessionTables::default()),
-        }
+        Self::from_source(StoreSource::Cookie)
     }
 
     #[doc(hidden)]
     #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
     pub fn embedded_database() -> Self {
-        Self {
-            source: StoreSource::Database,
-            scope: None,
-            tables: Ok(SessionTables::default()),
-        }
+        Self::from_source(StoreSource::Database)
     }
 
     /// 使用调用方已初始化的 [`crate::session::SqlSessionStore`]；文件与网络数据库按集群共享判定，内存 SQLite 按进程内存储判定。
@@ -119,14 +125,10 @@ impl SessionPlugin {
     }
 
     fn provided(installer: StoreInstaller, locality: SessionStoreLocality) -> Self {
-        Self {
-            source: StoreSource::Provided {
-                installer: Some(installer),
-                locality,
-            },
-            scope: None,
-            tables: Ok(SessionTables::default()),
-        }
+        Self::from_source(StoreSource::Provided {
+            installer: Some(installer),
+            locality,
+        })
     }
 
     fn resolve_tables(&self) -> PluginResult<&SessionTables> {
@@ -170,6 +172,12 @@ impl Plugin for SessionPlugin {
         #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
         if matches!(self.source, StoreSource::Configured | StoreSource::Database) {
             dependencies.after::<crate::seaorm::SeaOrmPlugin>();
+            #[cfg(feature = "seaorm-migration")]
+            resolve::publish_sql_migrations(
+                dependencies,
+                &self.tables,
+                &self.sql_migrations_active,
+            );
         }
     }
 
@@ -178,6 +186,22 @@ impl Plugin for SessionPlugin {
             crate::session::trace::SessionTraceContributor,
         ))?;
         let probe = ctx.process_local_probe()?;
+        #[cfg(all(
+            any(feature = "session-sql", all(feature = "session", feature = "seaorm")),
+            feature = "seaorm-migration"
+        ))]
+        {
+            let is_sql = match &self.source {
+                StoreSource::Database => true,
+                StoreSource::Configured => matches!(
+                    select::choose(&probe, ctx.config::<SessionConfig>()?.backend)?,
+                    select::Choice::Database(_)
+                ),
+                StoreSource::Provided { .. } | StoreSource::Cookie => false,
+            };
+            self.sql_migrations_active
+                .store(is_sql, std::sync::atomic::Ordering::Release);
+        }
         let Some(locality) = self.known_locality(&probe)? else {
             return Ok(());
         };
@@ -209,37 +233,10 @@ impl Plugin for SessionPlugin {
         self.resolve_tables()?;
         match &self.source {
             StoreSource::Configured => Self::check_type_config(probe),
-            StoreSource::Provided { .. } => {
-                let session = probe.config::<SessionConfig>()?;
-                let app = probe.config::<AppConfig>()?;
-                let overrides = resolve_overrides(probe, None)?;
-                resolve_effective_cookie(probe, &session, &app, &overrides)?;
-                resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
-                if !probe.configured("session.backend")? {
-                    Ok(())
-                } else {
-                    Err(PluginError::message(
-                        "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
-                    ))
-                }
-            }
+            StoreSource::Provided { .. } => resolve::check_provided_config(probe),
             #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
-            StoreSource::Database => {
-                let session = probe.config::<SessionConfig>()?;
-                let app = probe.config::<AppConfig>()?;
-                let overrides = resolve_overrides(probe, None)?;
-                resolve_effective_cookie(probe, &session, &app, &overrides)?;
-                resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
-                select::check_embedded_database(probe, session.backend)
-            }
-            StoreSource::Cookie => {
-                let session = probe.config::<SessionConfig>()?;
-                let app = probe.config::<AppConfig>()?;
-                let overrides = resolve_overrides(probe, None)?;
-                resolve_effective_cookie(probe, &session, &app, &overrides)?;
-                resolve_cookie_backend(probe, &session, &app, overrides.shared_key.as_ref())?;
-                select::check_embedded_cookie(probe, session.backend)
-            }
+            StoreSource::Database => resolve::check_embedded_db_config(probe),
+            StoreSource::Cookie => resolve::check_embedded_cookie_config(probe),
         }
     }
 

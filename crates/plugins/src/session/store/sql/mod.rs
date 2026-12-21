@@ -17,7 +17,12 @@ use time::OffsetDateTime;
 use tower_sessions::session_store::{self, Error};
 
 mod lease;
+#[cfg(feature = "seaorm-migration")]
+mod migration;
 mod schema;
+
+#[cfg(feature = "seaorm-migration")]
+pub use migration::{session_migrations, session_migrations_with_tables};
 
 /// 每次新建会话顺带清理的过期行批次上限，避免独立后台任务或一次性锁住整张表。
 const EXPIRED_SWEEP_BATCH: u64 = 64;

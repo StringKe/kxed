@@ -1,8 +1,8 @@
 //! SQL 可靠推送表名配置与严格标识符校验（默认 `kxed_reliable_push_topics` / `kxed_reliable_push_events`）。
 
 #[cfg(feature = "reliable-push-sql")]
-use crate::sql_identifier::derived_index_name;
-use crate::sql_identifier::is_valid_sql_identifier;
+use kxed_core::database::derived_index_name;
+use kxed_core::database::validate_table_name;
 use std::fmt;
 
 /// 默认主题水位表名。
@@ -82,7 +82,7 @@ impl ReliablePushTables {
     /// 校验表名合法性与唯一性。
     pub fn validate(&self) -> Result<(), ReliablePushTablesError> {
         for (field, value) in [("topics", &self.topics), ("events", &self.events)] {
-            if !is_valid_sql_identifier(value) {
+            if validate_table_name(value).is_err() {
                 return Err(ReliablePushTablesError::InvalidIdentifier {
                     field,
                     value: value.clone(),

@@ -13,6 +13,8 @@ mod compute;
 mod config;
 mod cooldown;
 mod exclusive;
+#[cfg(all(feature = "cache-sql", feature = "seaorm-sqlite"))]
+mod governance;
 mod limits;
 mod lock;
 mod lock_table;

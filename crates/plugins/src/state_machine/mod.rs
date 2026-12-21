@@ -6,8 +6,11 @@ pub mod store;
 mod config;
 mod ctx;
 mod error;
+mod events;
 mod plugin;
+mod select;
 mod tables;
+mod trace;
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +23,10 @@ pub use core::{
 };
 pub use ctx::AppCtxStateMachine;
 pub use error::StateMachineError;
+pub use events::{
+    redact_identifier, StateMachineEventEmitter, StateMachineEventKind, StateMachineEventListener,
+    StateMachineTransitionEvent,
+};
 pub use flow::{
     ChildSteps, Flow, FlowBuilder, FlowData, FlowDefinition, FlowError, FlowSnapshot, Lease,
     RunStatus, StepCtx, StepDone, StepEffect, StepFailure, StepRecord, StepStatus,
@@ -53,6 +60,24 @@ pub use store::RedisStateMachineStore;
     )))
 )]
 pub use store::SqlStateMachineStore;
+#[cfg(all(
+    any(
+        feature = "state-machine-sql",
+        all(feature = "state-machine", feature = "seaorm")
+    ),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        any(
+            feature = "state-machine-sql",
+            all(feature = "state-machine", feature = "seaorm")
+        ),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use store::{state_machine_migrations, state_machine_migrations_with_tables};
 pub use store::{
     CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord,
     MemoryStateMachineStore, StateMachineStore, StoreError, StoreFuture, TransitionRecord,

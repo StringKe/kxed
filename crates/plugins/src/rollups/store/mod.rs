@@ -106,6 +106,10 @@ impl RollupStore {
         Ok(schema::migrations(tables))
     }
 
+    pub(crate) fn migrations_unchecked(tables: RollupTables) -> Vec<Box<dyn MigrationTrait>> {
+        schema::migrations(tables)
+    }
+
     pub fn db(&self) -> &DatabaseConnection {
         &self.db
     }

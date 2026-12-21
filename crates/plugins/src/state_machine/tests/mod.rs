@@ -1,4 +1,5 @@
 mod core;
+mod governance;
 mod invariants;
 mod plugin;
 #[cfg(any(

@@ -64,6 +64,58 @@ pub(super) async fn migrate(
     transaction.commit().await.map_err(unavailable)
 }
 
+/// 供 SeaORM 迁移条目在任意 [`ConnectionTrait`] 上幂等创建状态机表、索引与中文注释。
+#[cfg(feature = "seaorm-migration")]
+pub(super) async fn migrate_connection(
+    database: &(impl ConnectionTrait + crate::seaorm::AsConnection),
+    tables: &StateMachineTables,
+) -> Result<(), StoreError> {
+    tables
+        .validate()
+        .map_err(|error| StoreError::Unavailable(error.to_string()))?;
+    let dialect = crate::seaorm::dialect(database)
+        .await
+        .map_err(unavailable)?;
+    let mut index = Index::new(
+        &tables.transitions,
+        tables.transitions_idem_index(),
+        "machine, entity_id, idempotency_key",
+    );
+    index.unique = true;
+    index.comment = Some(IDEM_INDEX_COMMENT);
+    create(
+        database,
+        database.get_database_backend(),
+        dialect,
+        tables,
+        &index,
+    )
+    .await?;
+    ensure_comments(database, dialect, tables, &index).await
+}
+
+/// 供 SeaORM 注释迁移条目在任意 [`ConnectionTrait`] 上补齐 MySQL / TiDB 中文注释。
+#[cfg(feature = "seaorm-migration")]
+pub(super) async fn ensure_comments_for_connection(
+    database: &(impl ConnectionTrait + crate::seaorm::AsConnection),
+    tables: &StateMachineTables,
+) -> Result<(), StoreError> {
+    tables
+        .validate()
+        .map_err(|error| StoreError::Unavailable(error.to_string()))?;
+    let dialect = crate::seaorm::dialect(database)
+        .await
+        .map_err(unavailable)?;
+    let mut index = Index::new(
+        &tables.transitions,
+        tables.transitions_idem_index(),
+        "machine, entity_id, idempotency_key",
+    );
+    index.unique = true;
+    index.comment = Some(IDEM_INDEX_COMMENT);
+    ensure_comments(database, dialect, tables, &index).await
+}
+
 async fn ensure_comments(
     database: &impl ConnectionTrait,
     dialect: crate::seaorm::SqlDialect,

@@ -7,7 +7,9 @@ use std::time::UNIX_EPOCH;
 pub(crate) fn now_ms() -> u128 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis())
+        .map_or(0, |elapsed| {
+            kxed_utils::time::duration_ms_i64(elapsed).max(0) as u128
+        })
 }
 
 /// 保证执行失败、panic 或 future 被取消丢弃时，仅释放自己写入的占坑标记（CAS `remove_if_equal`）。

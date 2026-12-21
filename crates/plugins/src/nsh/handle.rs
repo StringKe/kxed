@@ -1,4 +1,5 @@
 use crate::delivery::{DeliveryHandle, DeliveryStore};
+use crate::nsh::events::{NshEvent, NshEventEmitter, NshEventListener};
 use crate::nsh::store::{wrap_delivery_store, NshStore, NshToDeliveryStoreAdapter};
 use crate::nsh::{
     NewNshAppRelease, NewNshPackage, NshAppRelease, NshError, NshManifest, NshPackageRecord,
@@ -7,6 +8,7 @@ use crate::nsh::{
 use bytes::Bytes;
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Native Shell 服务端运行期句柄，经 `ctx.nsh()?` 获取（底层委托 [`DeliveryHandle`]）。
 #[derive(Clone)]
@@ -14,6 +16,7 @@ pub struct NshHandle {
     delivery: Arc<DeliveryHandle>,
     store: Arc<dyn NshStore>,
     prefix: String,
+    events: NshEventEmitter,
 }
 
 impl NshHandle {
@@ -29,6 +32,7 @@ impl NshHandle {
             delivery,
             store,
             prefix,
+            events: NshEventEmitter::new(),
         }
     }
 
@@ -48,7 +52,25 @@ impl NshHandle {
             delivery,
             store,
             prefix: prefix.into(),
+            events: NshEventEmitter::new(),
         }
+    }
+
+    /// 绑定自定义脱敏事件发射器。
+    #[must_use]
+    pub fn with_event_emitter(mut self, emitter: NshEventEmitter) -> Self {
+        self.events = emitter;
+        self
+    }
+
+    /// 登记脱敏事件同步回调。
+    pub fn on_event(&self, listener: NshEventListener) {
+        self.events.add_listener(listener);
+    }
+
+    /// 订阅脱敏事件广播流。
+    pub fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<NshEvent> {
+        self.events.subscribe()
     }
 
     /// 返回底层通用 [`DeliveryHandle`] 引用。
@@ -76,16 +98,34 @@ impl NshHandle {
         &self,
         input: NewNshPackage,
     ) -> Result<NshPackageRecord, NshError> {
+        let started = Instant::now();
         if input.bytes.is_empty() {
             return Err(NshError::InvalidInput(
                 "nshpkg payload must not be empty".to_owned(),
             ));
         }
-        self.delivery
+        let record = self
+            .delivery
             .publish_bundle(input.into())
             .await
             .map(NshPackageRecord::from)
-            .map_err(NshError::from)
+            .map_err(NshError::from)?;
+        crate::nsh::trace::record_op(
+            "publish_package",
+            &record.app_id,
+            &record.channel,
+            started,
+            false,
+        );
+        self.events.emit(NshEvent::package_published(
+            record.app_id.clone(),
+            record.channel.clone(),
+            record.version.clone(),
+            record.build,
+            &record.sha256,
+            record.created_at_ms,
+        ));
+        Ok(record)
     }
 
     /// 发布新的原生 App 整包版本（对应 `nsh package` + `nsh update-manifest`）。
@@ -93,11 +133,28 @@ impl NshHandle {
         &self,
         input: NewNshAppRelease,
     ) -> Result<NshAppRelease, NshError> {
-        self.delivery
+        let started = Instant::now();
+        let release = self
+            .delivery
             .publish_runtime_release(input.into())
             .await
             .map(NshAppRelease::from)
-            .map_err(NshError::from)
+            .map_err(NshError::from)?;
+        crate::nsh::trace::record_op(
+            "publish_app_release",
+            &release.app_id,
+            &release.channel,
+            started,
+            false,
+        );
+        self.events.emit(NshEvent::app_release_published(
+            release.app_id.clone(),
+            release.channel.clone(),
+            release.version.clone(),
+            release.build,
+            release.created_at_ms,
+        ));
+        Ok(release)
     }
 
     /// 上传原生 App 归档或 zstd 差分补丁至同源资产目录，返回 SHA-256 十六进制摘要。
@@ -108,10 +165,20 @@ impl NshHandle {
         file_name: &str,
         bytes: Vec<u8>,
     ) -> Result<String, NshError> {
-        self.delivery
+        let started = Instant::now();
+        let digest = self
+            .delivery
             .upload_asset(app_id, channel, file_name, Bytes::from(bytes))
             .await
-            .map_err(NshError::from)
+            .map_err(NshError::from)?;
+        crate::nsh::trace::record_op("upload_asset", app_id, channel, started, false);
+        self.events.emit(NshEvent::asset_uploaded(
+            app_id,
+            channel,
+            &digest,
+            kxed_utils::time::now_unix_ms_i64(),
+        ));
+        Ok(digest)
     }
 
     /// 读取同源资产字节。
@@ -133,11 +200,22 @@ impl NshHandle {
         &self,
         list: NshRevocationList,
     ) -> Result<NshRevocationList, NshError> {
-        self.delivery
+        let started = Instant::now();
+        let saved = self
+            .delivery
             .publish_revocation_list(list.into())
             .await
             .map(NshRevocationList::from)
-            .map_err(NshError::from)
+            .map_err(NshError::from)?;
+        let count = saved.revoked_keys.len() + saved.revoked_packages.len();
+        crate::nsh::trace::record_op("publish_revocation", &saved.app_id, "-", started, false);
+        self.events.emit(NshEvent::revocation_published(
+            saved.app_id.clone(),
+            saved.sequence,
+            count,
+            saved.updated_at_ms,
+        ));
+        Ok(saved)
     }
 
     /// 读取指定应用的最新吊销列表。
@@ -171,6 +249,7 @@ impl NshHandle {
         app_id: &str,
         channel: &str,
     ) -> Result<Option<NshSignedManifest>, NshError> {
+        let started = Instant::now();
         let Some(signed) = self
             .delivery
             .build_signed_manifest(app_id, channel)
@@ -179,8 +258,17 @@ impl NshHandle {
         else {
             return Ok(None);
         };
+        let manifest = NshManifest::from(signed.manifest);
+        crate::nsh::trace::record_op("build_manifest", app_id, channel, started, false);
+        self.events.emit(NshEvent::manifest_built(
+            app_id,
+            channel,
+            manifest.version.clone(),
+            manifest.build,
+            kxed_utils::time::now_unix_ms_i64(),
+        ));
         Ok(Some(NshSignedManifest {
-            manifest: NshManifest::from(signed.manifest),
+            manifest,
             json_bytes: signed.json_bytes.to_vec(),
             signature_base64: signed.signature_base64,
         }))

@@ -33,6 +33,24 @@ pub use redis::RedisStateMachineStore;
     )))
 )]
 pub use sql::SqlStateMachineStore;
+#[cfg(all(
+    any(
+        feature = "state-machine-sql",
+        all(feature = "state-machine", feature = "seaorm")
+    ),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        any(
+            feature = "state-machine-sql",
+            all(feature = "state-machine", feature = "seaorm")
+        ),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use sql::{state_machine_migrations, state_machine_migrations_with_tables};
 
 use kxed_core::{AppErr, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -194,7 +212,7 @@ pub trait StateMachineStore: Send + Sync + 'static {
 
 pub(crate) fn now_unix_ms() -> i64 {
     match kxed_core::clock::now().duration_since(std::time::UNIX_EPOCH) {
-        Ok(since) => i64::try_from(since.as_millis()).unwrap_or(i64::MAX),
-        Err(before) => -i64::try_from(before.duration().as_millis()).unwrap_or(i64::MAX),
+        Ok(since) => kxed_utils::time::duration_ms_i64(since),
+        Err(before) => -kxed_utils::time::duration_ms_i64(before.duration()),
     }
 }
