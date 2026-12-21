@@ -74,7 +74,7 @@ permit(
     }
     let running = harness
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(format!("sso.{slug}"))))
-        .plugin(fly)
+        .bundle(fly)
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await

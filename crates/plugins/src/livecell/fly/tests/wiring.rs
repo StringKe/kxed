@@ -260,7 +260,7 @@ mod elsewhere {
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(error.code(), Some("fly_account_service_mismatch"));
         let cause = error.internal_cause().unwrap_or_default();
-        assert!(cause.contains("needs SeaOrmAccountService"), "{cause}");
+        assert!(cause.contains("needs FlyIdentityService"), "{cause}");
         super::assert_settled(&error);
         txn.rollback().await.unwrap();
     }

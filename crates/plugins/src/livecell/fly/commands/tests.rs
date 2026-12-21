@@ -43,7 +43,7 @@ mod seaorm_dry_run {
     use kxed_core::testing::{PluginHarness, RunningPluginHarness};
     use kxed_core::{AppCtx, AppErr, StatusCode};
     use kxed_livecell::fly::account::NewAccount;
-    use kxed_livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+    use kxed_livecell::fly::seaorm::AccountTables;
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -59,7 +59,7 @@ mod seaorm_dry_run {
 
     impl MigratorTrait for Migrator {
         fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-            SeaOrmAccountService::migrations(test_tables())
+            FlyAccountPlugin::migrations(test_tables())
         }
     }
 
@@ -108,7 +108,7 @@ mod seaorm_dry_run {
                 SeaOrmPlugin::new()
                     .migrate::<Migrator>(MigrationLock::new("kxed.fly.dry_run.tests")),
             )
-            .plugin(plugin)
+            .bundle(plugin)
             .boot()
             .await
             .unwrap();

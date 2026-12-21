@@ -132,7 +132,7 @@ async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.e2e")))
-        .plugin(fly)
+        .bundle(fly)
         .boot_http(test_router(), None)
         .await
         .unwrap();
@@ -234,7 +234,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
             .plugin(
                 SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.1")),
             )
-            .plugin(fly)
+            .bundle(fly)
             .boot_http(Router::new(), None)
             .await
             .unwrap();
@@ -262,7 +262,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
         .config_override("database.url", db_url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.2")))
-        .plugin(fly)
+        .bundle(fly)
         .boot_http(test_router(), None)
         .await
         .unwrap();
@@ -315,7 +315,7 @@ async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_ena
         .config_override("auth.sync.mode", "spoke")
         .config_override("auth.sync.hub_peer", "gw_hub")
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mesh_order")))
-        .plugin(fly)
+        .bundle(fly)
         .plugin(MeshPlugin::new().with_config(mesh_cfg))
         .boot()
         .await
@@ -378,7 +378,7 @@ async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mt")))
-        .plugin(fly)
+        .bundle(fly)
         .boot_http(test_router(), None)
         .await
         .unwrap();

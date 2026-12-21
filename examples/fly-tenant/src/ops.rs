@@ -9,7 +9,7 @@ use kxed::plugins::livecell::fly::ops::{
 };
 use kxed::plugins::livecell::fly::{Label, Panel};
 use kxed::plugins::livecell::sdui::Brand;
-use kxed::plugins::livecell::{FlyDatabaseAccountPlugin, LivecellRuntime};
+use kxed::plugins::livecell::{FlyAccountPlugin, LivecellRuntime};
 use kxed::plugins::settings::{SettingsPage, SettingsPlugin};
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ pub struct OpsPanel;
 
 impl Plugin for OpsPanel {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
-        dependencies.require::<FlyDatabaseAccountPlugin>();
+        dependencies.require::<FlyAccountPlugin>();
         dependencies.require::<SettingsPlugin>();
     }
 

@@ -1,25 +1,26 @@
 //! 应用自己构造账户 service 时 guard 只在 `FlyAccounts::with_guard` 写一次：start 把它交给 service，按 viewer 读写账户的方法随之不认别的 guard；service 已绑定别的 guard 时 start 报配置错误。
 
 use super::commands::scratch;
-use super::seaorm::{vault, Migrator, PASSWORD};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use super::seaorm::{Migrator, PASSWORD};
+use crate::livecell::{FlyAccountCapability, FlyAccountPlugin, FlyAccounts, FlyIdentityService};
 use crate::seaorm::sea_orm::Database;
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::account::{AccountError, AccountService, NewAccount};
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::Viewer;
 use std::path::Path;
 use std::sync::Arc;
 
-async fn service(directory: &Path) -> (SeaOrmAccountService, String) {
+async fn service(directory: &Path) -> (FlyIdentityService, String) {
     let url = format!(
         "sqlite://{}?mode=rwc",
         directory.join("fly.sqlite").display()
     );
     let db = Database::connect(url.as_str()).await.unwrap();
-    let service = SeaOrmAccountService::new(db, vault(), "kxed", super::seaorm::tables())
+    let keyring = AppKeyRing::new(AppKey::from_bytes(&[7; 64]).unwrap(), Vec::new());
+    let service = FlyIdentityService::for_seaorm(db, keyring, "kxed", super::seaorm::tables())
         .await
         .unwrap();
     (service, url)
@@ -34,7 +35,7 @@ fn harness(url: &str, accounts: Arc<FlyAccounts>) -> PluginHarness {
         .config_override("app.key", app_key.as_str())
         .config_override("database.url", url)
         .plugin(migrate)
-        .plugin(FlyAccountPlugin::database(accounts))
+        .bundle(FlyAccountPlugin::database(accounts))
 }
 
 #[tokio::test]
@@ -94,7 +95,7 @@ struct FailsAfterFly;
 
 impl Plugin for FailsAfterFly {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require::<FlyDatabaseAccountPlugin>();
+        declaration.require_capability::<FlyAccountCapability>();
     }
 
     async fn start(&mut self, _ctx: PluginRun) -> PluginResult {

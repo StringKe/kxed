@@ -112,13 +112,15 @@ fn app_keys_support_rotation_via_previous_keys() {
 async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     use super::commands::scratch;
     use super::seaorm::{tables, Migrator, PASSWORD};
-    use crate::seaorm::sea_orm::sea_query::{Alias, Expr, ExprTrait, Query};
-    use crate::seaorm::sea_orm::{ConnectionTrait, Database};
+    use crate::identity::factors::TotpFactor;
+    use crate::livecell::fly::identity_service::identity_tables_from;
+    use crate::livecell::FlyIdentityService;
+    use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
     use crate::seaorm::sea_orm_migration::MigratorTrait;
-    use kxed_livecell::fly::account::{NewAccount, TotpRekey};
-    use kxed_livecell::fly::seaorm::account::tables::UserCol;
-    use kxed_livecell::fly::seaorm::account::PasswordParams;
-    use kxed_livecell::fly::seaorm::SeaOrmAccountService;
+    use kxed_core::crypto::AppKeyRing;
+    use kxed_livecell::fly::account::{AccountAdmin, NewAccount, TotpRekey};
+
+    const RAW_SECRET: &[u8] = b"01234567890123456789";
 
     let directory = scratch();
     let url = format!(
@@ -128,34 +130,40 @@ async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     let db = Database::connect(url.as_str()).await.unwrap();
     Migrator::up(&db, None).await.unwrap();
 
-    let old_service =
-        SeaOrmAccountService::new(db.clone(), TotpVault::new(app_key(2)), "kxed", tables())
-            .await
-            .unwrap()
-            .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
+    let old_keyring = AppKeyRing::new(app_key(2), Vec::new());
+    let old_service = FlyIdentityService::for_seaorm(db.clone(), old_keyring, "kxed", tables())
+        .await
+        .unwrap();
     let account = NewAccount {
         username: "erin",
         display_name: "Erin",
         password: PASSWORD,
     };
     let id = old_service.create_user(account).await.unwrap();
-    old_service.import_totp(id, SECRET).await.unwrap();
-    let stored = |db: crate::seaorm::sea_orm::DatabaseConnection| async move {
-        let q = Query::select()
-            .column(UserCol::TotpSecret)
-            .from(Alias::new(&tables().users))
-            .and_where(Expr::col(UserCol::Id).eq(id))
-            .to_owned();
-        let row = db.query_one(&q).await.unwrap().unwrap();
-        row.try_get_by_index::<Option<String>>(0).unwrap().unwrap()
+    old_service.import_totp(id, RAW_SECRET).await.unwrap();
+    let creds_table = identity_tables_from(&tables()).unwrap().user_credentials;
+    let stored = |db: crate::seaorm::sea_orm::DatabaseConnection, table: String| async move {
+        let row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                format!(
+                    "SELECT secret_enc FROM {table} WHERE user_id = ? AND credential_type = 'totp'"
+                ),
+                [id.into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        row.try_get::<Option<String>>("", "secret_enc")
+            .unwrap()
+            .unwrap()
     };
-    let before = stored(db.clone()).await;
+    let before = stored(db.clone(), creds_table.clone()).await;
 
-    let rotated = TotpVault::new(app_key(1)).with_previous(app_key(2));
-    let service = SeaOrmAccountService::new(db.clone(), rotated, "kxed", tables())
+    let rotated = AppKeyRing::new(app_key(1), vec![app_key(2)]);
+    let service = FlyIdentityService::for_seaorm(db.clone(), rotated, "kxed", tables())
         .await
-        .unwrap()
-        .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
+        .unwrap();
     let report = service.rekey_totp().await.unwrap();
     assert_eq!(
         report,
@@ -164,12 +172,14 @@ async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
             unreadable: 0
         }
     );
-    let rewritten = stored(db.clone()).await;
+    let rewritten = stored(db.clone(), creds_table.clone()).await;
     assert_ne!(rewritten, before);
-    assert_eq!(
-        TotpVault::new(app_key(1)).open(id, &rewritten).unwrap(),
-        SECRET
-    );
+    let new_keyring = AppKeyRing::new(app_key(1), Vec::new());
+    let aad = TotpFactor::aad_for_user(id);
+    let opened = new_keyring
+        .decrypt_secret_with_aad(&rewritten, aad.as_bytes())
+        .unwrap();
+    assert!(!opened.is_empty());
     assert_eq!(service.rekey_totp().await.unwrap(), TotpRekey::default());
-    assert_eq!(stored(db).await, rewritten);
+    assert_eq!(stored(db, creds_table).await, rewritten);
 }

@@ -69,7 +69,7 @@ async fn account_sessions_passes_cedar_schema_validation_with_zero_warn() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.sessions.cedar")))
-        .plugin(fly)
+        .bundle(fly)
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await

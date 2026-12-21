@@ -1,4 +1,3 @@
-mod account;
 mod audit;
 mod bulk;
 mod cases;
@@ -211,13 +210,6 @@ async fn sqlite_optimistic_lock_rejects_stale_versions() {
     version::optimistic_lock(&db).await;
 }
 
-#[cfg(feature = "fly-sqlite")]
-#[tokio::test]
-async fn sqlite_account_service() {
-    let db = Database::connect("sqlite::memory:").await.unwrap();
-    account::run(&db).await;
-}
-
 /// 共享库用例的 URL 必须指向本机专用测试库，用例会删表重建。
 fn shared_url() -> String {
     let url = std::env::var("KXED_TEST_FLY_DATABASE_URL").expect("test database URL");
@@ -231,16 +223,6 @@ fn shared_url() -> String {
 #[ignore = "需要 KXED_TEST_FLY_DATABASE_URL 指向专用本地测试数据库"]
 async fn shared_database_standard_crud_queries_and_scopes() {
     backend(&shared_url()).await;
-}
-
-#[tokio::test]
-#[ignore = "需要 KXED_TEST_FLY_DATABASE_URL 指向专用本地测试数据库"]
-async fn shared_database_account_service() {
-    let url = shared_url();
-    let db = Database::connect(&url).await.unwrap();
-    account::run(&db).await;
-    account::within::another_database_of_the_same_server(&db, &url).await;
-    db.close().await.unwrap();
 }
 
 #[test]

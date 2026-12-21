@@ -91,7 +91,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
     let mut running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(LivecellPlugin::new())
-        .plugin(fly)
+        .bundle(fly)
         .boot_http(Router::new(), None)
         .await
         .unwrap();

@@ -161,37 +161,32 @@ async fn non_local_environment_rejects_dev_login_at_startup() {
 ))]
 #[tokio::test]
 async fn seaorm_min_password_chars_override_enforces_configured_length() {
-    use kxed_core::crypto::AppKey;
-    use kxed_livecell::fly::account::{AccountAdmin, AccountError, NewAccount};
-    use kxed_livecell::fly::seaorm::SeaOrmAccountService;
+    use crate::livecell::FlyAccounts;
+    use kxed_livecell::fly::account::NewAccount;
 
-    let db = crate::seaorm::sea_orm::Database::connect("sqlite::memory:")
+    let mut running = super::seaorm::database()
+        .environment("local")
+        .config_override("fly.accounts.totp_key", super::seaorm::TOTP_KEY)
+        .config_override("fly.accounts.min_password_chars", 6)
+        .bundle(super::seaorm::plugin())
+        .boot()
         .await
         .unwrap();
-    let tables = super::seaorm::tables();
-    for migration in SeaOrmAccountService::migrations(tables.clone()) {
-        let manager = crate::seaorm::sea_orm_migration::SchemaManager::new(&db);
-        migration.up(&manager).await.unwrap();
-    }
-    let vault = crate::livecell::TotpVault::new(
-        AppKey::from_bytes(&[7u8; kxed_core::crypto::MIN_APP_KEY_BYTES]).unwrap(),
-    );
-    let service = SeaOrmAccountService::new(db, vault, "kxed", tables)
-        .await
-        .unwrap()
-        .with_min_password_chars(6);
-    assert_eq!(AccountAdmin::min_password_chars(&service), 6);
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    assert_eq!(admin.min_password_chars(), 6);
 
-    let too_short = service
+    let too_short = admin
         .create_user(NewAccount {
             username: "short",
             display_name: "Short",
             password: "12345",
         })
-        .await;
-    assert!(matches!(too_short, Err(AccountError::PasswordRejected)));
+        .await
+        .unwrap_err();
+    assert_eq!(too_short.code(), Some("password_too_short"));
 
-    let user_id = service
+    let user_id = admin
         .create_user(NewAccount {
             username: "localdev",
             display_name: "Local Dev",
@@ -201,9 +196,11 @@ async fn seaorm_min_password_chars_override_enforces_configured_length() {
         .unwrap();
 
     // 重置密码同样遵循 6 位规则
-    assert!(matches!(
-        service.set_password(user_id, "12345").await,
-        Err(AccountError::PasswordRejected)
-    ));
-    service.set_password(user_id, "654321").await.unwrap();
+    let reset_short = admin
+        .set_password(user_id, "12345".into())
+        .await
+        .unwrap_err();
+    assert_eq!(reset_short.code(), Some("password_too_short"));
+    admin.set_password(user_id, "654321".into()).await.unwrap();
+    running.shutdown().await.unwrap();
 }

@@ -1,16 +1,16 @@
 //! Fly 账户的 JSON 两步登录：`ctx.fly_two_factor()?` 的 `login`、`verify` 与 `auth_sessions` 在 `seaorm` 与 `database` 两种接线上都可用，读写的是 `FlyAccounts` 那一份账户 service（SeaORM 参考实现或应用自己的实现），guard 只在 `FlyAccounts::with_guard` 写一次。
 
 use super::commands::scratch;
-use super::seaorm::{database, plugin, vault, Migrator, PASSWORD};
+use super::seaorm::{database, plugin, Migrator, PASSWORD};
 use crate::auth::{AppCtxAuth, AuthError, LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
-use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
+use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyIdentityService};
 use crate::seaorm::sea_orm::Database;
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::StatusCode;
+use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::NewAccount;
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
@@ -39,7 +39,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
             .to_owned();
     let mut running = database()
         .config_override("app.key", app_key.as_str())
-        .plugin(plugin)
+        .bundle(plugin)
         .boot()
         .await
         .unwrap();
@@ -143,9 +143,11 @@ async fn the_database_entry_serves_json_login_on_the_guard_written_once() {
         directory.join("fly.sqlite").display()
     );
     let db = Database::connect(url.as_str()).await.unwrap();
-    let service = SeaOrmAccountService::new(db.clone(), vault(), "kxed", super::seaorm::tables())
-        .await
-        .unwrap();
+    let keyring = AppKeyRing::new(AppKey::from_bytes(&[7; 64]).unwrap(), Vec::new());
+    let service =
+        FlyIdentityService::for_seaorm(db.clone(), keyring, "kxed", super::seaorm::tables())
+            .await
+            .unwrap();
     let accounts = FlyAccounts::new("/account", "/t/{tenant}/admin", service).unwrap();
     let accounts = Arc::new(accounts.with_guard("admin").unwrap());
     let app_key =
@@ -157,7 +159,7 @@ async fn the_database_entry_serves_json_login_on_the_guard_written_once() {
         .config_override("app.key", app_key.as_str())
         .config_override("database.url", url.as_str())
         .plugin(migrate)
-        .plugin(FlyAccountPlugin::database(accounts.clone()))
+        .bundle(FlyAccountPlugin::database(accounts.clone()))
         .boot()
         .await
         .unwrap();

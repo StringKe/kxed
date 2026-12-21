@@ -1,5 +1,5 @@
 use super::{
-    config, dev_login, http, panels, proxy_notice, public_paths, session, sso_csp,
+    config, dev_login, http, identity_entry, panels, proxy_notice, public_paths, session, sso_csp,
     FlyAccountConfig, FlyAccountPlugin, FlyConfig,
 };
 use crate::auth::{AnonymousPaths, AuthCapability, AuthGuards};
@@ -22,21 +22,44 @@ impl PluginCapability for FlyAccountCapability {
     ));
 }
 
+impl FlyAccountPlugin {
+    /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
+    pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
+        http::route_table(&self.accounts)
+    }
+
+    /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
+    pub(super) fn declare_after_security(_dependencies: &mut PluginDeclaration) {
+        #[cfg(any(
+            feature = "livecell-security",
+            all(feature = "livecell", feature = "security")
+        ))]
+        _dependencies.after_capability::<crate::security::SecurityCapability>();
+    }
+}
+
 impl Plugin for FlyAccountPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<FlyAccountCapability>();
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
+        if self.identity_realm.is_some() {
+            dependencies.require_capability::<crate::identity::IdentityCapability>();
+        }
         dependencies.publish(public_paths::login_page(&self.accounts));
         self.publish_sso_surface(dependencies);
         Self::declare_after_security(dependencies);
+        #[cfg(feature = "livecell-fly-seaorm")]
+        if let Some(cfg) = &self.seaorm {
+            super::seaorm::boot::declare_seaorm(cfg, dependencies);
+        }
     }
 
     fn routes(&self, _config: &kxed_core::ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
         Ok(self.route_table())
     }
 
-    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定；登录页另在 `declare` 里发布为账户所属 guard 的登录页，这个 guard 下要求身份的 Panel 地址据此带着 `return_to` 302 到登录页。
+    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定。
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let paths = context
             .require_state::<AnonymousPaths>()
@@ -52,6 +75,10 @@ impl Plugin for FlyAccountPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
+        #[cfg(feature = "livecell-fly-seaorm")]
+        if let Some(cfg) = &self.seaorm {
+            super::seaorm::boot::check_seaorm_config(cfg, probe)?;
+        }
         public_paths::check(&self.accounts, probe)?;
         if let Some(sso) = &self.sso {
             sso.validate_for_environment(probe.environment())
@@ -66,6 +93,15 @@ impl Plugin for FlyAccountPlugin {
         self.accounts
             .check_registration()
             .map_err(PluginError::config)?;
+        #[cfg(feature = "livecell-fly-seaorm")]
+        let installed_identity = super::seaorm::boot::start_account_layer(self, &context).await?;
+        if let Some(realm) = self.identity_realm.clone() {
+            identity_entry::install_deferred_identity_realm(&self.accounts, &context, &realm)
+                .await?;
+        }
+        #[cfg(feature = "livecell-fly-seaorm")]
+        super::seaorm::boot::install_passkeys(self, &context, installed_identity).await?;
+
         let config = context.config::<FlyAccountConfig>()?;
         let dev_login = dev_login::check_run(&context, &config)?;
         let fly_config = context.config::<FlyConfig>()?;
@@ -214,7 +250,15 @@ impl Plugin for FlyAccountPlugin {
         self.accounts.install_auto_mesh_iam(&context.app_state());
         self.bound_guard = Some(guard.to_string());
         if let Some(register) = self.panels_ctx.take() {
-            panels::run_panels_ctx(self, register, &context).await?;
+            if let Err(error) = panels::run_panels_ctx(self, register, &context).await {
+                self.rollback_start();
+                return Err(error);
+            }
+        }
+        #[cfg(feature = "livecell-fly-seaorm")]
+        if let Err(error) = super::seaorm::boot::finish_start(self, &context).await {
+            self.rollback_start();
+            return Err(error);
         }
         Ok(())
     }
@@ -228,5 +272,16 @@ impl Plugin for FlyAccountPlugin {
             self.accounts.service().map(|s| s.clear_guard(&g))
         });
         uninstalled.and(released).map_err(|e| e.to_string().into())
+    }
+}
+
+impl FlyAccountPlugin {
+    fn rollback_start(&mut self) {
+        let _ = self.accounts.uninstall();
+        if let Some(guard) = self.bound_guard.take() {
+            if let Ok(service) = self.accounts.service() {
+                service.clear_guard(&guard);
+            }
+        }
     }
 }

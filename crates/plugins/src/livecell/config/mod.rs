@@ -198,21 +198,12 @@ impl LivecellConfig {
     }
 }
 
-#[cfg(all(feature = "livecell-fly", not(feature = "livecell-fly-seaorm")))]
+#[cfg(feature = "livecell-fly")]
 kxed_core::config_section!(
     LivecellConfig,
     owners = [
         crate::livecell::LivecellPlugin,
         crate::livecell::FlyAccountPlugin
-    ]
-);
-#[cfg(feature = "livecell-fly-seaorm")]
-kxed_core::config_section!(
-    LivecellConfig,
-    owners = [
-        crate::livecell::LivecellPlugin,
-        crate::livecell::FlyAccountPlugin,
-        crate::livecell::FlyDatabaseAccountPlugin
     ]
 );
 #[cfg(not(feature = "livecell-fly"))]

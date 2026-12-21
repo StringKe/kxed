@@ -84,7 +84,7 @@ async fn custom_business_account_contract_parity_without_fly_users() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("auth.default_policy", "anonymous")
         .plugin(SeaOrmPlugin::new())
-        .plugin(FlyAccountPlugin::database(accounts.clone()))
+        .bundle(FlyAccountPlugin::database(accounts.clone()))
         .boot_http(
             Router::new().route("/resolve-actor", get(resolve_actor_endpoint)),
             None,

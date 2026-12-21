@@ -2,7 +2,7 @@
 
 use super::{app, json, refused, seeded, text};
 
-const SECRET: &str = "JBSWY3DPEHPK3PXP";
+const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
 #[test]
 fn a_piped_secret_is_imported_with_force() {

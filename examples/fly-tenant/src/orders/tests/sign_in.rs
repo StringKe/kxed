@@ -1,8 +1,7 @@
 use super::{Shop, GUARD, PASSWORD};
 use crate::seed::DAVE_TOTP_SECRET;
 use kxed::config::SecretString;
-use kxed::plugins::auth::{LoginOptions, LoginStep};
-use kxed::plugins::livecell::fly::seaorm::account::{totp_code, STEP_SECONDS};
+use kxed::plugins::auth::{LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
 use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::livecell::AppCtxLivecell;
 
@@ -18,8 +17,9 @@ impl Shop {
             LoginStep::Authenticated(principal) => principal,
             LoginStep::Challenge(challenge) => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-                let step = (now.unwrap().as_secs() as i64).div_euclid(STEP_SECONDS);
-                let code = totp_code(DAVE_TOTP_SECRET, step);
+                let step = (now.unwrap().as_secs() as i64).div_euclid(TOTP_STEP_SECONDS);
+                let secret = TotpSecret::from_bytes(DAVE_TOTP_SECRET).unwrap();
+                let code = secret.code(step);
                 accounts.verify(&challenge, &code).await.unwrap()
             }
         };

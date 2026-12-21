@@ -50,7 +50,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .migrate::<db::Migrator>(db::lock())
                 .seed::<seed::DemoSeeder>(),
         )
-        .plugin(accounts)
+        .bundle(accounts)
         .plugin(seed::ResetDemo);
     Ok(app)
 }

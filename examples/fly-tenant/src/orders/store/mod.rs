@@ -2,7 +2,7 @@
 //! 删除是软删除，行进回收站；列表、详情与搜索的读取在 `orders.*` procedure 里，恢复经同一个改删 `DataScope`。
 
 use super::entity::{self as order, Column};
-use crate::db::accounts::{membership, user};
+use crate::db::accounts::membership;
 use crate::db::Db;
 use crate::roles::BUSINESS_ROLES;
 use kxed::audit::ActorIdKind;
@@ -97,20 +97,21 @@ pub(super) fn row_rule(user: i64) -> Condition {
                 .equals((order::Entity, Column::TenantId)),
         )
         .and_where(Expr::col((membership::Entity, membership::Column::Role)).eq("admin"))
+        .and_where(Expr::col((membership::Entity, membership::Column::Status)).eq("active"))
         .to_owned();
     Condition::any()
         .add(Column::CreatedBy.eq(user))
         .add(Expr::exists(admin))
 }
 
-fn record(order: order::Model, owner: Option<user::Model>) -> Value {
+fn record(order: order::Model) -> Value {
     json!({
         "id": order.id,
         "reference": order.reference,
         "title": order.title,
         "amount": order.amount,
         "created_by": order.created_by,
-        "owner": owner.map(|owner| owner.display_name).unwrap_or_default(),
+        "owner": "",
     })
 }
 
@@ -139,7 +140,7 @@ impl Store {
                 ColumnRule::new(Column::Amount).writable(),
             ]
         };
-        let project = |model: &order::Model| record(model.clone(), None);
+        let project = |model: &order::Model| record(model.clone());
         // 实体的 `*_by_id` 是 i64，与 `audit.actor_id_type` 的缺省 `bigint` 一致。
         let audit: Arc<dyn RecordAudit> = Arc::new(FlyRecordAudit::new(ActorIdKind::BigInt));
         let creator = accounts.clone();

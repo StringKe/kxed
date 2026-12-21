@@ -98,7 +98,7 @@ impl Fixture {
         let authorizer: Arc<dyn Authorizer> = Arc::new(policy.clone());
         let harness = database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin().with_authorizer(authorizer));
+            .bundle(plugin().with_authorizer(authorizer));
         Self::boot_with(harness, policy).await
     }
 
@@ -113,7 +113,7 @@ impl Fixture {
         let harness = PluginHarness::new()
             .config_override("database.url", "sqlite::memory:")
             .plugin(SeaOrmPlugin::new())
-            .plugin(FlyAccountPlugin::database(Arc::new(accounts)).with_authorizer(authorizer));
+            .bundle(FlyAccountPlugin::database(Arc::new(accounts)).with_authorizer(authorizer));
         Self::boot_with(harness, policy).await
     }
 
@@ -294,7 +294,7 @@ async fn the_users_page_offers_acting_as_only_with_a_registered_policy() {
 
     let mut running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin())
+        .bundle(plugin())
         .boot()
         .await
         .unwrap();

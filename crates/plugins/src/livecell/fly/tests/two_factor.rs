@@ -45,7 +45,7 @@ async fn web_and_json_two_factor_failures_share_one_count() {
     let mut running = database()
         .config_override("app.key", app_key.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin())
+        .bundle(plugin())
         .boot_http(axum::Router::new(), None)
         .await
         .unwrap();

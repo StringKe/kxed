@@ -128,7 +128,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .plugin(SettingsPlugin::new())
         .plugin(NotifyPlugin::new())
         .plugin(InspectPlugin::new())
-        .plugin(accounts)
+        .bundle(accounts)
         .plugin(ops::OpsPanel);
     Ok(app)
 }

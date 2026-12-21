@@ -1,6 +1,7 @@
 use crate::orders::entity as order;
 use crate::orders::lines::entity as line;
-use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
+use kxed::plugins::livecell::FlyAccountPlugin;
 use kxed::plugins::notify::NotifyStore;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{DbBackend, EntityTrait, Schema};
@@ -18,7 +19,7 @@ pub struct Migrator;
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = NotifyStore::migrations();
-        migrations.extend(SeaOrmAccountService::migrations(account_tables()));
+        migrations.extend(FlyAccountPlugin::migrations(account_tables()));
         migrations.extend(SettingsPlugin::migrations());
         migrations.push(Box::new(Orders));
         migrations.push(Box::new(OrderLines));

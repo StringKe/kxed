@@ -134,12 +134,16 @@ pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed::plugins::livecell::fly::account::{AccountAdminRef, AccountLogin, AccountService};
-    use kxed::plugins::livecell::fly::seaorm::account::{totp_code, PasswordParams, STEP_SECONDS};
-    use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-    use kxed::plugins::livecell::TotpVault;
+    use kxed::config::SecretString;
+    use kxed::plugins::auth::{LoginStep, TotpSecret, TOTP_STEP_SECONDS};
+    use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts};
+    use kxed::plugins::seaorm::SeaOrmPlugin;
+    use kxed::testing::PluginHarness;
 
     const PASSWORD: &str = "seed-password-for-unit-tests";
+    const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    const APP_KEY: &str =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw==";
 
     /// 欢迎站内信只存 key，中文读者看到中文目录里的标题与说明。
     #[test]
@@ -171,28 +175,32 @@ mod tests {
             .build()
             .expect("test runtime")
             .block_on(async {
-                let db = crate::db::memory().await;
-                let key = TotpVault::new(kxed::crypto::AppKey::from_bytes(&[7; 64]).unwrap());
-                let params = PasswordParams::new(8, 1, 1, None).unwrap();
-                let accounts = SeaOrmAccountService::new(
-                    db,
-                    key,
-                    "kxed-fly-tenant",
+                let plugin = FlyAccountPlugin::seaorm(
+                    "/account",
+                    "/t/{tenant}/orders",
                     crate::db::account_tables(),
                 )
-                .await
-                .unwrap()
-                .with_password_params(params);
-                let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
+                .unwrap();
+                let mut running = PluginHarness::new()
+                    .config_override("app.key", APP_KEY)
+                    .config_override("database.url", "sqlite::memory:")
+                    .config_override("fly.accounts.totp_key", TOTP_KEY)
+                    .plugin(SeaOrmPlugin::new().migrate::<crate::db::Migrator>(crate::db::lock()))
+                    .bundle(plugin)
+                    .boot()
+                    .await
+                    .unwrap();
+                let accounts = running.require_state::<FlyAccounts>().unwrap();
+                let admin = accounts.admin().unwrap();
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                let alice = accounts.find_user_id("alice").await.unwrap();
+                let alice = admin.find_user_id("alice").await.unwrap();
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                assert_eq!(accounts.find_user_id("alice").await.unwrap(), alice);
+                assert_eq!(admin.find_user_id("alice").await.unwrap(), alice);
                 assert!(demo_accounts(admin, "short").await.is_err());
                 for (username, _, tenant, role) in USERS {
-                    let id = accounts.find_user_id(username).await.unwrap().unwrap();
+                    let id = admin.find_user_id(username).await.unwrap().unwrap();
                     assert_eq!(
-                        accounts
+                        admin
                             .find_role_in_tenant(id, tenant)
                             .await
                             .unwrap()
@@ -200,12 +208,17 @@ mod tests {
                         Some(role)
                     );
                 }
+                let two_factor = running.app().fly_two_factor().unwrap();
                 assert!(matches!(
-                    accounts.login("alice", PASSWORD, None).await,
-                    Ok(AccountLogin::Authenticated(_))
+                    two_factor
+                        .login("alice", SecretString::from(PASSWORD), None)
+                        .await,
+                    Ok(LoginStep::Authenticated(_))
                 ));
-                let AccountLogin::Challenge(principal) =
-                    accounts.login("dave", PASSWORD, None).await.unwrap()
+                let LoginStep::Challenge(challenge) = two_factor
+                    .login("dave", SecretString::from(PASSWORD), None)
+                    .await
+                    .unwrap()
                 else {
                     panic!("dave must be given a two-factor challenge");
                 };
@@ -213,8 +226,10 @@ mod tests {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
                     .as_secs() as i64;
-                let code = totp_code(DAVE_TOTP_SECRET, now.div_euclid(STEP_SECONDS));
-                assert!(accounts.challenge(&principal, &code).await.is_ok());
+                let secret = TotpSecret::from_bytes(DAVE_TOTP_SECRET).unwrap();
+                let code = secret.code(now.div_euclid(TOTP_STEP_SECONDS));
+                assert!(two_factor.verify(&challenge, &code).await.is_ok());
+                running.shutdown().await.unwrap();
             });
     }
 }

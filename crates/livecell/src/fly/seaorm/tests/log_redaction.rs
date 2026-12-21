@@ -1,6 +1,5 @@
-//! 库错误原文可能带连接串、SQL 片段与字段值，Fly 的三条数据库日志路径都只记类别与错误码。
+//! 库错误原文可能带连接串、SQL 片段与字段值，Fly 的数据库日志路径都只记类别与错误码。
 
-use super::super::account::warn_store_failure;
 use super::super::error::commit_failure;
 use crate::fly::ResourceError;
 use sea_orm::{DbErr, RuntimeErr};
@@ -82,12 +81,10 @@ fn database_logs_carry_the_kind_but_never_the_driver_text() {
     let _guard = tracing::subscriber::set_default(logs.clone());
     LazyLock::force(&ANCHOR);
 
-    warn_store_failure(&leaked(), 0);
     let _ = commit_failure(leaked());
     let _ = ResourceError::from(DbErr::Custom("SELECT secret FROM users".into()));
 
     for (message, kind) in [
-        ("account store query failed", "internal"),
         ("Fly database commit outcome unknown", "internal"),
         ("Fly database operation failed", "other"),
     ] {

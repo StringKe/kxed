@@ -9,7 +9,9 @@ use kxed::serde_json::Value;
 
 const ORDER_LINES: &str = "m20261022_000001_order_lines";
 const ORDERS: &str = "m20261005_000001_orders";
-const ACCOUNT_TABLES: &str = "m20261209_000001_account_tables_tenant_account_users";
+const ACCOUNT_TABLES: &str = "m20261221_000001_identity_schema_tenant_account";
+const SESSION_COMMENTS: &str = "m20261221_000002_kxed_session_comments";
+const SESSION_TABLES: &str = "m20261221_000001_kxed_session_tables";
 const OWN: usize = 3;
 
 fn migrations(listed: &Value) -> Vec<String> {
@@ -33,9 +35,10 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     let run = |args: &[&str]| app(directory.path(), args, "");
     let notify = newest_first(NotifyStore::migrations());
     let settings = newest_first(SettingsPlugin::migrations());
+    let session = [SESSION_COMMENTS.to_owned(), SESSION_TABLES.to_owned()];
     // 被拒提交写的审计表由 Fly 账户 plugin 自带迁移（优先级 10，最先建、最后删），Migrator 里没有。
     let audit = newest_first(audit::history_migrations());
-    let total = OWN + notify.len() + settings.len() + audit.len();
+    let total = OWN + notify.len() + session.len() + settings.len() + audit.len();
     // 回滚是破坏性命令：没有终端时不带 --force 不执行。
     refused(&run(&["migrate", "down"]), 64, "--force");
     let applied = statuses(directory.path());
@@ -63,6 +66,7 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     ];
     let rest = json(&run(&down));
     let mut expected = settings;
+    expected.extend(session);
     expected.extend(notify);
     expected.push(ACCOUNT_TABLES.to_owned());
     expected.extend(audit);

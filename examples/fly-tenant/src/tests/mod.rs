@@ -2,8 +2,7 @@
 
 use crate::{build_app, invite, login, notice, seed, signup};
 use kxed::config::SecretString;
-use kxed::plugins::auth::{LoginOptions, LoginStep};
-use kxed::plugins::livecell::fly::seaorm::account::{totp_code, MAX_SOURCE_FAILURES, STEP_SECONDS};
+use kxed::plugins::auth::{LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
 use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -117,8 +116,9 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
             .await
             .assert_status(422)
             .assert_error_code("password_too_short");
-        let invalid = json!({"username": "bell\u{7}", "password": "signup-test-password"});
-        for _ in 3..MAX_SOURCE_FAILURES {
+        for i in 3..60 {
+            let invalid =
+                json!({"username": format!("bell{i}\u{7}"), "password": "signup-test-password"});
             app.post_json(signup::ROUTE, &invalid)
                 .await
                 .assert_status(422)
@@ -282,7 +282,8 @@ fn json_login_issues_a_token_directly_or_after_the_totp_step() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap();
-        let code = totp_code(seed::DAVE_TOTP_SECRET, now.as_secs() as i64 / STEP_SECONDS);
+        let secret = TotpSecret::from_bytes(seed::DAVE_TOTP_SECRET).unwrap();
+        let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
         let right = json!({"challenge": challenge, "code": code});
         let verified = app.post_json(login::TWO_FACTOR_ROUTE, &right).await;
         verified.assert_status(200);

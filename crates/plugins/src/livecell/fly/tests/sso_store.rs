@@ -257,10 +257,15 @@ fn sso_diagnostics_and_redis_builder_preflight() {
             .load()
             .unwrap();
         let probe = ProcessLocalProbe::new(cfg, vec![PluginId::of::<SeaOrmPlugin>()]);
-        let err = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
-            .unwrap()
-            .with_redis_sessions()
+        let (session, auth, fly) =
+            FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
+                .unwrap()
+                .with_redis_sessions()
+                .into_plugins();
+        let err = session
             .check_config(&probe)
+            .and_then(|()| auth.check_config(&probe))
+            .and_then(|()| fly.check_config(&probe))
             .unwrap_err()
             .to_string();
         assert!(err.contains("redis"), "{err}");

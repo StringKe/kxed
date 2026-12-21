@@ -2,7 +2,7 @@
 
 use super::service::Directory;
 use crate::auth::{AuthGuards, PasswordVerifier, PasswordVerifyError};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use crate::livecell::{FlyAccountCapability, FlyAccountPlugin, FlyAccounts};
 use crate::seaorm::SeaOrmPlugin;
 use crate::session::SessionReader;
 use kxed_core::plugin::{
@@ -40,7 +40,7 @@ async fn verifier_closed(verifier: &PasswordVerifier) -> bool {
 
 impl Plugin for Dependent {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require::<FlyDatabaseAccountPlugin>();
+        declaration.require_capability::<FlyAccountCapability>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -96,7 +96,7 @@ async fn drain_rounds_keep_embedded_state_and_auth_drain_closes_passwords() {
     let mut running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(FlyAccountPlugin::database(accounts()))
+        .bundle(FlyAccountPlugin::database(accounts()))
         .plugin(Dependent {
             seen: seen.clone(),
             started: None,
@@ -105,7 +105,7 @@ async fn drain_rounds_keep_embedded_state_and_auth_drain_closes_passwords() {
         .await
         .unwrap();
     assert!(running.readiness().is_ready());
-    assert!(running.status::<FlyDatabaseAccountPlugin>().unwrap().ready);
+    assert!(running.status::<FlyAccountPlugin>().unwrap().ready);
     running.shutdown().await.unwrap();
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
     assert_eq!(
@@ -128,12 +128,17 @@ fn process_local_surfaces_merge_the_embedded_session_and_auth() {
         .load()
         .unwrap();
     let probe = ProcessLocalProbe::new(config, vec![PluginId::of::<SeaOrmPlugin>()]);
-    let surfaces: Vec<_> = FlyAccountPlugin::database(accounts())
+    let (session, auth, fly) = FlyAccountPlugin::database(accounts()).into_plugins();
+    let mut surfaces = Vec::new();
+    for used in session
         .process_local_surfaces(&probe)
         .unwrap()
         .into_iter()
-        .map(|used| used.surface)
-        .collect();
+        .chain(auth.process_local_surfaces(&probe).unwrap())
+        .chain(fly.process_local_surfaces(&probe).unwrap())
+    {
+        surfaces.push(used.surface);
+    }
     assert_eq!(
         surfaces,
         [
@@ -163,7 +168,7 @@ async fn a_cancelled_boot_closes_the_embedded_auth_password_check() {
         .unwrap();
     manager.register(SeaOrmPlugin::new()).unwrap();
     manager
-        .register(FlyAccountPlugin::database(accounts()))
+        .register_bundle(FlyAccountPlugin::database(accounts()))
         .unwrap();
     manager
         .register(Dependent {

@@ -1,7 +1,7 @@
 use crate::auth::{AuthBackendKind, AuthConfig, AuthGuard, AuthPlugin, SharedAuthStore};
 use crate::livecell::fly::FlyAccounts;
-use crate::session::{SessionBackendKind, SessionConfig, SessionPlugin};
-use kxed_core::plugin::{Plugin, PluginError, PluginResult, ProcessLocalProbe};
+use crate::session::{SessionBackendKind, SessionConfig};
+use kxed_core::plugin::{PluginError, PluginResult, ProcessLocalProbe};
 use std::sync::Arc;
 
 pub(super) enum SessionMode {
@@ -60,16 +60,4 @@ pub(super) fn check_database_session_backend(probe: &ProcessLocalProbe) -> Plugi
         return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
     }
     Ok(())
-}
-
-pub(super) fn check_session_plugin(
-    mode: &SessionMode,
-    session: &SessionPlugin,
-    probe: &ProcessLocalProbe,
-) -> PluginResult {
-    if mode.is_database() && is_redis_auth_backend(probe)? {
-        SessionPlugin::new().check_config(probe)
-    } else {
-        session.check_config(probe)
-    }
 }

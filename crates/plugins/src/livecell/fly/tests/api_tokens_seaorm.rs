@@ -168,7 +168,7 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         .config_override("auth.default_policy", "required")
         .config_override("auth.stateful.token_lifetime", "365d")
         .plugin(livecell)
-        .plugin(fly)
+        .bundle(fly)
         .boot_http(Router::new().route("/api/check", get(api_check)), None)
         .await
         .unwrap();

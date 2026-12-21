@@ -25,7 +25,7 @@ mod scope;
 mod tests;
 mod trash;
 
-pub use account::{AccountTables, AccountTablesError, SeaOrmAccountService};
+pub use account::{AccountTables, AccountTablesError};
 pub use bulk::BulkWrite;
 pub use columns::{ColumnRule, SearchMatchMode};
 pub use error::{StoreError, StoreResult};

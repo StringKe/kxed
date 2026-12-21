@@ -21,20 +21,20 @@ fn harness_with(plugin: FlyDatabaseAccountPlugin) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(plugin)
+        .bundle(plugin)
 }
 
 #[tokio::test]
 async fn the_database_entry_requires_the_seaorm_plugin() {
     let message = PluginHarness::new()
-        .plugin(FlyAccountPlugin::database(accounts()))
+        .bundle(FlyAccountPlugin::database(accounts()))
         .boot()
         .await
         .err()
         .expect("boot must fail without a database")
         .to_string();
-    assert!(message.contains("require SeaOrmPlugin"), "{message}");
-    assert!(message.contains("`seaorm-*`"), "{message}");
+    assert!(message.contains("SeaOrmPlugin"), "{message}");
+    assert!(message.contains("database.url"), "{message}");
 }
 
 #[tokio::test]

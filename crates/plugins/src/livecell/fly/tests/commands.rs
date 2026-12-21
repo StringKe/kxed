@@ -10,7 +10,6 @@ use kxed_core::command::{command_registrations, CommandRegistration, Output, Par
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
 use kxed_livecell::fly::account::NewAccount;
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
@@ -22,7 +21,7 @@ struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SeaOrmAccountService::migrations(super::seaorm::tables())
+        FlyAccountPlugin::migrations(super::seaorm::tables())
     }
 }
 
@@ -81,7 +80,7 @@ pub(super) async fn booted_with(
         .config_override("database.url", url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
-        .plugin(configure(plugin))
+        .bundle(configure(plugin))
         .boot()
         .await
         .unwrap();

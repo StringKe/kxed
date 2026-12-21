@@ -11,7 +11,7 @@ use kxed_core::plugin::{Plugin, PluginError, PluginId, PluginResult, ProcessLoca
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_livecell::fly::account::{AccountError, NewAccount};
-use kxed_livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+use kxed_livecell::fly::seaorm::AccountTables;
 use kxed_livecell::Viewer;
 use std::sync::{Arc, Mutex};
 
@@ -33,7 +33,7 @@ pub(super) struct Migrator;
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = crate::seaorm::audit::history_migrations();
-        migrations.extend(SeaOrmAccountService::migrations(tables()));
+        migrations.extend(FlyAccountPlugin::migrations(tables()));
         migrations
     }
 }
@@ -57,9 +57,8 @@ fn preflight(overrides: &[(&str, &str)], registered: Vec<PluginId>) -> Result<()
         loader.load().map_err(|error| error.to_string())?,
         registered,
     );
-    plugin()
-        .check_config(&probe)
-        .map_err(|error| error.to_string())
+    let (_, _, fly) = plugin().into_plugins();
+    fly.check_config(&probe).map_err(|error| error.to_string())
 }
 
 async fn boot_error(harness: PluginHarness) -> String {
@@ -96,16 +95,15 @@ async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
     let started = boot_error(
         PluginHarness::new()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin()),
+            .bundle(plugin()),
     )
     .await;
-    for message in [&checked, &started] {
-        assert!(message.contains("require SeaOrmPlugin"), "{message}");
-    }
+    assert!(checked.contains("require SeaOrmPlugin"), "{checked}");
+    assert!(started.contains("SeaOrmPlugin"), "{started}");
 
     let seaorm = || vec![PluginId::of::<SeaOrmPlugin>()];
     let checked = preflight(&[], seaorm()).expect_err("no totp_key");
-    let started = boot_error(database().plugin(plugin())).await;
+    let started = boot_error(database().bundle(plugin())).await;
     for message in [&checked, &started] {
         assert!(message.contains("fly.accounts.totp_key"), "{message}");
     }
@@ -136,7 +134,7 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     });
     let mut running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin)
+        .bundle(plugin)
         .boot()
         .await
         .unwrap();
@@ -179,7 +177,7 @@ async fn a_disabled_or_deleted_account_ends_the_sign_in_on_the_next_form() {
     for delete in [false, true] {
         let mut running = database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin())
+            .bundle(plugin())
             .boot_http(axum::Router::new(), None)
             .await
             .unwrap();
@@ -238,7 +236,7 @@ async fn a_failing_panels_callback_fails_start_and_rolls_the_accounts_back() {
     let message = boot_error(
         database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin),
+            .bundle(plugin),
     )
     .await;
     assert!(message.contains("Fly panels: the order store"), "{message}");

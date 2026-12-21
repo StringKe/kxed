@@ -290,7 +290,7 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("session.cookie.secure", false)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("sso.single")))
-        .plugin(fly)
+        .bundle(fly)
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await
@@ -412,7 +412,7 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
             .config_override("database.url", db_url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("users.single")))
-            .plugin(fly)
+            .bundle(fly)
             .plugin(LivecellPlugin::new())
             .boot_http(Router::new(), None)
             .await

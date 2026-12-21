@@ -3,7 +3,8 @@
 use crate::shop::entity::{
     category, coupon, customer, order, order_event, order_line, product, setting, sku, stock_move,
 };
-use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
+use kxed::plugins::livecell::FlyAccountPlugin;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{EntityTrait, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
@@ -18,7 +19,7 @@ pub struct Migrator;
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        let mut migrations = SeaOrmAccountService::migrations(account_tables());
+        let mut migrations = FlyAccountPlugin::migrations(account_tables());
         migrations.push(Box::new(ShopTables));
         migrations
     }

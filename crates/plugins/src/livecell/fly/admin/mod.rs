@@ -227,8 +227,8 @@ impl FlyAdmin<'_> {
         Ok(())
     }
 
-    /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，见 `SeaOrmAccountService::delete_user_within`：事务开在账户表以外的库上是 500 `account_transaction_database_mismatch`，其余错误同 [`Self::delete_user`]；不撤销认证记录，也不写日志（这里还不知道事务是否提交）。
-    /// 账户 service 不是 `SeaOrmAccountService` 是应用接线错误，500 `fly_account_service_mismatch`。
+    /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，见 `FlyIdentityService::delete_user_within`：事务开在账户表以外的库上是 500 `account_transaction_database_mismatch`，其余错误同 [`Self::delete_user`]；不撤销认证记录，也不写日志（这里还不知道事务是否提交）。
+    /// 账户 service 不是 SeaORM 驱动的 [`super::FlyIdentityService`] 是应用接线错误，500 `fly_account_service_mismatch`。
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
     pub async fn delete_user_within(
@@ -236,10 +236,12 @@ impl FlyAdmin<'_> {
         txn: &crate::seaorm::sea_orm::DatabaseTransaction,
         user: i64,
     ) -> Result<(), AppErr> {
-        use kxed_livecell::fly::seaorm::SeaOrmAccountService;
-        let Some(service) = self.admin.downcast_ref::<SeaOrmAccountService>() else {
+        let Some(service) = self
+            .admin
+            .downcast_ref::<super::identity_service::FlyIdentityService>()
+        else {
             return Err(AppErr::wiring(
-                "delete_user_within needs SeaOrmAccountService; the AccountService in use keeps its accounts elsewhere",
+                "delete_user_within needs FlyIdentityService; the AccountService in use keeps its accounts elsewhere",
             )
             .with_code(SERVICE_MISMATCH_CODE));
         };

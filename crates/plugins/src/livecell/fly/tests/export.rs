@@ -134,7 +134,7 @@ async fn signed_in_on(
     let running = harness
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(livecell)
-        .plugin(accounts)
+        .bundle(accounts)
         .boot_http(axum::Router::new(), None)
         .await
         .unwrap();

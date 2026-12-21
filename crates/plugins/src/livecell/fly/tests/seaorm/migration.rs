@@ -11,7 +11,7 @@ async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explici
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.auto_migrate")))
-        .plugin(plugin().with_audit_log())
+        .bundle(plugin().with_audit_log())
         .boot()
         .await
         .expect("FlyDatabaseAccountPlugin must auto-publish account and audit migrations");
@@ -93,7 +93,7 @@ async fn denied_submit_rows_have_their_table_without_any_audit_opt_in() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.denied_table")))
-        .plugin(plugin().with_authorizer(Arc::new(AllowEverything)))
+        .bundle(plugin().with_authorizer(Arc::new(AllowEverything)))
         .boot()
         .await
         .expect("boot without any audit opt-in");
@@ -148,7 +148,7 @@ async fn account_migration_keeps_tenants_without_enabling_audit() {
         .config_override("database.url", "sqlite::memory:")
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.tenants")))
-        .plugin(plugin())
+        .bundle(plugin())
         .boot()
         .await
         .unwrap();
@@ -179,7 +179,7 @@ async fn audit_migration_and_store_use_the_same_configured_table() {
             .config_override("database.url", "sqlite::memory:")
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.audit_prefix")))
-            .plugin(
+            .bundle(
                 plugin()
                     .with_authorizer(Arc::new(AllowEverything))
                     .with_audit_table_prefix(prefix)

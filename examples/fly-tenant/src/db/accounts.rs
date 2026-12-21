@@ -25,9 +25,6 @@ pub mod user {
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: i64,
-        pub username: String,
-        pub display_name: String,
-        pub disabled: bool,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -43,10 +40,11 @@ pub mod membership {
     #[sea_orm(table_name = "tenant_account_memberships")]
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
+        pub id: i64,
         pub user_id: i64,
-        #[sea_orm(primary_key, auto_increment = false)]
         pub tenant_id: String,
         pub role: String,
+        pub status: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

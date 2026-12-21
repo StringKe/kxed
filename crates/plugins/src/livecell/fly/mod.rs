@@ -20,6 +20,8 @@ mod dev_login;
 mod export;
 mod frontend;
 pub(crate) mod http;
+mod identity_entry;
+mod identity_service;
 mod lifecycle;
 mod panels;
 mod plugin;
@@ -62,6 +64,7 @@ pub use dev_login::FlyDevLoginConfig;
 pub use http::launcher::{
     app_launcher_router, render_app_launcher_html, AppLauncherCard, AppLauncherConfig,
 };
+pub use identity_service::FlyIdentityService;
 pub use kxed_livecell::fly::account::{
     AccountIdentifier, LoginFieldConfig, PasswordHasher, PasswordParams, RecoveryCodeEntry,
     SecurityStamp, Tenancy, TotpEngine, TotpSealer,
@@ -94,7 +97,6 @@ pub use switcher_sync::{
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
 
-use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{PluginDeclaration, PluginError};
 use std::sync::Arc;
 
@@ -108,6 +110,9 @@ pub struct FlyAccountPlugin {
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
     transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
     panels_ctx: Option<panels::PanelsCtx>,
+    pub(super) identity_realm: Option<String>,
+    #[cfg(feature = "livecell-fly-seaorm")]
+    seaorm: Option<seaorm::SeaOrmBootConfig>,
 }
 
 impl FlyAccountPlugin {
@@ -120,6 +125,9 @@ impl FlyAccountPlugin {
             cookie_fallback: None,
             transfers: Arc::default(),
             panels_ctx: None,
+            identity_realm: None,
+            #[cfg(feature = "livecell-fly-seaorm")]
+            seaorm: None,
         }
     }
 
@@ -331,19 +339,5 @@ impl FlyAccountPlugin {
     pub fn with_app_launcher(self, url: impl Into<String>) -> Self {
         let url = url.into();
         self.map_accounts(|a| a.with_app_launcher(url))
-    }
-
-    /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
-    pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
-        http::route_table(&self.accounts)
-    }
-
-    /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
-    fn declare_after_security(_dependencies: &mut PluginDeclaration) {
-        #[cfg(any(
-            feature = "livecell-security",
-            all(feature = "livecell", feature = "security")
-        ))]
-        _dependencies.after_capability::<crate::security::SecurityCapability>();
     }
 }

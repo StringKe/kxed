@@ -5,10 +5,8 @@ use super::board::announce;
 use super::entity::{self as order};
 use super::form::{MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
 use super::store::{self, Draft, Scope, Store};
-use crate::db::accounts::user;
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::Viewer;
-use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use kxed::plugins::seaorm::{AppCtxList, Found, ListSpec};
 use kxed::prelude::*;
 use kxed::serde_json::{self, Value};
@@ -122,14 +120,20 @@ pub(super) fn live(order: &order::Model) -> Result<(), AppErr> {
 }
 
 async fn views(ctx: &AppCtx, rows: Vec<order::Model>) -> Result<Vec<OrderView>, AppErr> {
-    let ids: Vec<i64> = rows.iter().map(|row| row.created_by).collect();
-    let owners: HashMap<i64, String> = user::Entity::find()
-        .filter(user::Column::Id.is_in(ids))
-        .all(ctx.db()?.as_ref())
-        .await?
-        .into_iter()
-        .map(|owner| (owner.id, owner.display_name))
-        .collect();
+    let accounts = ctx.fly_accounts()?;
+    let admin = accounts.admin()?;
+    let mut owners: HashMap<i64, String> = HashMap::new();
+    for row in &rows {
+        if owners.contains_key(&row.created_by) {
+            continue;
+        }
+        let name = admin
+            .find_by_id(row.created_by)
+            .await?
+            .map(|account| account.display_name)
+            .unwrap_or_default();
+        owners.insert(row.created_by, name);
+    }
     Ok(rows
         .into_iter()
         .map(|row| OrderView {

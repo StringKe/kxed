@@ -29,7 +29,7 @@ async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
     let mut running = database()
         .config_override("app.key", app_key.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin())
+        .bundle(plugin())
         .boot_http(Router::new().route("/invite/{user}", get(invite)), None)
         .await
         .unwrap();

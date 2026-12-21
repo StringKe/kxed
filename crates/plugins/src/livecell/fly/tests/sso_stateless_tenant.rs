@@ -131,7 +131,7 @@ permit(
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("session.cookie.secure", false)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(format!("sso.{slug}"))))
-        .plugin(fly)
+        .bundle(fly)
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await

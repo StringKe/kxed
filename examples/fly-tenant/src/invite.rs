@@ -93,7 +93,7 @@ mod tests {
             .config_override("database.url", url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(SeaOrmPlugin::new().migrate::<db::Migrator>(db::lock()))
-            .plugin(plugin);
+            .bundle(plugin);
         let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()

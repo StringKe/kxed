@@ -71,25 +71,9 @@ pub struct FlyAccountConfig {
     pub dev_login: Option<FlyDevLoginConfig>,
 }
 
-#[cfg(not(feature = "livecell-fly-seaorm"))]
 kxed_core::config_section!(
     FlyAccountConfig,
     owners = [crate::livecell::FlyAccountPlugin],
-    secret_keys = [
-        "totp_key",
-        "previous_totp_keys",
-        "sso.shared_key",
-        "sso.cookie_key",
-        "dev_login.password"
-    ]
-);
-#[cfg(feature = "livecell-fly-seaorm")]
-kxed_core::config_section!(
-    FlyAccountConfig,
-    owners = [
-        crate::livecell::FlyAccountPlugin,
-        crate::livecell::FlyDatabaseAccountPlugin
-    ],
     secret_keys = [
         "totp_key",
         "previous_totp_keys",
@@ -286,21 +270,11 @@ impl From<FlyConfig> for TimezoneConfig {
     }
 }
 
-#[cfg(not(feature = "livecell-fly-seaorm"))]
 kxed_core::config_section!(
     FlyConfig,
     owners = [
         crate::livecell::LivecellPlugin,
         crate::livecell::FlyAccountPlugin
-    ]
-);
-#[cfg(feature = "livecell-fly-seaorm")]
-kxed_core::config_section!(
-    FlyConfig,
-    owners = [
-        crate::livecell::LivecellPlugin,
-        crate::livecell::FlyAccountPlugin,
-        crate::livecell::FlyDatabaseAccountPlugin
     ]
 );
 

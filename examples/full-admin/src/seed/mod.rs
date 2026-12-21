@@ -11,7 +11,7 @@ use crate::shop::{now, settings, DEMO_PASSWORD, DEMO_USERNAME, TENANT, TENANT_NA
 use kxed::config::SecretString;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::livecell::fly::account::NewAccount;
-use kxed::plugins::livecell::{FlyAdmin, FlyDatabaseAccountPlugin};
+use kxed::plugins::livecell::{FlyAccountPlugin, FlyAdmin};
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
 };
@@ -106,7 +106,7 @@ pub struct ResetDemo;
 
 impl Plugin for ResetDemo {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
-        dependencies.require::<FlyDatabaseAccountPlugin>();
+        dependencies.require::<FlyAccountPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {

@@ -139,7 +139,7 @@ async fn signed_in() -> (RunningPluginHarness, Router, String) {
     let running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(livecell)
-        .plugin(accounts)
+        .bundle(accounts)
         .boot_http(Router::new(), None)
         .await
         .unwrap();

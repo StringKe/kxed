@@ -10,15 +10,17 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::account::{AccountService, NewAccount};
-use kxed_livecell::fly::seaorm::account::MAX_SOURCE_FAILURES;
 use kxed_livecell::Viewer;
+
+/// 与统一身份限流器（`IdentityRateLimiter`）单 IP 滑动窗口上限一致。
+const MAX_SOURCE_FAILURES: usize = 60;
 use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn boot(plugin: FlyDatabaseAccountPlugin) -> RunningPluginHarness {
     database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin)
+        .bundle(plugin)
         .boot_http(axum::Router::new(), None)
         .await
         .unwrap()
@@ -134,8 +136,9 @@ async fn register_failures_keep_the_form_and_share_the_login_source_quota() {
     assert!(mismatch.html.contains("The passwords do not match"));
 
     // 成功、占用与太短各占了一次来源额度，字段校验不占；不合规的用户名同样计数，占满后注册与登录同样 429。
-    for _ in 3..MAX_SOURCE_FAILURES {
-        let invalid = submit(&mut visitor, &csrf, "bell\u{7}", PASSWORD).await;
+    for i in 3..MAX_SOURCE_FAILURES {
+        let name = format!("bell{i}\u{7}");
+        let invalid = submit(&mut visitor, &csrf, &name, PASSWORD).await;
         assert_eq!(invalid.status, StatusCode::UNPROCESSABLE_ENTITY);
     }
     let limited = submit(&mut visitor, &csrf, "yara", PASSWORD).await;
@@ -166,7 +169,7 @@ async fn register_names_the_password_where_the_account_page_names_the_new_one() 
     let mut running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("i18n.supported", serde_json::json!(["en", "zh-CN"]))
-        .plugin(plugin().with_registration())
+        .bundle(plugin().with_registration())
         .plugin(crate::livecell::LivecellPlugin::new())
         .boot_http(axum::Router::new(), None)
         .await
@@ -276,7 +279,7 @@ async fn boot_service(service: impl AccountService) -> RunningPluginHarness {
     PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(plugin)
+        .bundle(plugin)
         .boot_http(axum::Router::new(), None)
         .await
         .unwrap()
