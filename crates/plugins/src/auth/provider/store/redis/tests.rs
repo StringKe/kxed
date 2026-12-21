@@ -1,26 +1,17 @@
 use super::keys::*;
-use super::scripts::{group_keys_by_slot, key_slot};
 use super::RedisOAuthProviderStore;
 use crate::auth::provider::{
     AuthCodeConsumeResult, DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob,
     LogoutDeliveryStatus, OAuthClientType, OAuthProviderStore, RefreshConsumeResult,
     StoredAuthCode, StoredClient, StoredConsent, StoredDeviceCode, StoredToken, StoredTokenKind,
 };
+use crate::redis::cluster::{group_keys_by_slot, is_same_slot, key_slot};
 use crate::redis::{RedisPlugin, RedisPool};
 use kxed_core::testing::PluginHarness;
 use std::collections::BTreeSet;
 
 fn assert_same_slot(keys: &[&str]) {
-    let first = key_slot(keys[0]);
-    for key in &keys[1..] {
-        assert_eq!(
-            key_slot(key),
-            first,
-            "expected same slot for {} and {}",
-            keys[0],
-            key
-        );
-    }
+    assert!(is_same_slot(keys), "expected same slot for {keys:?}");
 }
 
 #[test]

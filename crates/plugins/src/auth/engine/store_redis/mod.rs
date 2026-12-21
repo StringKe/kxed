@@ -14,7 +14,7 @@ use crate::auth::engine::store::{
     StoredPolicyTemplate, StoredTemplateLink,
 };
 use crate::auth::engine::store_methods::{invalidate_after, shared_entity_methods};
-use crate::auth::stateful::store::redis_ops::del_keys_batch;
+use crate::redis::cluster::del_keys as cluster_del_keys;
 use crate::redis::escape_hash_tag;
 use fred::prelude::{Client as RedisClient, KeysInterface};
 use kxed_core::audit::Actor;
@@ -80,7 +80,7 @@ impl RedisEntityStore {
         keys: &[String],
         operation: &'static str,
     ) -> Result<(), AuthzError> {
-        let _ = del_keys_batch(&self.client, keys)
+        let _ = cluster_del_keys(&self.client, keys)
             .await
             .map_err(|err| redis_err(operation, err))?;
         Ok(())

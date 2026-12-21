@@ -1,12 +1,13 @@
 use crate::auth::config::is_valid_redis_key_prefix;
 use crate::auth::stateful::store::redis_ops::{
-    absolute_ttl_secs, encode_record, group_keys_by_slot, index_ttl_secs, is_same_slot,
-    is_valid_namespace, key_slot, lock_key, record_key, record_ttl_secs, subject_key,
+    absolute_ttl_secs, encode_record, index_ttl_secs, is_valid_namespace, lock_key, record_key,
+    record_ttl_secs, subject_key,
 };
 use crate::auth::{
     AuthBackendKind, AuthConfig, AuthError, AuthKind, AuthPlugin, AuthPrincipal, AuthSessionInfo,
     StoredAuthSession,
 };
+use crate::redis::cluster::{group_keys_by_slot, is_same_slot, key_slot};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, GuardName, ProcessLocalSurface};
 use std::collections::BTreeSet;

@@ -1,26 +1,13 @@
 use super::unavailable;
 use crate::auth::provider::OAuthProviderError;
-use crate::redis::fred::prelude::{ClientLike, Expiration, KeysInterface};
-use crate::redis::fred::util::redis_keyslot;
+use crate::redis::cluster::mget_values;
+use crate::redis::fred::prelude::{Expiration, KeysInterface};
 use crate::redis::script::LuaScript;
-use std::collections::BTreeMap;
 
 /// 原子 CAS 替换：仅当 `KEYS[1]` 当前值等于 `ARGV[1]` 时覆写为 `ARGV[2]` 并刷新 TTL（秒）。
 static CAS_REPLACE_SCRIPT: LuaScript = LuaScript::from_source(
     r#"if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("SET", KEYS[1], ARGV[2], "EX", tonumber(ARGV[3])) return 1 end return 0"#,
 );
-
-pub(super) fn key_slot(key: &str) -> u16 {
-    redis_keyslot(key.as_bytes())
-}
-
-pub(super) fn group_keys_by_slot<K: AsRef<str>>(keys: &[K]) -> BTreeMap<u16, Vec<usize>> {
-    let mut by_slot: BTreeMap<u16, Vec<usize>> = BTreeMap::new();
-    for (idx, key) in keys.iter().enumerate() {
-        by_slot.entry(key_slot(key.as_ref())).or_default().push(idx);
-    }
-    by_slot
-}
 
 impl super::RedisOAuthProviderStore {
     pub(super) async fn get_json<T: serde::de::DeserializeOwned>(
@@ -40,35 +27,7 @@ impl super::RedisOAuthProviderStore {
         &self,
         keys: &[String],
     ) -> Result<Vec<Option<String>>, OAuthProviderError> {
-        if keys.is_empty() {
-            return Ok(Vec::new());
-        }
-        if !self.pool.is_clustered() || keys.len() == 1 {
-            return self.pool.mget(keys.to_vec()).await.map_err(unavailable);
-        }
-        let groups = group_keys_by_slot(keys);
-        if groups.len() == 1 {
-            return self.pool.mget(keys.to_vec()).await.map_err(unavailable);
-        }
-        let mut join_set = tokio::task::JoinSet::new();
-        for indices in groups.into_values() {
-            let slot_keys: Vec<String> = indices.iter().map(|&i| keys[i].clone()).collect();
-            let pool = self.pool.clone();
-            join_set.spawn(async move {
-                let values: Vec<Option<String>> =
-                    pool.mget(slot_keys).await.map_err(unavailable)?;
-                Ok::<_, OAuthProviderError>((indices, values))
-            });
-        }
-        let mut out = vec![None; keys.len()];
-        while let Some(res) = join_set.join_next().await {
-            let (indices, values) =
-                res.map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))??;
-            for (idx, val) in indices.into_iter().zip(values) {
-                out[idx] = val;
-            }
-        }
-        Ok(out)
+        mget_values(&self.pool, keys).await.map_err(unavailable)
     }
 
     pub(super) async fn mget_json<T: serde::de::DeserializeOwned>(

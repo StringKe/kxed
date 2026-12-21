@@ -242,7 +242,7 @@ async fn redis_auth_store_cluster_cross_slot_multi_session_contract() {
     }
     let slots: std::collections::BTreeSet<u16> = ids
         .iter()
-        .map(|id| crate::auth::stateful::store::redis_ops::key_slot(&store.record_key(id)))
+        .map(|id| crate::redis::cluster::key_slot(&store.record_key(id)))
         .collect();
     assert!(slots.len() > 1, "expected cross-slot records: {slots:?}");
     assert_eq!(mgr.sessions("cluster-user").await.unwrap().len(), 12);

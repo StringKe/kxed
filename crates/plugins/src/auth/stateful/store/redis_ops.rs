@@ -1,11 +1,6 @@
-mod cluster;
-
-pub(crate) use cluster::{del_keys_batch, mget_values};
-#[cfg(test)]
-pub(crate) use cluster::{group_keys_by_slot, is_same_slot, key_slot};
-
 use crate::auth::stateful::token::digest;
 use crate::auth::{AuthError, AuthSessionInfo, StoredAuthSession, UnavailableCause};
+use crate::redis::cluster::{del_keys as cluster_del_keys, mget_values};
 use crate::redis::escape_hash_tag;
 use crate::redis::fred::error::Error as FredError;
 use crate::redis::fred::prelude::{
@@ -254,7 +249,7 @@ pub(crate) async fn del_key(pool: &RedisPool, key: &str) -> Result<(), AuthError
 }
 
 pub(crate) async fn del_keys(pool: &RedisPool, keys: &[String]) -> Result<(), AuthError> {
-    let _ = del_keys_batch(pool, keys).await.map_err(unavailable)?;
+    let _ = cluster_del_keys(pool, keys).await.map_err(unavailable)?;
     Ok(())
 }
 

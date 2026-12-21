@@ -2,7 +2,7 @@ use super::{redis_err, validate_reason, RedisEntityStore};
 use crate::auth::engine::store::{
     generate_authority_id, normalize_authority_id, StoredEdge, StoredEntity, StoredPolicy,
 };
-use crate::auth::stateful::store::redis_ops::mget_values;
+use crate::redis::cluster::mget_values;
 use fred::prelude::KeysInterface;
 use fred::types::SetOptions;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};

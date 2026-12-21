@@ -208,7 +208,12 @@ impl RedisAuthStore {
 
 impl AuthStore for RedisAuthStore {
     async fn health(&self) -> Result<(), AuthError> {
-        let _: String = self.pool.next().ping(None).await.map_err(unavailable)?;
+        let _: String = self
+            .pool
+            .next_connected()
+            .ping(None)
+            .await
+            .map_err(unavailable)?;
         Ok(())
     }
 
