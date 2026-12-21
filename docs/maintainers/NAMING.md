@@ -236,7 +236,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | `kxed::plugins::notify::Notification` | 工作区内无同名公开类型 | 通知渠道契约与页面右上角轻提示分属独立导入面，已登记在 [GLOSSARY](../reference/GLOSSARY.md#notification) |
 | `Denied`、`Forbidden` | 单概念单名字 | Fly 业务层用 `Denied`，runtime 与 SDUI 跟随 HTTP 403 用 `Forbidden`，边界见 [GLOSSARY](../reference/GLOSSARY.md#denied-与-forbidden) |
 | `insert`、`remove`、`flush`、`invalidate`、`put`、`head` | 删除与读取动词分类 | 薄包装上游 `tower-sessions`、`moka` 与 `object_store` 句柄时保留原方法名 |
-| `cacheable_page`、`guard`、`migrate`、`migrate_of`、`page`、`seed`、`seed_of` | `*Plugin` 构建方法以 `with_` 开头 | 每次调用追加登记一项资源而非覆盖配置字段，属于装配动作 DSL |
+| `bridge_event`、`cacheable_page`、`guard`、`migrate`、`migrate_of`、`page`、`seed`、`seed_of` | `*Plugin` 构建方法以 `with_` 开头 | 每次调用追加登记一项资源而非覆盖配置字段，属于装配动作 DSL |
 | `TreeNode::disabled_if` | 组件条件开关不收裸 `bool` | 无渲染上下文的纯数据树节点，在事件处理中按布尔值联动 |
 | `Rule::not_in` | `_in` 仅用于给定上下文求值 | 集合排除校验规则名（肯定式因避让关键字写 `in_values`） |
 | `Handles::handle`、`Resident::Error`、`TaskSpec::Error` | 编译报错路径说明 | 用户实现的公开契约成员，rustc E0277 附注行会打印其定义路径 |

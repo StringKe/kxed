@@ -220,16 +220,9 @@ impl McpPlugin {
 impl Plugin for McpPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         if matches!(self.mode, McpPluginMode::Restricted(_)) {
-            // 受限模式自带独立 PAT 验签，必须作为 Passthrough 路径注册以跳过外层 AuthLayer 的 Bearer 预检，
-            // 不能发布为 Anonymous 的 ProcedureTransportEndpoint；合入 core 后可切换为 after_capability::<AuthCapability>()。
+            // 受限模式自带独立 PAT 验签，排在 AuthCapability 之后并以 Passthrough 路径注册以跳过外层 AuthLayer 的 Bearer 预检。
             #[cfg(feature = "auth")]
-            {
-                declaration.after::<crate::auth::AuthPlugin>();
-                #[cfg(feature = "livecell-fly-seaorm")]
-                declaration.after::<crate::livecell::FlyDatabaseAccountPlugin>();
-                #[cfg(feature = "livecell-fly")]
-                declaration.after::<crate::livecell::FlyStatelessSpokePlugin>();
-            }
+            declaration.after_capability::<crate::auth::AuthCapability>();
         } else {
             declaration.publish(ProcedureTransportEndpoint::exact_post(self.path.clone()));
         }

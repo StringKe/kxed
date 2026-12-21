@@ -60,6 +60,7 @@ pub(crate) const CONFIG_KEYS: &[&str] = &["cache.time_to_idle"];
 
 /// plugin 上登记业务组件的动词：每次调用登记一个 guard、迁移器、seeder 或页面，与 `App::plugin` 同属装配 DSL，不是配置项。
 pub(crate) const PLUGIN_REGISTRATIONS: &[&str] = &[
+    "bridge_event",
     "cacheable_page",
     "guard",
     "migrate",

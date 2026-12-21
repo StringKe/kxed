@@ -148,13 +148,8 @@ impl OAuthProviderPlugin {
 impl Plugin for OAuthProviderPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<OAuthProviderCapability>();
-        // 面向 AuthCapability 提供方排序（合入 core 的 after_capability::<AuthCapability>() 后可直接替换以下显式列表），
-        // 避免与组合认证插件注册顺序不同导致 build() 拿不到 AnonymousPaths。
-        dependencies.after::<crate::auth::AuthPlugin>();
-        #[cfg(feature = "livecell-fly-seaorm")]
-        dependencies.after::<crate::livecell::FlyDatabaseAccountPlugin>();
-        #[cfg(feature = "livecell-fly")]
-        dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
+        // 面向 AuthCapability 弱序排序，确保无论通过 AuthPlugin 还是组合认证插件注册，build() 都能拿到 AnonymousPaths。
+        dependencies.after_capability::<AuthCapability>();
         dependencies.after::<crate::security::SecurityPlugin>();
         dependencies.after::<crate::http_client::HttpClientPlugin>();
         #[cfg(any(feature = "auth-sql", feature = "seaorm"))]
@@ -178,7 +173,6 @@ impl Plugin for OAuthProviderPlugin {
                 },
             ));
         }
-        let _ = core::any::TypeId::of::<AuthCapability>();
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

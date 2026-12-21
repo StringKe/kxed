@@ -4,7 +4,7 @@ use crate::seaorm::DatabaseConfig;
 use axum::extract::Request;
 use axum::middleware::{from_fn, Next};
 use axum::response::Response;
-use kxed_core::plugin::{PluginResult, PluginRun};
+use kxed_core::plugin::{HttpStage, PluginResult, PluginRun};
 use std::cell::Cell;
 
 tokio::task_local! {
@@ -21,12 +21,14 @@ pub(crate) fn primary_used() -> bool {
 }
 
 /// 只在配了读连接时给业务路由加作用域层，没配时 `read_db` 本来就是主库。
-/// 独立分支暂挂 `http_request_hook` 最外侧，待合流 `HttpStage::RequestScope` 后切为 `ctx.http_transform(HttpStage::RequestScope, ...)` 以覆盖 `Session`/`Authentication` 写库。
+/// 挂在 `HttpStage::RequestScope`（`Security` 内侧、`Session`/`Authentication` 外侧），确保会话与认证写主库也触发读主库 sticky。
 pub(crate) fn install(ctx: &PluginRun, config: &DatabaseConfig) -> PluginResult {
     if config.read_connection.is_none() {
         return Ok(());
     }
-    ctx.http_request_hook(|graphs| graphs.layer_all(from_fn(scoped)))
+    ctx.http_transform(HttpStage::RequestScope, |graphs| {
+        graphs.layer_all(from_fn(scoped))
+    })
 }
 
 async fn scoped(request: Request, next: Next) -> Response {

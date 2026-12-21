@@ -162,9 +162,9 @@ impl OpenApiPlugin {
 
 impl Plugin for OpenApiPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
+        declaration.after_capability::<kxed_runtime::procedure::ProcedureCapability>();
         #[cfg(feature = "auth")]
-        declaration.after::<crate::auth::AuthPlugin>();
-        let _ = declaration;
+        declaration.after_capability::<crate::auth::AuthCapability>();
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

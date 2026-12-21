@@ -210,9 +210,9 @@ impl Plugin for WebSsrPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<WebSsrCapability>();
         #[cfg(feature = "auth")]
-        dependencies.after::<crate::auth::AuthPlugin>();
+        dependencies.after_capability::<crate::auth::AuthCapability>();
         #[cfg(feature = "settings")]
-        dependencies.after::<crate::settings::SettingsPlugin>();
+        dependencies.after_capability::<crate::settings::SettingsCapability>();
         #[cfg(feature = "i18n")]
         dependencies.after::<crate::i18n::I18nPlugin>();
     }
