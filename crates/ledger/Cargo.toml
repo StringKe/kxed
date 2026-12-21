@@ -16,7 +16,11 @@ exclude = ["docs/**", "tests/**"]
 
 [features]
 default = []
-storage-sql = ["dep:kxed-plugins", "kxed-plugins/seaorm"]
+storage-sql = [
+    "dep:kxed-plugins",
+    "kxed-plugins/seaorm",
+    "kxed-plugins/seaorm-migration",
+]
 
 [dependencies]
 blake3 = { workspace = true, default-features = true }
@@ -35,7 +39,7 @@ tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
 kxed-core = { workspace = true, features = ["testing"] }
-kxed-plugins = { workspace = true, features = ["seaorm-sqlite"] }
+kxed-plugins = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
 

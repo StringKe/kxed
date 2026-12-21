@@ -19,11 +19,14 @@ pub use crate::core::{
 pub use crate::ctx::AppCtxLedger;
 pub use crate::plugin::{LedgerCapability, LedgerPlugin};
 pub use crate::runtime::{
-    GroupCommitter, InstalledLedgerPlacement, LedgerError, LedgerOwnership, LedgerPlacement,
-    LedgerRuntimeConfig, LedgerService, LocalLedgerPlacement,
+    GroupCommitter, InstalledLedgerPlacement, LedgerBatchCommittedEvent, LedgerDomainEvent,
+    LedgerError, LedgerEventSink, LedgerOwnership, LedgerPlacement, LedgerRuntimeConfig,
+    LedgerService, LedgerSnapshotSavedEvent, LocalLedgerPlacement, NoopLedgerEventSink,
 };
 #[cfg(feature = "storage-sql")]
-pub use crate::store::sql::{LedgerTables, LedgerTablesError};
+pub use crate::store::sql::{
+    ledger_migrations, ledger_migrations_with_tables, LedgerTables, LedgerTablesError,
+};
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use crate::store::SqlLedgerStore;

@@ -17,6 +17,7 @@ use crate::store::{GroupSnapshot, LedgerStore};
 use self::actor::ShardActor;
 use super::committer::GroupCommitter;
 use super::error::LedgerError;
+use super::events::LedgerEventSink;
 use super::recovery::{await_commit, map_store_err, rebuild_engine, CommitWait};
 
 pub(super) struct ShardOptions {
@@ -25,6 +26,7 @@ pub(super) struct ShardOptions {
     pub(super) batch_size: usize,
     pub(super) batch_wait: Duration,
     pub(super) policy: Arc<dyn LedgerPolicy>,
+    pub(super) event_sink: Arc<dyn LedgerEventSink>,
 }
 
 enum ShardCommand {
@@ -78,7 +80,7 @@ impl ShardHandle {
             .map_err(|err| map_store_err(&group_id, err))?;
         let engine = rebuild_engine(&state, options.max_linked_chain, options.policy);
         let poisoned = Arc::new(AtomicBool::new(false));
-        let committer = GroupCommitter::spawn(
+        let committer = GroupCommitter::spawn_with_event_sink(
             group_id.clone(),
             fence,
             state.commit_seq,
@@ -86,6 +88,7 @@ impl ShardHandle {
             options.batch_wait,
             Arc::clone(&store),
             Arc::clone(&poisoned),
+            Arc::clone(&options.event_sink),
         );
         let (tx, rx) = mpsc::channel(options.batch_size.max(1).saturating_mul(8).max(64));
         let actor = ShardActor {
@@ -96,6 +99,7 @@ impl ShardHandle {
             committer,
             hot_window_limit: options.hot_window_limit,
             poisoned: Arc::clone(&poisoned),
+            event_sink: options.event_sink,
         };
         let handle = tokio::spawn(actor.run(rx));
         Ok(Self {

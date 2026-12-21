@@ -14,6 +14,11 @@ use crate::core::{Account, CommittedBatch, RefundDelta};
 use crate::metrics::{record_batch_committed, record_commit_failure};
 use crate::store::{CommitReceipt, LedgerStore, StoreError};
 
+use super::events::{
+    dispatch_event, LedgerBatchCommittedEvent, LedgerDomainEvent, LedgerEventSink,
+    NoopLedgerEventSink,
+};
+
 enum CommitterMsg {
     Commit {
         batch: CommittedBatch,
@@ -42,6 +47,30 @@ impl GroupCommitter {
         store: Arc<dyn LedgerStore>,
         poisoned: Arc<AtomicBool>,
     ) -> Self {
+        Self::spawn_with_event_sink(
+            group_id,
+            fence,
+            initial_commit_seq,
+            batch_size,
+            batch_wait,
+            store,
+            poisoned,
+            Arc::new(NoopLedgerEventSink),
+        )
+    }
+
+    /// 为指定分片启动带关键领域事件接收槽的后台攒批落盘任务。
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_with_event_sink(
+        group_id: String,
+        fence: u64,
+        initial_commit_seq: u64,
+        batch_size: usize,
+        batch_wait: Duration,
+        store: Arc<dyn LedgerStore>,
+        poisoned: Arc<AtomicBool>,
+        event_sink: Arc<dyn LedgerEventSink>,
+    ) -> Self {
         let capacity = batch_size.max(1).saturating_mul(8).max(64);
         let (tx, rx) = mpsc::channel(capacity);
         let worker_poisoned = Arc::clone(&poisoned);
@@ -53,6 +82,7 @@ impl GroupCommitter {
             batch_wait,
             store,
             worker_poisoned,
+            event_sink,
             rx,
         ));
         Self {
@@ -126,6 +156,7 @@ async fn run_committer(
     batch_wait: Duration,
     store: Arc<dyn LedgerStore>,
     poisoned: Arc<AtomicBool>,
+    event_sink: Arc<dyn LedgerEventSink>,
     mut rx: mpsc::Receiver<CommitterMsg>,
 ) {
     while let Some(first) = rx.recv().await {
@@ -186,6 +217,20 @@ async fn run_committer(
                 Ok(receipt) => {
                     last_commit_seq = receipt.commit_seq;
                     record_batch_committed(item_count);
+                    dispatch_event(
+                        event_sink.as_ref(),
+                        LedgerDomainEvent::BatchCommitted(LedgerBatchCommittedEvent {
+                            group_id: group_id.clone(),
+                            commit_seq: receipt.commit_seq,
+                            fence,
+                            timestamp_ms: merged.timestamp_ms,
+                            accounts_count: merged.accounts.len(),
+                            committed_transfer_ids: receipt.committed_transfer_ids.clone(),
+                            tombstones_count: merged.tombstones.len(),
+                            refund_deltas_count: merged.refund_deltas.len(),
+                            resolved_pendings_count: merged.resolved_pendings.len(),
+                        }),
+                    );
                     for (_, reply) in items {
                         let _ = reply.send(Ok(receipt.clone()));
                     }

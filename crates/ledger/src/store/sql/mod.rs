@@ -1,15 +1,19 @@
-//! 基于 `kxed-plugins::seaorm` 的 SQL 账本存储后端，兼容 SQLite 与 PostgreSQL。
+//! 基于 `kxed-plugins::seaorm` 的 SQL 账本存储后端，兼容 SQLite、PostgreSQL、MySQL 与 TiDB。
 
 mod codec;
+mod dml;
+mod migration;
 mod ops;
 mod query;
 mod schema;
 mod snapshot;
 mod tables;
 
+pub use migration::{ledger_migrations, ledger_migrations_with_tables};
 pub use tables::{LedgerTables, LedgerTablesError};
 
 use kxed_plugins::seaorm::sea_orm::{DatabaseConnection, DatabaseConnectionType};
+use kxed_plugins::seaorm::sea_orm_migration::MigrationTrait;
 
 use crate::core::{Account, CommittedBatch};
 
@@ -49,6 +53,13 @@ impl SqlLedgerStore {
         })
     }
 
+    /// 按统一前缀覆写 5 张核心表名（如 `"app"` -> `app_ledger_groups` 等）；前缀非法时返回错误。
+    pub fn with_table_prefix(self, prefix: &str) -> Result<Self, StoreError> {
+        let tables = LedgerTables::with_prefix(prefix)
+            .map_err(|err| StoreError::Unavailable(err.to_string()))?;
+        self.with_tables(tables)
+    }
+
     /// 覆写当前存储使用的 5 张核心表名；表名不合法或重复时返回错误。
     pub fn with_tables(mut self, tables: LedgerTables) -> Result<Self, StoreError> {
         tables
@@ -61,6 +72,16 @@ impl SqlLedgerStore {
     /// 返回当前存储绑定的表名配置。
     pub fn tables(&self) -> &LedgerTables {
         &self.tables
+    }
+
+    /// 返回使用默认表名的托管 SeaORM 迁移集合。
+    pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        ledger_migrations()
+    }
+
+    /// 返回使用指定表名配置的托管 SeaORM 迁移集合。
+    pub fn migrations_with_tables(tables: LedgerTables) -> Vec<Box<dyn MigrationTrait>> {
+        ledger_migrations_with_tables(tables)
     }
 
     /// 幂等初始化账本所需的 5 张核心表与索引。
@@ -153,8 +174,13 @@ mod custom_prefix_tests {
         let tables = LedgerTables::with_prefix("wallet").unwrap();
         let store = SqlLedgerStore::new(db.clone())
             .unwrap()
-            .with_tables(tables.clone())
+            .with_table_prefix("wallet")
             .unwrap();
+        assert_eq!(store.tables(), &tables);
+        assert!(SqlLedgerStore::new(db.clone())
+            .unwrap()
+            .with_table_prefix("1bad")
+            .is_err());
         store.ensure_schema().await.unwrap();
         store.ensure_schema().await.unwrap();
 

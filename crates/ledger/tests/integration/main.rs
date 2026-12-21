@@ -1,4 +1,5 @@
 mod placement;
+mod sql_migrations_and_events;
 
 use std::sync::Arc;
 

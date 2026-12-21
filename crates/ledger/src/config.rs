@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use kxed_core::database::prefixed_table_name;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +31,8 @@ pub enum LedgerBackendKind {
 pub struct LedgerConfig {
     pub backend: LedgerBackendKind,
     pub wal_dir: String,
+    #[serde(default)]
+    pub table_prefix: Option<String>,
     pub batch_size: usize,
     #[serde(with = "kxed_duration")]
     pub batch_wait: Duration,
@@ -42,6 +45,7 @@ impl Default for LedgerConfig {
         Self {
             backend: LedgerBackendKind::Memory,
             wal_dir: "./data/ledger-wal".to_owned(),
+            table_prefix: None,
             batch_size: 64,
             batch_wait: Duration::from_millis(2),
             hot_window_limit: 100_000,
@@ -71,6 +75,7 @@ impl ConfigSection for LedgerConfig {
         json!({
             "backend": "memory",
             "wal_dir": "./data/ledger-wal",
+            "table_prefix": null,
             "batch_size": 64,
             "batch_wait": "2ms",
             "hot_window_limit": 100_000,
@@ -84,6 +89,14 @@ impl ConfigSection for LedgerConfig {
                 namespace: Self::NAMESPACE,
                 message: "wal_dir must be non-empty when ledger.backend = \"wal\"".to_owned(),
             });
+        }
+        if let Some(prefix) = &self.table_prefix {
+            prefixed_table_name(prefix, "ledger_tombstones").map_err(|err| {
+                ConfigError::Section {
+                    namespace: Self::NAMESPACE,
+                    message: format!("invalid ledger.table_prefix {prefix:?}: {err}"),
+                }
+            })?;
         }
         ConfigError::ensure_range(
             Self::NAMESPACE,
@@ -133,6 +146,29 @@ mod tests {
                 .config::<LedgerConfig>()
                 .unwrap();
             assert_eq!(loaded.backend, LedgerBackendKind::Sql, "value={value}");
+            assert_eq!(loaded.table_prefix, None);
+        }
+    }
+
+    #[test]
+    fn table_prefix_accepts_valid_prefix_and_rejects_invalid_values() {
+        let loaded = ConfigLoader::testing()
+            .with_override("ledger.table_prefix", "fin_")
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<LedgerConfig>()
+            .unwrap();
+        assert_eq!(loaded.table_prefix.as_deref(), Some("fin_"));
+
+        for invalid in ["", "1bad", "bad-prefix", &"p".repeat(50)] {
+            let err = ConfigLoader::testing()
+                .with_override("ledger.table_prefix", invalid)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<LedgerConfig>();
+            assert!(err.is_err(), "expected error for table_prefix={invalid:?}");
         }
     }
 }

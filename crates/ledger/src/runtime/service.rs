@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use tokio::sync::Mutex;
 
@@ -14,47 +13,12 @@ use crate::core::{
 use crate::metrics::record_shard_eviction;
 use crate::store::{GroupSnapshot, LedgerCommitEvent, LedgerStore};
 
+use super::config::LedgerRuntimeConfig;
 use super::error::LedgerError;
+use super::events::{LedgerEventSink, NoopLedgerEventSink};
 use super::recovery::map_store_err;
 use super::shard::{ShardHandle, ShardOptions};
 use super::spi::{LedgerOwnership, LedgerPlacement};
-
-/// 账本运行时核心参数。
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub struct LedgerRuntimeConfig {
-    pub batch_size: usize,
-    pub batch_wait: Duration,
-    pub hot_window_limit: usize,
-    pub max_linked_chain: usize,
-}
-
-impl Default for LedgerRuntimeConfig {
-    fn default() -> Self {
-        Self {
-            batch_size: 64,
-            batch_wait: Duration::from_millis(2),
-            hot_window_limit: 100_000,
-            max_linked_chain: 64,
-        }
-    }
-}
-
-impl LedgerRuntimeConfig {
-    pub(crate) const fn from_parts(
-        batch_size: usize,
-        batch_wait: Duration,
-        hot_window_limit: usize,
-        max_linked_chain: usize,
-    ) -> Self {
-        Self {
-            batch_size,
-            batch_wait,
-            hot_window_limit,
-            max_linked_chain,
-        }
-    }
-}
 
 /// 复式账本统一异步服务句柄，由 [`crate::LedgerPlugin`] 注入到 `AppState`。
 #[derive(Clone)]
@@ -67,6 +31,7 @@ struct ServiceInner {
     placement: Arc<dyn LedgerPlacement>,
     config: LedgerRuntimeConfig,
     policy: Arc<dyn LedgerPolicy>,
+    event_sink: Arc<dyn LedgerEventSink>,
     shards: Mutex<HashMap<String, Arc<ShardHandle>>>,
     shutting_down: AtomicBool,
 }
@@ -90,12 +55,29 @@ impl LedgerService {
         placement: Arc<dyn LedgerPlacement>,
         config: LedgerRuntimeConfig,
     ) -> Self {
+        Self::from_parts(
+            store,
+            placement,
+            config,
+            Arc::new(AllowAllPolicy),
+            Arc::new(NoopLedgerEventSink),
+        )
+    }
+
+    fn from_parts(
+        store: Arc<dyn LedgerStore>,
+        placement: Arc<dyn LedgerPlacement>,
+        config: LedgerRuntimeConfig,
+        policy: Arc<dyn LedgerPolicy>,
+        event_sink: Arc<dyn LedgerEventSink>,
+    ) -> Self {
         Self {
             inner: Arc::new(ServiceInner {
                 store,
                 placement,
                 config,
-                policy: Arc::new(AllowAllPolicy),
+                policy,
+                event_sink,
                 shards: Mutex::new(HashMap::new()),
                 shutting_down: AtomicBool::new(false),
             }),
@@ -104,16 +86,24 @@ impl LedgerService {
 
     /// 绑定业务自定义同步账务策略（仅在服务启动前配置）。
     pub fn with_policy(self, policy: Arc<dyn LedgerPolicy>) -> Self {
-        Self {
-            inner: Arc::new(ServiceInner {
-                store: Arc::clone(&self.inner.store),
-                placement: Arc::clone(&self.inner.placement),
-                config: self.inner.config,
-                policy,
-                shards: Mutex::new(HashMap::new()),
-                shutting_down: AtomicBool::new(false),
-            }),
-        }
+        Self::from_parts(
+            Arc::clone(&self.inner.store),
+            Arc::clone(&self.inner.placement),
+            self.inner.config,
+            policy,
+            Arc::clone(&self.inner.event_sink),
+        )
+    }
+
+    /// 绑定关键领域事件接收槽（用于桥接全局 `EventEmitter` 或业务审计，仅在服务启动前配置）。
+    pub fn with_event_sink(self, event_sink: Arc<dyn LedgerEventSink>) -> Self {
+        Self::from_parts(
+            Arc::clone(&self.inner.store),
+            Arc::clone(&self.inner.placement),
+            self.inner.config,
+            Arc::clone(&self.inner.policy),
+            event_sink,
+        )
     }
 
     /// 在指定分片批量创建账户，保证落盘确认后返回。
@@ -265,6 +255,7 @@ impl LedgerService {
                 batch_size: self.inner.config.batch_size,
                 batch_wait: self.inner.config.batch_wait,
                 policy: Arc::clone(&self.inner.policy),
+                event_sink: Arc::clone(&self.inner.event_sink),
             };
             let handle = Arc::new(
                 ShardHandle::claim_and_spawn(

@@ -13,6 +13,10 @@ use super::codec::{
     decode_postcard, encode_pending_state, encode_postcard, encode_status, encode_u128, from_i64,
     map_db_err, sql_stmt, to_i64,
 };
+use super::dml::{
+    insert_event_sql, insert_group_sql, insert_tombstone_sql, insert_transfer_sql,
+    upsert_account_sql,
+};
 use super::query::decode_event_row;
 use super::tables::LedgerTables;
 
@@ -30,9 +34,7 @@ pub(super) async fn claim_group(
 
     let insert = sql_stmt(
         backend,
-        &format!(
-            "INSERT INTO {groups} (group_id, fence, commit_seq, snapshot_seq, snapshot_blob, updated_at_ms) VALUES (?, ?, 0, 0, NULL, 0) ON CONFLICT (group_id) DO NOTHING"
-        ),
+        &insert_group_sql(backend, groups),
         vec![group_id.into(), fence_i64.into()],
     );
     txn.execute_raw(insert).await.map_err(map_db_err)?;
@@ -153,9 +155,7 @@ pub(super) async fn commit_batch(
     let batch_blob = encode_postcard(batch)?;
     txn.execute_raw(sql_stmt(
         backend,
-        &format!(
-            "INSERT INTO {events} (group_id, commit_seq, fence, timestamp_ms, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT (group_id, commit_seq) DO NOTHING"
-        ),
+        &insert_event_sql(backend, events),
         vec![
             group_id.into(),
             seq_i64.into(),
@@ -167,13 +167,12 @@ pub(super) async fn commit_batch(
     .await
     .map_err(map_db_err)?;
 
+    let account_upsert = upsert_account_sql(backend, accounts);
     for acc in &batch.accounts {
         let acc_blob = encode_postcard(acc)?;
         txn.execute_raw(sql_stmt(
             backend,
-            &format!(
-                "INSERT INTO {accounts} (group_id, account_id, ledger, code, flags, payload) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (group_id, account_id) DO UPDATE SET ledger = excluded.ledger, code = excluded.code, flags = excluded.flags, payload = excluded.payload"
-            ),
+            &account_upsert,
             vec![
                 group_id.into(),
                 encode_u128(acc.id).into(),
@@ -189,18 +188,17 @@ pub(super) async fn commit_batch(
 
     let mut committed_transfer_ids = Vec::with_capacity(batch.transfers.len());
     let zero_u128 = encode_u128(0);
+    let transfer_insert = insert_transfer_sql(backend, transfers);
     for item in &batch.transfers {
         let stored = stored_from_committed(item);
         let (status_code, expires_at_ms) = encode_status(stored.status)?;
         let pending_code = encode_pending_state(stored.pending_state);
         let tx_blob = encode_postcard(&stored.transfer)?;
 
-        // 批内逐条 ON CONFLICT DO NOTHING，历史重复单静默跳过，绝不连坐回滚同批其余新流水。
+        // 批内逐条忽略重复主键，历史重复单静默跳过，绝不连坐回滚同批其余新流水。
         let insert = sql_stmt(
             backend,
-            &format!(
-                "INSERT INTO {transfers} (group_id, transfer_id, commit_seq, effective_amount, status, pending_state, expires_at_ms, voided, refunded_amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT (group_id, transfer_id) DO NOTHING"
-            ),
+            &transfer_insert,
             vec![
                 group_id.into(),
                 encode_u128(stored.transfer.id).into(),
@@ -233,12 +231,11 @@ pub(super) async fn commit_batch(
         }
     }
 
+    let tombstone_insert = insert_tombstone_sql(backend, tombstones);
     for tomb in &batch.tombstones {
         txn.execute_raw(sql_stmt(
             backend,
-            &format!(
-                "INSERT INTO {tombstones} (group_id, target_transfer_id, void_transfer_id, timestamp_ms) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, target_transfer_id) DO NOTHING"
-            ),
+            &tombstone_insert,
             vec![
                 group_id.into(),
                 encode_u128(tomb.target_transfer_id).into(),

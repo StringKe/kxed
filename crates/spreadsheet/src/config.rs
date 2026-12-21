@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun};
+use kxed_core::plugin::{Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult};
 use kxed_core::ConfigSection;
 use serde::Deserialize;
 use std::time::Duration;
@@ -148,10 +148,10 @@ pub struct SpreadsheetCapability;
 
 impl PluginCapability for SpreadsheetCapability {}
 
-/// 电子表格插件：将校验后的 [`SpreadsheetConfig`] 注入应用状态，开启 `spreadsheet-xlsx` 且配 `livecell-fly` 时自动注册 Fly XLSX 导入导出格式。
+/// 电子表格插件：在 `build` 阶段注入校验后的 [`SpreadsheetConfig`]；开启 `fly` 时自动注入 Fly `TransferFormats`（含内置 OOXML 兜底导出，叠加 `xlsx` 后升级为完整读写），避免与 `Livecell`/`Fly` 的 `start` 顺序竞态。
 #[derive(Clone, Default)]
 pub struct SpreadsheetPlugin {
-    #[cfg(all(feature = "xlsx", feature = "fly"))]
+    #[cfg(feature = "fly")]
     fly_formats: Option<kxed_livecell::fly::resource::transfer::TransferFormats>,
 }
 
@@ -161,7 +161,7 @@ impl SpreadsheetPlugin {
     }
 
     /// 显式覆盖注入到 Fly 后台的可插拔导入导出格式集合。
-    #[cfg(all(feature = "xlsx", feature = "fly"))]
+    #[cfg(feature = "fly")]
     pub fn with_fly_formats(
         mut self,
         formats: kxed_livecell::fly::resource::transfer::TransferFormats,
@@ -176,10 +176,10 @@ impl Plugin for SpreadsheetPlugin {
         declaration.provide_capability::<SpreadsheetCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = ctx.config::<SpreadsheetConfig>()?;
         ctx.provide((*config).clone())?;
-        #[cfg(all(feature = "xlsx", feature = "fly"))]
+        #[cfg(feature = "fly")]
         {
             let formats = self
                 .fly_formats
@@ -188,5 +188,76 @@ impl Plugin for SpreadsheetPlugin {
             ctx.provide(formats)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "fly"))]
+mod fly_plugin_tests {
+    use super::SpreadsheetPlugin;
+    use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
+    use kxed_core::testing::PluginHarness;
+    use kxed_livecell::fly::resource::transfer::{ExportColumn, TransferFormats};
+    use std::sync::{Arc, Mutex};
+
+    struct EarlyFlyConsumer {
+        seen_xlsx: Arc<Mutex<bool>>,
+    }
+
+    impl Plugin for EarlyFlyConsumer {
+        async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+            let has_xlsx = ctx
+                .app_state()
+                .get::<TransferFormats>()
+                .is_some_and(|formats| formats.find_export("xlsx").is_some());
+            *self.seen_xlsx.lock().unwrap() = has_xlsx;
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn plugin_injects_fly_transfer_formats_before_other_plugins_start_even_without_xlsx() {
+        let seen_xlsx = Arc::new(Mutex::new(false));
+        let mut running = PluginHarness::new()
+            .plugin(EarlyFlyConsumer {
+                seen_xlsx: Arc::clone(&seen_xlsx),
+            })
+            .plugin(SpreadsheetPlugin::new())
+            .boot()
+            .await
+            .unwrap();
+
+        assert!(
+            *seen_xlsx.lock().unwrap(),
+            "Fly consumer registered before SpreadsheetPlugin must still observe xlsx TransferFormats"
+        );
+
+        let formats = running.require_state::<TransferFormats>().unwrap();
+        assert!(formats.find_export("csv").is_some());
+        let xlsx = formats.find_export("xlsx").expect("xlsx export format");
+        let cols = vec![ExportColumn {
+            name: "title".to_owned(),
+            label: "Title".to_owned(),
+        }];
+        let (_, mut session) = xlsx.begin("Items", &cols).unwrap();
+        session.write_rows(vec![vec!["Hello".to_owned()]]).unwrap();
+        let bytes = session.finish().unwrap();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+
+        running.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn plugin_with_fly_formats_overrides_default_formats_without_xlsx() {
+        let mut running = PluginHarness::new()
+            .plugin(SpreadsheetPlugin::new().with_fly_formats(TransferFormats::csv_only()))
+            .boot()
+            .await
+            .unwrap();
+
+        let formats = running.require_state::<TransferFormats>().unwrap();
+        assert!(formats.find_export("csv").is_some());
+        assert!(formats.find_export("xlsx").is_none());
+
+        running.shutdown().await.unwrap();
     }
 }

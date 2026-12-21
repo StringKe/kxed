@@ -4,6 +4,7 @@ use kxed_livecell::fly::resource::transfer::{
     CsvExportFormat, ExportColumn, ExportFormat, ExportSheetPayload, ImportErrorRow, TemplateColumn,
 };
 
+#[cfg(feature = "xlsx")]
 #[test]
 fn receipt_keeps_every_digit_of_custom_row_numbers() {
     use calamine::{Data, Reader, Xlsx};

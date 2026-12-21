@@ -2,12 +2,15 @@
 
 use std::collections::HashSet;
 
+use kxed_core::database::{derived_index_name, validate_table_name};
+
 pub const DEFAULT_GROUPS_TABLE: &str = "kxed_ledger_groups";
 pub const DEFAULT_ACCOUNTS_TABLE: &str = "kxed_ledger_accounts";
 pub const DEFAULT_EVENTS_TABLE: &str = "kxed_ledger_events";
 pub const DEFAULT_TRANSFERS_TABLE: &str = "kxed_ledger_transfers";
 pub const DEFAULT_TOMBSTONES_TABLE: &str = "kxed_ledger_tombstones";
-pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
+#[cfg(test)]
+pub const MAX_SQL_IDENTIFIER_LEN: usize = kxed_core::database::MAX_TABLE_NAME_LEN;
 
 const DEFAULT_EVENTS_GROUP_SEQ_INDEX: &str = "kxed_ledger_events_group_seq";
 
@@ -24,17 +27,7 @@ pub enum LedgerTablesError {
 }
 
 fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    validate_table_name(name).is_ok()
 }
 
 /// `SqlLedgerStore` 使用的 5 张核心表名配置；默认使用 `kxed_ledger_*`。
@@ -111,7 +104,7 @@ impl LedgerTables {
                     value: value.clone(),
                 });
             }
-            if !seen.insert(value.as_str()) {
+            if !seen.insert(value.to_ascii_lowercase()) {
                 return Err(LedgerTablesError::DuplicateTableName {
                     name: value.clone(),
                 });
@@ -124,21 +117,9 @@ impl LedgerTables {
         if self.events == DEFAULT_EVENTS_TABLE {
             DEFAULT_EVENTS_GROUP_SEQ_INDEX.to_owned()
         } else {
-            bounded_index_name(&self.events, "group_seq")
+            derived_index_name(&self.events, "group_seq")
         }
     }
-}
-
-fn bounded_index_name(table: &str, suffix: &str) -> String {
-    let full = format!("idx_{table}_{suffix}");
-    if full.len() <= MAX_SQL_IDENTIFIER_LEN {
-        return full;
-    }
-    let hash = blake3::hash(full.as_bytes()).to_hex();
-    let tag = &hash.as_str()[..8];
-    let overhead = "idx_".len() + 1 + tag.len() + 1 + suffix.len();
-    let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-    format!("idx_{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
 }
 
 #[cfg(test)]

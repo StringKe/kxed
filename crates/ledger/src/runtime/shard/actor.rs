@@ -9,6 +9,9 @@ use crate::store::{GroupSnapshot, LedgerStore};
 
 use super::super::committer::GroupCommitter;
 use super::super::error::LedgerError;
+use super::super::events::{
+    dispatch_event, LedgerDomainEvent, LedgerEventSink, LedgerSnapshotSavedEvent,
+};
 use super::super::recovery::{
     map_store_err, now_epoch_ms, preload_cold_dependencies, retry_cold_transfers, CommitWait,
 };
@@ -22,6 +25,7 @@ pub(super) struct ShardActor {
     pub(super) committer: GroupCommitter,
     pub(super) hot_window_limit: usize,
     pub(super) poisoned: Arc<AtomicBool>,
+    pub(super) event_sink: Arc<dyn LedgerEventSink>,
 }
 
 impl ShardActor {
@@ -185,6 +189,17 @@ impl ShardActor {
             .save_snapshot(&self.group_id, self.fence, &snapshot)
             .await
             .map_err(|e| map_store_err(&self.group_id, e))?;
+        dispatch_event(
+            self.event_sink.as_ref(),
+            LedgerDomainEvent::SnapshotSaved(LedgerSnapshotSavedEvent {
+                group_id: self.group_id.clone(),
+                commit_seq: snapshot.commit_seq,
+                fence: self.fence,
+                timestamp_ms: snapshot.timestamp_ms,
+                accounts_count: snapshot.accounts.len(),
+                transfers_count: snapshot.transfers.len(),
+            }),
+        );
         Ok(snapshot)
     }
 }
