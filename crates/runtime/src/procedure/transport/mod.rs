@@ -17,7 +17,7 @@ pub use client::{Placement, RpcRouter};
 pub use commands::RpcDescribeMeta;
 pub use config::RpcConfig;
 pub use http::RpcState;
-pub use plugin::{has_external_transport, route_table, ProcedurePlugin};
+pub use plugin::{has_external_transport, route_table, ProcedureCapability, ProcedurePlugin};
 pub use summary::{placement_conflict, placement_remediation};
 
 /// 页面里的 `$kxed.rpc` 脚本，由 `GET /_rpc/_client.js` 原样返回；源码在 `plugins/rpc-ts/client/src`，由 `vp run bundle` 产出。

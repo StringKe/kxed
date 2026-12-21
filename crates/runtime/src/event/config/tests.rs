@@ -31,12 +31,24 @@ fn default_timeout_and_source_precedence() {
         config.config::<EventConfig>().unwrap().handler_timeout,
         Duration::from_millis(25)
     );
+    assert_eq!(
+        config.config::<EventConfig>().unwrap().max_hops(),
+        crate::event::DEFAULT_MAX_EVENT_HOPS
+    );
+    let custom_hops = ConfigLoader::testing()
+        .with_override("event.max_hops", 12)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(custom_hops.config::<EventConfig>().unwrap().max_hops(), 12);
 }
 
 #[test]
 fn invalid_timeout_fails_preflight_and_build_with_redacted_errors() {
     for value in [
         json!({"handler_timeout": "0s"}),
+        json!({"handler_timeout": "1s", "max_hops": 0}),
+        json!({"handler_timeout": "1s", "max_hops": 33}),
         json!({"handler_timeout": "-1s"}),
         json!({"handler_timeout": "18446744073709551615s"}),
         json!({"handler_timeout": 30}),

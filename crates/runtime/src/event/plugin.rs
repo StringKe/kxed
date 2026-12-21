@@ -1,7 +1,7 @@
 use crate::event::fanout::EventFanout;
 use crate::event::metrics::EventMetrics;
 use crate::event::registry::validate_events;
-use crate::event::{EventOn, EventService, OnDelivery};
+use crate::event::{EventOn, EventService, OnDelivery, RuntimeEventEmitter};
 use crate::fabric::FabricHandle;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -76,10 +76,11 @@ impl Plugin for EventPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let timeout = ctx
+        let config = ctx
             .process_local_probe()?
-            .config::<crate::event::EventConfig>()?
-            .handler_timeout();
+            .config::<crate::event::EventConfig>()?;
+        let timeout = config.handler_timeout();
+        let max_hops = config.max_hops();
         let fabric = ctx.require_state::<FabricHandle>()?;
         let handlers = || inventory::iter::<EventOn>.into_iter();
         let with_durable = handlers()
@@ -96,10 +97,13 @@ impl Plugin for EventPlugin {
         );
         let command_process = kxed_core::command::CommandProcess::is_active(&ctx.app_state());
         let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()))
-            .for_command_process(command_process);
+            .for_command_process(command_process)
+            .with_max_hops(max_hops);
         // 先绑定全图 activation 再暴露服务，保证可见时刻起即受启动屏障门控约束。
         service.bind_activation(ctx.activation());
         let service = ctx.provide(service)?;
+        // 同步注入统一事件发射器，运行时动态桥接 EventService 与可选 TaskService。
+        ctx.provide(RuntimeEventEmitter::new(ctx.app_state()).with_max_hops(max_hops))?;
         self.service = Some(service.clone());
         for (index, runner) in runners.into_iter().enumerate() {
             ctx.spawn(

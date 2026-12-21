@@ -1,6 +1,9 @@
 use crate::event::metrics::EventMetrics;
 use crate::event::metrics::RejectLog;
-use crate::event::{Bytes, DeliveryTask, EventOn, EventOnOutcome, OnDelivery};
+use crate::event::{
+    current_event_propagation, within_event_propagation, Bytes, DeliveryTask, EventOn,
+    EventOnOutcome, EventPropagation, OnDelivery,
+};
 use kxed_core::audit::{within_actor, Actor};
 use kxed_core::{
     catch_handler_panic, execution_origin, within_execution_origin, AppCtx, CallFailure,
@@ -43,9 +46,13 @@ pub async fn invoke_durable(
     task: Option<&DeliveryTask>,
 ) -> EventOnOutcome {
     let origin = origin_of(handler.delivery, ExecutionOrigin::Application);
-    let outcome = within_execution_origin(origin, async move {
-        within_actor(Actor::event(), (handler.call)(payload, &app, task)).await
-    })
+    let propagation = current_event_propagation().next_hop(handler.event);
+    let outcome = within_event_propagation(
+        propagation,
+        within_execution_origin(origin, async move {
+            within_actor(Actor::event(), (handler.call)(payload, &app, task)).await
+        }),
+    )
     .await;
     crate::event::fanout::report_failure(handler, &outcome);
     outcome
@@ -53,15 +60,18 @@ pub async fn invoke_durable(
 
 pub(crate) async fn invoke_event_on(
     handler: &'static EventOn,
-    (payload, publisher): (Bytes, ExecutionOrigin),
+    (payload, publisher, propagation): (Bytes, ExecutionOrigin, EventPropagation),
     app: AppCtx,
     metrics: &EventMetrics,
 ) {
     // 事件不携带发布者，handler 以内部操作者 `event` 运行。
     let origin = origin_of(handler.delivery, publisher);
-    let invocation = within_execution_origin(origin, async move {
-        within_actor(Actor::event(), (handler.call)(payload, &app, None)).await
-    });
+    let invocation = within_event_propagation(
+        propagation,
+        within_execution_origin(origin, async move {
+            within_actor(Actor::event(), (handler.call)(payload, &app, None)).await
+        }),
+    );
     let outcome = catch_handler_panic("event", invocation).await;
     if let Ok(outcome) = &outcome {
         crate::event::fanout::report_failure(handler, outcome);

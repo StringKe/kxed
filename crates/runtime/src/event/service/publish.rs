@@ -1,5 +1,6 @@
 use super::EventService;
 use crate::event::codec::encode_event;
+use crate::event::context::current_event_hop_depth;
 use crate::event::fanout::EventRoute;
 use crate::event::metrics::RejectLog;
 use crate::event::wire::{encode_event_frame, event_frame_len, event_payload_limit};
@@ -26,6 +27,35 @@ impl EventService {
         self.publish(name, payload, true)
     }
 
+    /// 仅投递当前进程内订阅者（不向远端集群节点广播，不触发 durable 持久化），供 `RuntimeDeliveryMode::LocalOnly` 使用。
+    #[doc(hidden)]
+    pub fn emit_local_only(&self, name: &'static str, payload: Bytes) -> Result<(), Reject> {
+        validate_payload(name, &payload)?;
+        self.require_accepting()?;
+        let hop_depth = current_event_hop_depth();
+        if hop_depth >= self.max_hops {
+            tracing::warn!(
+                event_name = name,
+                hop_depth,
+                max_hops = self.max_hops,
+                "local-only event fanout blocked by anti-amplification hop limit"
+            );
+            return Err(Reject::NoRoute);
+        }
+        let _ = event_frame_len(name.len(), payload.len()).ok_or(Reject::TooLarge)?;
+        let route = self.fanout.route(name);
+        let local = route.as_ref().map_or(&[][..], EventRoute::local);
+        if self.command_process {
+            return local.is_empty().then_some(()).ok_or(Reject::Closed);
+        }
+        let delivered_locally = self.fanout.dispatch_local(name, local, payload);
+        if !local.is_empty() && !delivered_locally {
+            Err(Reject::Busy)
+        } else {
+            Ok(())
+        }
+    }
+
     fn publish(
         &self,
         name: &'static str,
@@ -48,6 +78,16 @@ impl EventService {
     ) -> Result<(), Reject> {
         validate_payload(name, &payload)?;
         self.require_accepting()?;
+        let hop_depth = current_event_hop_depth();
+        if hop_depth >= self.max_hops {
+            tracing::warn!(
+                event_name = name,
+                hop_depth,
+                max_hops = self.max_hops,
+                "event fanout blocked by anti-amplification hop limit"
+            );
+            return Err(Reject::NoRoute);
+        }
         // 空 payload 也可能被 name 信封挤出 frame，帧长判定必须先于任何本机投递。
         let frame_len = event_frame_len(name.len(), payload.len()).ok_or(Reject::TooLarge)?;
         let route = self.fanout.route(name);

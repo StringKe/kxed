@@ -33,7 +33,11 @@ impl SubscriberRunner {
             let timer = self.metrics.start_handler(self.handler.event);
             let invocation = invoke_event_on(
                 self.handler,
-                (parts.payload, parts.publisher.origin),
+                (
+                    parts.payload,
+                    parts.publisher.origin,
+                    parts.publisher.propagation,
+                ),
                 self.app.clone(),
                 &self.metrics,
             );

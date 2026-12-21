@@ -1,4 +1,4 @@
-use crate::event::{Bytes, OnDelivery};
+use crate::event::{Bytes, EventPropagation, OnDelivery};
 use kxed_core::{ExecutionOrigin, TraceContext};
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
@@ -11,11 +11,12 @@ pub(super) enum EventByteLease {
     Shared { _permit: Arc<OwnedSemaphorePermit> },
 }
 
-/// emit 处的 trace 上下文与执行来源；跨进程帧没有来源，按 `Application` 处理，远端只投递每进程订阅。
-#[derive(Clone, Copy)]
+/// emit 处的 trace 上下文、执行来源与传播跳数；跨进程帧没有来源，按 `Application` 与 1 跳处理，远端只投递每进程订阅。
+#[derive(Clone)]
 pub(crate) struct Publisher {
     pub(crate) trace: Option<TraceContext>,
     pub(crate) origin: ExecutionOrigin,
+    pub(crate) propagation: EventPropagation,
 }
 
 pub(crate) struct EventDelivery {

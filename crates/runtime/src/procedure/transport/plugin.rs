@@ -8,8 +8,8 @@ use crate::procedure::{
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult,
-    PluginRun, PluginStop, ProcessLocalProbe,
+    CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration,
+    PluginError, PluginId, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{AllowedOrigins, ConfigRepository, WsRoutes};
 use std::sync::Arc;
@@ -42,6 +42,14 @@ pub fn route_table(
     routes.push(RouteInfo::http([Method::GET], RPC_CLIENT_PATH));
     routes.push(RouteInfo::ws(RPC_WS_PATH));
     Ok(routes)
+}
+
+/// 标记已注册 procedure 能力与 RPC 传输端点的插件契约，供 `OpenApiPlugin`、`WebSsrPlugin` 等插件面向能力排序依赖。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ProcedureCapability;
+
+impl PluginCapability for ProcedureCapability {
+    const HINT: Option<CapabilityHint> = Some(CapabilityHint::new("ProcedurePlugin", "procedure"));
 }
 
 /// 内置的 procedure 能力插件：核对入口层、近期认证、错误码表与 schema，并在存在对外 procedure 时挂载 REST、`/_rpc` 与 `/_rpc/ws`。
@@ -116,6 +124,7 @@ impl ProcedurePlugin {
 
 impl Plugin for ProcedurePlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.provide_capability::<ProcedureCapability>();
         for plugin in &self.after {
             dependencies.after_id(*plugin);
         }
@@ -219,5 +228,49 @@ impl Plugin for ProcedurePlugin {
     async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.builtins_guard.take();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ProcedureCapability, ProcedurePlugin};
+    use crate::procedure::RpcEndpoint;
+    use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginManager, PluginResult};
+    use std::sync::{Arc, Mutex};
+
+    struct Consumer {
+        seen_version: Arc<Mutex<Option<u32>>>,
+    }
+
+    impl Plugin for Consumer {
+        fn declare(&self, dependencies: &mut PluginDeclaration) {
+            dependencies.require_capability::<ProcedureCapability>();
+        }
+
+        fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+            let endpoint = ctx.require_state::<RpcEndpoint>()?;
+            *self.seen_version.lock().unwrap() = Some(endpoint.api_version);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn procedure_plugin_provides_capability_for_downstream_ordering() {
+        let seen_version = Arc::new(Mutex::new(None));
+        let mut manager = PluginManager::new();
+        manager
+            .provide(kxed_core::ConfigLoader::testing().load().unwrap())
+            .unwrap();
+        // 先注册消费方再注册 ProcedurePlugin，验证依赖图按 ProcedureCapability 排在 ProcedurePlugin 之后构建并读取 RpcEndpoint。
+        manager
+            .register(Consumer {
+                seen_version: seen_version.clone(),
+            })
+            .unwrap();
+        manager
+            .register(ProcedurePlugin::new().with_api_version(2))
+            .unwrap();
+        manager.build().unwrap();
+        assert_eq!(*seen_version.lock().unwrap(), Some(2));
     }
 }

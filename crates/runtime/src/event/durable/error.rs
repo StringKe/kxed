@@ -23,6 +23,12 @@ pub enum EmitError {
         admitted: Vec<String>,
         error: TaskSubmitError,
     },
+    /// 事件级联跳数达到上限，阻止订阅者相互发射导致的循环放大。
+    MaxHopsExceeded {
+        event: &'static str,
+        depth: u8,
+        limit: u8,
+    },
 }
 
 impl EmitError {
@@ -65,6 +71,14 @@ impl std::fmt::Display for EmitError {
                 "durable event was admitted for {} before another subscriber failed: {error}; resend with the same .key(..) to deliver only the rest",
                 admitted.join(", ")
             ),
+            Self::MaxHopsExceeded {
+                event,
+                depth,
+                limit,
+            } => write!(
+                formatter,
+                "event {event} exceeded the event hop limit ({depth} >= {limit}); break the subscriber cycle or raise event.max_hops"
+            ),
         }
     }
 }
@@ -79,6 +93,7 @@ impl CallFailure for EmitError {
             Self::Encode(reject) | Self::Emit(reject) => CallFailure::code(reject),
             Self::Submit(error) => CallFailure::code(error),
             Self::PartiallyAdmitted { .. } => "event_partially_admitted",
+            Self::MaxHopsExceeded { .. } => "event_max_hops_exceeded",
         }
     }
 
@@ -87,7 +102,9 @@ impl CallFailure for EmitError {
             Self::Encode(reject) | Self::Emit(reject) => CallFailure::class(reject),
             Self::Submit(error) => CallFailure::class(error),
             Self::PartiallyAdmitted { .. } => FailureClass::Indeterminate,
-            Self::DurableStorageRequired | Self::TransactionUnsupported => FailureClass::Settled,
+            Self::DurableStorageRequired
+            | Self::TransactionUnsupported
+            | Self::MaxHopsExceeded { .. } => FailureClass::Settled,
         }
     }
 
@@ -96,7 +113,9 @@ impl CallFailure for EmitError {
             Self::Encode(reject) | Self::Emit(reject) => reject.may_have_executed(),
             Self::Submit(error) => error.may_have_executed(),
             Self::PartiallyAdmitted { .. } => true,
-            Self::DurableStorageRequired | Self::TransactionUnsupported => false,
+            Self::DurableStorageRequired
+            | Self::TransactionUnsupported
+            | Self::MaxHopsExceeded { .. } => false,
         }
     }
 }

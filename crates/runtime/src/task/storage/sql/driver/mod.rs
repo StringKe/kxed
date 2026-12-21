@@ -20,7 +20,7 @@ pub(in crate::task::storage::sql) mod read_only;
 #[cfg(any(feature = "task-postgres", feature = "task-mysql"))]
 mod release;
 pub(in crate::task::storage::sql) mod sqlite;
-mod tidb;
+pub(in crate::task::storage::sql) mod tidb;
 
 /// 同一语义在各数据库中的写法。
 pub(in crate::task::storage::sql) struct Dialect {
@@ -49,6 +49,8 @@ pub(in crate::task::storage::sql) struct Index {
     pub only: Option<&'static str>,
     /// 不支持部分索引的数据库不建这个索引。
     pub partial_only: bool,
+    /// MySQL / TiDB 索引级简体中文注释。
+    pub comment: &'static str,
 }
 
 impl Index {
@@ -59,6 +61,7 @@ impl Index {
             unique: false,
             only: None,
             partial_only: false,
+            comment: "",
         }
     }
 }

@@ -1,7 +1,10 @@
 use super::error::{submit_error, EmitError};
 use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{input_limit, DurableEventDelivery, AFTER_COMMIT};
-use crate::event::{durable_subscribers, encode_event, Bytes, Event, EventService};
+use crate::event::context::{current_event_hop_depth, DEFAULT_MAX_EVENT_HOPS};
+use crate::event::{
+    durable_subscribers, encode_event, Bytes, Event, EventService, RuntimeEventEmitter,
+};
 use crate::fabric::Reject;
 use crate::task::storage::{TaskStoreError, TaskStoreLocality, TaskStoreScope};
 use crate::task::{AppCtxTasks as _, IdempotencyKey, TaskService, TaskSubmitError};
@@ -13,13 +16,14 @@ use std::future::Future;
 pub type Prepared = Vec<(DurableEventDelivery, String)>;
 
 /// 一次发布：要接纳的投递记录，加上不带 `.within` 时随后投给其余订阅者的同一份 payload。
-pub(super) struct Publication {
-    pub(super) identity: &'static str,
-    pub(super) payload: Bytes,
-    pub(super) deliveries: Prepared,
+pub(crate) struct Publication {
+    pub(crate) identity: &'static str,
+    pub(crate) payload: Bytes,
+    pub(crate) deliveries: Prepared,
 }
 
 #[cfg(any(test, feature = "testing"))]
+#[cfg_attr(not(feature = "testing"), allow(dead_code))]
 pub fn prepare<E: Event>(
     app: &AppCtx,
     event: &E,
@@ -40,11 +44,45 @@ pub(super) fn publication<E: Event>(
     if execution_origin() == ExecutionOrigin::EventHandler {
         return Err(EmitError::Submit(TaskSubmitError::ForbiddenOrigin));
     }
+    let max_hops = app
+        .state::<RuntimeEventEmitter>()
+        .map_or(DEFAULT_MAX_EVENT_HOPS, |emitter| emitter.max_hops());
+    let depth = current_event_hop_depth();
+    if depth >= max_hops {
+        return Err(EmitError::MaxHopsExceeded {
+            event: E::NAME,
+            depth,
+            limit: max_hops,
+        });
+    }
     let payload = encode_event(event, crate::fabric::MAX_PAYLOAD).map_err(EmitError::Encode)?;
-    let subscribers = durable_subscribers(E::NAME);
+    publication_encoded(app, E::NAME, payload, key, within, max_hops)
+}
+
+/// 已编码事件载荷的统一准备入口：由 `AppCtxEvent::emit` 与 `RuntimeEventEmitter` 共用。
+pub(crate) fn publication_encoded(
+    app: &AppCtx,
+    name: &'static str,
+    payload: Bytes,
+    key: Option<&IdempotencyKey>,
+    within: bool,
+    max_hops: u8,
+) -> Result<Publication, EmitError> {
+    if execution_origin() == ExecutionOrigin::EventHandler {
+        return Err(EmitError::Submit(TaskSubmitError::ForbiddenOrigin));
+    }
+    let depth = current_event_hop_depth();
+    if depth >= max_hops {
+        return Err(EmitError::MaxHopsExceeded {
+            event: name,
+            depth,
+            limit: max_hops,
+        });
+    }
+    let subscribers = durable_subscribers(name);
     if subscribers.is_empty() && !within {
         return Ok(Publication {
-            identity: E::NAME,
+            identity: name,
             payload,
             deliveries: Vec::new(),
         });
@@ -60,7 +98,7 @@ pub(super) fn publication<E: Event>(
         (false, false) => return Err(EmitError::DurableStorageRequired),
         (true, _) => {}
     }
-    let event_id = key.map_or_else(next_event_id, |key| keyed_event_id(E::NAME, key));
+    let event_id = key.map_or_else(next_event_id, |key| keyed_event_id(name, key));
     let handlers = subscribers
         .iter()
         .map(|handler| handler.handler)
@@ -68,7 +106,7 @@ pub(super) fn publication<E: Event>(
     let deliveries: Prepared = handlers
         .map(|handler| {
             let task = DurableEventDelivery {
-                event: E::NAME.to_owned(),
+                event: name.to_owned(),
                 handler: handler.to_owned(),
                 payload: payload.clone(),
             };
@@ -80,7 +118,7 @@ pub(super) fn publication<E: Event>(
         return Err(EmitError::Encode(Reject::TooLarge));
     }
     Ok(Publication {
-        identity: E::NAME,
+        identity: name,
         payload,
         deliveries,
     })
@@ -88,7 +126,7 @@ pub(super) fn publication<E: Event>(
 
 /// 其余订阅者是 at-most-once：durable 记录已接纳时它们被拒收只计入 Event 指标，返回错误会让调用方重发、不带 key 的 durable 订阅者再执行一次；没有 durable 订阅者时拒收原样返回 `Emit(Reject)`。
 /// 命令进程以 `Closed` 拒绝执行缺省与 `every_process` 订阅者：与 durable 混合订阅时写一条 warn，运维看得到哪些没有执行。
-pub(super) fn emit_plain(
+pub(crate) fn emit_plain(
     app: &AppCtx,
     identity: &'static str,
     payload: Bytes,
@@ -122,7 +160,7 @@ pub(super) fn emit_plain(
 
 /// 各订阅者的记录一次写入：SQL 存储在 group commit 批次的一个 savepoint 里、Redis 存储在一次脚本里接纳，全成或全不成，失败时没有记录被接纳，所以不会出现 `PartiallyAdmitted`；`CommitUnknown` 后用同一个 key 重发收敛到同一批记录。
 /// 存储没有整批接纳（自定义 `TaskStore` 缺省不支持）时退回 [`submit_each`] 的逐条并发接纳。
-pub(super) async fn submit_batch(app: &AppCtx, deliveries: Prepared) -> Result<(), EmitError> {
+pub(crate) async fn submit_batch(app: &AppCtx, deliveries: Prepared) -> Result<(), EmitError> {
     let service = app
         .state::<TaskService>()
         .ok_or(EmitError::Submit(TaskSubmitError::Closed))?;
@@ -195,6 +233,7 @@ where
 
 /// 全部记录在调用方同一事务里：任何一条失败都随事务回滚撤销前面的接纳，错误保留单条 `Submit` 的分类。
 #[cfg(any(test, feature = "testing", feature = "task-sql"))]
+#[cfg_attr(not(any(feature = "testing", feature = "task-sql")), allow(dead_code))]
 pub async fn submit_together<F, Fut, R>(
     deliveries: Prepared,
     mut submit: F,

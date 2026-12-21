@@ -3,7 +3,7 @@
 mod emit;
 mod error;
 mod key;
-mod publication;
+pub(crate) mod publication;
 pub mod startup_scan;
 mod task;
 

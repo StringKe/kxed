@@ -29,7 +29,7 @@ pub(in crate::task::storage::sql) struct TiDb {
 }
 
 impl TiDb {
-    pub(super) fn new(max_connections: u32) -> Self {
+    pub(in crate::task::storage::sql) fn new(max_connections: u32) -> Self {
         Self {
             releases: Arc::new(GroupCommit::new(GroupMode::server(max_connections))),
         }

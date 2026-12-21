@@ -3,7 +3,7 @@ mod runner;
 mod subscriber;
 
 use crate::event::metrics::EventMetrics;
-use crate::event::{Bytes, EventOn, OnDelivery};
+use crate::event::{current_event_propagation, Bytes, EventOn, EventPropagation, OnDelivery};
 use kxed_core::{AppCtx, ExecutionOrigin, TraceContext};
 use parking_lot::Mutex;
 pub(crate) use report::report_failure;
@@ -142,6 +142,7 @@ impl EventFanout {
         let publisher = Publisher {
             trace: kxed_core::trace::current(),
             origin: kxed_core::execution_origin(),
+            propagation: current_event_propagation().next_hop(name),
         };
         self.deliver(name, subscribers, (payload, publisher), process)
     }
@@ -164,6 +165,7 @@ impl EventFanout {
         let publisher = Publisher {
             trace,
             origin: ExecutionOrigin::Application,
+            propagation: EventPropagation::remote_hop(),
         };
         self.deliver(name, subscribers, (payload, publisher), process)
     }
@@ -222,9 +224,11 @@ impl EventFanout {
         }
         let process = process.map(Arc::new);
         let mut payload = Some(payload);
+        let mut publisher = Some(publisher);
         let (mut accepted, mut closed) = (false, false);
         for (index, subscriber) in subscribers.iter().enumerate() {
-            let delivery = if index + 1 == subscribers.len() {
+            let last = index + 1 == subscribers.len();
+            let delivery = if last {
                 payload
                     .take()
                     .expect("event payload remains for final subscriber")
@@ -234,10 +238,21 @@ impl EventFanout {
                     .expect("event payload remains while sharing")
                     .clone()
             };
+            let next_publisher = if last {
+                publisher
+                    .take()
+                    .expect("event publisher remains for final subscriber")
+            } else {
+                publisher
+                    .as_ref()
+                    .expect("event publisher remains while sharing")
+                    .clone()
+            };
             let lease = process.as_ref().map(|permit| EventByteLease::Shared {
                 _permit: permit.clone(),
             });
-            let (sent, gone) = self.observe(name, subscriber.try_send(delivery, publisher, lease));
+            let (sent, gone) =
+                self.observe(name, subscriber.try_send(delivery, next_publisher, lease));
             accepted |= sent;
             closed |= gone;
         }

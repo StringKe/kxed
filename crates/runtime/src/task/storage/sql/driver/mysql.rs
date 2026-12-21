@@ -130,7 +130,14 @@ impl Driver for MySql {
             .iter()
             .map(|index| {
                 let unique = if index.unique { "UNIQUE " } else { "" };
-                format!(", {unique}INDEX {} ({})", index.name, index.columns)
+                let comment = crate::task::storage::sql::schema::comments::inline_comment(
+                    SqlDialect::MySql,
+                    index.comment,
+                );
+                format!(
+                    ", {unique}INDEX {} ({}){comment}",
+                    index.name, index.columns
+                )
             })
             .collect::<String>();
         (inline, Vec::new())

@@ -37,8 +37,9 @@ pub(super) async fn add(
             continue;
         }
         let unique = if index.unique { "UNIQUE " } else { "" };
+        let comment = super::comments::inline_comment(driver.dialect().audit, index.comment);
         let sql = format!(
-            "CREATE {unique}INDEX {} ON {table} ({}){options}",
+            "CREATE {unique}INDEX {} ON {table} ({}){comment}{options}",
             index.name, index.columns
         );
         let Err(error) = database.execute_unprepared(&sql).await else {

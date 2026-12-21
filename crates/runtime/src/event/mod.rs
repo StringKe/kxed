@@ -2,10 +2,12 @@
 
 mod codec;
 mod config;
+mod context;
 mod contract;
 mod ctx;
 #[cfg(feature = "task")]
 pub mod durable;
+mod emitter;
 mod fanout;
 mod handler;
 mod metrics;
@@ -19,10 +21,18 @@ mod wire;
 pub use crate::fabric::Reject;
 pub use bytes::Bytes;
 pub use config::EventConfig;
+pub use context::{
+    current_event_hop_depth, current_event_propagation, sync_within_event_propagation,
+    within_event_propagation, EventPropagation, DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS,
+};
 pub use contract::{EncodedEvent, Event, EventJsonError};
 pub use ctx::AppCtxEventFanout;
 #[cfg(feature = "task")]
 pub use durable::{AppCtxEvent, Emit, EmitError};
+pub use emitter::{
+    EmitOptions, PendingRuntimeEvent, PendingRuntimeEvents, RuntimeDeliveryMode, RuntimeEmitError,
+    RuntimeEventEmitter,
+};
 #[doc(hidden)]
 pub use handler::{invoke_durable, is_in_event_handler};
 pub use kxed_macros::{event, on};

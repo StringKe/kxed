@@ -4,7 +4,7 @@ mod publish;
 mod tests;
 
 use crate::event::fanout::EventFanout;
-use crate::event::{EventMetricsSnapshot, Reject};
+use crate::event::{EventMetricsSnapshot, Reject, DEFAULT_MAX_EVENT_HOPS};
 use crate::fabric::FabricHandle;
 use kxed_core::plugin::{PluginActivation, PluginHealth};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +18,7 @@ pub struct EventService {
     open: AtomicBool,
     activation: OnceLock<PluginActivation>,
     command_process: bool,
+    max_hops: u8,
 }
 
 impl EventService {
@@ -33,6 +34,7 @@ impl EventService {
             open: AtomicBool::new(false),
             activation: OnceLock::new(),
             command_process: false,
+            max_hops: DEFAULT_MAX_EVENT_HOPS,
         }
     }
 
@@ -40,6 +42,17 @@ impl EventService {
     pub(crate) fn for_command_process(mut self, command_process: bool) -> Self {
         self.command_process = command_process;
         self
+    }
+
+    /// 配置事件级联最大跳数上限，防止订阅者相互发射导致无限循环。
+    pub(crate) fn with_max_hops(mut self, max_hops: u8) -> Self {
+        self.max_hops = max_hops.max(1);
+        self
+    }
+
+    /// 返回当前生效的最大事件级联跳数上限。
+    pub fn max_hops(&self) -> u8 {
+        self.max_hops
     }
 
     /// 当前服务是否运行在离线运维命令进程中。

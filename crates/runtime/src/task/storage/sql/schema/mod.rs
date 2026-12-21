@@ -4,6 +4,7 @@ use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
 pub(super) mod catalog;
+pub(in crate::task::storage::sql) mod comments;
 #[cfg(feature = "task-postgres")]
 mod concurrent;
 #[cfg(feature = "task-mysql")]
@@ -33,10 +34,12 @@ fn record_indexes(tables: &TaskTables) -> [Index; 6] {
         Index {
             unique: true,
             only: Some("idempotency IS NOT NULL"),
+            comment: "按命名空间与幂等键去重唯一索引",
             ..Index::new(tables.records_idempotency_index(), "namespace, idempotency")
         },
         Index {
             only: Some(PENDING),
+            comment: "按状态优先级与到期时间领取待执行任务索引",
             ..Index::new(
                 tables.records_due_index(),
                 "namespace, state, priority, due_unix_ms, id",
@@ -44,10 +47,12 @@ fn record_indexes(tables: &TaskTables) -> [Index; 6] {
         },
         Index {
             only: Some(RETAINED),
+            comment: "按终态过期时间扫描回收任务记录索引",
             ..Index::new(tables.records_retention_index(), "namespace, expires, id")
         },
         Index {
             only: Some(LEASED),
+            comment: "按状态与租约到期时间接管过期租约索引",
             ..Index::new(
                 tables.records_lease_index(),
                 "namespace, state, lease_until, id",
@@ -56,10 +61,12 @@ fn record_indexes(tables: &TaskTables) -> [Index; 6] {
         Index {
             only: Some(OTHER_FORMAT),
             partial_only: true,
+            comment: "按命名空间扫描非当前格式版本记录索引",
             ..Index::new(tables.records_other_format_index(), "namespace")
         },
         Index {
             only: Some(DEAD),
+            comment: "按死信时间分页查询死信任务索引",
             ..Index::new(
                 tables.records_dead_index(),
                 "namespace, state, dead_unix_ms, id",
@@ -161,18 +168,18 @@ async fn migrate_all(
     Err(TaskStoreError::CorruptRecord)
 }
 
-async fn migrate(
-    database: &impl ConnectionTrait,
+pub(super) fn records_table_ddl(
     driver: &dyn Driver,
     kind: ActorIdKind,
     tables: &TaskTables,
-) -> Result<(), TaskStoreError> {
+) -> (String, Vec<String>) {
     let dialect = driver.dialect();
     let binary = dialect.binary;
-    let options = dialect.table_options;
+    let options = comments::table_options(dialect, "后台任务执行与调度记录表");
     let audit = audit_column_definitions(dialect.audit, kind);
     let trace = catalog::trace_type(dialect.audit);
     let records = tables.records.as_str();
+    let c = |text: &str| comments::inline_comment(dialect.audit, text);
     let indexes: Vec<_> = record_indexes(tables)
         .into_iter()
         .filter(|index| builds(driver, index))
@@ -180,37 +187,74 @@ async fn migrate(
     let (indexes, statements) = driver.indexes(records, &indexes);
     let statement = format!(
         "CREATE TABLE IF NOT EXISTS {records} (
-            namespace VARCHAR(128) NOT NULL,
-            id VARCHAR(32) NOT NULL,
-            incarnation VARCHAR(32) NOT NULL,
-            format_version BIGINT NOT NULL,
-            kind BIGINT NOT NULL,
-            name VARCHAR(512) NOT NULL,
-            version BIGINT NOT NULL,
-            input {binary} NOT NULL,
-            due_unix_ms BIGINT NOT NULL,
-            scheduled BIGINT NOT NULL,
-            state BIGINT NOT NULL,
-            idempotency VARCHAR(64),
-            fingerprint VARCHAR(64) NOT NULL,
-            generation BIGINT NOT NULL,
-            owner VARCHAR(32),
-            lease_until BIGINT NOT NULL,
-            result {binary},
-            expires BIGINT NOT NULL,
-            cp_generation BIGINT NOT NULL DEFAULT 0,
-            cp_attempt BIGINT NOT NULL DEFAULT 0,
-            cp_sequence BIGINT NOT NULL DEFAULT 0,
-            unexplained BIGINT NOT NULL DEFAULT 0,
-            dead_unix_ms BIGINT NOT NULL DEFAULT 0,
-            priority BIGINT NOT NULL DEFAULT 0,
-            trace_parent {trace} NULL,
-            exclusive_key VARCHAR(128) NULL,
-            exclusive_mode BIGINT NOT NULL DEFAULT 0,
+            namespace VARCHAR(128) NOT NULL{c_ns},
+            id VARCHAR(32) NOT NULL{c_id},
+            incarnation VARCHAR(32) NOT NULL{c_inc},
+            format_version BIGINT NOT NULL{c_fmt},
+            kind BIGINT NOT NULL{c_kind},
+            name VARCHAR(512) NOT NULL{c_name},
+            version BIGINT NOT NULL{c_ver},
+            input {binary} NOT NULL{c_in},
+            due_unix_ms BIGINT NOT NULL{c_due},
+            scheduled BIGINT NOT NULL{c_sched},
+            state BIGINT NOT NULL{c_state},
+            idempotency VARCHAR(64){c_idem},
+            fingerprint VARCHAR(64) NOT NULL{c_fp},
+            generation BIGINT NOT NULL{c_gen},
+            owner VARCHAR(32){c_owner},
+            lease_until BIGINT NOT NULL{c_lease},
+            result {binary}{c_res},
+            expires BIGINT NOT NULL{c_exp},
+            cp_generation BIGINT NOT NULL DEFAULT 0{c_cp_gen},
+            cp_attempt BIGINT NOT NULL DEFAULT 0{c_cp_att},
+            cp_sequence BIGINT NOT NULL DEFAULT 0{c_cp_seq},
+            unexplained BIGINT NOT NULL DEFAULT 0{c_unexp},
+            dead_unix_ms BIGINT NOT NULL DEFAULT 0{c_dead},
+            priority BIGINT NOT NULL DEFAULT 0{c_prio},
+            trace_parent {trace} NULL{c_trace},
+            exclusive_key VARCHAR(128) NULL{c_ex_key},
+            exclusive_mode BIGINT NOT NULL DEFAULT 0{c_ex_mode},
             {audit},
             PRIMARY KEY (id, namespace){indexes}
-        ){options}"
+        ){options}",
+        c_ns = c("任务存储隔离命名空间"),
+        c_id = c("任务唯一标识"),
+        c_inc = c("任务实例代次标识"),
+        c_fmt = c("记录二进制载荷格式版本号"),
+        c_kind = c("任务类型哈希键"),
+        c_name = c("任务声明名称"),
+        c_ver = c("任务声明版本号"),
+        c_in = c("编码后的任务输入载荷"),
+        c_due = c("下次允许执行时间（Unix 毫秒）"),
+        c_sched = c("任务创建或计划入队时间（Unix 毫秒）"),
+        c_state = c("任务生命周期状态码"),
+        c_idem = c("调用方幂等键"),
+        c_fp = c("输入内容与参数摘要指纹"),
+        c_gen = c("租约与状态推进版本号"),
+        c_owner = c("当前持有租约的执行节点标识"),
+        c_lease = c("当前租约到期时间（Unix 毫秒，0 表示无租约）"),
+        c_res = c("编码后的执行结果或失败载荷"),
+        c_exp = c("终态记录保留过期时间（Unix 毫秒，0 表示未终态）"),
+        c_cp_gen = c("检查点所属租约代次"),
+        c_cp_att = c("检查点对应的尝试次数"),
+        c_cp_seq = c("检查点单调递增序号"),
+        c_unexp = c("未明原因租约失联累计次数"),
+        c_dead = c("进入死信状态时间（Unix 毫秒，0 表示非死信）"),
+        c_prio = c("任务调度优先级（数值越小越优先）"),
+        c_trace = c("分布式追踪父上下文（W3C Trace Context 二进制）"),
+        c_ex_key = c("任务互斥锁业务键"),
+        c_ex_mode = c("互斥模式编码（0 表示无互斥）"),
     );
+    (statement, statements)
+}
+
+async fn migrate(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+    tables: &TaskTables,
+) -> Result<(), TaskStoreError> {
+    let (statement, statements) = records_table_ddl(driver, kind, tables);
     database
         .execute_unprepared(&statement)
         .await
