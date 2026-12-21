@@ -108,7 +108,7 @@ async fn pay_order(ctx: &AppCtx, order_id: &str, payment_id: &str) -> Result<Str
 | --- | --- | --- |
 | `memory`（默认） | `MemoryStateMachineStore` | `state-machine`。进程重启丢失记录，集群默认拒绝启动 |
 | `database` | `SqlStateMachineStore` | `state-machine` 和对应 `seaorm-*` 驱动。注册 `SeaOrmPlugin` 并设置 `database.url` |
-| `redis` | `RedisStateMachineStore` | `state-machine-redis` 或 `cluster-backends`。注册 `RedisPlugin` 并设置 `redis.url` |
+| `redis` | `RedisStateMachineStore` | `state-machine-redis` 或 `cluster-backends`。注册 `RedisPlugin` 并设置 `redis.url`（支持单机、主备、Sentinel 和 Cluster） |
 
 SQL 后端启动时按当前表名执行迁移，默认使用 `kxed_sm_instances` 和 `kxed_sm_transitions`。多应用共用数据库时，可以用 `with_table_prefix` 或 `with_tables` 分开表名。重复或非法表名会在启动时被拒绝。
 
@@ -226,4 +226,4 @@ async fn approve(ctx: &AppCtx) -> Result<(), AppErr> {
 | `state_machine.backend` | `memory` | 仅用于 `StateMachinePlugin::new()`，自定义适配器不得显式配置 |
 | `state_machine.backend_timeout` | `5s` | 单次存储操作超时，范围 `1ms..=5m` |
 | `state_machine.max_history_per_entity` | `256` | 内存与 Redis 后端单实体最大历史条数，范围 `1..=10000` |
-| `state_machine.redis_key_prefix` | `kxed:sm` | Redis 键前缀，`1..=128` 字节且不含空白字符 |
+| `state_machine.redis_key_prefix` | `kxed:sm` | Redis 键前缀，`1..=128` 字节且不含空白字符；与状态机名、实体 ID 经 `escape_hash_tag` 转义后以 `{<machine>:<entity_id>}` 绑定实例、历史和幂等键到同一 Cluster 槽位 |

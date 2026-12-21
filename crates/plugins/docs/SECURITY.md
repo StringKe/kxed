@@ -228,7 +228,7 @@ origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
 
 开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 时，启用 `security-redis` 或 `cluster-backends`，注册 `RedisPlugin`，配置 `redis.url`，再设置 `security.rate_limit.backend = "redis"`。若接受各节点独立计数，在 `fabric.allow_process_local` 中列出 `rate_limit`，否则使用内存后端会导致启动失败。
 
-Redis 使用 `TIME` 和 GCRA 算法。一次 `EVALSHA` 同时检查全局档和路由档，用来源键的哈希标签将计数放在同一槽位。任一档超限均不扣减，返回等待秒数。超过 `backend_timeout` 时返回 503 和 `Retry-After: 1`。
+Redis 限流统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。服务端使用 `TIME` 和 GCRA 算法，一次 `EVALSHA` 同时检查全局档和路由档。键前缀与来源键均经 `escape_hash_tag` 转义，将同一来源的计数绑定到同一 Cluster 槽位。任一档超限均不扣减，返回等待秒数。超过 `backend_timeout` 时返回 503 和 `Retry-After: 1`。
 
 用 `config check` 核对 `backend`、`requests_per_second`、`burst` 和 `routes` 的[集群一致性](../../../docs/reference/CONFIGURATION.md#集群一致键)。
 

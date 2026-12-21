@@ -116,6 +116,6 @@
 | --- | --- | --- |
 | `memory` | 无 | 状态仅在本进程，重启后丢失。集群预检按认证数据处理 |
 | `database` 或 `sql` | [SeaOrmPlugin](SEAORM.md) 与对应驱动 | 启动时检查并创建所需表。用 `with_table_prefix` 或 `with_tables` 指定物理表名 |
-| `redis` 或 `valkey` | [RedisPlugin](REDIS.md) | 用 `redis_key_prefix` 指定命名空间，未指定时可按应用标识派生 |
+| `redis` 或 `valkey` | [RedisPlugin](REDIS.md) | 统一支持单机、主备、Sentinel 和 Cluster。用 `redis_key_prefix` 指定命名空间（未指定时按应用标识派生），键按客户端 `{client:<id>}`、主体 `{sub:<sub>}` 及各类令牌/授权码/设备码/登出标识细粒度分片，批量查询按 Cluster 槽位分组并发，条件替换走 `LuaScript` |
 
 注入 `with_store` 时使用自定义 `OAuthProviderStore`。无论选择哪种存储，多节点表单还依赖相同的 `app.key` 派生防伪密钥。缺少共享密钥时，同意页在一个实例生成、提交到另一个实例可能失败。审计事件用 `with_audit_sink` 接收。独立挂载 `oauth_provider_router` 时，宿主还要负责静态客户端同步、登出投递和过期记录清理。

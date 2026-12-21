@@ -53,7 +53,7 @@ async fn main() -> kxed::Result<()> {
 | `session.backend` | 存储实现 | 所需主包 feature 与前置插件 |
 |---|---|---|
 | `memory`（默认） | 进程内有界双池 `MemorySessionStore`（自动隔离已登录与匿名容量） | `session`（开箱即用，仅限单实例） |
-| `redis` | `RedisSessionStore`，复用 `RedisPlugin` 连接池（配 `app.name`/`app.slug` 时键前缀自动用 `<slug>:session:`） | `session-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并配 `redis.url` |
+| `redis` | `RedisSessionStore`，复用 `RedisPlugin` 连接池，支持单机、主备、Sentinel 和 Cluster（配 `app.name`/`app.slug` 时命名空间自动用 `<slug>`） | `session-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并配 `redis.url` |
 | `database` | `SqlSessionStore`，复用 `SeaOrmPlugin` 连接池并在启动期自动建表 | `session` 加 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` 之一，注册 `SeaOrmPlugin` |
 | `cookie` | 无服务端存储，AES-256-GCM 加密客户端 Cookie 会话（受 4 KiB 限制） | `session`，须配置 `app.key` 或 `session.cookie.protection.key` |
 
@@ -159,7 +159,7 @@ let router = axum::Router::<()>::new().route(
 同一主域部署多个 kxed 应用时，只需配置 `app.toml` 的 `name` 或 `slug`（集群内须一致），框架自动派生确定性前缀并应用于 Cookie 与默认存储命名空间：
 
 - **派生规则**：显式 `app.slug` 优先（`1..=32` 字节 `[a-z0-9_]`，首尾非 `_`）。仅配 `app.name` 时：纯 ASCII 转小写 `[a-z0-9_]` 并截断至 32 字节；中英混合截断 ASCII 片段至 23 字节再拼 `_<8位blake3>`；纯非 ASCII 派生 `app_<8位blake3>`，确保非英语应用名同域不碰撞。
-- **Cookie 与 Redis 前缀**：未显式配置 `session.cookie.name` 时，自动生成 `<slug>_session`（均未配置保持 `id`）；显式配置原样保留。通用 Cookie 工具 `format_cookie_name` 与 `Cookies::scoped()` 返回的 `ScopedCookies` 会始终把 `__Host-` / `__Secure-` 保持在最前。`backend = "redis"` 时同步使用 `<slug>:session:` 与 `<slug>:session_lease:`（未配置保持 `kxed:session:`）。
+- **Cookie 与 Redis 前缀**：未显式配置 `session.cookie.name` 时，自动生成 `<slug>_session`（均未配置保持 `id`）；显式配置原样保留。通用 Cookie 工具 `format_cookie_name` 与 `Cookies::scoped()` 返回的 `ScopedCookies` 会始终把 `__Host-` / `__Secure-` 保持在最前。`backend = "redis"` 时同步使用经 `escape_hash_tag` 转义的命名空间 `<ns>:session:{<session>}` 与 `<ns>:session_lease:{<session>}`（未配置时 `<ns>` 为 `kxed`），使同一会话的数据键与租约键落在同一 Cluster 槽位且不同会话均匀分片。
 
 ### Cookie 会话后端（`session.backend = "cookie"`）
 

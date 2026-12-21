@@ -219,7 +219,8 @@ fn routes(cache: Cache) -> Router {
 
 ### Redis 后端
 
-- **Redis 和 Valkey**。`cache.backend = "redis"` 接受别名 `"valkey"`，支持单机、Sentinel 和 Cluster。若存互斥锁、Webhook 去重标记或排行榜有序集合，必须设置 `maxmemory-policy noeviction`。
-  - 读写、计数、锁、标签代次和 `invalidate_all` 都是单键操作。`invalidate_all` 递增 `kxed:cache:<prefix>:gen`。仅 `sorted_in(group, name)` 用 `{group}` hash tag。
+- **Redis 和 Valkey**。`cache.backend = "redis"` 接受别名 `"valkey"`，支持单机、主备、Sentinel 和 Cluster 四类拓扑。若存互斥锁、Webhook 去重标记或排行榜有序集合，必须设置 `maxmemory-policy noeviction`。
+  - `cache.redis.prefix` 经 `escape_hash_tag` 转义，避免前缀中的 `{}` 抢占 hash tag。
+  - 读写、计数、锁、标签代次和 `invalidate_all` 均为单键操作；`increment` 使用单键原子 Lua 脚本（`SET NX PX` + `INCRBY` + 字符串读回保留 64 位整数精度），在 Cluster 下单次往返完成。`invalidate_all` 递增 `kxed:cache:<prefix>:gen`。仅 `sorted_in(group, name)` 用 `{group}` hash tag。
   - `GETRANGE` 限制读取字节数。版本不匹配的旧值视为未命中，计入 `kxed_cache_value_format_unknown_total`。
 - **SQL 后端（`cache-sql`）**：`cache.backend = "database"`（别名 `"sql"`）复用 `SeaOrmPlugin` 连接，兼容 SQLite、PostgreSQL 与 MySQL；启动时自动幂等建表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`），也可将 `cache_migrations()` 并入应用 `Migrator::migrations()` 统一管理。`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。

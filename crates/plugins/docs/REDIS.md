@@ -1,6 +1,6 @@
 # 连接 Redis 和 Valkey
 
-`RedisPlugin` 为缓存、会话、限流和业务命令提供共享连接池。使用 `rediss://` 或 `valkeys://` 时再开 `redis-tls` 或 `redis-tls-ring`。见[多实例教程](../../../docs/guide/16-cluster.md)。
+`RedisPlugin` 为缓存、会话、限流和业务命令提供共享连接池，统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。使用加密协议时再开 `redis-tls` 或 `redis-tls-ring`。见[多实例教程](../../../docs/guide/16-cluster.md)。
 
 ## 快速接入
 
@@ -9,7 +9,7 @@
 kxed = { version = "0.0.19-alpha", features = ["redis"] }
 ```
 
-在 `config` 目录的 `redis.toml` 中填写连接地址。单实例、Sentinel 与 Cluster 通过 URL 协议区分。
+在 `config` 目录的 `redis.toml` 中填写连接地址。单机、主备、Sentinel、Cluster 与 Unix Socket 通过 URL 协议区分。
 
 ```toml
 # config/redis.toml
@@ -63,9 +63,9 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 
 | `RedisError` 变体 | 对应的 Fred 错误类型 | 重试分类 | HTTP 状态码与错误码 |
 |---|---|---|---|
-| `Unavailable` | `Config`、`Auth`、`Routing`、`Url`、`Sentinel`、`Cluster`、`Backpressure` | `NotExecuted`（未发出，可安全重发） | 503 `redis_unavailable` |
+| `Unavailable` | `Config`、`Auth`、`Routing`、`Url`、`Sentinel`、`Cluster`、`Backpressure`、`Replica`，以及 `TRYAGAIN`、`READONLY`、`CLUSTERDOWN`、`LOADING`、`MASTERDOWN`、`NOREPLICAS`、`NOPERM` | `NotExecuted`（未发出，可安全重发） | 503 `redis_unavailable` |
 | `Indeterminate` | `IO`、`Timeout`、`Canceled`、`Protocol`、`Unknown`（命令可能已执行） | `Indeterminate`（仅幂等操作可重发） | 504 `redis_indeterminate` |
-| `Rejected` | `InvalidCommand`、`InvalidArgument`（含 `WRONGTYPE`）、`Parse` | `Settled` | 500 `redis_rejected` |
+| `Rejected` | `InvalidCommand`、`InvalidArgument`（含 `WRONGTYPE`）、`Parse` 与 `CROSSSLOT` | `Settled` | 500 `redis_rejected` |
 | `NotFound` | 将 `nil` 空回包解码为非 `Option` 目标类型 | `Settled` | 404 `not_found` |
 
 ### 分布式锁与冷却去重
@@ -94,14 +94,27 @@ let lease = slots.try_acquire_any().await?;
 
 `SlotLeaseOptions` 默认租期 5 秒，续租间隔 1 秒，本地截止时间 3.5 秒。节点存活期 5 秒，接管租期 10 秒，重新分配后的建议暂停时间 5 秒。键前缀为 `kxed:slot_lease`。本地截止时间必须为正且短于租期，为续租失败时停止工作留出时间。
 
-释放租约不会撤回已经发出的写请求。持久化结果时同时校验 `SlotLease.epoch`，拒绝过期持有者写回。可用 `SlotLeasePool::memory` 验证本地流程，跨实例行为参见[槽位租约测试](../src/redis/slot_lease/tests.rs)。
+释放租约不会撤回已经发出的写请求。持久化结果时同时校验 `SlotLease.epoch`，拒绝过期持有者写回。`RedisSlotLeaseStore` 用 `tagged_key` 将同一池的租约、节点与接管键绑定到同一 Cluster 哈希槽，并通过原子 Lua 脚本执行心跳、节点清理与接管，兼容单机、主备、Sentinel 和 Cluster。可用 `SlotLeasePool::memory` 验证本地流程，跨实例行为参见[槽位租约测试](../src/redis/slot_lease/tests.rs)。
+
+### Cluster 哈希槽与批量多键辅助
+
+业务代码要在单机、主备、Sentinel 和 Cluster 间共用同一套多键逻辑，可直接从 `kxed::plugins::redis`（或子模块 `kxed::plugins::redis::cluster`）导入以下辅助函数。
+
+| 公开符号 | 用途与拓扑行为 |
+| --- | --- |
+| `escape_hash_tag`、`strip_or_escape_prefix` | 转义 `%`、`{`、`}`，防止键前缀或动态段抢占、破坏首个 `{...}` 标签 |
+| `hash_tag`、`tagged_key` | 构造带 `{tag}` 的键（空标签映射为无碰撞占位 `{%00}`），保证前缀无未转义 `{}` |
+| `HASH_SLOT_COUNT`、`key_slot`、`key_slot_bytes`、`is_same_slot`、`group_keys_by_slot` | 按标准 CRC16-XMODEM（`0..16384`）与首个非空 `{...}` 规则计算和分组槽位 |
+| `mget_values`、`del_keys` | 同时支持 `&RedisPool` 与 `&fred::clients::Client`。非 Cluster 或同槽时发单次批量 `MGET` / `DEL`；Cluster 跨槽时按槽位分组并发执行，并按输入顺序还原结果或累计删除数 |
+
+框架内基于 `LuaScript` 的多键脚本在 Cluster 下会在发包前拦截跨槽键并返回 `CROSSSLOT` 错误，非 Cluster 的调试构建也会通过断言提前暴露跨槽问题。
 
 ### 拓扑、TLS 与细分 Feature
 
 | 主包 Feature | 解锁能力 | 使用约束 |
 |---|---|---|
-| `redis` | 单机、Redis Cluster（`redis-cluster://`）与基础 Sentinel 主从发现 | Cluster 下 `MGET`/`MSET` 等多键命令须用 `{tag}` 落入同槽位；Task 的 Redis 队列后端仅支持单实例（见 [Redis Task 存储](../../runtime/docs/REDIS.md)） |
-| `redis-tls` / `redis-tls-ring` | `rediss://` 与 `valkeys://` TLS 加密连接 | 分别使用 `aws-lc-rs` 或 `ring`（显式绑定不抢占全局默认 `CryptoProvider`，未开启时写加密 URL 直接报错拒启，绝不退化明文） |
+| `redis` | 单机、主备、Cluster（`redis-cluster://`、`valkey-cluster://`）与基础 Sentinel 主从发现 | 内置各存储后端均兼容四类拓扑（含 [Redis Task 存储](../../runtime/docs/REDIS.md)）；业务多键命令可用 `tagged_key` 同槽或 `mget_values` / `del_keys` 跨槽并发；`-cluster` 地址拒绝非零 DB 路径 |
+| `redis-tls` / `redis-tls-ring` | `rediss://`、`valkeys://` 及 `-cluster`、`-sentinel` 对应的 TLS 加密连接 | 分别使用 `aws-lc-rs` 或 `ring`（显式绑定不抢占全局默认 `CryptoProvider`，未开启时写加密 URL 直接报错拒启，绝不退化明文） |
 | `redis-sentinel` | Sentinel 节点独立账号认证 | URL 含 `sentinelUsername` / `sentinelPassword` 参数时必须开启 |
 | `redis-replicas` | 副本只读路由 `Pool::replicas()` 与 `redis.replica.*` 配置 | 支持无可用副本时自动回落主节点 |
 | `redis-unix-sockets` | 本机 Unix Domain Socket 连接（`redis+unix://` / `valkey+unix://`） | 未开启时配置预检直接提示所需特性名 |
@@ -133,6 +146,6 @@ let lease = slots.try_acquire_any().await?;
 
 本插件底层依赖仓库内置补丁版 `kxed-fred`（已修复超时放弃命令重连后误重发、满队列计数泄漏与 Cluster `ASK` 重定向回退问题），运行期保障机制如下：
 
-- **独立探测连接与旧主降级识别**：`ready` 阶段在业务池外建立一条独立单连接探测客户端，避免业务高峰排满队列导致误摘 `/readyz`。非 Cluster 模式下每次 `PING` 后还会检查 `INFO replication`：若发现原主节点被降级为 `slave`/`replica`（仍能响应 `PING` 但拒绝写入），立即判定失败并强制重连以重新解析新主节点。
+- **独立探测连接与拓扑校验**：`ready` 阶段在业务池外建立一条独立单连接探测客户端，避免业务高峰排满队列导致误摘 `/readyz`。非 Cluster 模式在 `PING` 后检查 `INFO replication`，发现原主节点降级为 `slave` / `replica` 时立即判定失败并触发重连解析新主；Cluster 模式在 `PING` 后检查 `CLUSTER INFO` 的 `cluster_state:ok`。仅在托管服务 ACL 禁用命令时回退到 `PING`，不吞掉网络、认证或集群故障。
 - **网络黑洞快速摘除**：除单命令 `command_timeout` 外，连接启用 Fred 无响应检测（1/3 超时周期检查）、TCP Keepalive 以及 Linux `TCP_USER_TIMEOUT`，遇到网络静默丢包黑洞时在一个命令超时量级内主动断开重连；连续探测失败达阈值只软摘 `/readyz`，任一探测成功立即恢复。
 - **有界优雅关闭**：停机阶段在生命周期总窗口的 10%（至少 250ms）预算内向活跃连接发送 `QUIT` 收尾，超时或重连中连接直接中止回收，绝不卡死停机流程。

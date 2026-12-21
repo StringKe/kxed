@@ -315,7 +315,7 @@ SQL 存储按任务 ID、实例号、持有者和领取序号核对互斥键与�
 | PostgreSQL | 14 | 14-alpine、18.6 | 并发建索引依赖 14 引入的 `client_connection_check_interval` |
 | MySQL | 8.0 | 8.0、8.4.11 | 领取依赖 `FOR UPDATE SKIP LOCKED` 与 `NOWAIT` |
 | TiDB | v8.1 | v8.1.2、v8.5.8 | 依赖 `tidb_idle_transaction_timeout` 与悲观事务 |
-| Redis / Valkey | 6.2 / 7.2 | Redis 6.2..8.10.1；Valkey 7.2..9.0.4 | 依赖 Lua `cjson`、`TIME` 与 `INFO` 的 `redis_mode` 字段 |
+| Redis / Valkey | 6.2 / 7.2 | Redis 6.2..8.10.1；Valkey 7.2..9.0.4 | 依赖 Lua `cjson`、`TIME` 与 `INFO` 的 `redis_mode` / `server_mode` 字段 |
 
 ## 启动格式扫描耗时
 

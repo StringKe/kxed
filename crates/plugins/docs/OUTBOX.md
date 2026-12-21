@@ -70,7 +70,7 @@ assert_eq!(policy.backoff(3), Duration::from_secs(4));
 
 停机时用 `StopGate::stop_by(round, release)` 发布两个截止时刻。停止领取新记录，允许当前轮次执行到 `round`。清理时可用 `surrender_with_deadline` 限制还租时长。`StopBudget` 保证 `release` 不早于 `round`。未能及时归还的记录，需要其他实例在租约到期后接管。
 
-跨进程唤醒再开 `redis`。生产者用 `RedisWakeupBus::notify()` 通知本地和 Redis，消费者用同一频道创建 `RedisWakeupSubscriber`。断线重连后会触发一次补扫。订阅降级时 `wait()` 保持等待，外层仍需保留轮询。停止时调用 `close()` 回收订阅连接。
+跨进程唤醒再开 `redis`，统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。生产者用 `RedisWakeupBus::notify()` 通知本地和 Redis，消费者用同一频道创建 `RedisWakeupSubscriber`。非 Cluster 模式使用标准 `PUBLISH` / `SUBSCRIBE`；Cluster 模式优先使用 Sharded Pub/Sub（`SPUBLISH` / `SSUBSCRIBE` 配合 `{<escaped_channel>}` 标签，可用 `is_sharded()` 查询），服务端不支持时自动回退并缓存降级为全局 `PUBLISH` / `SUBSCRIBE`。断线重连或拓扑变更后会自动重订并触发一次补扫；底层连接任务退出或订阅降级时由外层轮询兜底。停止时调用 `close()` 回收订阅连接。
 
 ## 如何验证恢复
 

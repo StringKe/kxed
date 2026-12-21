@@ -210,7 +210,7 @@ let plugin = AuthPlugin::new()
 ## 存储与生命周期
 
 - [多实例](../../../docs/how-to/SCALING.md#进程内数据的判定)使用共享 Redis、Valkey 或数据库。Cookie 登录同时配置共享的 `session.backend`。进程内存和内存 SQLite 无法跨实例共享。
-- Redis 对同一主体的签发和撤销加锁。续期与 Cookie 改绑采用条件更新，避免覆盖已撤销的记录。
+- Redis 后端（`RedisAuthStore` 与授权引擎 `RedisEntityStore`）统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。`RedisAuthStore` 对前缀、命名空间与记录 ID 做 hash tag 转义：同一主体的索引键与互斥锁共用 `{sub:<sha256>}` 槽位，会话记录键按 ID 自由分片；批量读写与删除按连接拓扑自动选择单次批量或 Cluster 槽位分组并发；释放锁与条件更新通过 `LuaScript` 执行，避免覆盖已撤销记录。`RedisEntityStore` 将存储级元数据归入 `{store:<prefix>}`，实体边键按 `{ent:<uid>}` 分片。
 - SQL 通过 `kxed_auth_subjects` 串行处理同账户操作，凭据写入 `kxed_auth_records`。启动时检查现有表。缺列会报 `store_corrupt`，先备份并核对表结构，避免丢失会话和 PAT。
 - 清理失败后，每秒执行一次健康检查。连续失败达到 `health_check_failure_threshold` 后暂停就绪，探测成功即恢复。
 - 连接池耗尽时通过独立连接复查。独立连接正常则保持就绪，排查 `kxed_auth_store_pool_exhaustion_total`。

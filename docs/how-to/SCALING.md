@@ -99,7 +99,7 @@
 | --- | --- | --- |
 | 可见范围与容量 | 仅本进程可见；受 `cache.max_capacity_bytes` 与 `cache.max_entries` 双重约束 | 全集群共享；受 Redis `maxmemory` 与单值上限 `cache.redis.max_value_bytes` 约束 |
 | 过期时间要求 | `time_to_live` 与 `time_to_idle` 均可省略 | 至少配置其中一项（写入附带 `PX`），否则启动报错 |
-| 原子计数与去重（`increment` / `insert_if_absent`） | 仅单实例内互斥累加 | 全集群 `SET NX PX` / `MULTI + INCRBY`；网络超时断连返 `504 Indeterminate`，不可盲目重发 |
+| 原子计数与去重（`increment` / `insert_if_absent`） | 仅单实例内互斥累加 | 全集群 `SET NX PX` / 单键原子 Lua 计数；网络超时断连返 `504 Indeterminate`，不可盲目重发 |
 | 分布式锁（`try_lock` / `run_exclusive`） | 单实例最多 65536 把内存锁（满表返 `503 Unavailable`） | 全集群互斥锁；共用 Redis 实例必须设 `maxmemory-policy noeviction` 防锁键被驱逐 |
 | 全量失效与停机（`invalidate_all` / shutdown） | 立即清空本机内存；停机释放 | 自增全局 generation 键（其他节点最迟经 `cache.redis.generation_refresh_interval` 生效）；停机保留共享数据 |
 

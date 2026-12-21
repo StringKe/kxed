@@ -167,10 +167,10 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 ### 优雅停机排空与多实例 Redis Streams
 
 - `begin_drain` 拒绝新入队，返回 503 `batch_ingest_draining`。`drain` 在 `drain_timeout` 和剩余停机时间内等待排空。内存管道超时时记录剩余条数和字节数，中止后台任务并返回 `BatchIngestError::DeadlineExceeded`，未写出的内存记录可能丢失。
-- 跨节点接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`，管道必须有编解码器。
-  - Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入 `<redis_key_prefix><pipeline>`。
+- 跨节点接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`，管道必须有编解码器。后端统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。
+  - `redis_key_prefix` 与管道名均经 `escape_hash_tag` 转义，Stream 键格式为 `<escaped_prefix>{pipeline:<escaped_pipeline>}`。Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入。
   - 超限拒绝整批或按 `BackpressurePolicy::Wait` 等待，不裁剪未消费消息。
-  - 消费组通过 `XREADGROUP` 取批，落盘后 `XACK`。其他实例在 `redis_claim_idle_timeout` 后用 `XAUTOCLAIM` 接管。
+  - 消费组通过 `XREADGROUP` 取批，落盘后经单键原子 Lua 脚本完成 `XACK` 与 `XDEL`（按 512 条分片）。其他实例在 `redis_claim_idle_timeout` 后用 `XAUTOCLAIM` 接管。
 
 ## 配置
 
