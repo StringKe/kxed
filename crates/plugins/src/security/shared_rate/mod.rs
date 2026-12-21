@@ -5,13 +5,14 @@ use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use crate::security::rate::{Client, ClientKey};
 use crate::security::rate_limiter::emission_micros;
-use crate::security::reject::{rate_backend_unavailable, too_many_requests_response};
+use crate::security::reject::{
+    forwarded_header_unavailable, rate_backend_unavailable, too_many_requests_response,
+};
 use crate::security::route_rate::longest_tier;
 use crate::security::{RateLimitConfig, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
-use axum::http::StatusCode;
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use fred::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
@@ -105,8 +106,7 @@ impl SharedLimits {
 
 pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Next) -> Response {
     let Ok(client) = limits.key.client(&request) else {
-        limits.metrics.record(SecurityRejectReason::ForwardedHeader);
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        return forwarded_header_unavailable(&limits.metrics);
     };
     let client = shared_label(client);
     let checked = tokio::time::timeout(limits.timeout, limits.check(&client, request.uri().path()));

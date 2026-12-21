@@ -272,6 +272,18 @@ impl TransportPlugin {
             ))
         };
         let has_error_pages = pipeline.has_error_pages();
+        let (enforce_site_policy, passive_site_policy) = match site_policy {
+            Some((enforce, passive)) => (Some(enforce), Some(passive)),
+            None => (None, None),
+        };
+        if self.public_enabled {
+            super::pipeline_guards::install_outer_guards(
+                &runtime,
+                self.security_registered,
+                self.fallback_security_slot.as_ref(),
+                enforce_site_policy,
+            );
+        }
         let public_spa_fallback = !self.serve.static_spas.is_empty() && !has_http_host_dispatch;
         let (user_router, separate) = catch_route_conflict(|| {
             let mut user_router = router.inner;
@@ -301,12 +313,10 @@ impl TransportPlugin {
         if !self.public_enabled {
             return Ok((health, None));
         }
-        let (user_router, separate) = match site_policy {
-            Some(apply) => apply(user_router, separate),
-            None => (user_router, separate),
+        let (user_router, separate) = match (has_error_pages, passive_site_policy) {
+            (true, Some(passive)) => passive(user_router, separate),
+            _ => (user_router, separate),
         };
-        let (user_router, separate) =
-            crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
         let user_router =
             crate::protocol::Router::apply_error_formatters(user_router, error_formatters);
         let user_router = if has_error_pages {

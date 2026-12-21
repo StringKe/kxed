@@ -1,10 +1,12 @@
 use super::client_ip::ForwardedClient;
 use super::Guard;
-use crate::security::{SecurityMetrics, SecurityRejectReason};
+use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::AppErr;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -22,14 +24,46 @@ impl Guard for WebsocketOrigin {
     type Ctx = ();
 
     fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
-        if is_websocket_upgrade(request.headers())
-            && !is_exempt_path(&self.exempt_paths, request.uri().path())
-            && !origin_is_allowed(request, &self.allowed, self.scheme_resolver.as_ref())
-        {
-            self.metrics.record(SecurityRejectReason::WebsocketOrigin);
-            return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
+        if !is_websocket_upgrade(request.headers()) {
+            return Ok(());
         }
-        Ok(())
+        let path = request.uri().path();
+        if is_exempt_path(&self.exempt_paths, path) {
+            trace::record_decision(
+                "websocket_origin",
+                "Exempt",
+                "exempt_path",
+                || path.to_owned(),
+                TraceSeverity::Normal,
+            );
+            return Ok(());
+        }
+        if origin_is_allowed(request, &self.allowed, self.scheme_resolver.as_ref()) {
+            trace::record_decision(
+                "websocket_origin",
+                "Allow",
+                "origin_allowed",
+                || path.to_owned(),
+                TraceSeverity::Normal,
+            );
+            return Ok(());
+        }
+        self.metrics.record(SecurityRejectReason::WebsocketOrigin);
+        trace::record_decision(
+            "websocket_origin",
+            "Reject",
+            "websocket_origin",
+            || path.to_owned(),
+            TraceSeverity::Warn,
+        );
+        Err(Box::new(
+            AppErr::new(
+                StatusCode::FORBIDDEN,
+                "WebSocket handshake origin is not allowed",
+            )
+            .with_code("http_websocket_origin_denied")
+            .into_response(),
+        ))
     }
 }
 

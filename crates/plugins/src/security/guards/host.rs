@@ -1,11 +1,12 @@
 //! `security.trusted_hosts` 主机名白名单校验与规范化主机名解析，拦截未授权 `Host` 头并防止重定向地址注入。
 
 use super::Guard;
-use crate::security::{SecurityMetrics, SecurityRejectReason};
+use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::header::HOST;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::{parse_authority, AppErr, TrustedForwardedHost};
 use std::net::Ipv6Addr;
 use std::sync::Arc;
@@ -90,10 +91,18 @@ impl Guard for HostGuard {
     type Ctx = ();
 
     fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
-        if request_host(request).is_some_and(|host| self.hosts.allows(&host)) {
+        let host = request_host(request);
+        if host.as_deref().is_some_and(|host| self.hosts.allows(host)) {
             return Ok(());
         }
         self.metrics.record(SecurityRejectReason::Host);
+        trace::record_decision(
+            "host",
+            "Reject",
+            "host",
+            || host.unwrap_or_else(|| "<missing>".to_owned()),
+            TraceSeverity::Warn,
+        );
         Err(Box::new(
             AppErr::new(
                 StatusCode::BAD_REQUEST,

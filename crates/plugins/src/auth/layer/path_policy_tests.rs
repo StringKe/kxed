@@ -87,7 +87,7 @@ fn site_auth_policy_isolates_required_anonymous_and_passthrough_modes() {
         PathAuthMode::Anonymous
     );
 
-    // SiteAuthPolicy::Required 隔离全局 anonymous / default_policy / transport，仅保留插件框架匿名与透传规则。
+    // SiteAuthPolicy::Required 隔离全局 anonymous / default_policy，保留插件框架匿名/透传规则与已注册的 procedure 传输端点。
     assert_eq!(
         policy.mode_for_site_request(SiteAuthPolicy::Required, &Method::GET, "/", "/"),
         PathAuthMode::Required
@@ -98,6 +98,14 @@ fn site_auth_policy_isolates_required_anonymous_and_passthrough_modes() {
     );
     assert_eq!(
         policy.mode_for_site_request(SiteAuthPolicy::Required, &Method::POST, "/mcp", "/mcp"),
+        PathAuthMode::Anonymous
+    );
+    assert_eq!(
+        policy.mode_for_site_request(SiteAuthPolicy::Required, &Method::GET, "/mcp", "/mcp"),
+        PathAuthMode::Required
+    );
+    assert_eq!(
+        policy.mode_for_site_request(SiteAuthPolicy::Required, &Method::POST, "/%6dcp", "/mcp"),
         PathAuthMode::Required
     );
     assert_eq!(

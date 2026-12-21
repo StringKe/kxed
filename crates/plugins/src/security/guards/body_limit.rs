@@ -1,5 +1,5 @@
 use super::Guard;
-use crate::security::{SecurityMetrics, SecurityRejectReason};
+use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::CONNECTION;
@@ -7,6 +7,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::BoxError;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
+use kxed_core::debug_trace::TraceSeverity;
 use kxed_web_site::SitePolicy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -57,6 +58,13 @@ impl Guard for BodyLimits {
             *response = too_large();
         }
         self.metrics.record(SecurityRejectReason::BodyLimit);
+        trace::record_decision(
+            "body_limit",
+            "Reject",
+            "body_limit",
+            || format!("max_bytes={}", self.max_bytes),
+            TraceSeverity::Warn,
+        );
     }
 }
 

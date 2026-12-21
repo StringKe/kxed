@@ -3,6 +3,9 @@ mod conflicts;
 mod context;
 mod exposure;
 mod http_listeners;
+mod pipeline_guards;
+#[cfg(test)]
+mod pipeline_guards_tests;
 mod registrations;
 mod sockets;
 mod spawn;
@@ -23,10 +26,12 @@ use crate::server::{
 };
 use crate::App;
 use bind::PendingTransport;
+pub(crate) use bind::TransportState;
 pub(crate) use context::security_registered;
 use context::{implicit_environment, trusted_proxy_unset, RuntimeContext};
 use kxed_core::WsRoutes;
-use registrations::{check_registrations, check_routes_and_listeners};
+use pipeline_guards::public_enabled;
+use registrations::check_registrations;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::{atomic::Ordering, Arc};
@@ -36,18 +41,6 @@ use supervisor::{supervise, transport_tasks_healthy};
 pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 
 const GRPC_CANCEL_RESERVE: std::time::Duration = std::time::Duration::from_millis(250);
-
-#[derive(Clone)]
-pub(crate) struct TransportState {
-    pub(crate) http: SocketAddr,
-    pub(crate) http_listeners: BTreeMap<String, SocketAddr>,
-    pub(crate) http_redirect: Option<SocketAddr>,
-    pub(crate) ws: Option<SocketAddr>,
-    pub(crate) tcp: BTreeMap<String, SocketAddr>,
-    pub(crate) udp: BTreeMap<String, SocketAddr>,
-    pub(crate) management: Option<SocketAddr>,
-    pub(crate) mesh: Option<SocketAddr>,
-}
 
 pub(crate) struct TransportPlugin {
     after: Vec<PluginId>,
@@ -64,7 +57,8 @@ pub(crate) struct TransportPlugin {
     udp_binds: Option<ListenerBinds>,
     management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
-    security_registered: bool,
+    pub(super) security_registered: bool,
+    fallback_security_slot: Option<pipeline_guards::FallbackSecuritySlot>,
     trusted_proxy_unset: bool,
     implicit_environment: Option<String>,
     pub(super) serve: HttpServeConfig,
@@ -97,6 +91,7 @@ impl TransportPlugin {
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             security_registered,
+            fallback_security_slot: None,
             trusted_proxy_unset: false,
             implicit_environment: None,
             serve,
@@ -152,14 +147,7 @@ impl TransportPlugin {
         app: &App,
         config: &RuntimeConfigParts,
     ) -> PluginResult {
-        check_routes_and_listeners(
-            Some(&app.router),
-            &config.repository,
-            &app.http_listeners,
-            &app.tcp,
-            &app.udp,
-            public_enabled(config),
-        )
+        pipeline_guards::check_configured_registrations(app, config)
     }
 
     /// `App::check_config` 的证书、私钥与静态挂载预检，与 `start` 是同一组函数，不绑定端口。
@@ -167,19 +155,12 @@ impl TransportPlugin {
         app: &App,
         config: &RuntimeConfigParts,
     ) -> PluginResult {
-        bind::check_serve_files(&app.router, &config.server.serve, public_enabled(config))
+        pipeline_guards::check_configured_serve_files(app, config)
     }
 
     fn runtime(ctx: &impl RuntimeContext) -> PluginResult<Arc<Runtime>> {
         Ok(ctx.runtime_state()?.runtime.clone())
     }
-}
-
-fn public_enabled(config: &RuntimeConfigParts) -> bool {
-    config
-        .fabric
-        .capabilities
-        .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS)
 }
 
 impl Plugin for TransportPlugin {
@@ -244,6 +225,10 @@ impl Plugin for TransportPlugin {
         }
         ctx.require_state::<crate::protocol::HostDispatchSlot>()?
             .set(host_dispatch);
+        if self.public_enabled && !self.security_registered {
+            self.fallback_security_slot =
+                Some(pipeline_guards::FallbackSecuritySlot::register(&ctx)?);
+        }
         self.addresses = Some(addresses.clone());
         ctx.provide(addresses)?;
         self.runtime = Some(runtime);

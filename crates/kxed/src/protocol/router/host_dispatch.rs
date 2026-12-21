@@ -7,7 +7,9 @@ use axum::http::header::HOST;
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use futures_util::future::BoxFuture;
-use kxed_core::{claims_reserved_http_path, parse_authority as parse_core_authority};
+use kxed_core::{
+    claims_reserved_http_path, parse_authority as parse_core_authority, TrustedForwardedHost,
+};
 use kxed_web_site::HostCaptures;
 use parking_lot::Mutex;
 use std::cmp::Reverse;
@@ -104,11 +106,14 @@ pub(crate) fn normalize_host_binding(raw: &str) -> Result<String, String> {
         })
 }
 
-/// 提取并规范化入站请求的 Host：同时支持 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`。
+/// 提取并规范化入站请求的 Host：优先采信已验证的 [`TrustedForwardedHost`]，否则支持 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`。
 /// 多个 `Host` 头、畸形值或 `Host` 与 `:authority` 不一致均返回错误；两者皆缺失时返回 `Ok(None)` 以回退默认路由树。
 pub(crate) fn extract_request_host<B>(
     request: &axum::http::Request<B>,
 ) -> Result<Option<String>, HostHeaderError> {
+    if let Some(forwarded) = TrustedForwardedHost::from_extensions(request.extensions()) {
+        return Ok(Some(forwarded.host_without_port().to_owned()));
+    }
     let mut values = request.headers().get_all(HOST).iter();
     let header_auth = match (values.next(), values.next()) {
         (Some(value), None) => {

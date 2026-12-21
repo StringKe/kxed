@@ -23,6 +23,9 @@ pub(super) struct StorageSection {
     /// 只在 `task-sqlite` 编入时有缺省值（工作目录下的 SQLite 文件）；没有 URL 时 Task 在进程内存里运行。
     url: Option<SecretString>,
     namespace: String,
+    /// SQL Task 存储表名前缀（如 `"acme"` -> `acme_task_records` 等 6 张表）；未配置时使用默认前缀 `kxed`。
+    #[serde(default)]
+    table_prefix: Option<String>,
     max_connections: u32,
     #[serde(with = "kxed_duration")]
     pub startup_timeout: Duration,
@@ -121,14 +124,18 @@ impl StorageSection {
             ));
         }
         #[cfg(feature = "task-sql")]
-        return Ok(TaskStorageBackend::Sql(
-            SqlTaskStoreConfig::default()
+        {
+            let mut config = SqlTaskStoreConfig::default()
                 .with_url(url.clone())
                 .with_namespace(namespace.to_owned())
                 .with_max_connections(self.max_connections)
                 .with_startup_timeout(self.startup_timeout)
-                .with_connect_timeout(self.connect_timeout),
-        ));
+                .with_connect_timeout(self.connect_timeout);
+            if let Some(prefix) = &self.table_prefix {
+                config = config.with_table_prefix(prefix).map_err(storage_error)?;
+            }
+            Ok(TaskStorageBackend::Sql(config))
+        }
         #[cfg(not(feature = "task-sql"))]
         Err(super::config_error(
             "tasks",
@@ -162,6 +169,9 @@ impl StorageSection {
             self.connect_timeout,
         )
         .map_err(storage_error)?;
+        if let Some(prefix) = &self.table_prefix {
+            validate_table_prefix(prefix)?;
+        }
         match self.backend {
             Some(StorageBackendKind::Memory) => Ok(()),
             Some(StorageBackendKind::Sql) => {
@@ -275,12 +285,48 @@ pub(super) fn defaults() -> serde_json::Value {
         "backend": null,
         "url": url,
         "namespace": "kxed",
+        "table_prefix": null,
         "max_connections": 4,
         "startup_timeout": "10s",
         "connect_timeout": "5s",
         "lease_duration": "30s",
         "poll_interval": null
     })
+}
+
+fn validate_table_prefix(prefix: &str) -> Result<(), ConfigError> {
+    #[cfg(feature = "task-sql")]
+    {
+        kxed_runtime::task::storage::TaskTables::with_prefix(prefix)
+            .map(drop)
+            .map_err(storage_error)
+    }
+    #[cfg(not(feature = "task-sql"))]
+    {
+        let base = if prefix.ends_with('_') {
+            prefix.to_owned()
+        } else {
+            format!("{prefix}_")
+        };
+        let longest = format!("{base}task_graph_children");
+        let valid = !prefix.is_empty()
+            && longest.len() <= 63
+            && longest
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && longest
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if valid {
+            Ok(())
+        } else {
+            Err(super::config_error(
+                "tasks",
+                "storage.task table prefix must be non-empty and produce valid SQL identifiers (^[a-zA-Z_][a-zA-Z0-9_]{0,62}$)",
+            ))
+        }
+    }
 }
 
 #[cfg(test)]

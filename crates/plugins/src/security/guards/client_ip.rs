@@ -90,16 +90,22 @@ impl ForwardedClient {
     }
 }
 
-pub(crate) struct AttachForwardedHost {
+pub(crate) struct AttachForwardedProxy {
     pub(crate) client: ForwardedClient,
+    pub(crate) trust_forwarded_host: bool,
     pub(crate) require_origin_secret: bool,
 }
 
-impl Guard for AttachForwardedHost {
+impl Guard for AttachForwardedProxy {
     type Ctx = ();
 
     fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
         if !self.client.trusts_peer(request) {
+            return Ok(());
+        }
+        let scheme = self.client.scheme(request);
+        request.extensions_mut().insert(scheme);
+        if !self.trust_forwarded_host {
             return Ok(());
         }
         if self.require_origin_secret

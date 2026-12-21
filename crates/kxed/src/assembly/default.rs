@@ -246,17 +246,22 @@ impl DefaultAssembly {
         plugins.register(super::FlyInspectPlugin)?;
         // custom plugin 的 start 里 ctx.require_state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标在拓扑排序里打破平局来表达。
         let framework_plugins = plugins.registered_ids()?;
+        let custom_ids = custom.ids();
         let custom_builtins = App::registry_serves_plugin_procedures(&custom);
+        let plugin_builtins = custom_builtins
+            || app.serves_plugin_procedures()
+            || App::has_plugin_procedures_in(&framework_plugins)
+            || App::has_plugin_procedures_in(&custom_ids);
+        // `ProcedurePlugin` 仅依赖框架前置插件及可能发布 `ProcedureLayers`/`RecentAuthVerifier`/`SharedReliablePush` 的插件，
+        // 且注册在 custom 之前，允许 `OpenApiPlugin`/`WebSsrPlugin` 等插件在 Procedure 之后安全读取 `RpcEndpoint`/`RpcState`。
+        let procedure_after = procedure_after_plugins(&framework_plugins);
+        plugins.register(
+            app.procedure_plugin_with(plugin_builtins)
+                .with_after_plugins(procedure_after),
+        )?;
         plugins.register_all_after(custom, framework_plugins)?;
 
         let mailbox_after = plugins.registered_ids()?;
-        let plugin_builtins = custom_builtins
-            || app.serves_plugin_procedures()
-            || App::has_plugin_procedures_in(&mailbox_after);
-        plugins.register(
-            app.procedure_plugin_with(plugin_builtins)
-                .with_after_plugins(mailbox_after.clone()),
-        )?;
         #[cfg(feature = "openapi")]
         if documented
             && !mailbox_after.contains(&PluginId::of::<crate::plugins::openapi::OpenApiPlugin>())
@@ -276,4 +281,28 @@ impl DefaultAssembly {
         plugins.register_with_cleanup(transport, CleanupBarrier::Drain)?;
         Ok(())
     }
+}
+
+/// 收集 `ProcedurePlugin` 运行期读取的框架与插件前置依赖（不拉入无关 custom 插件，避免阻断 `OpenApi`/`WebSsr` 排在其后）。
+fn procedure_after_plugins(framework_plugins: &[PluginId]) -> Vec<PluginId> {
+    #[allow(unused_mut)]
+    let mut after = framework_plugins.to_vec();
+    #[cfg(feature = "security")]
+    after.push(PluginId::of::<crate::plugins::security::SecurityPlugin>());
+    #[cfg(feature = "auth")]
+    after.push(PluginId::of::<crate::plugins::auth::AuthPlugin>());
+    #[cfg(feature = "reliable-push")]
+    after.push(PluginId::of::<
+        crate::plugins::reliable_push::ReliablePushPlugin,
+    >());
+    #[cfg(feature = "livecell-fly")]
+    {
+        after.push(PluginId::of::<
+            crate::plugins::livecell::FlyDatabaseAccountPlugin,
+        >());
+        after.push(PluginId::of::<
+            crate::plugins::livecell::FlyStatelessSpokePlugin,
+        >());
+    }
+    after
 }

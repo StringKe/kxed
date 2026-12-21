@@ -1,17 +1,21 @@
 use super::client_ip::ForwardedClient;
 use super::Guard;
-use crate::security::{SecurityMetrics, SecurityRejectReason};
+use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::header::ORIGIN;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::{RequestScheme, TrustedForwardedHost};
+use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::{AppErr, RequestScheme, TrustedForwardedHost};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// 无状态跨站写请求拦截守卫，复用 `kxed_core` 的 `Sec-Fetch-Site` 与 `Origin` 判定逻辑并消费 [`SiteCsrfPolicy`]。
+/// 无状态跨站写请求拦截守卫，复用 `kxed_core` 的 `Sec-Fetch-Site` 与 `Origin` 判定逻辑并消费 [`SiteCsrfPolicy`] 与路径级豁免。
 pub(crate) struct Csrf {
     pub(crate) allowed: Arc<Vec<String>>,
+    pub(crate) exempt_prefixes: Arc<[String]>,
+    pub(crate) exempt_paths: Arc<BTreeSet<Box<str>>>,
     pub(crate) scheme_resolver: Option<ForwardedClient>,
     pub(crate) metrics: SecurityMetrics,
     pub(crate) has_session: bool,
@@ -25,9 +29,44 @@ impl Csrf {
         }
     }
 
-    fn reject(&self) -> Result<(), Box<Response>> {
+    fn is_exempt_path(&self, raw_path: &str) -> bool {
+        if self.exempt_prefixes.is_empty() && self.exempt_paths.is_empty() {
+            return false;
+        }
+        let Some(canonical) = kxed_core::canonical_path(raw_path) else {
+            return false;
+        };
+        let Some(wire_path) = kxed_core::decode_non_ascii_path(raw_path) else {
+            return false;
+        };
+        if self.exempt_paths.contains(canonical.as_ref())
+            && self.exempt_paths.contains(wire_path.as_ref())
+        {
+            return true;
+        }
+        self.exempt_prefixes.iter().any(|prefix| {
+            kxed_core::matches_path_prefix(canonical.as_ref(), prefix)
+                && kxed_core::matches_path_prefix(wire_path.as_ref(), prefix)
+        })
+    }
+
+    fn reject(&self, path: &str, detail: &'static str) -> Result<(), Box<Response>> {
         self.metrics.record(SecurityRejectReason::Csrf);
-        Err(Box::new(StatusCode::FORBIDDEN.into_response()))
+        trace::record_decision(
+            "csrf",
+            "Reject",
+            "csrf",
+            || format!("{path} ({detail})"),
+            TraceSeverity::Warn,
+        );
+        Err(Box::new(
+            AppErr::new(
+                StatusCode::FORBIDDEN,
+                "cross-site request blocked by CSRF protection",
+            )
+            .with_code("http_csrf_rejected")
+            .into_response(),
+        ))
     }
 
     /// 第三方 iframe CHIPS 场景下允许 `Sec-Fetch-Site: cross-site` 交由内层 `SessionPlugin` 核验同步器令牌，但仍强制防重复/跨源 `Origin` 与未装会话插件时 fail-closed。
@@ -62,15 +101,42 @@ impl Guard for Csrf {
         if kxed_core::is_safe(request.method()) {
             return Ok(());
         }
+        let path = request.uri().path();
+        if self.is_exempt_path(path) {
+            trace::record_decision(
+                "csrf",
+                "Exempt",
+                "exempt_path",
+                || path.to_owned(),
+                TraceSeverity::Normal,
+            );
+            return Ok(());
+        }
         let policy = SitePolicy::from_extensions(request.extensions())
             .map_or(SiteCsrfPolicy::Default, |policy| policy.security.csrf);
         match policy {
-            SiteCsrfPolicy::Disabled => Ok(()),
+            SiteCsrfPolicy::Disabled => {
+                trace::record_decision(
+                    "csrf",
+                    "Allow",
+                    "site_policy_disabled",
+                    || path.to_owned(),
+                    TraceSeverity::Normal,
+                );
+                Ok(())
+            }
             SiteCsrfPolicy::SynchronizerToken => {
                 if self.accepts_synchronizer_token(request) {
+                    trace::record_decision(
+                        "csrf",
+                        "Allow",
+                        "synchronizer_token",
+                        || path.to_owned(),
+                        TraceSeverity::Normal,
+                    );
                     Ok(())
                 } else {
-                    self.reject()
+                    self.reject(path, "synchronizer_token")
                 }
             }
             SiteCsrfPolicy::Default => {
@@ -83,9 +149,16 @@ impl Guard for Csrf {
                     Some(scheme),
                     trusted_host,
                 ) {
+                    trace::record_decision(
+                        "csrf",
+                        "Allow",
+                        "stateless_origin",
+                        || path.to_owned(),
+                        TraceSeverity::Normal,
+                    );
                     Ok(())
                 } else {
-                    self.reject()
+                    self.reject(path, "stateless_origin")
                 }
             }
         }
@@ -104,6 +177,8 @@ mod tests {
     fn guard(has_session: bool, allowed: &[&str]) -> Csrf {
         Csrf {
             allowed: Arc::new(allowed.iter().map(|origin| (*origin).to_owned()).collect()),
+            exempt_prefixes: Arc::from([]),
+            exempt_paths: Arc::new(BTreeSet::new()),
             scheme_resolver: None,
             metrics: SecurityMetrics::default(),
             has_session,

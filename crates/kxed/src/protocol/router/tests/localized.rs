@@ -222,3 +222,109 @@ async fn localized_root_redirect_respects_prefixed_and_default_locale_cookie() {
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(headers[LOCATION], "/zh-CN");
 }
+
+#[cfg(feature = "i18n")]
+#[tokio::test]
+async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation() {
+    use crate::plugins::i18n::{LanguageSetup, Locale, LocaleNegotiation, RouteLocaleRule};
+    use axum::http::header::COOKIE;
+    use kxed_core::plugin::AppState;
+    use kxed_core::{ConfigLoader, RequestContext};
+    use kxed_web_site::SiteLocalePolicy;
+
+    let mut router = Router::new();
+    router
+        .localized_root_redirect(&["en", "zh-CN", "ar"], "en")
+        .group("/docs", |docs| {
+            docs.localized_root_redirect(&["en", "zh-CN", "ar"], "en");
+        });
+    let mut service = router.into_axum().expect("router");
+
+    // 1. 直接读取 I18nConfig.cookie_name 与 I18nConfig.negotiation = default_first。
+    let repo = ConfigLoader::testing()
+        .with_override("i18n.cookie_name", "custom_lang")
+        .unwrap()
+        .with_override("i18n.negotiation", "default_first")
+        .unwrap()
+        .load()
+        .unwrap();
+    let cfg_state = AppState::default();
+    cfg_state.insert("test", repo).unwrap();
+
+    // 无 custom_lang cookie 时即使带 Accept-Language: ar 也因 default_first 落回默认语言 en。
+    let mut ignored_accept = Request::builder()
+        .method(Method::GET)
+        .uri("/")
+        .header(COOKIE, "kxed_locale=ar")
+        .header(ACCEPT_LANGUAGE, "ar-SA,ar;q=0.9")
+        .body(Body::empty())
+        .unwrap();
+    ignored_accept
+        .extensions_mut()
+        .insert(RequestContext::new("cfg-default", cfg_state.clone()));
+    let (status, headers, _) = call(&mut service, ignored_accept).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/en");
+
+    // 携带配置的 custom_lang cookie 时精确采信。
+    let mut with_custom_cookie = Request::builder()
+        .method(Method::GET)
+        .uri("/")
+        .header(COOKIE, "kxed_locale=ar; custom_lang=zh-CN")
+        .header(ACCEPT_LANGUAGE, "ar")
+        .body(Body::empty())
+        .unwrap();
+    with_custom_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("cfg-cookie", cfg_state));
+    let (status, headers, _) = call(&mut service, with_custom_cookie).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/zh-CN");
+
+    // 2. 注入 LanguageSetup 与路由级 RouteLocaleRule（独立 cookie_name 与 ExplicitOnly）。
+    let setup = LanguageSetup::new(
+        Locale::en(),
+        vec![
+            Locale::en(),
+            Locale::parse("zh-CN").unwrap(),
+            Locale::parse("ar").unwrap(),
+        ],
+        None,
+    )
+    .with_cookie_name("site_lang")
+    .with_negotiation(LocaleNegotiation::AcceptLanguage)
+    .with_route_locale_rules(vec![RouteLocaleRule::new(
+        "/docs",
+        SiteLocalePolicy::default(),
+    )
+    .with_cookie_name("docs_lang")
+    .with_negotiation(LocaleNegotiation::ExplicitOnly)]);
+    let setup_state = AppState::with_framework_state(setup).expect("setup state");
+
+    let mut docs_no_cookie = Request::builder()
+        .method(Method::GET)
+        .uri("/docs")
+        .header(COOKIE, "site_lang=ar")
+        .header(ACCEPT_LANGUAGE, "zh-CN")
+        .body(Body::empty())
+        .unwrap();
+    docs_no_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("docs-default", setup_state.clone()));
+    let (status, headers, _) = call(&mut service, docs_no_cookie).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/docs/en");
+
+    let mut docs_cookie = Request::builder()
+        .method(Method::GET)
+        .uri("/docs")
+        .header(COOKIE, "site_lang=ar; docs_lang=zh-CN")
+        .body(Body::empty())
+        .unwrap();
+    docs_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("docs-cookie", setup_state));
+    let (status, headers, _) = call(&mut service, docs_cookie).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/docs/zh-CN");
+}

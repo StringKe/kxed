@@ -200,13 +200,20 @@ impl Router {
             .then(|| HostDispatch::from_trees(ws_exact, ws_patterns))
             .flatten();
         let site_policy = resolved.site_policy_layer.map(|layer| {
-            let applier: SitePolicyApplier = Box::new(move |http, separate| {
+            let passive = layer.passive_clone();
+            let enforce_applier: SitePolicyApplier = Box::new(move |http, separate| {
                 (
                     http.layer(layer.clone()),
                     separate.map(|router| router.layer(layer)),
                 )
             });
-            applier
+            let passive_applier: SitePolicyApplier = Box::new(move |http, separate| {
+                (
+                    http.layer(passive.clone()),
+                    separate.map(|router| router.layer(passive)),
+                )
+            });
+            (enforce_applier, passive_applier)
         });
         Ok((http_dispatch, ws_dispatch, site_policy))
     }
@@ -283,7 +290,7 @@ impl Router {
 pub(crate) type HostTransportParts = (
     Option<HostDispatch>,
     Option<HostDispatch>,
-    Option<SitePolicyApplier>,
+    Option<(SitePolicyApplier, SitePolicyApplier)>,
 );
 
 type SplitHostRouters<K> = (Vec<(K, AxumRouter)>, Vec<(K, AxumRouter)>);

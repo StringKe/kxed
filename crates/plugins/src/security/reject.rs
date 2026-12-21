@@ -1,10 +1,14 @@
+use crate::security::trace;
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode};
 use axum::response::IntoResponse;
+use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::AppErr;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tower_governor::GovernorError;
 
 const REJECT_METRIC: &str = "kxed_security_reject_total";
@@ -125,27 +129,69 @@ impl SecurityMetrics {
     }
 
     pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
-        let error = match error {
+        match error {
             GovernorError::TooManyRequests { wait_time, headers } => {
                 self.record(SecurityRejectReason::RateLimit);
-                too_many_requests(wait_time, headers.unwrap_or_default())
+                trace::record_decision(
+                    "rate_limit",
+                    "Limited",
+                    "rate_limit",
+                    || format!("retry_after={}s", wait_time.saturating_add(1)),
+                    TraceSeverity::Warn,
+                );
+                too_many_requests(wait_time, headers.unwrap_or_default()).into()
             }
             GovernorError::UnableToExtractKey | GovernorError::Other { .. } => {
-                self.record(SecurityRejectReason::ForwardedHeader);
-                error
+                forwarded_header_unavailable(self)
             }
-        };
-        error.into()
+        }
     }
 }
 
 pub(crate) fn too_many_requests_response(truncated_secs: u64) -> Response<Body> {
+    trace::record_decision(
+        "rate_limit",
+        "Limited",
+        "rate_limit",
+        || format!("retry_after={}s", truncated_secs.saturating_add(1)),
+        TraceSeverity::Warn,
+    );
     too_many_requests(truncated_secs, HeaderMap::new()).into()
+}
+
+pub(crate) fn forwarded_header_unavailable(metrics: &SecurityMetrics) -> Response<Body> {
+    metrics.record(SecurityRejectReason::ForwardedHeader);
+    trace::record_decision(
+        "forwarded_header",
+        "Reject",
+        "forwarded_header",
+        || "missing or invalid trusted proxy header".to_owned(),
+        TraceSeverity::Warn,
+    );
+    AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "trusted proxy forwarded header is missing or invalid",
+    )
+    .with_code("http_forwarded_header_invalid")
+    .into_response()
 }
 
 pub(crate) fn rate_backend_unavailable(metrics: &SecurityMetrics) -> Response<Body> {
     metrics.record(SecurityRejectReason::RateBackend);
-    (StatusCode::SERVICE_UNAVAILABLE, [(RETRY_AFTER, "1")]).into_response()
+    trace::record_decision(
+        "rate_limit",
+        "Unavailable",
+        "rate_backend",
+        || "rate limit backend unavailable".to_owned(),
+        TraceSeverity::Error,
+    );
+    AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "rate limit backend is temporarily unavailable",
+    )
+    .with_code("rate_limit_unavailable")
+    .with_retry_after(Duration::from_secs(1))
+    .into_response()
 }
 
 /// 将截断后的亚秒等待时间向上进一秒，确保 `Retry-After` 与 `x-ratelimit-after` 不会提示过早重试。

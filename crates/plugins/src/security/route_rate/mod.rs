@@ -3,11 +3,12 @@ pub(crate) mod keyed_counter;
 use self::keyed_counter::{CounterReject, KeyedCounter, MAX_KEYS};
 use crate::security::guards::Guard;
 use crate::security::rate::ClientKey;
-use crate::security::reject::{rate_backend_unavailable, too_many_requests_response};
+use crate::security::reject::{
+    forwarded_header_unavailable, rate_backend_unavailable, too_many_requests_response,
+};
 use crate::security::{RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use governor::Quota;
 use kxed_core::canonical_path;
 use kxed_core::plugin::{PluginError, PluginResult};
@@ -105,8 +106,7 @@ impl Guard for RouteRate {
             return Ok(());
         };
         let Ok(key) = limits.key.exact(request) else {
-            limits.metrics.record(SecurityRejectReason::ForwardedHeader);
-            return Err(Box::new(StatusCode::SERVICE_UNAVAILABLE.into_response()));
+            return Err(Box::new(forwarded_header_unavailable(&limits.metrics)));
         };
         let verdict = match tier.counter.check(key) {
             Err(CounterReject::Full) => match limits.key.network(request) {

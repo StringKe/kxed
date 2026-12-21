@@ -1,5 +1,6 @@
+use crate::security::exempt::PluginPathExemptions;
 use crate::security::guards::body_limit::BodyLimits;
-use crate::security::guards::client_ip::{AttachClient, AttachForwardedHost, ForwardedClient};
+use crate::security::guards::client_ip::{AttachClient, AttachForwardedProxy, ForwardedClient};
 use crate::security::guards::csrf::Csrf;
 use crate::security::guards::edge::Edge;
 use crate::security::guards::forwarded::ObserveForwarded;
@@ -11,11 +12,13 @@ use crate::security::guards::preflight::PreflightLayer;
 use crate::security::guards::GuardLayer;
 use crate::security::rate::ClientKey;
 use crate::security::route_rate::{RouteLimits, RouteRate};
-use crate::security::{CspPreset, SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
+use crate::security::{
+    CspPreset, SecurityConfig, SecurityMetrics, SecurityPipelineHooks, TrustedProxyPolicy,
+};
 use axum::body::Body;
 use axum::http::header::REFERRER_POLICY;
 use axum::http::{HeaderName, HeaderValue, Method};
-use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use kxed_core::plugin::{AppState, PluginError, PluginResult, PublicHttpGraphs};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,6 +35,8 @@ pub(crate) struct PreparedSecurity {
     websocket_origins: Option<Arc<Vec<String>>>,
     websocket_exempt_paths: Arc<BTreeSet<Box<str>>>,
     csrf_origins: Option<Arc<Vec<String>>>,
+    csrf_exempt_prefixes: Arc<[String]>,
+    csrf_exempt_paths: Arc<BTreeSet<Box<str>>>,
     forwarded_ignored: bool,
     trusted_hosts: Option<TrustedHosts>,
     hsts: HeaderValue,
@@ -46,29 +51,20 @@ pub(crate) enum RateStage {
     Shared(std::sync::Arc<crate::security::shared_rate::SharedLimits>),
 }
 
-#[derive(Default)]
-pub(crate) struct PluginCorsExemptions {
-    pub(crate) prefixes: Vec<String>,
-    pub(crate) paths: Vec<String>,
-}
-
-/// 按由外至内的顺序叠装响应安全头、回源秘钥校验、Host 白名单、HTTPS 重定向、WebSocket Origin、CORS、无状态 CSRF、可信代理识别、全局/分档限流与请求体上限。
-/// 被外层守卫拒绝的请求不消耗限流额度，且所有响应统一携带安全响应头。
+/// 按由外至内的顺序叠装外层维护挂点、响应安全头、回源秘钥校验、代理协议/主机解析、Host 白名单、HTTPS 重定向、
+/// `SitePolicyLayer` 挂点、WebSocket Origin、CORS、无状态 CSRF、客户端地址、全局/分档限流与请求体上限。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_transform(
     config: &SecurityConfig,
     rate: RateStage,
     metrics: SecurityMetrics,
-    has_session: bool,
+    probe_has_session: bool,
+    app_state: AppState,
     csp_preset: Option<CspPreset>,
-    extra_ws_exempt_paths: &[String],
-    extra_cors_exemptions: &PluginCorsExemptions,
+    exemptions: &PluginPathExemptions,
+    hooks: SecurityPipelineHooks,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
-    let prepared = prepare(
-        config,
-        csp_preset,
-        extra_ws_exempt_paths,
-        extra_cors_exemptions,
-    )?;
+    let prepared = prepare(config, csp_preset, exemptions)?;
     #[cfg(feature = "security-redis")]
     let shared = match &rate {
         RateStage::Shared(limits) => {
@@ -92,16 +88,12 @@ pub(crate) fn build_transform(
         .then(|| HttpsRedirect::new(&config.trusted_proxy, prepared.trusted_hosts.clone()));
     let guard_metrics = || metrics.clone();
     let origin_secret = OriginSecretGuard::new(&config.trusted_proxy, guard_metrics());
-    let forwarded_host = config
-        .trusted_proxy
-        .trust_forwarded_host
-        .then(|| forwarded_client.clone())
-        .flatten()
-        .map(|client| AttachForwardedHost {
-            client,
-            require_origin_secret: config.trusted_proxy.has_origin_secrets(),
-        });
-    let stack = ServiceBuilder::new()
+    let forwarded_proxy = forwarded_client.clone().map(|client| AttachForwardedProxy {
+        client,
+        trust_forwarded_host: config.trusted_proxy.trust_forwarded_host,
+        require_origin_secret: config.trusted_proxy.has_origin_secrets(),
+    });
+    let outer_stack = ServiceBuilder::new()
         .layer(GuardLayer::new(Edge {
             overriding: prepared.response_headers,
             fallback: prepared.route_overridable,
@@ -110,50 +102,82 @@ pub(crate) fn build_transform(
             scheme_resolver: forwarded_client.clone(),
         }))
         .option_layer(origin_secret.map(GuardLayer::new))
-        .option_layer(forwarded_host.map(GuardLayer::new))
+        .option_layer(forwarded_proxy.map(GuardLayer::new))
         .option_layer(prepared.trusted_hosts.map(|hosts| {
             GuardLayer::new(HostGuard {
                 hosts,
                 metrics: guard_metrics(),
             })
         }))
-        .option_layer(https_redirect.map(GuardLayer::new))
-        .option_layer(prepared.websocket_origins.map(|allowed| {
-            GuardLayer::new(WebsocketOrigin {
-                allowed,
-                exempt_paths: prepared.websocket_exempt_paths,
-                scheme_resolver: forwarded_client.clone(),
-                metrics: guard_metrics(),
-            })
-        }))
-        .option_layer(prepared.cors)
-        .option_layer(prepared.csrf_origins.map(|allowed| {
-            GuardLayer::new(Csrf {
-                allowed,
-                scheme_resolver: forwarded_client.clone(),
-                metrics: guard_metrics(),
-                has_session,
-            })
-        }))
-        .option_layer(forwarded_client.map(|client| {
-            GuardLayer::new(AttachClient {
-                client,
-                metrics: guard_metrics(),
-            })
-        }))
-        .option_layer(
-            prepared
-                .forwarded_ignored
-                .then(|| GuardLayer::new(ObserveForwarded(guard_metrics()))),
-        )
-        .option_layer(shared)
-        .option_layer(governor)
-        .option_layer(routes.map(|limits| GuardLayer::new(RouteRate(limits))))
-        .layer(GuardLayer::new(BodyLimits {
-            max_bytes: prepared.body_limit,
-            metrics: guard_metrics(),
-        }));
-    Ok(move |graphs: PublicHttpGraphs| graphs.layer_all(stack))
+        .option_layer(https_redirect.map(GuardLayer::new));
+    let websocket_origins = prepared.websocket_origins;
+    let websocket_exempt_paths = prepared.websocket_exempt_paths;
+    let cors = prepared.cors;
+    let csrf_origins = prepared.csrf_origins;
+    let csrf_exempt_prefixes = prepared.csrf_exempt_prefixes;
+    let csrf_exempt_paths = prepared.csrf_exempt_paths;
+    let forwarded_ignored = prepared.forwarded_ignored;
+    let body_limit = prepared.body_limit;
+    Ok(move |graphs: PublicHttpGraphs| {
+        let has_session = resolve_has_session(probe_has_session, &app_state);
+        let inner_stack = ServiceBuilder::new()
+            .option_layer(websocket_origins.map(|allowed| {
+                GuardLayer::new(WebsocketOrigin {
+                    allowed,
+                    exempt_paths: websocket_exempt_paths,
+                    scheme_resolver: forwarded_client.clone(),
+                    metrics: metrics.clone(),
+                })
+            }))
+            .option_layer(cors)
+            .option_layer(csrf_origins.map(|allowed| {
+                GuardLayer::new(Csrf {
+                    allowed,
+                    exempt_prefixes: csrf_exempt_prefixes,
+                    exempt_paths: csrf_exempt_paths,
+                    scheme_resolver: forwarded_client.clone(),
+                    metrics: metrics.clone(),
+                    has_session,
+                })
+            }))
+            .option_layer(forwarded_client.map(|client| {
+                GuardLayer::new(AttachClient {
+                    client,
+                    metrics: metrics.clone(),
+                })
+            }))
+            .option_layer(
+                forwarded_ignored.then(|| GuardLayer::new(ObserveForwarded(metrics.clone()))),
+            )
+            .option_layer(shared)
+            .option_layer(governor)
+            .option_layer(routes.map(|limits| GuardLayer::new(RouteRate(limits))))
+            .layer(GuardLayer::new(BodyLimits {
+                max_bytes: body_limit,
+                metrics,
+            }));
+        let mut graphs = graphs.layer_all(inner_stack);
+        if let Some(after_host_guard) = hooks.take_after_host_guard() {
+            graphs = after_host_guard(graphs);
+        }
+        graphs = graphs.layer_all(outer_stack);
+        if let Some(outer) = hooks.take_outer() {
+            graphs = outer(graphs);
+        }
+        graphs
+    })
+}
+
+fn resolve_has_session(probe_has_session: bool, app_state: &AppState) -> bool {
+    #[cfg(feature = "session")]
+    {
+        probe_has_session || app_state.get::<crate::session::SessionReader>().is_some()
+    }
+    #[cfg(not(feature = "session"))]
+    {
+        let _ = (probe_has_session, app_state);
+        false
+    }
 }
 
 type Governed = GovernorLayer<ClientKey, governor::middleware::NoOpMiddleware, Body>;
@@ -189,10 +213,9 @@ fn rate_layers(
 pub(crate) fn prepare(
     config: &SecurityConfig,
     csp_preset: Option<CspPreset>,
-    extra_ws_exempt_paths: &[String],
-    extra_cors_exemptions: &PluginCorsExemptions,
+    exemptions: &PluginPathExemptions,
 ) -> PluginResult<PreparedSecurity> {
-    let cors = build_cors(config, extra_cors_exemptions)?;
+    let cors = build_cors(config, exemptions)?;
     let headers = &config.headers;
     let hsts = HeaderValue::from_str(&headers.hsts).map_err(|_| invalid_config())?;
     let response_headers = vec![header(
@@ -213,7 +236,22 @@ pub(crate) fn prepare(
             .cors
             .websocket_origin_exempt_paths
             .iter()
-            .chain(extra_ws_exempt_paths)
+            .chain(&exemptions.ws_paths)
+            .map(|path| Box::<str>::from(path.as_str()))
+            .collect::<BTreeSet<_>>(),
+    );
+    let csrf_exempt_prefixes: Arc<[String]> = exemptions
+        .csrf_prefixes
+        .iter()
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .into();
+    let csrf_exempt_paths = Arc::new(
+        exemptions
+            .csrf_paths
+            .iter()
             .map(|path| Box::<str>::from(path.as_str()))
             .collect::<BTreeSet<_>>(),
     );
@@ -228,6 +266,8 @@ pub(crate) fn prepare(
             .then(|| explicit.clone()),
         websocket_exempt_paths,
         csrf_origins: config.csrf.enabled.then_some(explicit),
+        csrf_exempt_prefixes,
+        csrf_exempt_paths,
         forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
         trusted_hosts: TrustedHosts::new(&config.trusted_hosts),
         hsts,
@@ -239,7 +279,7 @@ pub(crate) fn prepare(
 
 fn build_cors(
     config: &SecurityConfig,
-    extra_cors_exemptions: &PluginCorsExemptions,
+    exemptions: &PluginPathExemptions,
 ) -> PluginResult<Option<PreflightLayer>> {
     if config.cors.allow_origins.is_empty() {
         return Ok(None);
@@ -275,7 +315,7 @@ fn build_cors(
         .cors
         .exempt_path_prefixes
         .iter()
-        .chain(&extra_cors_exemptions.prefixes)
+        .chain(&exemptions.cors_prefixes)
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -284,7 +324,7 @@ fn build_cors(
         .cors
         .exempt_paths
         .iter()
-        .chain(&extra_cors_exemptions.paths)
+        .chain(&exemptions.cors_paths)
         .map(|path| Box::<str>::from(path.as_str()))
         .collect::<BTreeSet<_>>();
     Ok(Some(PreflightLayer::new(

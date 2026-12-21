@@ -1,5 +1,8 @@
 pub(crate) mod anonymous;
 pub(crate) mod cookie_fallback;
+mod locale_strip;
+#[cfg(test)]
+mod locale_strip_tests;
 pub(crate) mod path_policy;
 #[cfg(test)]
 mod path_policy_tests;
@@ -193,9 +196,17 @@ where
     let site_auth = site_policy
         .map(|policy| policy.auth)
         .unwrap_or(SiteAuthPolicy::Default);
-    let mode = runtime
-        .guards
-        .path_mode_for_request(site_auth, request.method(), raw_path, path);
+    let request_host = locale_strip::resolve_request_host(&request);
+    let allowed_locales = locale_strip::resolve_allowed_locales(site_policy, context);
+    let mode = locale_strip::with_request_scope(
+        request_host.as_deref(),
+        allowed_locales.as_deref(),
+        || {
+            runtime
+                .guards
+                .path_mode_for_request(site_auth, request.method(), raw_path, path)
+        },
+    );
     // 透传路径跳过全部凭据提取与校验，原样保留 Authorization 头且不注入任何 Cookie 身份。
     if mode == path_policy::PathAuthMode::Passthrough {
         metrics.record(guard, AuthOutcome::Anonymous);

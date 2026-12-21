@@ -1,10 +1,11 @@
 //! 外置 WAF/CDN 回源秘钥头校验守卫，防止绕过上游边缘节点直连源站 IP。
 
 use super::Guard;
-use crate::security::{SecurityMetrics, SecurityRejectReason, TrustedProxyConfig};
+use crate::security::{trace, SecurityMetrics, SecurityRejectReason, TrustedProxyConfig};
 use axum::extract::Request;
 use axum::http::{HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
+use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::AppErr;
 use std::sync::Arc;
 
@@ -73,6 +74,13 @@ impl Guard for OriginSecretGuard {
             return Ok(());
         }
         self.metrics.record(SecurityRejectReason::OriginSecret);
+        trace::record_decision(
+            "origin_secret",
+            "Reject",
+            "origin_secret",
+            || self.header.as_str().to_owned(),
+            TraceSeverity::Warn,
+        );
         Err(Box::new(
             AppErr::new(StatusCode::FORBIDDEN, "origin verification failed")
                 .with_code("http_origin_verification_failed")

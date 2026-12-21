@@ -2,6 +2,7 @@
 
 mod config;
 mod ctx;
+mod exempt;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
@@ -14,6 +15,7 @@ mod reject;
 mod route_rate;
 #[cfg(feature = "security-redis")]
 mod shared_rate;
+mod trace;
 pub(crate) use crate::sync;
 
 pub use config::{
@@ -22,6 +24,7 @@ pub use config::{
     TrustedProxyPolicy,
 };
 pub use ctx::AppCtxRateLimiter;
+pub use exempt::{CorsExemptPaths, CsrfExemptPaths, SecurityPipelineHooks, WsOriginExemptPaths};
 #[cfg(feature = "web-ssr")]
 pub(crate) use plugin::EffectiveDefaultCsp;
 pub use plugin::{SecurityCapability, SecurityPlugin};

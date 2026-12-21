@@ -400,3 +400,63 @@ fn proptest_scheme_routing_keeps_redis_percent_passwords_out_of_sql_and_rejects_
         assert_eq!(super::extract_scheme(&format!("{bad}://host")), None);
     }
 }
+
+#[test]
+fn storage_table_prefix_validates_and_propagates_to_sql_backends() {
+    for invalid in ["", "1bad", "bad-name", "a;DROP TABLE x"] {
+        let error = storage_error("tasks.storage.table_prefix", invalid)
+            .expect("invalid table_prefix must fail closed");
+        assert!(error.contains("storage."), "{invalid:?}: {error}");
+    }
+    let too_long = "a".repeat(50);
+    assert!(storage_error("tasks.storage.table_prefix", too_long).is_some());
+
+    #[cfg(feature = "task-sql")]
+    {
+        let explicit_repo = ConfigLoader::testing()
+            .with_override("tasks.storage.url", "sqlite://tasks.sqlite?mode=rwc")
+            .unwrap()
+            .with_override("tasks.storage.table_prefix", "acme")
+            .unwrap()
+            .load()
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(explicit_repo)
+            .unwrap()
+            .into_parts();
+        let super::TaskStorageBackend::Sql(config) = parts.task_storage else {
+            panic!("expected Sql task storage");
+        };
+        assert_eq!(
+            config.tables,
+            kxed_runtime::task::storage::TaskTables::with_prefix("acme").unwrap()
+        );
+    }
+
+    #[cfg(all(
+        feature = "task-sql",
+        any(
+            feature = "seaorm-sqlite",
+            feature = "seaorm-postgres",
+            feature = "seaorm-mysql"
+        )
+    ))]
+    {
+        let business_repo = ConfigLoader::testing()
+            .with_override("database.url", "sqlite://shop.sqlite?mode=rwc")
+            .unwrap()
+            .with_override("tasks.storage.table_prefix", "shop_")
+            .unwrap()
+            .load()
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(business_repo)
+            .unwrap()
+            .into_parts();
+        let super::TaskStorageBackend::Business(config) = parts.task_storage else {
+            panic!("expected Business task storage");
+        };
+        assert_eq!(
+            config.tables,
+            kxed_runtime::task::storage::TaskTables::with_prefix("shop").unwrap()
+        );
+    }
+}

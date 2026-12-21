@@ -1,6 +1,11 @@
-use crate::security::layer::{build_transform, PluginCorsExemptions, RateStage};
+use crate::security::exempt::PluginPathExemptions;
+use crate::security::layer::{build_transform, RateStage};
 use crate::security::rate::{ClientKey, RateKeyFn};
-use crate::security::{CspPreset, RateLimitBackendKind, SecurityConfig, SecurityMetrics};
+use crate::security::trace::SecurityTraceContributor;
+use crate::security::{
+    CorsExemptPaths, CspPreset, CsrfExemptPaths, RateLimitBackendKind, SecurityConfig,
+    SecurityMetrics, SecurityPipelineHooks, WsOriginExemptPaths,
+};
 use axum::http::HeaderMap;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
@@ -126,6 +131,10 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
 #[cfg(feature = "session")]
 fn session_plugin_registered(probe: &ProcessLocalProbe) -> bool {
     probe.is_registered::<crate::session::SessionPlugin>()
+        || probe
+            .published::<crate::session::SessionCapability>()
+            .next()
+            .is_some()
 }
 
 #[cfg(not(feature = "session"))]
@@ -160,17 +169,21 @@ impl Plugin for SecurityPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SecurityConfig>()?;
         shared_counter(probe, config.rate_limit.backend)?;
-        crate::security::layer::prepare(&config, None, &[], &PluginCorsExemptions::default())
-            .map(drop)
+        crate::security::layer::prepare(&config, None, &PluginPathExemptions::default()).map(drop)
     }
 
-    /// 在 `build` 阶段发布 `AllowedOrigins` 与生效默认 CSP，确保下游插件能在 `start` 时读取。
+    /// 在 `build` 阶段发布 `AllowedOrigins`、生效默认 CSP、通用安全豁免注册表与 Trace 贡献者。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         ctx.provide(AllowedOrigins::new(config.cors.allow_origins.clone()))?;
         ctx.provide(EffectiveDefaultCsp(
             config.headers.effective_csp(self.csp_preset).to_owned(),
         ))?;
+        ctx.provide(CorsExemptPaths::default())?;
+        ctx.provide(WsOriginExemptPaths::default())?;
+        ctx.provide(CsrfExemptPaths::default())?;
+        ctx.provide(SecurityPipelineHooks::default())?;
+        ctx.register_trace_contributor(Arc::new(SecurityTraceContributor))?;
         Ok(())
     }
 
@@ -180,7 +193,7 @@ impl Plugin for SecurityPlugin {
         let key = ClientKey::new(&config.trusted_proxy, self.rate_key.clone());
         let probe = ctx.process_local_probe()?;
         let process_local = self.process_local_surfaces(&probe)?;
-        let has_session = session_plugin_registered(&probe);
+        let probe_has_session = session_plugin_registered(&probe);
         let rate = rate_stage(&ctx, &process_local, &config, key, metrics.clone())?;
         // 将生效的 SecurityConfig 发布到 AppState，供下游插件区分「未注册 SecurityPlugin」与「显式调整安全配置」。
         ctx.provide(config.as_ref().clone())?;
@@ -191,37 +204,54 @@ impl Plugin for SecurityPlugin {
             limiter.clone(),
         ))?;
         ctx.provide(limiter)?;
-        let extra_cors_exempt = plugin_cors_exemptions(&ctx);
+        let exemptions = collect_path_exemptions(&ctx)?;
+        let hooks = ctx
+            .app_state()
+            .get::<SecurityPipelineHooks>()
+            .map(|hooks| hooks.as_ref().clone())
+            .unwrap_or_default();
         let transform = build_transform(
             config.as_ref(),
             rate,
             metrics,
-            has_session,
+            probe_has_session,
+            ctx.app_state(),
             self.csp_preset,
-            &[],
-            &extra_cors_exempt,
+            &exemptions,
+            hooks,
         )?;
         ctx.http_transform(HttpStage::Security, transform)
     }
 }
 
-/// 收集在 `build` 阶段由站点插件（如 `WebSsrPlugin`）声明的静态资产与 PWA 根文件 CORS 豁免路径，避免注入 `Vary: Origin` 破坏离线缓存。
-fn plugin_cors_exemptions(ctx: &PluginRun) -> PluginCorsExemptions {
+/// 封存并收集全部插件在 `build` 阶段登记的 CORS、WebSocket Origin 与 CSRF 豁免路径。
+fn collect_path_exemptions(ctx: &PluginRun) -> PluginResult<PluginPathExemptions> {
+    let state = ctx.app_state();
+    #[cfg_attr(not(feature = "web-ssr"), allow(unused_mut))]
+    let (mut cors_prefixes, mut cors_paths) = match state.get::<CorsExemptPaths>() {
+        Some(registry) => registry.seal()?,
+        None => (Vec::new(), Vec::new()),
+    };
     #[cfg(feature = "web-ssr")]
-    {
-        ctx.app_state()
-            .get::<crate::web_ssr::WebSsrCorsExemptPaths>()
-            .map(|exempt| PluginCorsExemptions {
-                prefixes: exempt.prefixes.clone(),
-                paths: exempt.exact_paths.clone(),
-            })
-            .unwrap_or_default()
+    if let Some(legacy) = state.get::<crate::web_ssr::WebSsrCorsExemptPaths>() {
+        cors_prefixes.extend(legacy.prefixes.iter().cloned());
+        cors_paths.extend(legacy.exact_paths.iter().cloned());
     }
-    #[cfg(not(feature = "web-ssr"))]
-    {
-        let _ = ctx;
-        PluginCorsExemptions::default()
-    }
+    let ws_paths = match state.get::<WsOriginExemptPaths>() {
+        Some(registry) => registry.seal()?,
+        None => Vec::new(),
+    };
+    let (csrf_prefixes, csrf_paths) = match state.get::<CsrfExemptPaths>() {
+        Some(registry) => registry.seal()?,
+        None => (Vec::new(), Vec::new()),
+    };
+    Ok(PluginPathExemptions {
+        cors_prefixes,
+        cors_paths,
+        ws_paths,
+        csrf_prefixes,
+        csrf_paths,
+    })
 }
 
 fn warn_process_local() {

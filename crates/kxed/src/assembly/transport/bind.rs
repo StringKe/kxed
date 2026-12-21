@@ -1,7 +1,7 @@
 use super::conflicts::ListenerPlan;
 use super::http_listeners::{bind_http_listeners, plan_http_listeners};
 use super::sockets::{bind_failed, listener_setting, BoundSockets, BoundTcp, BoundUdp};
-use super::{TransportPlugin, TransportState};
+use super::TransportPlugin;
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
@@ -10,8 +10,21 @@ use crate::protocol::{HostDispatch, Router};
 use crate::server::{HttpServeConfig, Runtime};
 use axum::Router as AxumRouter;
 use kxed_core::ConfigRepository;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+
+#[derive(Clone)]
+pub(crate) struct TransportState {
+    pub(crate) http: SocketAddr,
+    pub(crate) http_listeners: BTreeMap<String, SocketAddr>,
+    pub(crate) http_redirect: Option<SocketAddr>,
+    pub(crate) ws: Option<SocketAddr>,
+    pub(crate) tcp: BTreeMap<String, SocketAddr>,
+    pub(crate) udp: BTreeMap<String, SocketAddr>,
+    pub(crate) management: Option<SocketAddr>,
+    pub(crate) mesh: Option<SocketAddr>,
+}
 
 pub(super) type SitePolicyApplier =
     Box<dyn FnOnce(AxumRouter, Option<AxumRouter>) -> (AxumRouter, Option<AxumRouter>) + Send>;
@@ -19,7 +32,7 @@ pub(super) type SitePolicyApplier =
 pub(super) struct PreparedRoutes {
     pub(super) router: Router,
     pub(super) ws_host_dispatch: Option<HostDispatch>,
-    pub(super) site_policy: Option<SitePolicyApplier>,
+    pub(super) site_policy: Option<(SitePolicyApplier, SitePolicyApplier)>,
     pub(super) has_http_host_dispatch: bool,
 }
 

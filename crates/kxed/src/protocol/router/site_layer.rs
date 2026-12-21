@@ -1,4 +1,4 @@
-//! 前置站点策略中间件：位于 `SealedHttpPipeline` 最外侧，单次校验 Host、处理声明式重定向，并注入 `HostCaptures` 与合并后的 `Arc<SitePolicy>`。
+//! 前置站点策略中间件：统一读取 `TrustedForwardedHost`/`Host` 校验主机、按权威 `RequestScheme` 处理声明式重定向，并注入 `HostCaptures` 与 `Arc<SitePolicy>`。
 
 use super::host_dispatch::extract_request_host;
 use super::site_policy::{HostRedirectRule, SitePolicyTable};
@@ -9,6 +9,7 @@ use axum::http::header::LOCATION;
 use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Response};
 use kxed_core::{RawRequestUri, RequestScheme};
+use kxed_web_site::{HostCaptures, SitePolicy};
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,16 +18,26 @@ use std::task::{Context, Poll};
 use tower_layer::Layer;
 use tower_service::Service;
 
-/// 装配在 `SealedHttpPipeline` 外侧、`maintenance::guard` 内侧的前置站点策略层。
+/// 装配在 `HttpStage::Security` 代理头解析与 `HostGuard` 之后的站点策略层；`passive` 模式仅预解析 `SitePolicy` 供外层 `ErrorPages` 渲染品牌错误页。
 #[derive(Clone)]
 pub(crate) struct SitePolicyLayer {
     table: Arc<SitePolicyTable>,
+    passive: bool,
 }
 
 impl SitePolicyLayer {
     pub(crate) fn new(table: SitePolicyTable) -> Self {
         Self {
             table: Arc::new(table),
+            passive: false,
+        }
+    }
+
+    /// 构造仅预注入 `SitePolicy`/`HostCaptures`、不拦截 400 也不执行 301 重定向的只读视图，供外层自定义 `ErrorPages` 读取站点命名空间。
+    pub(crate) fn passive_clone(&self) -> Self {
+        Self {
+            table: Arc::clone(&self.table),
+            passive: true,
         }
     }
 }
@@ -38,6 +49,7 @@ impl<S> Layer<S> for SitePolicyLayer {
         SitePolicyService {
             inner,
             table: Arc::clone(&self.table),
+            passive: self.passive,
         }
     }
 }
@@ -46,10 +58,14 @@ impl<S> Layer<S> for SitePolicyLayer {
 pub(crate) struct SitePolicyService<S> {
     inner: S,
     table: Arc<SitePolicyTable>,
+    passive: bool,
 }
 
 pub(crate) enum SitePolicyFuture<F> {
-    Inner(F),
+    Inner {
+        future: F,
+        response_policy: Option<Arc<SitePolicy>>,
+    },
     Immediate(Option<Response>),
 }
 
@@ -70,26 +86,59 @@ where
         let host = match extract_request_host(&request) {
             Ok(host) => host,
             Err(error) => {
+                if self.passive {
+                    return SitePolicyFuture::Inner {
+                        future: self.inner.call(request),
+                        response_policy: None,
+                    };
+                }
                 return SitePolicyFuture::Immediate(Some(
                     AppErr::bad_request(error.message()).into_response(),
                 ));
             }
         };
-        if let Some(host) = host.as_deref() {
-            if let Some(rule) = self.table.redirect_for(host) {
-                return SitePolicyFuture::Immediate(Some(build_redirect_response(rule, &request)));
+        if !self.passive {
+            if let Some(host) = host.as_deref() {
+                if let Some(rule) = self.table.redirect_for(host) {
+                    return SitePolicyFuture::Immediate(Some(build_redirect_response(
+                        rule, &request,
+                    )));
+                }
             }
         }
         let raw_uri = RawRequestUri::from_request(&request);
         let (params, policy) = self.table.resolve_host(host.as_deref(), raw_uri.raw_path());
         drop(raw_uri);
-        if let Some(params) = params {
-            request.extensions_mut().insert(params);
+        match params {
+            Some(params) => {
+                request.extensions_mut().insert(params);
+            }
+            None if !self.passive => {
+                request.extensions_mut().remove::<HostCaptures>();
+            }
+            None => {}
         }
-        if let Some(policy) = policy {
-            kxed_web_site::SitePolicy::attach_to_extensions(request.extensions_mut(), policy);
+        let response_policy = if self.passive {
+            if let Some(policy) = policy {
+                SitePolicy::attach_to_extensions(request.extensions_mut(), policy);
+            }
+            None
+        } else {
+            match policy {
+                Some(policy) => {
+                    SitePolicy::attach_to_extensions(request.extensions_mut(), Arc::clone(&policy));
+                    Some(policy)
+                }
+                None => {
+                    request.extensions_mut().remove::<Arc<SitePolicy>>();
+                    None
+                }
+            }
+        };
+        SitePolicyFuture::Inner {
+            future: self.inner.call(request),
+            response_policy,
         }
-        SitePolicyFuture::Inner(self.inner.call(request))
     }
 }
 
@@ -101,7 +150,18 @@ where
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         match self.get_mut() {
-            Self::Inner(future) => Pin::new(future).poll(context),
+            Self::Inner {
+                future,
+                response_policy,
+            } => match Pin::new(future).poll(context) {
+                Poll::Ready(Ok(mut response)) => {
+                    if let Some(policy) = response_policy.take() {
+                        response.extensions_mut().insert(policy);
+                    }
+                    Poll::Ready(Ok(response))
+                }
+                Poll::Pending => Poll::Pending,
+            },
             Self::Immediate(response) => Poll::Ready(Ok(response
                 .take()
                 .expect("SitePolicyFuture polled after completion"))),
@@ -109,7 +169,7 @@ where
     }
 }
 
-/// 按当前请求协议与未解码的 `RawRequestUri::path_and_query()` 构造声明式域名重定向响应。
+/// 按当前请求权威协议（含可信代理 `X-Forwarded-Proto`）与未解码的 `RawRequestUri::path_and_query()` 构造声明式域名重定向响应。
 pub(crate) fn build_redirect_response(rule: &HostRedirectRule, request: &Request) -> Response {
     let scheme = RequestScheme::from_extensions(request.extensions());
     let raw_uri = RawRequestUri::from_request(request);

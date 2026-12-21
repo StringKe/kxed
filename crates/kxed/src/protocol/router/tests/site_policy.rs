@@ -356,3 +356,69 @@ async fn hosts_site_policy_applies_without_creating_isolated_host_dispatch_subtr
     );
     assert_eq!(invalid.startup_errors.len(), 1);
 }
+
+#[tokio::test]
+async fn host_dispatch_and_site_policy_prefer_trusted_forwarded_host() {
+    use kxed_core::TrustedForwardedHost;
+
+    let mut router = Router::new();
+    router
+        .get("/who", || async { "default" })
+        .host("tenant.public.test", |tenant| {
+            tenant
+                .with_site_policy(SitePolicy::new().with_stateless_session())
+                .get("/who", |policy: SitePolicy| async move {
+                    format!("tenant:stateless={}", policy.session.is_stateless())
+                });
+        })
+        .host_redirect(
+            "www.public.test",
+            "public.test",
+            StatusCode::MOVED_PERMANENTLY,
+        );
+
+    let mut service = router.into_axum().expect("router");
+    let mut forwarded_headers = axum::http::HeaderMap::new();
+    forwarded_headers.insert(
+        "x-forwarded-host",
+        "tenant.public.test:443".parse().unwrap(),
+    );
+    let trusted_tenant = TrustedForwardedHost::from_headers(&forwarded_headers)
+        .unwrap()
+        .unwrap();
+
+    let mut req = Request::builder()
+        .method(Method::GET)
+        .uri("/who")
+        .header(HOST, "origin.internal:8080")
+        .body(Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(trusted_tenant);
+    let resp = tower_service::Service::call(&mut service, req)
+        .await
+        .expect("infallible");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&body), "tenant:stateless=true");
+
+    let mut redir_headers = axum::http::HeaderMap::new();
+    redir_headers.insert("x-forwarded-host", "www.public.test".parse().unwrap());
+    let trusted_www = TrustedForwardedHost::from_headers(&redir_headers)
+        .unwrap()
+        .unwrap();
+    let mut redir_req = Request::builder()
+        .method(Method::GET)
+        .uri("/path?a=1")
+        .header(HOST, "origin.internal:8080")
+        .body(Body::empty())
+        .unwrap();
+    redir_req.extensions_mut().insert(trusted_www);
+    redir_req.extensions_mut().insert(RequestScheme::Https);
+    let resp = tower_service::Service::call(&mut service, redir_req)
+        .await
+        .expect("infallible");
+    assert_eq!(resp.status(), StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(resp.headers()[LOCATION], "https://public.test/path?a=1");
+}

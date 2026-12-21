@@ -3,6 +3,7 @@ mod client_ip;
 mod cluster;
 mod config;
 mod csrf;
+mod exempt_and_trace;
 mod forwarded;
 mod forwarded_host;
 mod headers;

@@ -47,6 +47,10 @@ impl Guard for Edge {
     }
 
     fn leave(&self, ctx: Self::Ctx, response: &mut Response) {
+        let policy = response
+            .extensions_mut()
+            .remove::<Arc<SitePolicy>>()
+            .or(ctx.policy);
         let headers = response.headers_mut();
         if ctx.emit_hsts {
             if let Some(hsts) = &self.hsts {
@@ -61,9 +65,8 @@ impl Guard for Edge {
                 slot.insert(value.clone());
             }
         }
-        if let Some(policy) = ctx
-            .policy
-            .filter(|policy| !policy.security.extra_frame_ancestors.is_empty())
+        if let Some(policy) =
+            policy.filter(|policy| !policy.security.extra_frame_ancestors.is_empty())
         {
             apply_extra_frame_ancestors(headers, &policy.security.extra_frame_ancestors);
         }
