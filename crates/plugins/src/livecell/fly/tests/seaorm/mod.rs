@@ -19,11 +19,6 @@ pub(super) const TOTP_KEY: &str =
     "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 pub(super) const PASSWORD: &str = "seaorm-entry-password";
 
-/// 应用自己构造账户 service 的用例用它加密 TOTP 密钥。
-pub(super) fn vault() -> crate::livecell::TotpVault {
-    crate::livecell::TotpVault::new(kxed_core::crypto::AppKey::from_bytes(&[7; 64]).unwrap())
-}
-
 pub(super) fn tables() -> AccountTables {
     AccountTables::with_prefix("test_fly").unwrap()
 }

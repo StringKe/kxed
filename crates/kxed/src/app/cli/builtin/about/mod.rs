@@ -306,4 +306,4 @@ features!(
 );
 
 #[cfg(test)]
-mod about_tests;
+mod tests;

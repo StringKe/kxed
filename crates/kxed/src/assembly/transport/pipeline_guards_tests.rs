@@ -11,6 +11,7 @@ use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
 use kxed_runtime::procedure::{ProcedurePlugin, RpcEndpoint, RpcState};
 use kxed_runtime::task::{Maintenance, TaskService};
+#[cfg(feature = "security")]
 use kxed_web_site::SitePolicy;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -72,6 +73,7 @@ async fn raw_http(
     (status, parsed_headers, payload.to_owned())
 }
 
+#[cfg(feature = "security")]
 fn header_values<'a>(headers: &'a [(String, String)], name: &str) -> Vec<&'a str> {
     headers
         .iter()
@@ -383,6 +385,7 @@ async fn custom_plugins_after_procedure_read_rpc_endpoint_and_rpc_state_without_
     }
 
     let explicit_seen = Arc::new(AtomicBool::new(false));
+    #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut app =
         App::new()
             .config(test_config(&[]))

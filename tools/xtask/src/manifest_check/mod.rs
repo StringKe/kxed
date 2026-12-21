@@ -58,8 +58,9 @@ pub fn run() -> Result<()> {
     let directions = direction::violations(&direction::packages(&metadata, &root)?);
     let facade = std::fs::read_to_string(root.join("crates/kxed/Cargo.toml"))
         .context("reading crates/kxed/Cargo.toml")?;
-    let about_rs = std::fs::read_to_string(root.join("crates/kxed/src/app/cli/builtin/about.rs"))
-        .context("reading crates/kxed/src/app/cli/builtin/about.rs")?;
+    let about_rs =
+        std::fs::read_to_string(root.join("crates/kxed/src/app/cli/builtin/about/mod.rs"))
+            .context("reading crates/kxed/src/app/cli/builtin/about/mod.rs")?;
     let about_feats = about_features::violations(&facade, &about_rs)?;
     let facade_exp = facade_exports::workspace_violations(&root);
     let migrations = plugin_migrations::workspace_violations(&root);

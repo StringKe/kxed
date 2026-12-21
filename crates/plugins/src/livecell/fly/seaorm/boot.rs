@@ -1,6 +1,8 @@
 //! `FlyAccountPlugin` 挂载 SeaORM 扩展时的 `declare`、`check_config` 与 `start` 收尾辅助。
 
-use super::{install_service, publish_migrations, totp_vault, FlyPanels, Panels, SeaOrmBootConfig};
+#[cfg(feature = "seaorm-migration")]
+use super::publish_migrations;
+use super::{install_service, totp_vault, FlyPanels, Panels, SeaOrmBootConfig};
 use crate::identity::IdentityHandle;
 use crate::livecell::fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, SeaOrmAuditLog};
 use crate::seaorm::sea_orm::DatabaseConnection;
@@ -14,7 +16,7 @@ use kxed_livecell::fly::PanelNotificationSource;
 use std::sync::Arc;
 
 pub(in crate::livecell::fly) fn declare_seaorm(
-    cfg: &SeaOrmBootConfig,
+    #[cfg_attr(not(feature = "seaorm-migration"), allow(unused_variables))] cfg: &SeaOrmBootConfig,
     dependencies: &mut PluginDeclaration,
 ) {
     dependencies.after_capability::<crate::seaorm::DatabaseCapability>();

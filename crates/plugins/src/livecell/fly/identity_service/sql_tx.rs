@@ -1,6 +1,7 @@
 //! `FlyIdentityService` 的 SeaORM SQL 事务扩展：表名映射、迁移生成与事务内连带删号。
 
 use super::FlyIdentityService;
+#[cfg(feature = "seaorm-migration")]
 use crate::identity::store::sql::IdentitySchemaOptions;
 use crate::identity::{
     IdentityBackendKind, IdentityConfig, IdentityHandle, IdentityService, IdentityTables,

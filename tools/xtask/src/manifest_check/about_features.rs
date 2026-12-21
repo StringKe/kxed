@@ -1,4 +1,4 @@
-//! 双向核对 `crates/kxed/Cargo.toml` 的 `[features]` 与 `crates/kxed/src/app/cli/builtin/about.rs` 的 `features!(...)` 清单完全一致。
+//! 双向核对 `crates/kxed/Cargo.toml` 的 `[features]` 与 `crates/kxed/src/app/cli/builtin/about/mod.rs` 的 `features!(...)` 清单完全一致。
 
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
@@ -23,12 +23,12 @@ pub(crate) fn violations(facade_manifest: &str, about_source: &str) -> Result<Ve
     let mut found = Vec::new();
     for missing in declared.difference(&listed) {
         found.push(format!(
-            "crates/kxed/src/app/cli/builtin/about.rs: feature `{missing}` is declared in crates/kxed/Cargo.toml but missing from `features!(...)`"
+            "crates/kxed/src/app/cli/builtin/about/mod.rs: feature `{missing}` is declared in crates/kxed/Cargo.toml but missing from `features!(...)`"
         ));
     }
     for extra in listed.difference(&declared) {
         found.push(format!(
-            "crates/kxed/src/app/cli/builtin/about.rs: feature `{extra}` is listed in `features!(...)` but not declared in crates/kxed/Cargo.toml"
+            "crates/kxed/src/app/cli/builtin/about/mod.rs: feature `{extra}` is listed in `features!(...)` but not declared in crates/kxed/Cargo.toml"
         ));
     }
     Ok(found)
