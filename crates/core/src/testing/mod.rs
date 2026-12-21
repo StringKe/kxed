@@ -18,7 +18,7 @@ pub use log_capture::pin_callsite_interest;
 pub use return_paths::HOSTILE_RETURN_PATHS;
 pub use running::RunningPluginHarness;
 
-use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
+use crate::plugin::{Plugin, PluginBundle, PluginManager, PluginRegistry, PluginResult};
 use crate::{ConfigError, ConfigLoader, ConfigSection, ProcessTopology, WsRoute, WsRoutes};
 use axum::Router;
 use request_scope::install_request_context;
@@ -79,6 +79,14 @@ impl PluginHarness {
         P: Plugin,
     {
         self.plugins.register(plugin);
+        self
+    }
+
+    pub fn bundle<B>(mut self, bundle: B) -> Self
+    where
+        B: PluginBundle,
+    {
+        self.plugins.register_bundle(bundle);
         self
     }
 

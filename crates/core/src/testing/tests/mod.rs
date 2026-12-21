@@ -319,3 +319,23 @@ async fn harness_injects_the_process_topology_a_plugin_needs_to_diagnose_n_great
         .is_clustered());
     clustered.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn harness_bundle_expands_top_level_plugins_for_tests() {
+    struct HarnessSampleBundle;
+
+    impl crate::plugin::PluginBundle for HarnessSampleBundle {
+        fn register(self, registry: &mut crate::plugin::PluginRegistry) -> PluginResult {
+            registry.try_register(HttpHookPlugin)?;
+            Ok(())
+        }
+    }
+
+    let mut running = PluginHarness::new()
+        .bundle(HarnessSampleBundle)
+        .boot()
+        .await
+        .unwrap();
+    assert_eq!(*running.require_state::<u64>().unwrap(), 29);
+    running.shutdown().await.unwrap();
+}
