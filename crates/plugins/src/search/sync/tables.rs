@@ -2,20 +2,26 @@
 
 use super::sql::{DEAD_LETTER, OUTBOX, PROGRESS};
 use crate::search::SearchError;
-pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
+pub use kxed_core::database::MAX_TABLE_NAME_LEN as MAX_SQL_IDENTIFIER_LEN;
 use std::collections::HashSet;
 
 pub const OUTBOX_TABLE_SUFFIX: &str = "search_outbox";
 pub const DEAD_LETTER_TABLE_SUFFIX: &str = "search_dead_letter";
 pub const PROGRESS_TABLE_SUFFIX: &str = "search_import_progress";
 
-/// 生成不超过 63 字节的合法 SQL 索引名：`{table}_{suffix}`，超长时截断表名并附 8 位 FNV-1a 哈希防冲突。
+/// 校验单个 SQL 表名或索引标识符（委派 `kxed_core::database::validate_table_name`）。
+pub fn is_valid_sql_identifier(name: &str) -> bool {
+    kxed_core::database::validate_table_name(name).is_ok()
+}
+
+/// 生成不超过 63 字节的合法 SQL 索引名：`{table}_{suffix}`，超长时截断表名并附 8 位 SHA-256 哈希防冲突。
 pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {
     let full = format!("{table}_{suffix}");
     if full.len() <= MAX_SQL_IDENTIFIER_LEN {
         return full;
     }
-    let tag = crate::sql_identifier::fnv1a_hex8(full.as_bytes());
+    let digest = kxed_utils::crypto::sha256_hex(full.as_bytes());
+    let tag = &digest[..8];
     let overhead = 1 + tag.len() + 1 + suffix.len();
     let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
     format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)

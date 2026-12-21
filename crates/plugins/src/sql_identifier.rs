@@ -5,7 +5,7 @@ pub fn is_valid_sql_identifier(name: &str) -> bool {
     kxed_core::database::validate_table_name(name).is_ok()
 }
 
-#[cfg(any(feature = "cache-sql", feature = "notify"))]
+#[cfg(feature = "notify")]
 pub(super) fn index_names<const N: usize>(
     dialect: crate::seaorm::SqlDialect,
     tables: &[&str],
@@ -51,10 +51,8 @@ pub(super) fn index_names<const N: usize>(
 }
 
 #[cfg(any(
-    feature = "cache-sql",
     feature = "notify",
     feature = "webhook-sql",
-    feature = "reliable-push-sql",
     all(feature = "auth-oauth", feature = "seaorm")
 ))]
 pub(super) fn derived_index_name(table: &str, suffix: &str) -> String {
@@ -68,19 +66,16 @@ pub(super) fn derived_index_name(table: &str, suffix: &str) -> String {
     format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
 }
 
-#[cfg(any(feature = "i18n-db", feature = "search"))]
+#[cfg(feature = "i18n-db")]
 pub(super) fn fnv1a_hex8(bytes: &[u8]) -> String {
     short_hash8(bytes)
 }
 
 #[cfg(any(
-    feature = "cache-sql",
     feature = "notify",
     feature = "webhook-sql",
-    feature = "reliable-push-sql",
     all(feature = "auth-oauth", feature = "seaorm"),
-    feature = "i18n-db",
-    feature = "search"
+    feature = "i18n-db"
 ))]
 fn short_hash8(bytes: &[u8]) -> String {
     let digest = kxed_utils::crypto::sha256_hex(bytes);
@@ -111,10 +106,8 @@ mod tests {
     }
 
     #[cfg(any(
-        feature = "cache-sql",
         feature = "notify",
         feature = "webhook-sql",
-        feature = "reliable-push-sql",
         all(feature = "auth-oauth", feature = "seaorm")
     ))]
     #[test]
