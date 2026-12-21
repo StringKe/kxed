@@ -1,0 +1,54 @@
+//! 四表统一身份底座（`kxed::plugins::identity`）：主体、标识、凭据与会话全闭环插件。
+
+pub mod compat;
+pub mod config;
+pub mod error;
+pub mod events;
+pub mod hooks;
+pub mod model;
+pub mod normalize;
+pub mod public_id;
+pub mod store;
+pub mod types;
+
+pub use compat::{AuditActorStamp, BlindIndexRing, UtcTimestamp};
+pub use config::{
+    ApiKeyPolicy, AppSessionConfig, CookiePolicy, CookieSameSite, CredentialRules, DeleteMode,
+    ErasurePolicy, GuestSessionConfig, IdentityBackendKind, IdentityConfig, IdentityPolicy,
+    IdentityRule, OAuthRuleConfig, OtpRuleConfig, OverflowPolicy, PasskeyRealmConfig,
+    PasskeyRuleConfig, PasswordPolicy, ReRegistrationPolicy, RealmConfig, RuntimePolicyOverrides,
+    ScopeRule, SessionPolicy, SessionTransport, TotpRuleConfig, WebSessionConfig,
+    WithdrawalPinPolicy,
+};
+pub use error::IdentityError;
+pub use events::{IdentityEvent, IdentityEventBus, PendingEvents};
+pub use hooks::{
+    AuthActionKind, IdentityHooks, NoopIdentityHooks, RiskCtx, RiskDecision, SharedIdentityHooks,
+};
+pub use model::{
+    ApiKeyMeta, AuthEventRecord, ChallengeTokenPayload, CredentialStatus, CredentialType,
+    IdentityStatus, IdentityType, MembershipRecord, MembershipStatus, PasskeyMeta, RequiredAction,
+    SessionKind, SessionTicket, SessionWithUser, TenantInvitationRecord, TenantInvitationStatus,
+    TenantRecord, TenantStatus, TotpMeta, User, UserCredential, UserCredentialView, UserIdentity,
+    UserIdentityView, UserKind, UserMergeRecord, UserPrivacySnapshot, UserSession, UserSessionView,
+    UserStatus, UserView,
+};
+pub use normalize::{
+    mask_identifier, normalize_display_name, normalize_identifier, validate_iana_timezone,
+    validate_locale_tag, NormalizedIdentifier,
+};
+pub use public_id::{
+    PrefixedRandomGenerator, PublicIdGenerator, RandomDigitsGenerator, SequentialGenerator,
+};
+#[cfg(feature = "seaorm")]
+pub use store::SqlIdentityStore;
+pub use store::{
+    is_tenant_active, IdentityStore, IdentityTables, MemoryIdentityStore, PageResult,
+    SharedIdentityStore, TenancyStore, TenantSortBy, UserSortBy,
+};
+pub use types::{
+    BindIdentityRequest, DeleteAccountRequest, ImportUserRequest, IssueApiKeyRequest,
+    IssueSessionOptions, IssuedApiKey, IssuedSession, LoginOutcome, PasswordLoginRequest,
+    RebindIdentityRequest, RegisterRequest, RekeyReport, ReopenAccountRequest,
+    TotpEnrollmentOutput, TxOutput, UserAccountSummary, VerifiedApiKey,
+};
