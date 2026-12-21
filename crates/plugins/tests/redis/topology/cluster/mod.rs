@@ -276,16 +276,21 @@ async fn slot_lease_pool_runs_full_lifecycle_on_cluster_with_special_characters(
     );
     let lease1 = node_b.try_acquire(1).await.unwrap().unwrap();
     node_a.release(&lease0).await.unwrap();
-    let lease0_re = node_b.try_acquire(0).await.unwrap().unwrap();
-    assert_eq!(lease0_re.epoch, 2);
+    // 两节点均存活时单节点公平配额上限为 1，已持有 slot 1 的 node_b 不会超额抢占 slot 0
+    assert!(node_b.try_acquire(0).await.unwrap().is_none());
 
     tokio::time::sleep(Duration::from_millis(320)).await;
     let hb = node_b.heartbeat_and_discover().await.unwrap();
+    assert_eq!(hb.alive_nodes, 1);
     assert_eq!(hb.dead_nodes, vec![node_a_id.to_owned()]);
     assert!(node_b.hold_takeover(node_a_id).await.unwrap());
     assert!(node_b.hold_takeover(node_a_id).await.unwrap());
     assert!(!node_a.hold_takeover(node_a_id).await.unwrap());
     node_b.complete_takeover(node_a_id).await.unwrap();
+
+    // 存活节点降至 1 后公平配额升至 2，node_b 可接管 slot 0 且 epoch 递增至 2
+    let lease0_re = node_b.try_acquire(0).await.unwrap().unwrap();
+    assert_eq!(lease0_re.epoch, 2);
 
     node_b.release(&lease1).await.unwrap();
     node_b.release(&lease0_re).await.unwrap();
