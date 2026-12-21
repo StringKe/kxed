@@ -1,5 +1,6 @@
 //! 四表统一身份底座（`kxed::plugins::identity`）：主体、标识、凭据与会话全闭环插件。
 
+pub mod adapters;
 pub mod cli;
 pub mod compat;
 pub mod config;
@@ -8,11 +9,14 @@ pub mod events;
 pub mod factors;
 pub mod hooks;
 pub mod metrics;
+pub mod middleware;
 #[cfg(feature = "seaorm")]
 pub mod migrate;
 pub mod model;
 pub mod normalize;
+pub mod plugin;
 pub mod public_id;
+pub mod routes;
 pub mod service;
 pub mod store;
 pub mod tenancy;
@@ -20,6 +24,26 @@ pub mod types;
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(feature = "auth-sync")]
+pub use adapters::IdentityHubPatVerifier;
+#[cfg(feature = "rpc-jsonrpc")]
+pub use adapters::IdentityJsonRpcAuthenticator;
+#[cfg(feature = "rpc-mcp")]
+pub use adapters::IdentityMcpAuthenticator;
+pub use adapters::{CedarIdentitySubscriber, CedarPrincipalChange, IdentityAuthValidator};
+#[cfg(feature = "livecell-fly")]
+pub use adapters::{FlyIdentityAdapter, IdentityApiTokenService};
+#[cfg(feature = "auth-oauth-provider")]
+pub use adapters::{IdentityOAuthSubjectSource, IdentityOidcSubjects};
+pub use middleware::{
+    AuthSession, CurrentIdentity, IdentitySessionExtractor, IdentitySessionMiddleware,
+    IdentitySessionMode, IdentitySessionService,
+};
+#[cfg(feature = "settings")]
+pub use plugin::sync_runtime_overrides_from_settings;
+pub use plugin::{apply_runtime_overrides, IdentityBackend, IdentityCapability, IdentityPlugin};
+pub use routes::{IdentityRoutes, RouteSlot};
 
 pub use cli::{BootstrapAdminOutput, IdentityCliOps, IdentityDryRunReport};
 pub use compat::{AuditActorStamp, BlindIndexRing, UtcTimestamp};
