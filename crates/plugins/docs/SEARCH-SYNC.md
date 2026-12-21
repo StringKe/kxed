@@ -36,7 +36,7 @@ flowchart TD
 
 同一索引同一主键的多次变更可以合并。投递端再把多个主键合成一批，减少发往外部引擎的请求。
 
-**自定义存储要同时修改写入端。** `with_sync_store` 可以把自定义 `SearchSyncStore` 交给后台投递器，`with_sync_table_prefix` 和 `with_sync_tables` 可以调整其 SQL 表名。业务事务中使用同一个存储的 `record_changes_in_tx`。
+**自定义存储要同时修改写入端。** `with_sync_store` 可以把自定义 `SearchSyncStore` 交给后台投递器，`with_table_prefix` 和 `with_sync_tables` 可以调整其 SQL 表名。业务事务中使用同一个存储的 `record_changes_in_tx`。
 
 [Search 句柄的便捷方法](../src/search/sync/handle.rs)仍直接用默认表，包括 `record`、`record_change`、`record_changes`、`sync_status`、死信接口和 `import`。如果只替换投递器的表名，可能出现找不到表或写入成功却没有投递。自定义接入要分别核对事务写入、领取和查询使用的表名。
 

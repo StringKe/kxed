@@ -12,7 +12,7 @@ use std::path::Path;
 /// 域词；多段域词与单段域词并列，按最长前缀匹配。
 #[rustfmt::skip]
 pub const DOMAINS: &[&str] = &[
-    "auth", "authentication", "authorization", "batch_ingest", "cache", "channel", "client_meta", "cloudfront", "command", "component", "consensus", "cookies", "csrf", "database", "device", "device_lease", "dispatch", "dns", "event", "feature", "fly", "http", "http_client", "inspect", "ip", "ledger", "livecell", "mail", "maintenance", "mesh", "migration", "notify", "object_store", "otp", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "rollups", "rpc", "search", "seeder", "session", "settings", "signature", "site_mount", "spreadsheet", "task", "tenant", "topic", "totp", "webhook",
+    "auth", "authentication", "authorization", "batch_ingest", "cache", "channel", "client_meta", "cloudfront", "command", "component", "consensus", "cookies", "csrf", "database", "device", "device_lease", "dispatch", "dns", "event", "feature", "fly", "http", "http_client", "identity", "inspect", "ip", "ledger", "livecell", "mail", "maintenance", "mesh", "migration", "notify", "object_store", "otp", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "rollups", "rpc", "search", "seeder", "session", "settings", "signature", "site_mount", "spreadsheet", "task", "tenant", "topic", "totp", "webhook",
 ];
 /// 情形词，写在 code 末尾；多段情形词按整段匹配。`no_<物>` 与 `un<动词>able` 是另外两种固定写法。
 #[rustfmt::skip]
@@ -24,10 +24,10 @@ pub const SITUATIONS: &[&str] = &[
 pub const GENERAL: &[&str] = &[
     "not_found", "unauthorized", "forbidden", "conflict", "idempotency_conflict", "rate_limited", "validation_failed", "unsupported_media_type", "not_acceptable", "file_too_large", "too_many_fields", "busy", "source_busy", "maintenance", "closed", "peer_dead", "no_route", "too_large", "encode_failed", "app_error", "random_unavailable", "request_context_unavailable", "state_not_registered", "app_key_missing", "encrypt_failed", "decrypt_failed", "tenant_mismatch",
 ];
-/// 账户白名单（auth 与 Fly 共用）。
+/// 账户白名单（auth、identity 与 Fly 共用）。
 #[rustfmt::skip]
 pub const ACCOUNT: &[&str] = &[
-    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch",
+    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch", "unauthenticated", "tenant_suspended", "identity_already_bound", "identity_retired", "account_erased_recently", "reopen_required", "last_identity_cannot_unbind", "last_manager_protected", "required_actions_pending", "recent_auth_required", "feature_disabled",
 ];
 /// 事件式 WebSocket 白名单：客户端按 `reply` 与 `error` 帧里的 `error` 分支，这组码在 SPEC 第 5.2 节固定。
 #[rustfmt::skip]

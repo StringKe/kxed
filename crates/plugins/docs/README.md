@@ -54,6 +54,7 @@ async fn main() -> kxed::Result<()> {
 
 | 插件 | feature | 用途 |
 | --- | --- | --- |
+| [统一身份底座（`identity`）](IDENTITY.md) | `identity`、`identity-sql`、`identity-sqlite`、`identity-postgres`、`identity-mysql` | 四表主体/标识/凭据/会话内核、多 Realm、三档删除再注册策略、标准路由与存量无损升级 |
 | [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-passkey`、`auth-otp` | [登录与令牌](AUTH.md)、[Cedar 授权](AUTHZ.md)、[一次性验证码](OTP.md) |
 | [认证存储](AUTH-README.md) | `auth-redis`、`auth-sql`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | 选择共享会话与账号存储。SQL 需配合驱动 |
 | [用第三方账号登录](OAUTH.md) | `auth-oauth` | 发起授权、校验回调、关联本地账号 |

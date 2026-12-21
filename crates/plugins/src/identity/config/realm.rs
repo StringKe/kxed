@@ -33,6 +33,7 @@ impl ScopeRule {
 }
 
 /// 按 Realm 独立的 Passkey Relying Party 配置（支持前台域、后台域与移动端关联域并存）。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PasskeyRealmConfig {
     pub rp_id: String,
@@ -44,6 +45,7 @@ pub struct PasskeyRealmConfig {
 }
 
 /// 单个用户体系（Realm）的独立覆写配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RealmConfig {
     pub realm_id: String,

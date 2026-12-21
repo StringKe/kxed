@@ -77,4 +77,4 @@ assert_eq!(policy.backoff(3), Duration::from_secs(4));
 - 回滚业务事务，确认待发记录也没有提交。随后提交一次并主动丢弃唤醒信号，确认轮询仍能找到待发记录。
 - 在领取后暂停一个实例，待租约过期后由另一个实例接管。恢复旧实例，确认旧令牌不能改写新结果。可对照 [Webhook SQL 租约测试](../src/webhook/tests_sql/mod.rs)。
 - 对下游已接收但本地未确认的情况，检查死信和下游收据。配置人工核对的渠道应保留 `[uncertain]`，避免重复发送。
-- [托管循环测试](../src/outbox/relay/tests.rs)覆盖满批续跑、停机中断和有界还租。[SQL 领取实现](../src/outbox/sql.rs)给出了整数键和字符串键两种入口。
+- [托管循环测试](../src/outbox/relay/tests.rs)覆盖满批续跑、停机中断和有界还租。[SQL 领取实现](../src/outbox/sql/mod.rs)给出了整数键和字符串键两种入口。

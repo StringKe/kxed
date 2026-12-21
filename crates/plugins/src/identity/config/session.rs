@@ -89,6 +89,7 @@ impl CookiePolicy {
 }
 
 /// Web 浏览器会话配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebSessionConfig {
     #[serde(default)]
@@ -170,6 +171,7 @@ impl WebSessionConfig {
 }
 
 /// 移动/桌面 App 设备会话配置（支持 `single_device_exclusive` 与 `device_id` 强校验）。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSessionConfig {
     #[serde(default = "default_app_idle_secs")]
@@ -240,6 +242,7 @@ impl AppSessionConfig {
 }
 
 /// 匿名游客（`guest`）惰性建号、IP 限流、原地转正与过期清理策略。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuestSessionConfig {
     #[serde(default)]

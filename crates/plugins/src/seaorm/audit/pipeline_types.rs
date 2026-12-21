@@ -73,6 +73,7 @@ impl AuditRecord {
 }
 
 /// [`crate::seaorm::audit::AuditPipeline`] 运行参数配置。
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuditPipelineConfig {
     pub capacity: usize,
@@ -91,6 +92,7 @@ impl Default for AuditPipelineConfig {
 }
 
 /// 异步审计管线入队、刷新或停机时的错误。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AuditPipelineError {
     QueueFull,

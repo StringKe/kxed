@@ -172,7 +172,7 @@ pub(crate) fn forwarded_header_unavailable(metrics: &SecurityMetrics) -> Respons
         StatusCode::SERVICE_UNAVAILABLE,
         "trusted proxy forwarded header is missing or invalid",
     )
-    .with_code("http_forwarded_header_invalid")
+    .with_code("http_invalid_forwarded_header")
     .into_response()
 }
 

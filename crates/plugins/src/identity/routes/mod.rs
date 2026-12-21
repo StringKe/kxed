@@ -242,7 +242,7 @@ impl IdentityRoutes {
                     post(credentials::totp_confirm),
                 ),
                 (
-                    S::TotpDisable,
+                    S::DisableTotp,
                     "/totp/disable",
                     post(credentials::totp_disable),
                 ),

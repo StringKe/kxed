@@ -187,7 +187,7 @@ pub(crate) fn error_outcome(error: &ObjectStoreError) -> &'static str {
         ObjectStoreError::ReadOnly => "read_only",
         ObjectStoreError::TimedOut => "timed_out",
         ObjectStoreError::Busy => "busy",
-        ObjectStoreError::CommitUnknown => "commit_unknown",
+        ObjectStoreError::CommitUnknown => "outcome_unknown",
         ObjectStoreError::Mirror { .. } => "mirror_failed",
         ObjectStoreError::Unsigned => "unsigned",
         ObjectStoreError::InvalidImage => "invalid_image",

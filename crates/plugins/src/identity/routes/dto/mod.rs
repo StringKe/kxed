@@ -40,7 +40,7 @@ pub enum RouteSlot {
     AccountExport,
     TotpBegin,
     TotpConfirm,
-    TotpDisable,
+    DisableTotp,
     TotpRecoveryCodes,
     PasskeyRegister,
     PasskeyLogin,

@@ -80,7 +80,7 @@ impl IdentityMetrics {
         self.inner.sessions_issued.fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "seaorm")]
         metrics::counter!(
-            "kxed_identity_sessions_issued_total",
+            "kxed_identity_sessions_issue_total",
             "realm" => sanitize_realm_label(realm),
             "kind" => kind,
         )
@@ -94,7 +94,7 @@ impl IdentityMetrics {
             .fetch_add(count, Ordering::Relaxed);
         #[cfg(feature = "seaorm")]
         metrics::counter!(
-            "kxed_identity_sessions_revoked_total",
+            "kxed_identity_sessions_revoke_total",
             "realm" => sanitize_realm_label(realm),
             "reason" => reason,
         )

@@ -48,7 +48,7 @@ pub enum IdentityError {
     RecentAuthRequired,
     /// 当前策略已关闭对应认证因子、自助注册或功能开关（映射 HTTP 403 `feature_disabled`）。
     FeatureDisabled(String),
-    /// 配置错误或密钥缺失（映射 HTTP 500 `identity_config_error`）。
+    /// 配置错误或密钥缺失（映射 HTTP 500 `identity_config_failed`）。
     Configuration(String),
 }
 
@@ -76,7 +76,7 @@ impl IdentityError {
             Self::InvalidChallenge => "invalid_login_challenge",
             Self::RecentAuthRequired => "recent_auth_required",
             Self::FeatureDisabled(_) => "feature_disabled",
-            Self::Configuration(_) => "identity_config_error",
+            Self::Configuration(_) => "identity_config_failed",
         }
     }
 

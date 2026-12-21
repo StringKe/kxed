@@ -40,6 +40,7 @@
 
 | 任务 | 主包特性 | 使用条件和参考 |
 | --- | --- | --- |
+| 统一主体、多因子登录、会话、多 Realm 与删除再注册策略 | `identity`、`identity-sql`、`identity-sqlite`、`identity-postgres`、`identity-mysql` | [统一身份底座](../../crates/plugins/docs/IDENTITY.md)提供四表内核、标准路由、多因子与存量无损升级。SQL 抽象与具体驱动分开 |
 | 验证主体、按资源授权 | `auth`、`auth-session` | [认证](../../crates/plugins/docs/AUTH.md) 和 [Cedar 策略](../../crates/plugins/docs/AUTHZ.md)。浏览器会话接入选 `auth-session` |
 | 持久化登录记录 | `auth-sql`、`auth-sqlite`、`auth-postgres`、`auth-mysql`、`auth-redis` | 按[认证存储](../../crates/plugins/docs/AUTH-README.md)选择数据库或 Redis。SQL 抽象与具体驱动分开 |
 | 验证一次性口令或通行密钥 | `auth-otp`、`auth-passkey` | [验证码](../../crates/plugins/docs/OTP.md) 需要缓存，[通行密钥](../../crates/plugins/docs/AUTH.md) 需要配置站点身份 |

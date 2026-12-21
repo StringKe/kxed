@@ -108,6 +108,7 @@ impl PasswordPolicy {
 }
 
 /// TOTP 与恢复码策略配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TotpRuleConfig {
     #[serde(default = "default_true")]
@@ -145,6 +146,7 @@ impl Default for TotpRuleConfig {
 }
 
 /// Passkey（WebAuthn / FIDO2）策略配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PasskeyRuleConfig {
     #[serde(default = "default_true")]
@@ -173,6 +175,7 @@ impl Default for PasskeyRuleConfig {
 }
 
 /// OTP / 魔法链接策略配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OtpRuleConfig {
     #[serde(default = "default_true")]
@@ -201,6 +204,7 @@ impl Default for OtpRuleConfig {
 }
 
 /// OAuth / OIDC / Telegram 登录策略配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthRuleConfig {
     #[serde(default = "default_true")]

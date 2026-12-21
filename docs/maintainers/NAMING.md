@@ -114,7 +114,7 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 
 封闭词表与白名单汇总如下：
 
-域词：`auth`、`authentication`、`authorization`、`batch_ingest`、`cache`、`channel`、`client_meta`、`cloudfront`、`command`、`component`、`consensus`、`cookies`、`csrf`、`database`、`device`、`device_lease`、`dispatch`、`dns`、`event`、`feature`、`fly`、`http`、`http_client`、`inspect`、`ip`、`ledger`、`livecell`、`mail`、`maintenance`、`mesh`、`migration`、`notify`、`object_store`、`otp`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`rollups`、`rpc`、`search`、`seeder`、`session`、`settings`、`signature`、`site_mount`、`spreadsheet`、`task`、`tenant`、`topic`、`totp`、`webhook`。
+域词：`auth`、`authentication`、`authorization`、`batch_ingest`、`cache`、`channel`、`client_meta`、`cloudfront`、`command`、`component`、`consensus`、`cookies`、`csrf`、`database`、`device`、`device_lease`、`dispatch`、`dns`、`event`、`feature`、`fly`、`http`、`http_client`、`identity`、`inspect`、`ip`、`ledger`、`livecell`、`mail`、`maintenance`、`mesh`、`migration`、`notify`、`object_store`、`otp`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`rollups`、`rpc`、`search`、`seeder`、`session`、`settings`、`signature`、`site_mount`、`spreadsheet`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
 情形词：`_unavailable`、`_not_found`、`_not_registered`、`_not_declared`、`_not_leader`、`_not_started`、`_missing`、`_required`、`_taken`、`_mismatch`、`_too_large`、`_too_long`、`_too_short`、`_exceeded`、`_exhausted`、`_timeout`、`_conflict`、`_violation`、`_failed`、`_panic`、`_internal`、`_busy`、`_draining`、`_rate_limited`、`_closed`、`_cancelled`、`_interrupted`、`_superseded`、`_expired`、`_stale`、`_lagged`、`_lost`、`_denied`、`_forbidden`、`_rejected`、`_unsupported`、`_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted`、`_settled`、`_business`。
 
@@ -122,7 +122,7 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 
 HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`idempotency_conflict`、`rate_limited`、`validation_failed`、`unsupported_media_type`、`not_acceptable`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
 
-账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`。
+账户白名单（auth、identity 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`、`unauthenticated`、`tenant_suspended`、`identity_already_bound`、`identity_retired`、`account_erased_recently`、`reopen_required`、`last_identity_cannot_unbind`、`last_manager_protected`、`required_actions_pending`、`recent_auth_required`、`feature_disabled`。
 
 WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`unknown_event`、`body_too_large`、`ack_encode`、`hook_timeout`、`reply_too_large`、`relay_not_allowed`。
 

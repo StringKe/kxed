@@ -296,7 +296,7 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
     ));
 
     let resp = scope(Arc::clone(&session), async {
-        // 缺少可信转发头 -> 503 AppErr（http_forwarded_header_invalid）。
+        // 缺少可信转发头 -> 503 AppErr（http_invalid_forwarded_header）。
         let mut req = Request::get("/").body(Body::empty()).unwrap();
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 1], 443))));
@@ -305,7 +305,7 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
     .await;
     assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
     let body = body_text(resp.into_body()).await;
-    assert!(body.contains("\"http_forwarded_header_invalid\""), "{body}");
+    assert!(body.contains("\"http_invalid_forwarded_header\""), "{body}");
 
     // 触发限流 429 与 CSRF 403，确认 trace 面板完整采集安全决策。
     scope(Arc::clone(&session), async {

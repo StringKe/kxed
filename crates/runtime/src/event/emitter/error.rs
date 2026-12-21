@@ -69,8 +69,8 @@ impl CallFailure for RuntimeEmitError {
             Self::DurableStorageRequired { .. } => "event_durable_storage_required",
             Self::TransactionUnsupported { .. } => "event_transaction_unsupported",
             Self::Encode(reject) | Self::Emit(reject) => CallFailure::code(reject),
-            #[cfg(feature = "task")]
-            Self::Durable(error) => CallFailure::code(error.as_ref()),
+            #[allow(unreachable_patterns)]
+            other => durable_failure_code(other),
         }
     }
 
@@ -97,6 +97,19 @@ impl CallFailure for RuntimeEmitError {
             Self::Durable(error) => error.may_have_executed(),
         }
     }
+}
+
+#[cfg(feature = "task")]
+fn durable_failure_code(error: &RuntimeEmitError) -> &'static str {
+    match error {
+        RuntimeEmitError::Durable(inner) => CallFailure::code(inner.as_ref()),
+        _ => "event_unavailable",
+    }
+}
+
+#[cfg(not(feature = "task"))]
+fn durable_failure_code(_error: &RuntimeEmitError) -> &'static str {
+    "event_unavailable"
 }
 
 impl From<RuntimeEmitError> for AppErr {

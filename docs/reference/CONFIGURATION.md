@@ -216,7 +216,8 @@
 | `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各节点按不同多数派计算放置视图，网络分区时两侧可能同时选出主节点（各节点须统一只写 `expected_nodes` 或同时写 `quorum`） |
 | `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 故障接管等待窗口计算不一致，可能导致同一有状态实体在两台机器上同时激活，见 [RESIDENT 第 6 节](../../crates/runtime/docs/RESIDENT.md#6-接管门控) |
 | `app.key`、`app.previous_keys`、`app.url`、`app.name`、`app.slug` | 各节点签发的 Token、签名 URL、加密数据、Cookie 名称或应用级 Redis/Task 命名空间前缀不一致，导致跨节点验签失败或读写错位。Livecell 页面的访问者标识 `data-livecell-viewer` 也由 `app.key` 派生，不一致时跨节点的草稿和标签栏记录对不上 |
-| `tasks.storage.namespace` | 各节点读写不同的任务命名空间，互相看不到对方提交的任务 |
+| `tasks.storage.namespace`、`tasks.storage.table_prefix` | 各节点读写不同的任务命名空间或 SQL 表前缀，互相看不到对方提交的任务 |
+| `identity.backend`、`identity.table_prefix`、`identity.default_realm` | 各节点读写不同的身份存储后端、表前缀或默认 Realm，导致登录态与主体查询分裂 |
 | `tasks.cron.misfire_grace` | 定时任务补跑宽限期取决于恰好由哪台节点推进，行为不可预期 |
 | `tasks.routes.*` | 同一任务在不同节点进入不同队列，队列暂停与并发限制只管住部分节点 |
 | `dispatch.timeout` | 执行节点按本机超时截断调用，导致调用方超时预期漂移 |
