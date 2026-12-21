@@ -117,7 +117,7 @@ impl MemoryIdentityStore {
     }
 }
 
-fn check_credential_unique_locks(
+pub(super) fn check_credential_unique_locks(
     state: &MemoryState,
     candidate: &UserCredential,
     skip_id: Option<i64>,

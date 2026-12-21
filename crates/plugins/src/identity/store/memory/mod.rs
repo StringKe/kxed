@@ -27,6 +27,15 @@ impl IdentityStore for MemoryIdentityStore {
         Box::pin(async move { self.op_insert_user(user) })
     }
 
+    fn register_account_atomic<'a>(
+        &'a self,
+        user: User,
+        identity: UserIdentity,
+        credential: Option<UserCredential>,
+    ) -> BoxFuture<'a, Result<(User, UserIdentity), IdentityError>> {
+        Box::pin(async move { self.op_register_account_atomic(user, identity, credential) })
+    }
+
     fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, Result<Option<User>, IdentityError>> {
         Box::pin(async move { Ok(self.read_state()?.users.get(&user_id).cloned()) })
     }

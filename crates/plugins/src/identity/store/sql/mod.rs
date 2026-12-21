@@ -83,6 +83,30 @@ impl SqlIdentityStore {
         Ok(())
     }
 
+    pub(super) async fn exec_register_account_tx(
+        &self,
+        user: crate::identity::model::User,
+        identity: crate::identity::model::UserIdentity,
+        credential: Option<crate::identity::model::UserCredential>,
+    ) -> Result<
+        (
+            crate::identity::model::User,
+            crate::identity::model::UserIdentity,
+        ),
+        IdentityError,
+    > {
+        let tx = self.begin_tx().await?;
+        let saved_user = self.insert_user_in_tx(&tx, user).await?;
+        let saved_id = self.insert_identity_in_tx(&tx, identity).await?;
+        if let Some(cred) = credential {
+            self.insert_credential_in_tx(&tx, cred).await?;
+        }
+        tx.commit()
+            .await
+            .map_err(|err| error::map_db_err(err, &self.tables))?;
+        Ok((saved_user, saved_id))
+    }
+
     pub(super) async fn exec_revoke_realm_tx(
         &self,
         realm_id: &str,

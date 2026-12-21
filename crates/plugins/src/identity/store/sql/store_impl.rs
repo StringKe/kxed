@@ -19,6 +19,15 @@ impl IdentityStore for SqlIdentityStore {
         Box::pin(self.insert_user_on(&self.db, user))
     }
 
+    fn register_account_atomic<'a>(
+        &'a self,
+        user: User,
+        identity: UserIdentity,
+        credential: Option<UserCredential>,
+    ) -> BoxFuture<'a, Result<(User, UserIdentity), IdentityError>> {
+        Box::pin(self.exec_register_account_tx(user, identity, credential))
+    }
+
     fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, Result<Option<User>, IdentityError>> {
         Box::pin(self.find_user_by_id_on(&self.db, user_id))
     }

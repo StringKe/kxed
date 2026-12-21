@@ -73,21 +73,40 @@ impl TotpFactor {
             .map_err(|err| IdentityError::unavailable(format!("totp encrypt failed: {err}")))
     }
 
-    /// 使用主密钥或历史轮换密钥解密 `secret_enc` 为 [`TotpSecret`]。
+    /// 使用主密钥或历史轮换密钥解密 `secret_enc` 为 [`TotpSecret`]（自动兼容存量旧 Fly `TotpVault` 密文）。
     pub fn decrypt_secret(
         &self,
         user_id: i64,
         secret_enc: &str,
     ) -> Result<TotpSecret, IdentityError> {
         let aad = Self::aad_for_user(user_id);
-        let base32 = self
+        if let Ok(base32) = self
             .keyring
             .decrypt_secret_with_aad(secret_enc, aad.as_bytes())
-            .map_err(|_| {
-                IdentityError::Configuration("cannot decrypt stored totp secret".to_owned())
-            })?;
-        TotpSecret::from_base32(&base32)
-            .map_err(|_| IdentityError::Configuration("corrupt stored totp secret".to_owned()))
+        {
+            return TotpSecret::from_base32(&base32).map_err(|_| {
+                IdentityError::Configuration("corrupt stored totp secret".to_owned())
+            });
+        }
+        if let Some(secret) = self.decrypt_legacy_fly(user_id, secret_enc) {
+            return Ok(secret);
+        }
+        Err(IdentityError::Configuration(
+            "cannot decrypt stored totp secret".to_owned(),
+        ))
+    }
+
+    fn decrypt_legacy_fly(&self, user_id: i64, secret_enc: &str) -> Option<TotpSecret> {
+        let purpose = format!("fly totp:{user_id}");
+        for key in self.keyring.all() {
+            let crypto = kxed_core::crypto::Crypto::new(key.clone());
+            if let Ok(raw) = crypto.decrypt(&purpose, secret_enc) {
+                if let Ok(secret) = TotpSecret::from_bytes(&raw) {
+                    return Some(secret);
+                }
+            }
+        }
+        None
     }
 
     /// 校验 6 位 TOTP 验证码，严格要求命中的时间步大于 `last_step`（防重放）。
@@ -103,7 +122,7 @@ impl TotpFactor {
         Ok(secret.verify(code, unix_secs, last_step))
     }
 
-    /// 仅用当前主密钥判断密文是否已重加密；若仅旧密钥可解，则以当前主密钥重新加密返回 `Some(new_enc)`。
+    /// 仅用当前主密钥判断密文是否已为新 AAD 格式；若为旧密钥密文或存量旧 Fly 密文，则自动重加密返回 `Some(new_enc)`。
     pub fn rekey_if_needed(
         &self,
         user_id: i64,
@@ -113,11 +132,10 @@ impl TotpFactor {
         if decrypt_secret_with_aad(self.keyring.current(), secret_enc, aad.as_bytes()).is_ok() {
             return Ok(None);
         }
-        let plain = self
-            .keyring
-            .decrypt_secret_with_aad(secret_enc, aad.as_bytes())
+        let secret = self
+            .decrypt_secret(user_id, secret_enc)
             .map_err(|_| IdentityError::Configuration("unreadable totp ciphertext".to_owned()))?;
-        let reencrypted = self.encrypt_base32(user_id, &plain)?;
+        let reencrypted = self.encrypt_base32(user_id, &secret.base32())?;
         Ok(Some(reencrypted))
     }
 

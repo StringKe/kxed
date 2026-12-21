@@ -13,8 +13,21 @@ pub(super) fn map_db_err(err: DbErr, tables: &IdentityTables) -> IdentityError {
         }
         return IdentityError::Conflict(extract_conflict_summary(&err));
     }
+    if is_write_conflict(&err) {
+        return IdentityError::Conflict("tidb write conflict".to_owned());
+    }
     let cause = ErrorCause::of(&err);
     IdentityError::AuthenticationUnavailable(cause.summary())
+}
+
+/// 识别 TiDB 乐观/悲观事务提交期写冲突码（`9007` / `8028`），避免误报为 503 存储不可用。
+pub(super) fn is_write_conflict(err: &DbErr) -> bool {
+    let cause = ErrorCause::of(err);
+    let raw = err.to_string().to_ascii_lowercase();
+    matches!(cause.code.as_deref(), Some("9007" | "8028"))
+        || raw.contains("error 9007")
+        || raw.contains("error 8028")
+        || raw.contains("write conflict")
 }
 
 /// 映射只读查询或连接阶段数据库错误为 `AuthenticationUnavailable`。

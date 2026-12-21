@@ -3,8 +3,9 @@
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{
-    IdentityStatus, IdentityType, MembershipRecord, MembershipStatus, SessionKind, TenantRecord,
-    TenantStatus, User, UserIdentity, UserKind, UserSession, UserStatus,
+    CredentialStatus, CredentialType, IdentityStatus, IdentityType, MembershipRecord,
+    MembershipStatus, SessionKind, TenantRecord, TenantStatus, User, UserCredential, UserIdentity,
+    UserKind, UserSession, UserStatus,
 };
 use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore};
 use crate::identity::store::{IdentityStore, IdentityTables, TenancyStore};
@@ -71,49 +72,26 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
     );
 
     // 3. 审计全部列：零 AUTO_INCREMENT、DATETIME(6)、显式 utf8mb4_bin/ascii_bin 与 100% 中文注释。
+    let (ui, uc, us, um, ti) = (
+        tables.user_identities.as_str(),
+        tables.user_credentials.as_str(),
+        tables.user_sessions.as_str(),
+        tables.memberships.as_str(),
+        tables.tenant_invitations.as_str(),
+    );
     let expected_collations: HashMap<(&str, &str), &str> = HashMap::from([
-        (
-            (tables.user_identities.as_str(), "identifier_key"),
-            "utf8mb4_bin",
-        ),
-        (
-            (tables.user_identities.as_str(), "erased_hash"),
-            "ascii_bin",
-        ),
-        (
-            (tables.user_identities.as_str(), "erased_lock_hash"),
-            "ascii_bin",
-        ),
-        (
-            (tables.user_identities.as_str(), "active_slot_key"),
-            "ascii_bin",
-        ),
-        (
-            (tables.user_credentials.as_str(), "active_singleton_key"),
-            "ascii_bin",
-        ),
-        (
-            (tables.user_credentials.as_str(), "lookup_hash"),
-            "ascii_bin",
-        ),
-        ((tables.user_sessions.as_str(), "token_hash"), "ascii_bin"),
-        ((tables.user_sessions.as_str(), "device_id"), "ascii_bin"),
-        (
-            (tables.user_sessions.as_str(), "active_single_device_key"),
-            "ascii_bin",
-        ),
-        (
-            (tables.memberships.as_str(), "active_membership_key"),
-            "ascii_bin",
-        ),
-        (
-            (tables.tenant_invitations.as_str(), "identifier_key"),
-            "utf8mb4_bin",
-        ),
-        (
-            (tables.tenant_invitations.as_str(), "token_hash"),
-            "ascii_bin",
-        ),
+        ((ui, "identifier_key"), "utf8mb4_bin"),
+        ((ui, "erased_hash"), "ascii_bin"),
+        ((ui, "erased_lock_hash"), "ascii_bin"),
+        ((ui, "active_slot_key"), "ascii_bin"),
+        ((uc, "active_singleton_key"), "ascii_bin"),
+        ((uc, "lookup_hash"), "ascii_bin"),
+        ((us, "token_hash"), "ascii_bin"),
+        ((us, "device_id"), "ascii_bin"),
+        ((us, "active_single_device_key"), "ascii_bin"),
+        ((um, "active_membership_key"), "ascii_bin"),
+        ((ti, "identifier_key"), "utf8mb4_bin"),
+        ((ti, "token_hash"), "ascii_bin"),
     ]);
 
     for table in all_tables {
@@ -194,6 +172,36 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         .unwrap();
     let fk_count: i64 = fk_row.try_get_by_index(0).unwrap();
     assert_eq!(fk_count, 0, "must have zero physical FOREIGN KEY");
+
+    // 4b. 审计全库零 `UNIQUE(..., deleted_at)` 索引，且 `user_identities` 零密码/密钥/令牌列。
+    let uniq_deleted_count: i64 = db
+        .query_one_raw(Statement::from_string(
+            DbBackend::MySql,
+            "SELECT COUNT(*) FROM information_schema.STATISTICS \
+             WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND COLUMN_NAME = 'deleted_at'"
+                .to_owned(),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(uniq_deleted_count, 0, "zero UNIQUE(..., deleted_at)");
+
+    let secret_col_count: i64 = db
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::MySql,
+            "SELECT COUNT(*) FROM information_schema.COLUMNS \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? \
+             AND COLUMN_NAME IN ('secret_hash','secret_enc','password_hash','token_hash','lookup_hash')",
+            [tables.user_identities.as_str().into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(secret_col_count, 0, "user_identities zero secret cols");
 
     // 5. 清除表注释后重跑 ensure_schema，验证注释自动补齐且排序规则不丢失。
     db.execute_unprepared(&format!(
@@ -288,6 +296,69 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         store.insert_identity(dup_slot).await,
         Err(IdentityError::Conflict(_))
     ));
+
+    // 6b. 实测密码/TOTP 凭据落库后 DB lookup_hash 恒为 NULL，且非法非空 lookup_hash 被拒绝。
+    let mk_cred = |id: i64, ctype: CredentialType, lookup: Option<String>| UserCredential {
+        id,
+        user_id: 1001,
+        credential_type: ctype,
+        label: None,
+        key_prefix: None,
+        secret_hash: (ctype == CredentialType::Password).then(|| "$argon2id$test".to_owned()),
+        secret_enc: (ctype == CredentialType::Totp).then(|| "enc:test".to_owned()),
+        public_data_json: None,
+        status: CredentialStatus::Active,
+        is_must_rotate: false,
+        active_singleton_key: UserCredential::make_singleton_key(1001, ctype),
+        lookup_hash: lookup,
+        last_used_at: None,
+        expires_at: None,
+        revoked_at: None,
+        created_at: now,
+        created_by_id: None,
+        created_by_type: None,
+        updated_at: now,
+        updated_by_id: None,
+        updated_by_type: None,
+        deleted_at: None,
+        deleted_by_id: None,
+        deleted_by_type: None,
+    };
+    store
+        .insert_credential(mk_cred(2501, CredentialType::Password, None))
+        .await
+        .unwrap();
+    store
+        .insert_credential(mk_cred(2502, CredentialType::Totp, None))
+        .await
+        .unwrap();
+    assert!(matches!(
+        store
+            .insert_credential(mk_cred(
+                2503,
+                CredentialType::Password,
+                Some("a".repeat(64))
+            ))
+            .await,
+        Err(IdentityError::Configuration(_))
+    ));
+    let non_null_lookup: i64 = db
+        .query_one_raw(Statement::from_string(
+            DbBackend::MySql,
+            format!(
+                "SELECT COUNT(*) FROM `{}` WHERE credential_type IN ('password','totp','withdrawal_pin','recovery_code') AND lookup_hash IS NOT NULL",
+                tables.user_credentials
+            ),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(
+        non_null_lookup, 0,
+        "secret credentials must have NULL lookup_hash"
+    );
 
     let abs_exp = UtcTimestamp::from_unix_micros(1_760_200_000_000_000);
     let sess = UserSession {

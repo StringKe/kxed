@@ -210,4 +210,79 @@ impl IdentityService {
         let cutoff = UtcTimestamp::now().checked_sub(Duration::from_secs(days * 86_400));
         self.store.purge_expired_guests(cutoff, batch_size).await
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn insert_user_with_public_id_retry(
+        &self,
+        user_id: i64,
+        realm_id: &str,
+        kind: UserKind,
+        preferred_locale: Option<String>,
+        timezone: Option<String>,
+        actor: &AuditActorStamp,
+        now: UtcTimestamp,
+    ) -> Result<User, IdentityError> {
+        let stamp = crate::identity::compat::generate_security_stamp()
+            .map_err(IdentityError::unavailable)?;
+        for _ in 0..8 {
+            let public_id = self.public_id_gen.next_public_id(realm_id, kind)?;
+            let user = build_active_user(
+                user_id,
+                realm_id,
+                public_id,
+                kind,
+                stamp.clone(),
+                preferred_locale.clone(),
+                timezone.clone(),
+                actor,
+                now,
+            );
+            match self.store.insert_user(user).await {
+                Ok(inserted) => return Ok(inserted),
+                Err(IdentityError::Conflict(_)) => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(IdentityError::Conflict(
+            "failed to allocate unique public_id after retries".to_owned(),
+        ))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_active_user(
+    id: i64,
+    realm_id: &str,
+    public_id: String,
+    kind: UserKind,
+    security_stamp: String,
+    preferred_locale: Option<String>,
+    timezone: Option<String>,
+    actor: &AuditActorStamp,
+    now: UtcTimestamp,
+) -> User {
+    User {
+        id,
+        realm_id: realm_id.to_owned(),
+        public_id,
+        kind,
+        status: crate::identity::model::UserStatus::Active,
+        status_reason: None,
+        merged_into_user_id: None,
+        security_stamp,
+        revoked_before_at: None,
+        preferred_locale,
+        timezone,
+        erased_at: None,
+        lock_version: 0,
+        created_at: now,
+        created_by_id: actor.actor_id,
+        created_by_type: actor.actor_type.clone(),
+        updated_at: now,
+        updated_by_id: actor.actor_id,
+        updated_by_type: actor.actor_type.clone(),
+        deleted_at: None,
+        deleted_by_id: None,
+        deleted_by_type: None,
+    }
 }

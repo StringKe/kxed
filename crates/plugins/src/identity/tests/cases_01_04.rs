@@ -4,8 +4,8 @@ use super::{default_test_config, TestIdentityHarness};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
 use crate::identity::hooks::RiskCtx;
-use crate::identity::model::{CredentialType, IdentityType, UserKind};
-use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
+use crate::identity::model::{CredentialType, IdentityType, UserKind, UserStatus};
+use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore, UserSortBy};
 use crate::identity::types::{
     BindIdentityRequest, IssueSessionOptions, LoginOutcome, PasswordLoginRequest, RegisterRequest,
 };
@@ -23,20 +23,23 @@ where
     case_04_credential_sharing_and_zero_secret_dto(make_store()).await;
 }
 
-/// 用例 1：16 并发同邮箱注册，底层唯一索引确保仅 1 笔成功，其余返回明确 409 而非 500。
+/// 用例 1：16 并发 `Barrier` 对齐同邮箱注册，底层唯一索引与单事务确保仅 1 笔成功且库内严格只产出 1 个 `user_id`（0 孤儿行）。
 pub async fn case_01_concurrent_duplicate_registration(store: SharedIdentityStore) {
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
+    let barrier = Arc::new(tokio::sync::Barrier::new(16));
     let mut handles = Vec::new();
     for _ in 0..16 {
         let svc = h.service.clone();
+        let gate = barrier.clone();
         handles.push(tokio::spawn(async move {
+            gate.wait().await;
             svc.register(RegisterRequest {
                 realm_id: "member".to_owned(),
                 kind: UserKind::Member,
                 identity_type: IdentityType::Email,
                 identifier: "RaceUser@Example.COM".to_owned(),
                 scope_override: None,
-                password: Some(SecretString::from("StrongPass#2026".to_owned())),
+                password: None,
                 display_name: None,
                 preferred_locale: None,
                 timezone: None,
@@ -62,6 +65,27 @@ pub async fn case_01_concurrent_duplicate_registration(store: SharedIdentityStor
     }
     assert_eq!(ok_count, 1, "exactly one concurrent registration must win");
     assert_eq!(conflict_count, 15, "remaining 15 must return clean 409");
+    assert_eq!(
+        h.store
+            .count_users_by_status("member", UserStatus::Active)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        h.store
+            .count_users_by_status("member", UserStatus::Deleted)
+            .await
+            .unwrap(),
+        0,
+        "atomic transaction must leave zero orphan deleted user rows"
+    );
+    let page = h
+        .store
+        .list_users(Some("member"), None, UserSortBy::IdAsc, 0, 100)
+        .await
+        .unwrap();
+    assert_eq!(page.total, 1, "exactly 1 user_id must exist in store");
 }
 
 /// 用例 2：格式/大小写等价冲突（手机号/用户名归一）与 OAuth `sub` 大小写敏感隔离。

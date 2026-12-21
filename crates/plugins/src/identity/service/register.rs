@@ -1,14 +1,14 @@
 //! 注册新主体（含 `Settings` 热策略覆盖、3 档删后再注册检查、并发唯一冲突兜底与 `public_id` 碰撞重试）。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{generate_security_stamp, UtcTimestamp};
 use crate::identity::config::ReRegistrationPolicy;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::hooks::{AuthActionKind, RiskDecision};
 use crate::identity::model::{
     CredentialStatus, CredentialType, IdentityStatus, IdentityType, RequiredAction, User,
-    UserCredential, UserIdentity, UserKind, UserStatus,
+    UserCredential, UserIdentity,
 };
 use crate::identity::normalize::{
     normalize_identifier, validate_iana_timezone, validate_locale_tag,
@@ -110,24 +110,13 @@ impl IdentityService {
 
         let now = UtcTimestamp::now();
         let user_id = kxed_utils::id::next_id_i64();
-        let user = self
-            .insert_user_with_public_id_retry(
-                user_id,
-                &req.realm_id,
-                req.kind,
-                locale,
-                timezone,
-                &req.actor,
-                now,
-            )
-            .await?;
-
+        let stamp = generate_security_stamp().map_err(IdentityError::unavailable)?;
         let slot_key = rule
             .single_active_per_user
-            .then(|| UserIdentity::make_active_slot_key(user.id, &req.identity_type));
+            .then(|| UserIdentity::make_active_slot_key(user_id, &req.identity_type));
         let identity = UserIdentity {
             id: kxed_utils::id::next_id_i64(),
-            user_id: user.id,
+            user_id,
             scope_key: scope_key.clone(),
             identity_type: req.identity_type.clone(),
             identifier_key: Some(norm.key.clone()),
@@ -154,51 +143,69 @@ impl IdentityService {
             deleted_by_id: None,
             deleted_by_type: None,
         };
-        let inserted_identity = match self.store.insert_identity(identity).await {
-            Ok(row) => row,
-            Err(err @ IdentityError::IdentityAlreadyBound) => {
-                let mut orphan = user.clone();
-                orphan.status = UserStatus::Deleted;
-                orphan.deleted_at = Some(now);
-                let _ = self.store.update_user(orphan).await;
-                return Err(err);
-            }
-            Err(other) => return Err(other),
-        };
+        let credential = pwd_hash.map(|hash| UserCredential {
+            id: kxed_utils::id::next_id_i64(),
+            user_id,
+            credential_type: CredentialType::Password,
+            label: None,
+            key_prefix: None,
+            secret_hash: Some(hash),
+            secret_enc: None,
+            public_data_json: None,
+            status: CredentialStatus::Active,
+            is_must_rotate: req.is_must_rotate_password,
+            active_singleton_key: UserCredential::make_singleton_key(
+                user_id,
+                CredentialType::Password,
+            ),
+            lookup_hash: None,
+            last_used_at: None,
+            expires_at: None,
+            revoked_at: None,
+            created_at: now,
+            created_by_id: req.actor.actor_id,
+            created_by_type: req.actor.actor_type.clone(),
+            updated_at: now,
+            updated_by_id: req.actor.actor_id,
+            updated_by_type: req.actor.actor_type.clone(),
+            deleted_at: None,
+            deleted_by_id: None,
+            deleted_by_type: None,
+        });
 
-        if let Some(hash) = pwd_hash {
-            self.store
-                .insert_credential(UserCredential {
-                    id: kxed_utils::id::next_id_i64(),
-                    user_id: user.id,
-                    credential_type: CredentialType::Password,
-                    label: None,
-                    key_prefix: None,
-                    secret_hash: Some(hash),
-                    secret_enc: None,
-                    public_data_json: None,
-                    status: CredentialStatus::Active,
-                    is_must_rotate: req.is_must_rotate_password,
-                    active_singleton_key: UserCredential::make_singleton_key(
-                        user.id,
-                        CredentialType::Password,
-                    ),
-                    lookup_hash: None,
-                    last_used_at: None,
-                    expires_at: None,
-                    revoked_at: None,
-                    created_at: now,
-                    created_by_id: req.actor.actor_id,
-                    created_by_type: req.actor.actor_type.clone(),
-                    updated_at: now,
-                    updated_by_id: req.actor.actor_id,
-                    updated_by_type: req.actor.actor_type.clone(),
-                    deleted_at: None,
-                    deleted_by_id: None,
-                    deleted_by_type: None,
-                })
-                .await?;
+        // 单事务原子落库 users + user_identities + 可选初始密码，仅 public_id 冲突时重试，唯一锁冲突零孤儿行。
+        let mut atomic_out = None;
+        for _ in 0..8 {
+            let public_id = self.public_id_gen.next_public_id(&req.realm_id, req.kind)?;
+            let user_candidate = super::guest::build_active_user(
+                user_id,
+                &req.realm_id,
+                public_id,
+                req.kind,
+                stamp.clone(),
+                locale.clone(),
+                timezone.clone(),
+                &req.actor,
+                now,
+            );
+            match self
+                .store
+                .register_account_atomic(user_candidate, identity.clone(), credential.clone())
+                .await
+            {
+                Ok(pair) => {
+                    atomic_out = Some(pair);
+                    break;
+                }
+                Err(IdentityError::Conflict(msg)) if msg.contains("uk_users_realm_public_id") => {
+                    continue;
+                }
+                Err(err) => return Err(err),
+            }
         }
+        let (user, inserted_identity) = atomic_out.ok_or_else(|| {
+            IdentityError::Conflict("failed to allocate unique public_id after retries".to_owned())
+        })?;
 
         self.events.emit(&IdentityEvent::UserCreated {
             realm_id: user.realm_id.clone(),
@@ -288,54 +295,5 @@ impl IdentityService {
                 Ok(())
             }
         }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn insert_user_with_public_id_retry(
-        &self,
-        user_id: i64,
-        realm_id: &str,
-        kind: UserKind,
-        preferred_locale: Option<String>,
-        timezone: Option<String>,
-        actor: &AuditActorStamp,
-        now: UtcTimestamp,
-    ) -> Result<User, IdentityError> {
-        let stamp = generate_security_stamp().map_err(IdentityError::unavailable)?;
-        for _ in 0..8 {
-            let public_id = self.public_id_gen.next_public_id(realm_id, kind)?;
-            let user = User {
-                id: user_id,
-                realm_id: realm_id.to_owned(),
-                public_id,
-                kind,
-                status: UserStatus::Active,
-                status_reason: None,
-                merged_into_user_id: None,
-                security_stamp: stamp.clone(),
-                revoked_before_at: None,
-                preferred_locale: preferred_locale.clone(),
-                timezone: timezone.clone(),
-                erased_at: None,
-                lock_version: 0,
-                created_at: now,
-                created_by_id: actor.actor_id,
-                created_by_type: actor.actor_type.clone(),
-                updated_at: now,
-                updated_by_id: actor.actor_id,
-                updated_by_type: actor.actor_type.clone(),
-                deleted_at: None,
-                deleted_by_id: None,
-                deleted_by_type: None,
-            };
-            match self.store.insert_user(user).await {
-                Ok(inserted) => return Ok(inserted),
-                Err(IdentityError::Conflict(_)) => continue,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(IdentityError::Conflict(
-            "failed to allocate unique public_id after retries".to_owned(),
-        ))
     }
 }

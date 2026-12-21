@@ -56,6 +56,23 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
     /// 插入新主体（校验 `uk_users_realm_public_id` 唯一）。
     fn insert_user<'a>(&'a self, user: User) -> BoxFuture<'a, Result<User, IdentityError>>;
 
+    /// 单事务原子写入主体、初始身份与可选初始凭据，任意唯一冲突整体回滚零孤儿行。
+    fn register_account_atomic<'a>(
+        &'a self,
+        user: User,
+        identity: UserIdentity,
+        credential: Option<UserCredential>,
+    ) -> BoxFuture<'a, Result<(User, UserIdentity), IdentityError>> {
+        Box::pin(async move {
+            let saved_user = self.insert_user(user).await?;
+            let saved_id = self.insert_identity(identity).await?;
+            if let Some(cred) = credential {
+                self.insert_credential(cred).await?;
+            }
+            Ok((saved_user, saved_id))
+        })
+    }
+
     /// 按主键查询主体（含软删，由调用方决定是否过滤 `deleted_at`）。
     fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, Result<Option<User>, IdentityError>>;
 

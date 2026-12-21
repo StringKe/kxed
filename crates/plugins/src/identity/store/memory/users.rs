@@ -1,10 +1,11 @@
 //! `MemoryIdentityStore` 主体与识别标识内存操作实现（严格执行三把唯一锁与乐观锁）。
 
+use super::credentials::check_credential_unique_locks;
 use super::{MemoryIdentityStore, MemoryState};
 use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{
-    IdentityStatus, IdentityType, User, UserIdentity, UserKind, UserStatus,
+    IdentityStatus, IdentityType, User, UserCredential, UserIdentity, UserKind, UserStatus,
 };
 use crate::identity::store::{PageResult, UserSortBy};
 
@@ -25,6 +26,41 @@ impl MemoryIdentityStore {
         }
         guard.users.insert(user.id, user.clone());
         Ok(user)
+    }
+
+    pub(super) fn op_register_account_atomic(
+        &self,
+        user: User,
+        identity: UserIdentity,
+        credential: Option<UserCredential>,
+    ) -> Result<(User, UserIdentity), IdentityError> {
+        if let Some(ref cred) = credential {
+            cred.assert_lookup_invariant()
+                .map_err(|msg| IdentityError::Configuration(msg.to_owned()))?;
+        }
+        let mut guard = self.write_state()?;
+        if guard.users.contains_key(&user.id) {
+            return Err(IdentityError::Conflict("duplicate user id".to_owned()));
+        }
+        if guard
+            .users
+            .values()
+            .any(|u| u.realm_id == user.realm_id && u.public_id == user.public_id)
+        {
+            return Err(IdentityError::Conflict(
+                "uk_users_realm_public_id violated".to_owned(),
+            ));
+        }
+        check_identity_unique_locks(&guard, &identity, None)?;
+        if let Some(ref cred) = credential {
+            check_credential_unique_locks(&guard, cred, None)?;
+        }
+        guard.users.insert(user.id, user.clone());
+        guard.identities.insert(identity.id, identity.clone());
+        if let Some(cred) = credential {
+            guard.credentials.insert(cred.id, cred);
+        }
+        Ok((user, identity))
     }
 
     pub(super) fn op_find_user_by_public_id(
