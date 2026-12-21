@@ -14,6 +14,7 @@ pub mod relation;
 pub mod resource;
 #[cfg(feature = "fly-seaorm")]
 pub mod seaorm;
+pub mod versioning;
 
 pub use crate::sdui;
 #[cfg(test)]
@@ -59,4 +60,16 @@ pub use resource::{
     SecretRevealStore, ViewPage, ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET,
     ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL,
     MAX_PENDING_FEEDBACKS,
+};
+pub use versioning::{
+    AuditHistoryVersionSource, AuditPermissionResolver, AuditVersionHistory,
+    InMemoryVersionHistory, InMemoryVersionRecord, PublishRequest, RollbackConfirmState,
+    RollbackOutcome, RollbackRequest, VersionActionPermission, VersionActor, VersionDiffPayload,
+    VersionFieldValue, VersionHistoryPanel, VersionHistorySource, VersionId, VersionPage,
+    VersionPanelMode, VersionPanelView, VersionSnapshot, VersionSnapshotField, VersionStatus,
+    VersionSummary, ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_COMPARE_CURRENT,
+    ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_LOAD_MORE, ACTION_VERSION_OPEN_ROLLBACK,
+    ACTION_VERSION_PREVIEW, ACTION_VERSION_PUBLISH, ACTION_VERSION_REFRESH,
+    ACTION_VERSION_RETURN_CURRENT, ACTION_VERSION_SELECT_COMPARE, ACTION_VERSION_SET_DIFF_MODE,
+    ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES,
 };

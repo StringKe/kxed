@@ -807,3 +807,31 @@ fly-passkeys-duplicate = This passkey is already registered
 fly-passkeys-not-found = Passkey not found
 fly-quick-edit = Quick edit
 fly-reordered = Order updated
+
+## Versioning
+
+fly-versioning-panel-title = Version history
+fly-versioning-tab-timeline = Versions
+fly-versioning-tab-preview = Snapshot
+fly-versioning-tab-compare = Compare
+fly-versioning-action-preview = Preview
+fly-versioning-action-compare-current = Compare current
+fly-versioning-action-rollback = Roll back
+fly-versioning-action-publish = Publish
+fly-versioning-snapshot-fields = Snapshot fields
+fly-versioning-snapshot-raw = Raw content
+fly-versioning-rollback-heading = Roll back to this version?
+fly-versioning-rollback-description = This restores { $current } to the state of { $target } and creates a new version entry.
+fly-versioning-rollback-impact = Rollback impact preview
+fly-versioning-rollback-reason-label = Change reason
+fly-versioning-rollback-reason-placeholder = e.g. Restore stable config before release
+fly-versioning-rollback-reason-required = A change reason is required before rolling back
+fly-versioning-rollback-confirm = Confirm rollback
+fly-versioning-rollback-cancel = Cancel
+fly-versioning-rollback-success = Rolled back to { $restored }; current version is { $current }
+fly-versioning-rollback-conflict = Concurrent version conflict detected: the current version changed. Refresh the version list and review before retrying.
+fly-versioning-rollback-refresh = Refresh versions
+fly-versioning-publish-success = Published version { $version }
+fly-versioning-denied = You do not have permission to view or manage version history for this resource
+fly-versioning-audit-summary = Audit change: { $action }
+fly-versioning-audit-readonly = Audit log version history is read-only and does not support direct rollback or publish

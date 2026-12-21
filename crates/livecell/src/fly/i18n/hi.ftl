@@ -807,3 +807,31 @@ fly-passkeys-duplicate = यह पासकी पहले से पंजी
 fly-passkeys-not-found = पासकी नहीं मिली
 fly-quick-edit = त्वरित संपादन
 fly-reordered = क्रम अपडेट किया गया
+
+## संस्करण प्रबंधन
+
+fly-versioning-panel-title = संस्करण इतिहास
+fly-versioning-tab-timeline = संस्करण
+fly-versioning-tab-preview = स्नैपशॉट
+fly-versioning-tab-compare = तुलना
+fly-versioning-action-preview = पूर्वावलोकन
+fly-versioning-action-compare-current = वर्तमान से तुलना
+fly-versioning-action-rollback = रोलबैक
+fly-versioning-action-publish = प्रकाशित करें
+fly-versioning-snapshot-fields = स्नैपशॉट फ़ील्ड
+fly-versioning-snapshot-raw = कच्ची सामग्री
+fly-versioning-rollback-heading = इस संस्करण पर रोलबैक करें?
+fly-versioning-rollback-description = यह { $current } को { $target } की स्थिति में पुनर्स्थापित करेगा और एक नया संस्करण रिकॉर्ड बनाएगा।
+fly-versioning-rollback-impact = रोलबैक प्रभाव पूर्वावलोकन
+fly-versioning-rollback-reason-label = परिवर्तन कारण
+fly-versioning-rollback-reason-placeholder = उदा. रिलीज़ से पहले की स्थिर कॉन्फ़िगरेशन पुनर्स्थापित करें
+fly-versioning-rollback-reason-required = रोलबैक करने से पहले परिवर्तन कारण आवश्यक है
+fly-versioning-rollback-confirm = रोलबैक की पुष्टि करें
+fly-versioning-rollback-cancel = रद्द करें
+fly-versioning-rollback-success = { $restored } पर रोलबैक किया गया; वर्तमान संस्करण { $current } है
+fly-versioning-rollback-conflict = समवर्ती संस्करण टकराव का पता चला: वर्तमान संस्करण बदल गया है। कृपया पुनः प्रयास करने से पहले संस्करण सूची ताज़ा करें।
+fly-versioning-rollback-refresh = संस्करण ताज़ा करें
+fly-versioning-publish-success = संस्करण { $version } प्रकाशित किया गया
+fly-versioning-denied = आपको इस संसाधन का संस्करण इतिहास देखने या प्रबंधित करने की अनुमति नहीं है
+fly-versioning-audit-summary = ऑडिट परिवर्तन: { $action }
+fly-versioning-audit-readonly = ऑडिट लॉग संस्करण इतिहास केवल-पठन है और सीधे रोलबैक या प्रकाशन का समर्थन नहीं करता

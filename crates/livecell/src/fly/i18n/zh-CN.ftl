@@ -795,3 +795,31 @@ fly-passkeys-duplicate = 该通行密钥已绑定
 fly-passkeys-not-found = 未找到该通行密钥
 fly-quick-edit = 快速编辑
 fly-reordered = 已更新排序
+
+## 版本管理（Versioning）
+
+fly-versioning-panel-title = 历史版本
+fly-versioning-tab-timeline = 版本列表
+fly-versioning-tab-preview = 快照详情
+fly-versioning-tab-compare = 版本对比
+fly-versioning-action-preview = 预览
+fly-versioning-action-compare-current = 对比当前
+fly-versioning-action-rollback = 回滚
+fly-versioning-action-publish = 发布
+fly-versioning-snapshot-fields = 快照字段
+fly-versioning-snapshot-raw = 原始内容
+fly-versioning-rollback-heading = 回滚到这个版本？
+fly-versioning-rollback-description = 将把当前版本 { $current } 恢复为 { $target } 的内容，并生成一条新的版本记录。
+fly-versioning-rollback-impact = 回滚影响预览
+fly-versioning-rollback-reason-label = 变更原因
+fly-versioning-rollback-reason-placeholder = 例如：恢复上线前的稳定配置
+fly-versioning-rollback-reason-required = 需要填写变更原因后才能执行回滚
+fly-versioning-rollback-confirm = 确认回滚
+fly-versioning-rollback-cancel = 取消
+fly-versioning-rollback-success = 已回滚至 { $restored }，当前版本为 { $current }
+fly-versioning-rollback-conflict = 检测到并发修改冲突：当前版本已更新，请刷新版本列表后核对再试。
+fly-versioning-rollback-refresh = 刷新版本列表
+fly-versioning-publish-success = 已发布版本 { $version }
+fly-versioning-denied = 没有权限查看或操作此资源的版本历史
+fly-versioning-audit-summary = 审计变更：{ $action }
+fly-versioning-audit-readonly = 审计日志版本源为只读，不支持直接回滚或发布

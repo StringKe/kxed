@@ -1,0 +1,176 @@
+/* 结构化字段 Diff 与文本行级 Unified/Split Diff 样式，全部读取 tokens.css 语义变量。 */
+
+.kxed-diff-viewer {
+  display: grid;
+  gap: var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-diff-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-diff-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-diff-fields-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+}
+
+.kxed-diff-fields {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.kxed-diff-fields th,
+.kxed-diff-fields td {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-block-end: 1px solid var(--kxed-divider);
+  vertical-align: top;
+}
+
+.kxed-diff-fields th {
+  background: var(--kxed-table-head-bg);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-diff-fields tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.kxed-diff-row-added {
+  background: var(--kxed-success-light);
+  color: var(--kxed-success-light-color);
+}
+
+.kxed-diff-row-changed {
+  background: var(--kxed-warning-light);
+  color: var(--kxed-warning-light-color);
+}
+
+.kxed-diff-row-removed {
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+}
+
+.kxed-diff-row-unchanged {
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+}
+
+.kxed-diff-row-redacted {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+}
+
+.kxed-diff-field-name {
+  display: grid;
+  gap: var(--kxed-space-half);
+}
+
+.kxed-diff-field-key {
+  color: var(--kxed-muted);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-diff-value {
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kxed-diff-redacted-mask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  color: var(--kxed-muted);
+  font-style: italic;
+}
+
+.kxed-diff-lines-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-code-bg);
+}
+
+.kxed-diff-lines {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-diff-line-num {
+  padding-inline: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  text-align: end;
+  user-select: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-diff-line-sign {
+  padding-inline: var(--kxed-space-1);
+  text-align: center;
+  user-select: none;
+  font-weight: var(--kxed-font-weight-bold);
+}
+
+.kxed-diff-line-code {
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+  white-space: pre;
+}
+
+.kxed-diff-line-added {
+  background: var(--kxed-success-light);
+  color: var(--kxed-success-light-color);
+}
+
+.kxed-diff-line-removed {
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+}
+
+.kxed-diff-line-context {
+  color: var(--kxed-text);
+}
+
+.kxed-diff-hunk-header td {
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-diff-split-sep {
+  border-inline-start: 1px solid var(--kxed-divider);
+}

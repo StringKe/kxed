@@ -49,6 +49,7 @@ pub mod time;
 pub mod timeline;
 pub mod tree;
 pub mod value;
+pub mod versioning;
 pub mod widgets;
 
 #[cfg(test)]
@@ -252,6 +253,13 @@ pub use tree::{
     TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
 };
 pub use value::{cell_text, css_color, is_truthy, truncate};
+pub use versioning::{
+    compute_line_diff, format_json_value, split_diff_rows, DiffHunk, DiffLine, DiffSummary,
+    DiffViewMode, DiffViewer, FieldDiff, FieldDiffKind, FieldDiffRow, LineDiff, LineDiffKind,
+    LineDiffOptions, LineDiffResult, SplitDiffRow, VersionBanner, VersionCompareBar, VersionItem,
+    VersionOption, VersionStatus, VersionTimeline, DEFAULT_CONTEXT_LINES, DEFAULT_MAX_DIFF_BYTES,
+    DEFAULT_MAX_DIFF_LINES, DIFF_VIEWER, VERSION_BANNER, VERSION_COMPARE_BAR, VERSION_TIMELINE,
+};
 pub use widgets::{
     render_widget, svg_number, tick_label, Bounds, BoxplotGroup, ChartKind, ChartRenderer,
     ChartSeries, ChartTheme, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, HeatmapBackdrop,
