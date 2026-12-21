@@ -1,0 +1,300 @@
+//! `IdentityStore` 异步契约在 [`SqlIdentityStore`] 上的实现。
+
+use super::SqlIdentityStore;
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
+use crate::identity::error::IdentityError;
+use crate::identity::model::{
+    AuthEventRecord, CredentialStatus, CredentialType, IdentityStatus, IdentityType, SessionKind,
+    SessionWithUser, User, UserCredential, UserIdentity, UserMergeRecord, UserSession, UserStatus,
+};
+use crate::identity::store::{IdentityStore, PageResult, UserSortBy};
+use kxed_core::auth::BoxFuture;
+
+impl IdentityStore for SqlIdentityStore {
+    fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>> {
+        Box::pin(self.ping_db())
+    }
+
+    fn insert_user<'a>(&'a self, user: User) -> BoxFuture<'a, Result<User, IdentityError>> {
+        Box::pin(self.insert_user_on(&self.db, user))
+    }
+
+    fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, Result<Option<User>, IdentityError>> {
+        Box::pin(self.find_user_by_id_on(&self.db, user_id))
+    }
+
+    fn find_user_by_public_id<'a>(
+        &'a self,
+        realm_id: &'a str,
+        public_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<User>, IdentityError>> {
+        Box::pin(self.find_user_by_public_id_on(&self.db, realm_id, public_id))
+    }
+
+    fn update_user<'a>(&'a self, user: User) -> BoxFuture<'a, Result<User, IdentityError>> {
+        Box::pin(self.update_user_on(&self.db, user))
+    }
+
+    fn list_users<'a>(
+        &'a self,
+        realm_id: Option<&'a str>,
+        identifier_prefix: Option<&'a str>,
+        sort: UserSortBy,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'a, Result<PageResult<User>, IdentityError>> {
+        Box::pin(self.list_users_on(&self.db, realm_id, identifier_prefix, sort, offset, limit))
+    }
+
+    fn count_users_by_status<'a>(
+        &'a self,
+        realm_id: &'a str,
+        status: UserStatus,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.count_users_by_status_on(&self.db, realm_id, status))
+    }
+
+    fn revoke_realm_all_before<'a>(
+        &'a self,
+        realm_id: &'a str,
+        before: UtcTimestamp,
+        reason: &'a str,
+        actor: &'a AuditActorStamp,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.exec_revoke_realm_tx(realm_id, before, reason, actor))
+    }
+
+    fn purge_expired_guests<'a>(
+        &'a self,
+        created_before: UtcTimestamp,
+        batch_size: u64,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.exec_purge_guests_tx(created_before, batch_size))
+    }
+
+    fn insert_identity<'a>(
+        &'a self,
+        identity: UserIdentity,
+    ) -> BoxFuture<'a, Result<UserIdentity, IdentityError>> {
+        Box::pin(self.insert_identity_on(&self.db, identity))
+    }
+
+    fn update_identity<'a>(
+        &'a self,
+        identity: UserIdentity,
+    ) -> BoxFuture<'a, Result<UserIdentity, IdentityError>> {
+        Box::pin(self.update_identity_on(&self.db, identity))
+    }
+
+    fn find_identity_by_key<'a>(
+        &'a self,
+        scope_key: &'a str,
+        identity_type: &'a IdentityType,
+        identifier_key: &'a str,
+    ) -> BoxFuture<'a, Result<Option<UserIdentity>, IdentityError>> {
+        Box::pin(self.find_identity_by_key_on(&self.db, scope_key, identity_type, identifier_key))
+    }
+
+    fn find_identities_by_erased_hashes<'a>(
+        &'a self,
+        scope_key: &'a str,
+        identity_type: &'a IdentityType,
+        candidate_hashes: &'a [String],
+    ) -> BoxFuture<'a, Result<Vec<UserIdentity>, IdentityError>> {
+        Box::pin(self.find_identities_by_erased_hashes_on(
+            &self.db,
+            scope_key,
+            identity_type,
+            candidate_hashes,
+        ))
+    }
+
+    fn list_identities_by_user<'a>(
+        &'a self,
+        user_id: i64,
+        status: Option<IdentityStatus>,
+    ) -> BoxFuture<'a, Result<Vec<UserIdentity>, IdentityError>> {
+        Box::pin(self.list_identities_by_user_on(&self.db, user_id, status))
+    }
+
+    fn insert_credential<'a>(
+        &'a self,
+        credential: UserCredential,
+    ) -> BoxFuture<'a, Result<UserCredential, IdentityError>> {
+        Box::pin(self.insert_credential_on(&self.db, credential))
+    }
+
+    fn update_credential<'a>(
+        &'a self,
+        credential: UserCredential,
+    ) -> BoxFuture<'a, Result<UserCredential, IdentityError>> {
+        Box::pin(self.update_credential_on(&self.db, credential))
+    }
+
+    fn find_credential_by_id(
+        &self,
+        credential_id: i64,
+    ) -> BoxFuture<'_, Result<Option<UserCredential>, IdentityError>> {
+        Box::pin(self.find_credential_by_id_on(&self.db, credential_id))
+    }
+
+    fn find_credential_by_lookup<'a>(
+        &'a self,
+        credential_type: CredentialType,
+        lookup_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<UserCredential>, IdentityError>> {
+        Box::pin(self.find_credential_by_lookup_on(&self.db, credential_type, lookup_hash))
+    }
+
+    fn list_credentials_by_user<'a>(
+        &'a self,
+        user_id: i64,
+        credential_type: Option<CredentialType>,
+        status: Option<CredentialStatus>,
+    ) -> BoxFuture<'a, Result<Vec<UserCredential>, IdentityError>> {
+        Box::pin(self.list_credentials_by_user_on(&self.db, user_id, credential_type, status))
+    }
+
+    fn force_rotate_passwords_in_realm<'a>(
+        &'a self,
+        realm_id: &'a str,
+        actor: &'a AuditActorStamp,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.force_rotate_passwords_in_realm_on(&self.db, realm_id, actor))
+    }
+
+    fn list_active_encrypted_credentials<'a>(
+        &'a self,
+        after_id: i64,
+        limit: u64,
+    ) -> BoxFuture<'a, Result<Vec<UserCredential>, IdentityError>> {
+        Box::pin(self.list_active_encrypted_credentials_on(&self.db, after_id, limit))
+    }
+
+    fn insert_session<'a>(
+        &'a self,
+        session: UserSession,
+    ) -> BoxFuture<'a, Result<UserSession, IdentityError>> {
+        Box::pin(self.insert_session_on(&self.db, session))
+    }
+
+    fn find_session_with_user_by_token_hash<'a>(
+        &'a self,
+        token_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SessionWithUser>, IdentityError>> {
+        Box::pin(self.find_session_with_user_by_token_hash_on(&self.db, token_hash))
+    }
+
+    fn find_session_by_id(
+        &self,
+        session_id: i64,
+    ) -> BoxFuture<'_, Result<Option<UserSession>, IdentityError>> {
+        Box::pin(self.find_session_by_id_on(&self.db, session_id))
+    }
+
+    fn list_active_sessions_by_user(
+        &self,
+        user_id: i64,
+        now: UtcTimestamp,
+    ) -> BoxFuture<'_, Result<Vec<UserSession>, IdentityError>> {
+        Box::pin(self.list_active_sessions_by_user_on(&self.db, user_id, now))
+    }
+
+    fn touch_and_renew_session<'a>(
+        &'a self,
+        session_id: i64,
+        new_expires_at: UtcTimestamp,
+        last_seen_at: UtcTimestamp,
+        last_seen_ip: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<bool, IdentityError>> {
+        Box::pin(self.touch_and_renew_session_on(
+            &self.db,
+            session_id,
+            new_expires_at,
+            last_seen_at,
+            last_seen_ip,
+        ))
+    }
+
+    fn revoke_session<'a>(
+        &'a self,
+        session_id: i64,
+        reason: &'a str,
+        now: UtcTimestamp,
+    ) -> BoxFuture<'a, Result<bool, IdentityError>> {
+        Box::pin(self.revoke_session_on(&self.db, session_id, reason, now))
+    }
+
+    fn revoke_user_sessions<'a>(
+        &'a self,
+        user_id: i64,
+        session_kind: Option<SessionKind>,
+        except_session_id: Option<i64>,
+        reason: &'a str,
+        now: UtcTimestamp,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.revoke_user_sessions_on(
+            &self.db,
+            user_id,
+            session_kind,
+            except_session_id,
+            reason,
+            now,
+        ))
+    }
+
+    fn revoke_tenant_sessions<'a>(
+        &'a self,
+        tenant_id: &'a str,
+        reason: &'a str,
+        now: UtcTimestamp,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.revoke_tenant_sessions_on(&self.db, tenant_id, reason, now))
+    }
+
+    fn switch_session_tenant<'a>(
+        &'a self,
+        session_id: i64,
+        new_tenant_id: &'a str,
+    ) -> BoxFuture<'a, Result<bool, IdentityError>> {
+        Box::pin(self.switch_session_tenant_on(&self.db, session_id, new_tenant_id))
+    }
+
+    fn purge_expired_sessions<'a>(
+        &'a self,
+        expired_before: UtcTimestamp,
+        revoked_before: UtcTimestamp,
+        batch_size: u64,
+    ) -> BoxFuture<'a, Result<u64, IdentityError>> {
+        Box::pin(self.exec_purge_sessions_tx(expired_before, revoked_before, batch_size))
+    }
+
+    fn append_auth_event<'a>(
+        &'a self,
+        event: AuthEventRecord,
+    ) -> BoxFuture<'a, Result<(), IdentityError>> {
+        Box::pin(self.append_auth_event_on(&self.db, event))
+    }
+
+    fn list_auth_events_by_user(
+        &self,
+        user_id: i64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<Vec<AuthEventRecord>, IdentityError>> {
+        Box::pin(self.list_auth_events_by_user_on(&self.db, user_id, limit))
+    }
+
+    fn insert_user_merge<'a>(
+        &'a self,
+        merge: UserMergeRecord,
+    ) -> BoxFuture<'a, Result<UserMergeRecord, IdentityError>> {
+        Box::pin(self.insert_user_merge_on(&self.db, merge))
+    }
+
+    fn find_merge_by_from_user(
+        &self,
+        from_user_id: i64,
+    ) -> BoxFuture<'_, Result<Option<UserMergeRecord>, IdentityError>> {
+        Box::pin(self.find_merge_by_from_user_on(&self.db, from_user_id))
+    }
+}

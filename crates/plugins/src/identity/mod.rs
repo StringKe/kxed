@@ -8,6 +8,8 @@ pub mod events;
 pub mod factors;
 pub mod hooks;
 pub mod metrics;
+#[cfg(feature = "seaorm")]
+pub mod migrate;
 pub mod model;
 pub mod normalize;
 pub mod public_id;
