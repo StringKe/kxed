@@ -5,15 +5,9 @@ use kxed_core::audit::{timestamp_type, SqlDialect, MAX_ACTOR_TYPE_BYTES};
 use sea_orm::sea_query::{ColumnDef, Index, IndexCreateStatement, Table};
 use sea_orm::{ConnectionTrait, DbErr, Statement};
 
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 const MAX_SUBJECT_BYTES: u32 = 64;
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 const MAX_KEY_BYTES: u32 = 255;
 
 /// 使用默认表名创建审计日志表及主体查询索引；已存在时跳过。
@@ -23,10 +17,7 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
 }
 
 /// 使用指定 [`AuditTables`] 创建审计日志表及派生的主体查询索引；已存在时跳过。
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 pub async fn create_with(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,
@@ -114,10 +105,7 @@ pub async fn create_with(
     Ok(())
 }
 
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 fn created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
     let mut index = Index::create();
     index
@@ -128,10 +116,7 @@ fn created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
     index
 }
 
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 fn actor_created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
     let mut index = Index::create();
     index
@@ -302,10 +287,7 @@ pub async fn drop_table_with(db: &impl ConnectionTrait, tables: &AuditTables) ->
 }
 
 /// 为已存在的 MySQL / TiDB 审计日志表补齐表与列中文注释，并补建缺失索引；其余方言直接返回。
-#[cfg_attr(
-    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 pub async fn ensure_comments_with(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,

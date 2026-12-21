@@ -34,6 +34,7 @@ pub(in crate::livecell::fly) struct SeaOrmBootConfig {
     pub(in crate::livecell::fly) account_tables: Option<AccountTables>,
     pub(in crate::livecell::fly) panels: Option<Panels>,
     pub(in crate::livecell::fly) export_audit: bool,
+    #[cfg_attr(not(feature = "seaorm-migration"), allow(dead_code))]
     pub(in crate::livecell::fly) audit_log: bool,
     pub(in crate::livecell::fly) audit_tables: Option<crate::seaorm::audit::history::AuditTables>,
     pub(in crate::livecell::fly) audit_store:

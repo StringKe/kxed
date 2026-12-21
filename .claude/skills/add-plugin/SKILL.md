@@ -19,7 +19,7 @@ description: 新增或修改官方 plugin 与 capability 时的配置、lifecycl
 
 ## Facade 接线、测试与文档
 
-- 在 `crates/kxed/Cargo.toml` 加 feature 转发、在 `crates/kxed/src/plugins/` re-export，并同步 `crates/kxed/src/app/cli/builtin/about.rs` 的 `FEATURES`（feature 只做依赖与导出，不绕过 lifecycle）。
+- 在 `crates/kxed/Cargo.toml` 加 feature 转发、在 `crates/kxed/src/plugins/` re-export，并同步 `crates/kxed/src/app/cli/builtin/about/mod.rs` 的 `FEATURES`（feature 只做依赖与导出，不绕过 lifecycle）。
 - 覆盖项按 `.claude/rules/testing-contract.md`，harness 用 `kxed::testing::PluginHarness`；存储类插件同时遵循 `.claude/rules/plugin-storage.md`。
 - 同步插件手册、[仓库布局](../../../docs/maintainers/LAYOUT.md)、[插件目录](../../../crates/plugins/docs/README.md)与[首页](../../../README.md)。新增主包特性时更新[能力表](../../../docs/reference/CAPABILITIES.md)，按[联动表](../../../docs/maintainers/WRITING.md#哪些改动要一起写)核对配置、示例和变更记录。
 - 在示例里写明工作区或发布包来源。按最小特性清单检查代码，确认新插件的注册项、运行时开关和存储依赖齐全。配置样例把文件路径和段名放在一起，避免重复前缀。
