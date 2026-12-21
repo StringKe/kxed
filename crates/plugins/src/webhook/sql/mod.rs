@@ -10,8 +10,9 @@ use super::types::{
     WebhookAttemptRecord, WebhookDeliveryStatus, WebhookOutboxError, WebhookOutboxRecord,
     WebhookOutboxStore,
 };
+use crate::outbox::sql::SqlLeaseTable;
 use crate::outbox::LeaseOwner;
-use crate::seaorm::sql::{placeholders, statement};
+use crate::seaorm::sql::statement;
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};
 use std::sync::OnceLock;
@@ -87,6 +88,19 @@ impl SqlWebhookOutboxStore {
     ) -> Result<(), DbErr> {
         migrate_table(database, tables).await
     }
+
+    fn lease_table(&self) -> SqlLeaseTable<'_> {
+        SqlLeaseTable {
+            table: self.tables.outbox.as_str(),
+            lease_until_col: "lease_until_ms",
+            lease_until_nullable: true,
+            next_attempt_col: Some("next_attempt_at_ms"),
+            pending_status: Some(WebhookDeliveryStatus::Pending.as_str()),
+            extra_due_predicate: None,
+            increment_attempts_on_claim: false,
+            order_by: ORDER_BY,
+        }
+    }
 }
 
 impl WebhookOutboxStore for SqlWebhookOutboxStore {
@@ -150,8 +164,6 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             if limit == 0 {
                 return Ok(Vec::new());
             }
-            let table = &self.tables.outbox;
-            let backend = self.database.get_database_backend();
             let claim_token = self.lease_owner.next_token();
             if let Some(batch) = &self.batch {
                 batch.set(claim_token.clone()).map_err(|_| {
@@ -159,69 +171,16 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
                 })?;
             }
             let lease_until_ms = now_ms.saturating_add(self.lease_duration_ms);
-            let pending = WebhookDeliveryStatus::Pending.as_str();
-
-            let cand_sql = format!(
-                "SELECT id FROM {table} \
-                 WHERE status = ? AND next_attempt_at_ms <= ? AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
-                 ORDER BY {ORDER_BY} LIMIT ?"
-            );
-            let cand_rows = self
-                .database
-                .query_all_raw(statement(
-                    backend,
-                    &cand_sql,
-                    vec![
-                        Value::from(pending),
-                        Value::from(now_ms),
-                        Value::from(now_ms),
-                        Value::from(i64::from(limit)),
-                    ],
-                ))
-                .await
-                .map_err(store_err)?;
-            let ids: Vec<Value> = cand_rows
-                .iter()
-                .map(|row| row.try_get_by_index::<String>(0).map(Value::from))
-                .collect::<Result<_, _>>()
-                .map_err(store_err)?;
-            if ids.is_empty() {
-                return Ok(Vec::new());
-            }
-
-            let update_sql = format!(
-                "UPDATE {table} SET lease_owner = ?, lease_until_ms = ? \
-                 WHERE status = ? AND next_attempt_at_ms <= ? AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
-                 AND id IN ({})",
-                placeholders(ids.len())
-            );
-            let mut update_vals = vec![
-                Value::from(claim_token.as_str()),
-                Value::from(lease_until_ms),
-                Value::from(pending),
-                Value::from(now_ms),
-                Value::from(now_ms),
-            ];
-            update_vals.extend(ids);
-            let updated = self
-                .database
-                .execute_raw(statement(backend, &update_sql, update_vals))
-                .await
-                .map_err(store_err)?;
-            if updated.rows_affected() == 0 {
-                return Ok(Vec::new());
-            }
-
-            let read_sql = format!(
-                "SELECT {RECORD_COLUMNS} FROM {table} WHERE status = ? AND lease_owner = ? ORDER BY {ORDER_BY}"
-            );
             let rows = self
-                .database
-                .query_all_raw(statement(
-                    backend,
-                    &read_sql,
-                    vec![Value::from(pending), Value::from(claim_token.as_str())],
-                ))
+                .lease_table()
+                .claim_str(
+                    &self.database,
+                    RECORD_COLUMNS,
+                    &claim_token,
+                    now_ms,
+                    lease_until_ms,
+                    limit,
+                )
                 .await
                 .map_err(store_err)?;
             rows.iter().map(decode_row).collect()
@@ -279,18 +238,9 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             if ids.is_empty() {
                 return Ok(());
             }
-            let table = &self.tables.outbox;
-            let backend = self.database.get_database_backend();
-            let mut sql = format!(
-                "UPDATE {table} SET lease_owner = NULL, lease_until_ms = NULL \
-                 WHERE status = ? AND id IN ({})",
-                placeholders(ids.len())
-            );
-            let mut vals = vec![Value::from(WebhookDeliveryStatus::Pending.as_str())];
-            vals.extend(ids.into_iter().map(Value::from));
-            self.guard_batch(&mut sql, &mut vals)?;
-            self.database
-                .execute_raw(statement(backend, &sql, vals))
+            let owner = self.batch_owner()?;
+            self.lease_table()
+                .release_claimed_str(&self.database, owner, &ids, Value::BigInt(None))
                 .await
                 .map_err(store_err)?;
             Ok(())

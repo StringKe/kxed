@@ -32,6 +32,8 @@ pub use registry::SyncRegistry;
 pub use reindex::{ReindexOptions, ReindexReport};
 pub use relay::{RelayReport, SyncRelay};
 pub use schema::{migrate, migrate_tables};
+#[cfg(feature = "seaorm-migration")]
+pub use schema::{search_sync_migrations, search_sync_migrations_with_tables};
 pub use sql::{
     DEAD_LETTER as DEAD_LETTER_TABLE, OUTBOX as OUTBOX_TABLE, PROGRESS as PROGRESS_TABLE,
 };

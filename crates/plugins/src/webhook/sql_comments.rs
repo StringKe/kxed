@@ -134,7 +134,7 @@ pub(super) async fn ensure_dedupe_comments(
             ),
         ],
         indexes: vec![CommentedIndex {
-            name: format!("idx_{table}_expires"),
+            name: kxed_core::database::derived_index_name(table, "expires"),
             unique: false,
             columns: "expires_at_ms",
             comment: DEDUPE_EXPIRES_INDEX_COMMENT,

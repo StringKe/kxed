@@ -120,6 +120,7 @@ pub(super) fn build_service(
         dispatcher,
         relay,
         wake,
+        event_bridges: Arc::default(),
         #[cfg(feature = "domain-events-sql")]
         tables: crate::domain_events::DomainEventTables::default(),
         #[cfg(feature = "domain-events-mesh")]

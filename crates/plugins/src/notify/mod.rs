@@ -39,6 +39,7 @@ mod config;
 mod credentials;
 mod ctx;
 mod error;
+mod events;
 #[cfg(feature = "notify-fcm")]
 mod fcm;
 mod inbox;
@@ -71,6 +72,7 @@ pub use channels::Channels;
 pub use config::{NotifyConfig, MAX_BATCH_SIZE};
 pub use ctx::AppCtxNotify;
 pub use error::NotifyError;
+pub use events::{NotifyEvent, NotifyEventHook, NotifyEventOutcome, NotifyEventSink};
 #[cfg(feature = "notify-fcm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify-fcm")))]
 pub use fcm::{

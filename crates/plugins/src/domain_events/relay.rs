@@ -60,49 +60,39 @@ impl OutboxRelay {
         self.run_with_drain(stop, BackgroundDrain::new()).await;
     }
 
-    /// 后台主循环：响应 `/drain/tasks` 暂停/恢复协调与进程停机，单轮投递期间持有活跃批次守卫，停机时交还租约。
+    /// 后台主循环：复用统一 `crate::outbox::run_relay_loop_with_drain`，响应 `/drain/tasks` 暂停/恢复协调与进程停机，停机时交还租约。
     pub async fn run_with_drain(self: Arc<Self>, stop: PluginStopToken, drain: BackgroundDrain) {
         let poll_interval = self.config.poll_interval;
-        loop {
-            if stop.is_cancelled() {
-                return;
-            }
-            let Some(_batch) = drain.try_enter_batch() else {
-                tokio::select! {
-                    biased;
-                    () = stop.cancelled() => return,
-                    () = drain.wait_resumed() => continue,
-                }
-            };
-            let lease_token = self.owner.next_token();
-            let cancelled = {
-                let tick = self.run_single_round(&lease_token, kxed_utils::time::now_unix_ms_i64());
-                tokio::select! {
-                    () = stop.cancelled() => true,
-                    result = tick => {
-                        if let Err(err) = result {
-                            tracing::warn!(error = %err, "domain events outbox relay tick failed");
-                        }
-                        false
+        let wake = Arc::clone(&self.wake);
+        crate::outbox::run_relay_loop_with_drain(
+            poll_interval,
+            wake,
+            stop,
+            drain,
+            || self.owner.next_token(),
+            |lease_token| {
+                let this = Arc::clone(&self);
+                let token = lease_token.clone();
+                Box::pin(async move {
+                    if let Err(err) = this
+                        .run_single_round(&token, kxed_utils::time::now_unix_ms_i64())
+                        .await
+                    {
+                        tracing::warn!(error = %err, "domain events outbox relay tick failed");
                     }
+                })
+            },
+            |lease_token| {
+                let this = Arc::clone(&self);
+                async move {
+                    let _ = this
+                        .store
+                        .surrender_leases(&lease_token, kxed_utils::time::now_unix_ms_i64())
+                        .await;
                 }
-            };
-            if cancelled {
-                let _ = self
-                    .store
-                    .surrender_leases(&lease_token, kxed_utils::time::now_unix_ms_i64())
-                    .await;
-                return;
-            }
-            drop(_batch);
-            tokio::select! {
-                biased;
-                () = stop.cancelled() => return,
-                () = drain.draining() => {}
-                () = self.wake.notified() => {}
-                () = tokio::time::sleep(poll_interval) => {}
-            }
-        }
+            },
+        )
+        .await;
     }
 
     async fn run_single_round(

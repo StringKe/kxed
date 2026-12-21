@@ -1,21 +1,11 @@
 pub use kxed_core::database::MAX_TABLE_NAME_LEN as MAX_SQL_IDENTIFIER_LEN;
 
-/// 仅接受 1 至 63 个 ASCII 字节，首位为字母或下划线，后续也可用数字。
+/// 仅接受 1 至 63 个 ASCII 字节，首位为字母或下划线，后续也可用数字；直接复用 `kxed_core::database::validate_table_name`。
 pub fn is_valid_sql_identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
-        return false;
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    kxed_core::database::validate_table_name(name).is_ok()
 }
 
-#[cfg(any(feature = "cache-sql", feature = "notify",))]
+#[cfg(any(feature = "cache-sql", feature = "notify"))]
 pub(super) fn index_names<const N: usize>(
     dialect: crate::seaorm::SqlDialect,
     tables: &[&str],
@@ -72,9 +62,7 @@ pub(super) fn derived_index_name(table: &str, suffix: &str) -> String {
     if full.len() <= MAX_SQL_IDENTIFIER_LEN {
         return full;
     }
-    let hash = fnv1a_64(full.as_bytes());
-    let tag = format!("{hash:08x}");
-    let tag = &tag[..8];
+    let tag = short_hash8(full.as_bytes());
     let overhead = 1 + tag.len() + 1 + suffix.len();
     let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
     format!("{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
@@ -82,8 +70,7 @@ pub(super) fn derived_index_name(table: &str, suffix: &str) -> String {
 
 #[cfg(any(feature = "i18n-db", feature = "search"))]
 pub(super) fn fnv1a_hex8(bytes: &[u8]) -> String {
-    let hash = fnv1a_64(bytes);
-    format!("{:08x}", (hash >> 32) ^ (hash & 0xffff_ffff))
+    short_hash8(bytes)
 }
 
 #[cfg(any(
@@ -95,13 +82,9 @@ pub(super) fn fnv1a_hex8(bytes: &[u8]) -> String {
     feature = "i18n-db",
     feature = "search"
 ))]
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
+fn short_hash8(bytes: &[u8]) -> String {
+    let digest = kxed_utils::crypto::sha256_hex(bytes);
+    digest[..8].to_owned()
 }
 
 #[cfg(test)]

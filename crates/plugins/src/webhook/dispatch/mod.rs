@@ -1,44 +1,23 @@
-//! Signed Webhook Outbox 的分道保序并发调度与单条投递结算。
+//! Signed Webhook Outbox 的分道保序并发调度与单条投递。
 //! 相同 `partition_key` 同一时刻最多 1 条在飞，前驱非终态（重试/暂缓）时立即阻塞同道后续并归还其租约，不同道按 `concurrency` 并发。
 
+mod settle;
+
+use super::events::{WebhookEvent, WebhookEventKind, WebhookEventSink};
 use super::hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerResolver};
 use super::signer::{build_wire_headers, mask_headers, WebhookSigner};
+use super::trace;
 use super::types::{
     sanitize_error_text, OutboxTickReport, WebhookAttemptRecord, WebhookBackoffPolicy,
     WebhookDeliveryRequest, WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore,
     WebhookTransport,
 };
-use crate::outbox::format_uncertain_reason;
 use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{RequestContext, TraceContext};
+pub(super) use settle::DeliveryOutcome;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 use tracing::Instrument as _;
-
-pub(super) enum DeliveryOutcome {
-    Delivered,
-    Retried,
-    DeadLettered,
-    Uncertain,
-}
-
-impl DeliveryOutcome {
-    fn is_terminal(&self) -> bool {
-        !matches!(self, Self::Retried)
-    }
-
-    fn apply(&self, report: &mut OutboxTickReport) {
-        match self {
-            Self::Delivered => report.delivered += 1,
-            Self::Retried => report.retried += 1,
-            Self::DeadLettered => report.dead_lettered += 1,
-            Self::Uncertain => {
-                report.dead_lettered += 1;
-                report.uncertain += 1;
-            }
-        }
-    }
-}
 
 pub(super) struct DeliveryEngine<'a, T> {
     pub store: &'a dyn WebhookOutboxStore,
@@ -46,6 +25,7 @@ pub(super) struct DeliveryEngine<'a, T> {
     pub signer: &'a WebhookSigner,
     pub signer_resolver: Option<&'a Arc<dyn WebhookSignerResolver>>,
     pub authorizer: Option<&'a Arc<dyn WebhookDeliveryAuthorizer>>,
+    pub event_sink: Option<&'a Arc<dyn WebhookEventSink>>,
     pub policy: WebhookBackoffPolicy,
     pub concurrency: usize,
 }
@@ -157,7 +137,32 @@ impl<T: WebhookTransport> DeliveryEngine<'_, T> {
         record: WebhookOutboxRecord,
         now_ms: i64,
     ) -> Result<DeliveryOutcome, WebhookOutboxError> {
+        let started = std::time::Instant::now();
+        let delivery_id = record.id.clone();
+        let event_type = record.event_type.clone();
         let attempt_no = record.attempts.saturating_add(1);
+        let outcome = self
+            .deliver_record_inner(record, attempt_no, now_ms)
+            .await?;
+        let (kind, status, failed) = match outcome {
+            DeliveryOutcome::Delivered => (WebhookEventKind::Delivered, "delivered", false),
+            DeliveryOutcome::Retried => (WebhookEventKind::Retried, "retried", true),
+            DeliveryOutcome::DeadLettered => (WebhookEventKind::DeadLettered, "dead_letter", true),
+            DeliveryOutcome::Uncertain => (WebhookEventKind::Uncertain, "uncertain", true),
+        };
+        trace::record_webhook_op("deliver", &event_type, status, started, failed);
+        if let Some(sink) = self.event_sink {
+            sink.emit(WebhookEvent::new(kind, delivery_id, event_type).with_attempt(attempt_no));
+        }
+        Ok(outcome)
+    }
+
+    async fn deliver_record_inner(
+        &self,
+        record: WebhookOutboxRecord,
+        attempt_no: u32,
+        now_ms: i64,
+    ) -> Result<DeliveryOutcome, WebhookOutboxError> {
         if let Some(authorizer) = self.authorizer {
             match authorizer.authorize(&record).await {
                 WebhookAuthDecision::Allow => {}
@@ -177,7 +182,7 @@ impl<T: WebhookTransport> DeliveryEngine<'_, T> {
                     retry_after,
                     reason,
                 } => {
-                    let delay_ms = retry_after.as_millis().min(i64::MAX as u128) as i64;
+                    let delay_ms = kxed_utils::time::duration_ms_i64(retry_after);
                     let next_at = now_ms.saturating_add(delay_ms.max(1));
                     let attempt = WebhookAttemptRecord {
                         attempt: attempt_no,
@@ -279,65 +284,6 @@ impl<T: WebhookTransport> DeliveryEngine<'_, T> {
                 )
                 .await
             }
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    async fn settle_retry_or_dead(
-        &self,
-        id: &str,
-        attempt_no: u32,
-        now_ms: i64,
-        status: Option<u16>,
-        raw_message: &str,
-        retryable: bool,
-        uncertain: bool,
-        masked_headers: BTreeMap<String, String>,
-    ) -> Result<DeliveryOutcome, WebhookOutboxError> {
-        // Uncertain 终态硬线：严禁重试，直接进死信等待人工核对。
-        if uncertain {
-            let error_text = sanitize_error_text(&format_uncertain_reason(raw_message));
-            let attempt = WebhookAttemptRecord {
-                attempt: attempt_no,
-                attempted_at_ms: now_ms,
-                status_code: status,
-                error: Some(error_text),
-                request_headers_masked: masked_headers,
-                next_retry_at_ms: None,
-            };
-            self.store.mark_dead_letter(id, attempt).await?;
-            return Ok(DeliveryOutcome::Uncertain);
-        }
-        let can_retry = retryable && attempt_no < self.policy.max_attempts;
-        let error_text = sanitize_error_text(raw_message);
-        if can_retry {
-            let delay_ms = self
-                .policy
-                .delay_for_attempt(attempt_no)
-                .as_millis()
-                .min(i64::MAX as u128) as i64;
-            let next_at = now_ms.saturating_add(delay_ms);
-            let attempt = WebhookAttemptRecord {
-                attempt: attempt_no,
-                attempted_at_ms: now_ms,
-                status_code: status,
-                error: Some(error_text),
-                request_headers_masked: masked_headers,
-                next_retry_at_ms: Some(next_at),
-            };
-            self.store.schedule_retry(id, next_at, attempt).await?;
-            Ok(DeliveryOutcome::Retried)
-        } else {
-            let attempt = WebhookAttemptRecord {
-                attempt: attempt_no,
-                attempted_at_ms: now_ms,
-                status_code: status,
-                error: Some(error_text),
-                request_headers_masked: masked_headers,
-                next_retry_at_ms: None,
-            };
-            self.store.mark_dead_letter(id, attempt).await?;
-            Ok(DeliveryOutcome::DeadLettered)
         }
     }
 }

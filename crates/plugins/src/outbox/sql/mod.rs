@@ -1,5 +1,7 @@
 //! 跨方言（SQLite / PostgreSQL / MySQL / TiDB）SQL Outbox 公共建表、原子租约认领与还租底座。
 
+mod release;
+
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, QueryResult, Value};
 use crate::seaorm::sql::{bounded_text, placeholders, statement};
 use crate::seaorm::SqlDialect;
@@ -43,19 +45,20 @@ pub fn create_index_statements(
 }
 
 /// 跨方言 SQL Outbox 表的租约与认领描述符。
-/// 采用三步条件 UPDATE 原子认领协议，在 SQLite、PostgreSQL、MySQL 与 TiDB 上均不依赖 `SKIP LOCKED`。
+/// 支持动态表前缀与自定义表名，采用三步条件 UPDATE 原子认领协议，在 SQLite、PostgreSQL、MySQL 与 TiDB 上均不依赖 `SKIP LOCKED`。
 #[derive(Clone, Copy, Debug)]
-pub struct SqlLeaseTable {
-    pub table: &'static str,
+pub struct SqlLeaseTable<'a> {
+    pub table: &'a str,
     pub lease_until_col: &'static str,
     pub lease_until_nullable: bool,
     pub next_attempt_col: Option<&'static str>,
     pub pending_status: Option<&'static str>,
+    pub extra_due_predicate: Option<&'static str>,
     pub increment_attempts_on_claim: bool,
     pub order_by: &'static str,
 }
 
-impl SqlLeaseTable {
+impl<'a> SqlLeaseTable<'a> {
     fn lease_expired_expr(&self) -> String {
         if self.lease_until_nullable {
             format!("({col} IS NULL OR {col} <= ?)", col = self.lease_until_col)
@@ -65,7 +68,7 @@ impl SqlLeaseTable {
     }
 
     fn due_where_clause(&self) -> String {
-        let mut parts = Vec::with_capacity(3);
+        let mut parts = Vec::with_capacity(4);
         if self.pending_status.is_some() {
             parts.push("status = ?".to_owned());
         }
@@ -73,6 +76,9 @@ impl SqlLeaseTable {
             parts.push(format!("{col} <= ?"));
         }
         parts.push(self.lease_expired_expr());
+        if let Some(predicate) = self.extra_due_predicate {
+            parts.push(predicate.to_owned());
+        }
         parts.join(" AND ")
     }
 
@@ -121,7 +127,7 @@ impl SqlLeaseTable {
             .iter()
             .map(|row| row.try_get_by_index::<i64>(0).map(Value::from))
             .collect::<Result<_, _>>()?;
-        self.claim_ids(db, select_cols, owner, now_ms, lease_until_ms, ids)
+        self.claim_selected_ids(db, select_cols, owner, now_ms, lease_until_ms, ids)
             .await
     }
 
@@ -148,11 +154,12 @@ impl SqlLeaseTable {
             .iter()
             .map(|row| row.try_get_by_index::<String>(0).map(Value::from))
             .collect::<Result<_, _>>()?;
-        self.claim_ids(db, select_cols, owner, now_ms, lease_until_ms, ids)
+        self.claim_selected_ids(db, select_cols, owner, now_ms, lease_until_ms, ids)
             .await
     }
 
-    async fn claim_ids<C: ConnectionTrait>(
+    /// 对调用方已筛出的候选主键集合执行条件 UPDATE 抢占与按租约拥有者读回，供需要自定义候选过滤（如同键互斥）的 Outbox 复用。
+    pub async fn claim_selected_ids<C: ConnectionTrait>(
         &self,
         db: &C,
         select_cols: &str,
@@ -209,70 +216,5 @@ impl SqlLeaseTable {
         };
         db.query_all_raw(statement(backend, &read_sql, read_vals))
             .await
-    }
-
-    /// 交还指定 `owners` 仍持有的租约；`refund_attempt` 为 true 时退还本次认领计入的尝试次数。
-    pub async fn surrender_leases<C: ConnectionTrait>(
-        &self,
-        db: &C,
-        owners: &[String],
-        reset_lease_until: Value,
-        refund_attempt: bool,
-    ) -> Result<u64, DbErr> {
-        if owners.is_empty() {
-            return Ok(0);
-        }
-        let refund_expr = if refund_attempt {
-            ", attempts = CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END"
-        } else {
-            ""
-        };
-        let status_filter = if self.pending_status.is_some() {
-            "status = ? AND "
-        } else {
-            ""
-        };
-        let sql = format!(
-            "UPDATE {} SET lease_owner = NULL, {} = ?{} WHERE {}lease_owner IN ({})",
-            self.table,
-            self.lease_until_col,
-            refund_expr,
-            status_filter,
-            placeholders(owners.len())
-        );
-        let mut values = Vec::with_capacity(2 + owners.len());
-        values.push(reset_lease_until);
-        if let Some(status) = self.pending_status {
-            values.push(Value::from(status));
-        }
-        values.extend(owners.iter().map(|owner| Value::from(owner.as_str())));
-        let result = db
-            .execute_raw(statement(db.get_database_backend(), &sql, values))
-            .await?;
-        Ok(result.rows_affected())
-    }
-
-    /// 仅删除仍由 `owner` 持有的 `i64` 主键行。
-    pub async fn delete_owned_i64<C: ConnectionTrait>(
-        &self,
-        db: &C,
-        owner: &str,
-        ids: &[i64],
-    ) -> Result<u64, DbErr> {
-        if ids.is_empty() {
-            return Ok(0);
-        }
-        let sql = format!(
-            "DELETE FROM {} WHERE lease_owner = ? AND id IN ({})",
-            self.table,
-            placeholders(ids.len())
-        );
-        let mut values = Vec::with_capacity(1 + ids.len());
-        values.push(Value::from(owner));
-        values.extend(ids.iter().copied().map(Value::from));
-        let result = db
-            .execute_raw(statement(db.get_database_backend(), &sql, values))
-            .await?;
-        Ok(result.rows_affected())
     }
 }

@@ -8,7 +8,8 @@ use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
 };
-use crate::seaorm::sql::{placeholders, statement};
+use crate::outbox::sql::SqlLeaseTable;
+use crate::seaorm::sql::statement;
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
 use kxed_core::database::{validate_table_name, TableNameError};
@@ -196,6 +197,19 @@ pub async fn insert_outbox_in_tx_with_table<C: ConnectionTrait>(
     decode_outbox_row(&row)
 }
 
+fn outbox_lease_table(outbox_table: &str) -> SqlLeaseTable<'_> {
+    SqlLeaseTable {
+        table: outbox_table,
+        lease_until_col: "lease_until_ms",
+        lease_until_nullable: false,
+        next_attempt_col: Some("next_attempt_at_ms"),
+        pending_status: Some("pending"),
+        extra_due_predicate: Some("attempts < max_attempts"),
+        increment_attempts_on_claim: true,
+        order_by: "id",
+    }
+}
+
 async fn claim_outbox_sql(
     db: &DatabaseConnection,
     outbox_table: &str,
@@ -226,60 +240,9 @@ async fn claim_outbox_sql(
     ))
     .await?;
 
-    let cand_sql = format!(
-        "SELECT id FROM {outbox_table} \
-         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
-           AND attempts < max_attempts \
-         ORDER BY id LIMIT ?"
-    );
-    let cand_vals = vec![
-        Value::from("pending"),
-        Value::from(now_ms),
-        Value::from(now_ms),
-        Value::from(i64::from(limit)),
-    ];
-    let rows = db
-        .query_all_raw(statement(backend, &cand_sql, cand_vals))
-        .await?;
-    let ids: Vec<Value> = rows
-        .iter()
-        .map(|row| row.try_get_by_index::<i64>(0).map(Value::from))
-        .collect::<Result<_, _>>()?;
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let update_sql = format!(
-        "UPDATE {outbox_table} \
-         SET lease_owner = ?, lease_until_ms = ?, attempts = attempts + 1 \
-         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
-           AND attempts < max_attempts AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut update_vals = Vec::with_capacity(5 + ids.len());
-    update_vals.push(Value::from(owner));
-    update_vals.push(Value::from(lease_until_ms));
-    update_vals.push(Value::from("pending"));
-    update_vals.push(Value::from(now_ms));
-    update_vals.push(Value::from(now_ms));
-    update_vals.extend(ids);
-    let updated = db
-        .execute_raw(statement(backend, &update_sql, update_vals))
-        .await?;
-    if updated.rows_affected() == 0 {
-        return Ok(Vec::new());
-    }
-
-    let read_sql = format!(
-        "SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} \
-         WHERE status = ? AND lease_owner = ? ORDER BY id"
-    );
-    db.query_all_raw(statement(
-        backend,
-        &read_sql,
-        vec![Value::from("pending"), Value::from(owner)],
-    ))
-    .await
+    outbox_lease_table(outbox_table)
+        .claim_i64(db, OUTBOX_SELECT_COLS, owner, now_ms, lease_until_ms, limit)
+        .await
 }
 
 async fn surrender_leases_sql(
@@ -287,22 +250,8 @@ async fn surrender_leases_sql(
     outbox_table: &str,
     owner: &str,
 ) -> Result<u64, DbErr> {
-    let sql = format!(
-        "UPDATE {outbox_table} \
-         SET lease_owner = NULL, lease_until_ms = ?, \
-             attempts = CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END \
-         WHERE status = ? AND lease_owner = ?"
-    );
-    let result = db
-        .execute_raw(statement(
-            db.get_database_backend(),
-            &sql,
-            vec![
-                Value::from(0_i64),
-                Value::from("pending"),
-                Value::from(owner),
-            ],
-        ))
-        .await?;
-    Ok(result.rows_affected())
+    let owners = [owner.to_owned()];
+    outbox_lease_table(outbox_table)
+        .surrender_leases(db, &owners, Value::from(0_i64), true)
+        .await
 }

@@ -1,11 +1,21 @@
+use super::events::{WebhookEventHook, WebhookEventSink};
 use super::memory::MemoryWebhookOutboxStore;
 use super::tables::WebhookTables;
 use super::types::WebhookOutboxStore;
+use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     CapabilityHint, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
 };
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
 use std::sync::Arc;
+#[cfg(feature = "webhook-sql")]
+use std::time::Duration;
+
+#[cfg(feature = "webhook-sql")]
+const DEDUPE_PRUNE_INTERVAL: Duration = Duration::from_secs(300);
+#[cfg(feature = "webhook-sql")]
+const DEDUPE_PRUNE_BATCH_SIZE: u32 = 500;
 
 /// 声明签名 Webhook Outbox 插件已注册的能力标记。
 pub struct WebhookCapability;
@@ -15,10 +25,11 @@ impl PluginCapability for WebhookCapability {
         Some(CapabilityHint::new("WebhookPlugin::new()", "webhook"));
 }
 
-/// 出站签名 Webhook Outbox 官方插件：注册迁移（启用 `webhook-sql` 时）、装配 Outbox Store 并声明 Webhook 投递能力。
+/// 出站签名 Webhook Outbox 官方插件：注册迁移（启用 `webhook-sql` 时）、装配 Outbox Store、入站去重清理与 Webhook 投递能力。
 #[derive(Default)]
 pub struct WebhookPlugin {
     custom_store: Option<Arc<dyn WebhookOutboxStore>>,
+    event_sink: Option<Arc<dyn WebhookEventSink>>,
     tables: WebhookTables,
     table_error: Option<String>,
 }
@@ -36,7 +47,14 @@ impl WebhookPlugin {
         self
     }
 
-    /// 为 SQL Outbox 存储设置统一表名前缀（如 `"app"` 或 `"app_"` -> `app_webhook_outbox`）。
+    /// 注入标准脱敏事件接收器（用于接入统一事件总线或外部审计管线）。
+    #[must_use]
+    pub fn with_event_sink(mut self, sink: Arc<dyn WebhookEventSink>) -> Self {
+        self.event_sink = Some(sink);
+        self
+    }
+
+    /// 为 SQL Outbox 与入站去重表设置统一表名前缀（如 `"app"` 或 `"app_"` -> `app_webhook_outbox` / `app_webhook_inbound_dedupe`）。
     #[must_use]
     pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
         match WebhookTables::with_prefix(prefix.as_ref()) {
@@ -51,7 +69,7 @@ impl WebhookPlugin {
         self
     }
 
-    /// 逐表覆写 Webhook Outbox SQL 表名配置（默认 `kxed_webhook_outbox`）。
+    /// 逐表覆写 Webhook Outbox 与入站去重 SQL 表名配置。
     #[must_use]
     pub fn with_tables(mut self, tables: WebhookTables) -> Self {
         self.tables = tables;
@@ -83,32 +101,103 @@ impl Plugin for WebhookPlugin {
                 declaration.publish(crate::seaorm::PluginMigrations::new(
                     "webhook",
                     crate::seaorm::PRIORITY_PLUGIN,
-                    move || crate::webhook::webhook_outbox_migrations_with_tables(tables.clone()),
+                    move || {
+                        let mut migrations =
+                            crate::webhook::webhook_outbox_migrations_with_tables(tables.clone());
+                        migrations.extend(crate::webhook::inbound_dedupe_migrations(Some(
+                            tables.inbound_dedupe.as_str(),
+                        )));
+                        migrations
+                    },
                 ));
             }
         }
     }
 
-    fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult {
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        if self.custom_store.is_some() {
+            return Ok(Vec::new());
+        }
+        #[cfg(feature = "webhook-sql")]
+        if probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+            return Ok(Vec::new());
+        }
+        let _ = probe;
+        Ok(vec![ProcessLocalUse::new(
+            ProcessLocalSurface::TaskStorage,
+            "webhook uses an in-memory outbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with webhook-sql or pass WebhookPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
+        )])
+    }
+
+    fn check_type_config(_probe: &ProcessLocalProbe) -> PluginResult {
+        Ok(())
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         self.validate_tables()
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(super::trace::WebhookTraceContributor))?;
+        ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
         self.validate_tables()?;
+        if let Some(sink) = self.event_sink.clone() {
+            ctx.provide(WebhookEventHook::new(sink))?;
+        }
+        let command = CommandProcess::is_active(&ctx.app_state());
         let store: Arc<dyn WebhookOutboxStore> = if let Some(custom) = self.custom_store.clone() {
             custom
         } else {
             #[cfg(feature = "webhook-sql")]
             {
                 if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
-                    super::SqlWebhookOutboxStore::migrate_with_tables(&db, &self.tables)
+                    // 只读命令进程严禁在 start() 中执行建表 DDL。
+                    if !command {
+                        super::SqlWebhookOutboxStore::migrate_with_tables(&db, &self.tables)
+                            .await
+                            .map_err(|err| {
+                                PluginError::context("webhook outbox table migration", err)
+                            })?;
+                        super::SqlInboundDedupeStore::migrate_table(
+                            &db,
+                            &self.tables.inbound_dedupe,
+                        )
                         .await
                         .map_err(|err| {
-                            PluginError::context("webhook outbox table migration", err)
+                            PluginError::context("webhook inbound dedupe table migration", err)
                         })?;
+                    }
                     let sql_store = super::SqlWebhookOutboxStore::new((*db).clone())
                         .with_tables(self.tables.clone())
                         .map_err(|err| PluginError::config(err.to_string()))?;
+                    let dedupe_store =
+                        super::SqlInboundDedupeStore::with_tables((*db).clone(), &self.tables)
+                            .map_err(|err| PluginError::config(err.to_string()))?;
+                    ctx.provide(dedupe_store.clone())?;
+                    if !command {
+                        let stop = ctx.stop_token();
+                        ctx.spawn_worker("webhook-inbound-dedupe-prune", async move {
+                            loop {
+                                tokio::select! {
+                                    () = stop.cancelled() => return Ok(()),
+                                    () = tokio::time::sleep(DEDUPE_PRUNE_INTERVAL) => {}
+                                }
+                                let now_ms = kxed_core::clock::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map_or(0, kxed_utils::time::duration_ms_i64);
+                                if let Err(error) = dedupe_store
+                                    .prune_expired(now_ms, DEDUPE_PRUNE_BATCH_SIZE)
+                                    .await
+                                {
+                                    tracing::warn!(%error, "webhook inbound dedupe expiry prune failed");
+                                }
+                            }
+                        })?;
+                    }
                     Arc::new(sql_store)
                 } else {
                     Arc::new(MemoryWebhookOutboxStore::new())
@@ -116,6 +205,7 @@ impl Plugin for WebhookPlugin {
             }
             #[cfg(not(feature = "webhook-sql"))]
             {
+                let _ = command;
                 Arc::new(MemoryWebhookOutboxStore::new())
             }
         };

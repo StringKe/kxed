@@ -48,3 +48,87 @@ fn strict_config_claims_domain_events_only_for_registered_readers() {
         }
     });
 }
+
+#[derive(serde::Serialize)]
+struct LocalOrderPaid {
+    order_id: String,
+}
+
+impl kxed_runtime::event::Event for LocalOrderPaid {
+    const NAME: &'static str = "local.order.paid";
+}
+
+#[derive(serde::Serialize)]
+struct UnbridgedEvent {
+    id: u64,
+}
+
+impl kxed_runtime::event::Event for UnbridgedEvent {
+    const NAME: &'static str = "local.unbridged";
+}
+
+#[tokio::test]
+async fn bridge_event_forwards_registered_event_and_reports_process_local_surface() {
+    use crate::domain_events::{DomainEvents, MemoryDomainEventStore};
+    use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
+    use kxed_core::{ProcessLocalSurface, ProcessTopology};
+    use std::sync::Arc;
+
+    // 预检与进程内面：无 SeaOrmPlugin 且无 custom store 时报告 TaskStorage；有 custom store 时不报告。
+    let probe_mem = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    let uses = DomainEventsPlugin::new("billing")
+        .process_local_surfaces(&probe_mem)
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::TaskStorage);
+    assert!(DomainEventsPlugin::new("billing")
+        .with_store(Arc::new(MemoryDomainEventStore::new()))
+        .process_local_surfaces(&probe_mem)
+        .unwrap()
+        .is_empty());
+    <DomainEventsPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
+
+    // 声明式桥接：已登记事件写入 Outbox 并映射为目标事件名，未登记事件忽略。
+    let repo = ConfigLoader::testing()
+        .with_override("domain_events.enabled", false)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repo).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
+    manager
+        .register(
+            DomainEventsPlugin::new("billing")
+                .with_store(Arc::new(MemoryDomainEventStore::new()))
+                .bridge_event::<LocalOrderPaid>("billing.order.paid.v1"),
+        )
+        .unwrap();
+    manager.boot().await.unwrap();
+
+    let svc = manager.app_state().get::<DomainEvents>().unwrap();
+    assert_eq!(
+        svc.bridged_event_name::<LocalOrderPaid>(),
+        Some("billing.order.paid.v1")
+    );
+    assert_eq!(svc.bridged_event_name::<UnbridgedEvent>(), None);
+
+    let bridged = svc
+        .forward_bridged(&LocalOrderPaid {
+            order_id: "ord-9".to_owned(),
+        })
+        .await
+        .unwrap()
+        .expect("bridged event must write outbox record");
+    assert_eq!(bridged.event_name, "billing.order.paid.v1");
+    assert!(bridged.payload_json.contains("ord-9"));
+
+    assert!(svc
+        .forward_bridged(&UnbridgedEvent { id: 1 })
+        .await
+        .unwrap()
+        .is_none());
+    manager.shutdown().await.unwrap();
+}

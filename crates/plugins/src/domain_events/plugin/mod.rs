@@ -23,7 +23,7 @@ use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
 };
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,6 +50,7 @@ pub struct DomainEventsPlugin {
     webhook_bridges: Vec<Arc<dyn WebhookBridge>>,
     extra_routes: BTreeMap<String, Vec<DomainEventRoute>>,
     subscriptions: SubscriptionRegistry,
+    event_bridges: BTreeMap<&'static str, String>,
     tables: Result<DomainEventTables, TableNameError>,
     relay: Option<Arc<OutboxRelay>>,
 }
@@ -67,6 +68,7 @@ impl DomainEventsPlugin {
             webhook_bridges: Vec::new(),
             extra_routes: BTreeMap::new(),
             subscriptions: SubscriptionRegistry::new(),
+            event_bridges: BTreeMap::new(),
             tables: Ok(DomainEventTables::default()),
             relay: None,
         }
@@ -153,6 +155,27 @@ impl DomainEventsPlugin {
         self
     }
 
+    /// 声明式桥接进程内 `kxed_runtime::event::Event` 到跨服务 Outbox，映射为指定的外部 `event_name`。
+    #[must_use]
+    pub fn bridge_event<E: kxed_runtime::event::Event>(
+        mut self,
+        event_name: impl Into<String>,
+    ) -> Self {
+        self.event_bridges.insert(E::NAME, event_name.into());
+        self
+    }
+
+    fn validate_bridges(&self) -> PluginResult {
+        for (source, target) in &self.event_bridges {
+            if target.trim().is_empty() {
+                return Err(PluginError::config(format!(
+                    "DomainEventsPlugin bridge_event target for `{source}` must not be empty"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// 添加静态路由：将指定 `event_name` 投递给 `target_peer` 的 `consumer_group`。
     #[must_use]
     pub fn with_route(
@@ -207,7 +230,7 @@ impl Plugin for DomainEventsPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<DomainEventsCapability>();
         #[cfg(feature = "domain-events-sql")]
-        {
+        if self.store_override.is_none() {
             declaration.after::<SeaOrmPlugin>();
             if let Ok(tables) = &self.tables {
                 let tables = tables.clone();
@@ -222,8 +245,33 @@ impl Plugin for DomainEventsPlugin {
         declaration.after::<MeshPlugin>();
     }
 
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        if self.store_override.is_some() {
+            return Ok(Vec::new());
+        }
+        #[cfg(feature = "domain-events-sql")]
+        if probe.is_registered::<SeaOrmPlugin>() {
+            return Ok(Vec::new());
+        }
+        let _ = probe;
+        Ok(vec![ProcessLocalUse::new(
+            ProcessLocalSurface::TaskStorage,
+            "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
+        )])
+    }
+
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        let cfg = probe.config::<DomainEventsConfig>()?;
+        kxed_core::ConfigSection::validate(cfg.as_ref())
+            .map_err(|err| PluginError::config(err.to_string()))
+    }
+
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         self.resolve_tables()?;
+        self.validate_bridges()?;
         if self.service_name.trim().is_empty() {
             return Err(PluginError::config(
                 "DomainEventsPlugin service_name must not be empty",
@@ -236,6 +284,7 @@ impl Plugin for DomainEventsPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
         let tables = self.resolve_tables()?.clone();
+        self.validate_bridges()?;
         if self.service_name.trim().is_empty() {
             return Err(PluginError::config(
                 "DomainEventsPlugin service_name must not be empty",
@@ -274,6 +323,7 @@ impl Plugin for DomainEventsPlugin {
             dispatcher,
             relay: Arc::clone(&relay),
             wake,
+            event_bridges: Arc::new(self.event_bridges.clone()),
             #[cfg(feature = "domain-events-sql")]
             tables,
             #[cfg(feature = "domain-events-mesh")]

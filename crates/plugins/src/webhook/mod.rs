@@ -2,6 +2,7 @@
 //! 支持按 `partition_key` 分道保序并发、动态签名密钥解析、投递前实时授权检查与不可盲目重试的 `Uncertain` 终态。
 
 mod dispatch;
+mod events;
 mod hooks;
 #[cfg(feature = "http-client")]
 mod http;
@@ -19,6 +20,7 @@ mod sql_decode;
 mod sql_schema;
 mod store_trait;
 mod tables;
+mod trace;
 mod types;
 
 #[cfg(test)]
@@ -30,6 +32,7 @@ mod tests_prop;
 #[cfg(all(test, feature = "webhook-sql", feature = "seaorm-sqlite"))]
 mod tests_sql;
 
+pub use events::{WebhookEvent, WebhookEventHook, WebhookEventKind, WebhookEventSink};
 pub use hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerResolver};
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
@@ -37,8 +40,8 @@ pub use http::HttpWebhookTransport;
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use inbound::{
-    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, SqlInboundDedupeStore,
-    WEBHOOK_INBOUND_DEDUPE_TABLE,
+    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, prune_expired_inbound_dedupe,
+    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE,
 };
 pub use inbound::{
     is_constant_time_eq, verify_inbound_webhook, verify_inbound_webhook_at, InboundAuthMode,
@@ -81,6 +84,7 @@ pub struct SignedWebhookOutbox<S, T> {
     signer: WebhookSigner,
     signer_resolver: Option<Arc<dyn WebhookSignerResolver>>,
     authorizer: Option<Arc<dyn WebhookDeliveryAuthorizer>>,
+    event_sink: Option<Arc<dyn WebhookEventSink>>,
     policy: WebhookBackoffPolicy,
     concurrency: usize,
     notify: Arc<Notify>,
@@ -109,6 +113,7 @@ where
             signer,
             signer_resolver: None,
             authorizer: None,
+            event_sink: None,
             policy,
             concurrency: DEFAULT_DELIVERY_CONCURRENCY,
             notify: Arc::new(Notify::new()),
@@ -133,6 +138,13 @@ where
     #[must_use]
     pub fn with_authorizer(mut self, authorizer: Arc<dyn WebhookDeliveryAuthorizer>) -> Self {
         self.authorizer = Some(authorizer);
+        self
+    }
+
+    /// 注册标准脱敏事件发射接收器（在入队、投递、重试、死信时触发）。
+    #[must_use]
+    pub fn with_event_sink(mut self, sink: Arc<dyn WebhookEventSink>) -> Self {
+        self.event_sink = Some(sink);
         self
     }
 
@@ -173,6 +185,8 @@ where
             .traceparent
             .filter(|v| !v.trim().is_empty())
             .or_else(|| kxed_core::trace::current().map(TraceContext::to_traceparent));
+        let started = std::time::Instant::now();
+        let event_type = request.event_type.clone();
         let record = WebhookOutboxRecord {
             id: id.clone(),
             url: request.url,
@@ -191,7 +205,22 @@ where
             traceparent,
             partition_key: request.partition_key,
         };
-        self.store.enqueue(record).await?;
+        let res = self.store.enqueue(record).await;
+        trace::record_webhook_op(
+            "enqueue",
+            &event_type,
+            if res.is_ok() { "ok" } else { "error" },
+            started,
+            res.is_err(),
+        );
+        res?;
+        if let Some(sink) = &self.event_sink {
+            sink.emit(WebhookEvent::new(
+                WebhookEventKind::Enqueued,
+                id.clone(),
+                event_type,
+            ));
+        }
         self.notify.notify_one();
         Ok(id)
     }
@@ -212,6 +241,7 @@ where
             signer: &self.signer,
             signer_resolver: self.signer_resolver.as_ref(),
             authorizer: self.authorizer.as_ref(),
+            event_sink: self.event_sink.as_ref(),
             policy: self.policy,
             concurrency: self.concurrency,
         };
@@ -238,9 +268,7 @@ where
 fn current_time_ms() -> i64 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            elapsed.as_millis().min(i64::MAX as u128) as i64
-        })
+        .map_or(0, kxed_utils::time::duration_ms_i64)
 }
 
 fn next_delivery_id(now_ms: i64) -> String {

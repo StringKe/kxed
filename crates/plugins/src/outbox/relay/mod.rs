@@ -5,7 +5,7 @@ mod tests;
 
 use super::OutboxRelayPolicy;
 use futures_util::future::BoxFuture;
-use kxed_core::plugin::PluginStopToken;
+use kxed_core::plugin::{BackgroundDrain, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::fmt::Display;
 use std::future::Future;
@@ -145,6 +145,56 @@ pub async fn run_relay_loop<Cancel, Tick, TickFut, Surrender, SurrenderFut>(
         }
         tokio::select! {
             () = &mut cancel => return,
+            () = wake.notified() => {}
+            () = tokio::time::sleep(poll_interval) => {}
+        }
+    }
+}
+
+/// 运行支持 [`BackgroundDrain`] 暂停/恢复协调与停机还租的 Outbox Relay 循环（供 `domain_events` 等复用）。
+/// 每轮进入活跃批次后调用 `prepare_round` 生成本轮上下文（如租约令牌），执行 `on_tick`；若执行期间收到停机信号，则调用 `on_cancel_in_flight` 交还租约后退出。
+pub async fn run_relay_loop_with_drain<Ctx, Prepare, Tick, Surrender, SurrenderFut>(
+    poll_interval: Duration,
+    wake: Arc<Notify>,
+    stop: PluginStopToken,
+    drain: BackgroundDrain,
+    mut prepare_round: Prepare,
+    mut on_tick: Tick,
+    mut on_cancel_in_flight: Surrender,
+) where
+    Prepare: FnMut() -> Ctx,
+    Tick: for<'a> FnMut(&'a Ctx) -> BoxFuture<'a, ()>,
+    Surrender: FnMut(Ctx) -> SurrenderFut,
+    SurrenderFut: Future<Output = ()>,
+{
+    loop {
+        if stop.is_cancelled() {
+            return;
+        }
+        let Some(batch) = drain.try_enter_batch() else {
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => return,
+                () = drain.wait_resumed() => continue,
+            }
+        };
+        let round_ctx = prepare_round();
+        let cancelled = {
+            let tick = on_tick(&round_ctx);
+            tokio::select! {
+                () = stop.cancelled() => true,
+                () = tick => false,
+            }
+        };
+        if cancelled {
+            on_cancel_in_flight(round_ctx).await;
+            return;
+        }
+        drop(batch);
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => return,
+            () = drain.draining() => {}
             () = wake.notified() => {}
             () = tokio::time::sleep(poll_interval) => {}
         }

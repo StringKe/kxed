@@ -1,12 +1,25 @@
-use super::sql::{failed, int, now_ms, placeholders, statement, text};
+use super::sql::{failed, int, now_ms, statement, text};
 use super::tables::SearchSyncTables;
-use crate::outbox::sql::bounded_error;
+use crate::outbox::sql::SqlLeaseTable;
 use crate::seaorm::sea_orm::{ConnectionTrait, Value};
 use crate::search::SearchError;
 
 pub const MAX_INDEX_BYTES: usize = 128;
 pub const MAX_KEY_BYTES: usize = 255;
 const INSERT_CHUNK: usize = 200;
+
+fn lease_table(table: &str) -> SqlLeaseTable<'_> {
+    SqlLeaseTable {
+        table,
+        lease_until_col: "lease_until",
+        lease_until_nullable: false,
+        next_attempt_col: None,
+        pending_status: None,
+        extra_due_predicate: None,
+        increment_attempts_on_claim: true,
+        order_by: "id",
+    }
+}
 
 /// 被一次领取租走的 outbox 行。`attempts` 已含本次领取。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,8 +74,7 @@ pub(crate) async fn record<C: ConnectionTrait>(
     Ok(())
 }
 
-/// 统一的租约领取：先挑候选，再用带 `lease_until <= now` 的条件 UPDATE 抢占，最后按令牌读回。
-/// 条件 UPDATE 在各方言都逐行原子，不依赖 SKIP LOCKED；同 key 已被他人租住的行不作候选。
+/// 统一的租约领取：先按同键互斥筛出候选，再复用 `outbox::sql::SqlLeaseTable` 执行条件 UPDATE 抢占与读回。
 pub(crate) async fn claim<C: ConnectionTrait>(
     db: &C,
     tables: &SearchSyncTables,
@@ -71,6 +83,9 @@ pub(crate) async fn claim<C: ConnectionTrait>(
     lease_until: i64,
     limit: u32,
 ) -> Result<Vec<ClaimedChange>, SearchError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let outbox = &tables.outbox;
     let backend = db.get_database_backend();
     let candidates = format!(
@@ -83,28 +98,19 @@ pub(crate) async fn claim<C: ConnectionTrait>(
         .query_all_raw(statement(backend, &candidates, values))
         .await
         .map_err(failed("search outbox claim"))?;
-    let ids = rows
+    let ids: Vec<Value> = rows
         .iter()
-        .map(|row| int(row, 0))
-        .collect::<Result<Vec<_>, _>>()?;
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let update = format!(
-        "UPDATE {outbox} SET lease_owner = ?, lease_until = ?, attempts = attempts + 1 \
-         WHERE lease_until <= ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = vec![token.into(), lease_until.into(), now.into()];
-    values.extend(ids.into_iter().map(Value::from));
-    db.execute_raw(statement(backend, &update, values))
-        .await
-        .map_err(failed("search outbox claim"))?;
-    let read = format!(
-        "SELECT id, index_name, item_key, attempts FROM {outbox} WHERE lease_owner = ? ORDER BY id"
-    );
-    let rows = db
-        .query_all_raw(statement(backend, &read, vec![token.into()]))
+        .map(|row| int(row, 0).map(Value::from))
+        .collect::<Result<_, _>>()?;
+    let rows = lease_table(outbox)
+        .claim_selected_ids(
+            db,
+            "id, index_name, item_key, attempts",
+            token,
+            now,
+            lease_until,
+            ids,
+        )
         .await
         .map_err(failed("search outbox claim"))?;
     rows.iter()
@@ -129,23 +135,10 @@ pub(crate) async fn delete<C: ConnectionTrait>(
     token: &str,
     ids: &[i64],
 ) -> Result<u64, SearchError> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let outbox = &tables.outbox;
-    let backend = db.get_database_backend();
-    let sql = format!(
-        "DELETE FROM {outbox} WHERE lease_owner = ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = Vec::with_capacity(1 + ids.len());
-    values.push(Value::from(token));
-    values.extend(ids.iter().copied().map(Value::from));
-    let result = db
-        .execute_raw(statement(backend, &sql, values))
+    lease_table(&tables.outbox)
+        .delete_owned_i64(db, token, ids)
         .await
-        .map_err(failed("search outbox delete"))?;
-    Ok(result.rows_affected())
+        .map_err(failed("search outbox delete"))
 }
 
 /// 释放租约并把下次可领取时间推到 `retry_at`。`refund` 为 true 时本次领取不计入尝试次数，用于引擎整体不可达：长时间故障不应把正常变更推进 dead letter。
@@ -158,24 +151,8 @@ pub(crate) async fn release<C: ConnectionTrait>(
     error: &str,
     refund: bool,
 ) -> Result<(), SearchError> {
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let outbox = &tables.outbox;
-    let backend = db.get_database_backend();
-    let sql = format!(
-        "UPDATE {outbox} SET lease_owner = NULL, lease_until = ?, last_error = ?, \
-         attempts = attempts - ? WHERE lease_owner = ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = vec![
-        Value::from(retry_at),
-        Value::from(bounded_error(error)),
-        Value::from(i32::from(refund)),
-        Value::from(token),
-    ];
-    values.extend(ids.iter().copied().map(Value::from));
-    db.execute_raw(statement(backend, &sql, values))
+    lease_table(&tables.outbox)
+        .release_owned_i64(db, token, ids, retry_at, error, refund)
         .await
         .map_err(failed("search outbox release"))?;
     Ok(())
@@ -190,23 +167,8 @@ pub(crate) async fn surrender<C: ConnectionTrait>(
     kept: &[i64],
     now: i64,
 ) -> Result<(), SearchError> {
-    if tokens.is_empty() {
-        return Ok(());
-    }
-    let outbox = &tables.outbox;
-    let backend = db.get_database_backend();
-    let mut sql = format!(
-        "UPDATE {outbox} SET lease_owner = NULL, lease_until = ?, attempts = attempts - 1 \
-         WHERE lease_owner IN ({})",
-        placeholders(tokens.len())
-    );
-    if !kept.is_empty() {
-        sql.push_str(&format!(" AND id NOT IN ({})", placeholders(kept.len())));
-    }
-    let mut values = vec![Value::from(now)];
-    values.extend(tokens.iter().map(|token| Value::from(token.as_str())));
-    values.extend(kept.iter().copied().map(Value::from));
-    db.execute_raw(statement(backend, &sql, values))
+    lease_table(&tables.outbox)
+        .surrender_leases_except_i64(db, tokens, kept, Value::from(now), true)
         .await
         .map_err(failed("search outbox release"))?;
     Ok(())

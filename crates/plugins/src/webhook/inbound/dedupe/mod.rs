@@ -1,4 +1,10 @@
-//! 入站 Webhook 幂等去重存储：支持内存实现与 SeaORM 跨方言事务内去重抢占。
+//! 入站 Webhook 幂等去重存储：支持内存实现与 SeaORM 跨方言事务内去重抢占及过期分批清理。
+
+#[cfg(feature = "webhook-sql")]
+mod migration;
+
+#[cfg(feature = "webhook-sql")]
+pub use migration::inbound_dedupe_migrations;
 
 use super::InboundWebhookError;
 use futures_util::future::BoxFuture;
@@ -9,19 +15,15 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "webhook-sql")]
 use super::super::tables::WebhookTables;
 #[cfg(feature = "webhook-sql")]
-use crate::outbox::sql::MYSQL_OPTIONS;
+pub use super::super::tables::WEBHOOK_INBOUND_DEDUPE_TABLE;
+#[cfg(feature = "webhook-sql")]
+use crate::seaorm::dialect;
 #[cfg(feature = "webhook-sql")]
 use crate::seaorm::sql::statement;
 #[cfg(feature = "webhook-sql")]
-use crate::seaorm::{dialect, SqlDialect};
+use kxed_core::database::validate_table_name;
 #[cfg(feature = "webhook-sql")]
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};
-#[cfg(feature = "webhook-sql")]
-use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
-
-/// 入站去重默认 SQL 表名。
-#[cfg(feature = "webhook-sql")]
-pub const WEBHOOK_INBOUND_DEDUPE_TABLE: &str = "kxed_webhook_inbound_dedupe";
 
 /// 入站事件幂等抢占结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,8 +101,37 @@ impl SqlInboundDedupeStore {
         Ok(self)
     }
 
+    /// 绑定与 [`WebhookTables`] 一致的入站去重表名（随 `with_table_prefix` 联动）。
+    pub fn with_tables(
+        database: DatabaseConnection,
+        tables: &WebhookTables,
+    ) -> Result<Self, InboundWebhookError> {
+        tables
+            .validate()
+            .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+        Ok(Self {
+            database,
+            table: tables.inbound_dedupe.clone(),
+        })
+    }
+
+    /// 按统一表名前缀构造入站去重存储（如 `"app"` -> `app_webhook_inbound_dedupe`）。
+    pub fn with_table_prefix(
+        database: DatabaseConnection,
+        prefix: impl AsRef<str>,
+    ) -> Result<Self, InboundWebhookError> {
+        let tables = WebhookTables::with_prefix(prefix.as_ref())
+            .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+        Self::with_tables(database, &tables)
+    }
+
     pub fn table(&self) -> &str {
         &self.table
+    }
+
+    /// 分批清理 `expires_at_ms <= now_ms` 的过期入站去重记录，避免单次全表删除锁表。
+    pub async fn prune_expired(&self, now_ms: i64, limit: u32) -> Result<u64, InboundWebhookError> {
+        prune_expired_inbound_dedupe(&self.database, &self.table, now_ms, limit).await
     }
 
     /// 幂等建表，适用于 SQLite、PostgreSQL、MySQL 与 TiDB。
@@ -111,8 +142,9 @@ impl SqlInboundDedupeStore {
     pub async fn migrate_table(database: &DatabaseConnection, table: &str) -> Result<(), DbErr> {
         validate_dedupe_table(table).map_err(|err| DbErr::Custom(err.to_string()))?;
         let sql_dialect = dialect(database).await?;
-        let ddl = create_dedupe_table_ddl(sql_dialect, table);
-        database.execute_unprepared(&ddl).await?;
+        for sql in migration::create_dedupe_statements(sql_dialect, table) {
+            database.execute_unprepared(&sql).await?;
+        }
         super::super::sql_comments::ensure_dedupe_comments(database, sql_dialect, table).await
     }
 }
@@ -129,7 +161,7 @@ impl InboundDedupeStore for SqlInboundDedupeStore {
         let event_id = event_id.to_owned();
         Box::pin(async move {
             let now_ms = current_time_ms();
-            let expires_at_ms = now_ms.saturating_add(ttl.as_millis().min(i64::MAX as u128) as i64);
+            let expires_at_ms = now_ms.saturating_add(kxed_utils::time::duration_ms_i64(ttl));
             claim_inbound_dedupe_in_tx(
                 &self.database,
                 &self.table,
@@ -143,7 +175,7 @@ impl InboundDedupeStore for SqlInboundDedupeStore {
     }
 }
 
-/// 在外部事务（或连接）内以唯一键原子抢占 `(scope, event_id)`；重复时返回 `Duplicate` 不抛 500。
+/// 在外部事务（或连接）内以唯一键原子抢占 `(scope, event_id)`；若旧记录已过期则原子续期并重新占领，未过期返回 `Duplicate`。
 #[cfg(feature = "webhook-sql")]
 pub async fn claim_inbound_dedupe_in_tx<C: ConnectionTrait>(
     conn: &C,
@@ -171,126 +203,87 @@ pub async fn claim_inbound_dedupe_in_tx<C: ConnectionTrait>(
     );
     match conn.execute_raw(stmt).await {
         Ok(_) => Ok(InboundClaimOutcome::Claimed),
-        Err(err) if is_duplicate_key_error(&err) => Ok(InboundClaimOutcome::Duplicate),
+        Err(err) if is_duplicate_key_error(&err) => {
+            let reclaim_sql = format!(
+                "UPDATE {table} SET received_at_ms = ?, expires_at_ms = ? \
+                 WHERE scope = ? AND event_id = ? AND expires_at_ms <= ?"
+            );
+            let reclaimed = conn
+                .execute_raw(statement(
+                    backend,
+                    &reclaim_sql,
+                    vec![
+                        Value::from(now_ms),
+                        Value::from(expires_at_ms),
+                        Value::from(scope),
+                        Value::from(event_id),
+                        Value::from(now_ms),
+                    ],
+                ))
+                .await
+                .map_err(|e| InboundWebhookError::Store(e.to_string()))?;
+            if reclaimed.rows_affected() > 0 {
+                Ok(InboundClaimOutcome::Claimed)
+            } else {
+                Ok(InboundClaimOutcome::Duplicate)
+            }
+        }
         Err(err) => Err(InboundWebhookError::Store(err.to_string())),
     }
 }
 
-/// 返回入站去重表的 SeaORM 建表与注释补齐迁移，可并入应用 `Migrator::migrations()`。
+/// 分批删除已过期的入站去重记录（`expires_at_ms <= now_ms`），兼容 SQLite、PostgreSQL、MySQL 与 TiDB 且避免长事务全表锁。
 #[cfg(feature = "webhook-sql")]
-pub fn inbound_dedupe_migrations(table: Option<&str>) -> Vec<Box<dyn MigrationTrait>> {
-    let table = table.unwrap_or(WEBHOOK_INBOUND_DEDUPE_TABLE).to_owned();
-    let migration_name = format!("m20261216_000001_{table}");
-    let comments_name = format!("m20261220_000009_{table}_comments");
-    vec![
-        Box::new(InboundDedupeMigration {
-            table: table.clone(),
-            migration_name,
-        }),
-        Box::new(InboundDedupeComments {
-            table,
-            migration_name: comments_name,
-        }),
-    ]
-}
-
-#[cfg(feature = "webhook-sql")]
-struct InboundDedupeComments {
-    table: String,
-    migration_name: String,
-}
-
-#[cfg(feature = "webhook-sql")]
-impl MigrationName for InboundDedupeComments {
-    fn name(&self) -> &str {
-        &self.migration_name
+pub async fn prune_expired_inbound_dedupe<C: ConnectionTrait>(
+    conn: &C,
+    table: &str,
+    now_ms: i64,
+    limit: u32,
+) -> Result<u64, InboundWebhookError> {
+    validate_dedupe_table(table)?;
+    if limit == 0 {
+        return Ok(0);
     }
-}
-
-#[cfg(feature = "webhook-sql")]
-#[sea_orm_migration::async_trait::async_trait]
-impl MigrationTrait for InboundDedupeComments {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        validate_dedupe_table(&self.table).map_err(|err| DbErr::Custom(err.to_string()))?;
-        let db = manager.get_connection();
-        let sql_dialect = dialect(db).await?;
-        super::super::sql_comments::ensure_dedupe_comments(db, sql_dialect, &self.table).await
+    let backend = conn.get_database_backend();
+    let select_sql = format!(
+        "SELECT scope, event_id FROM {table} WHERE expires_at_ms <= ? ORDER BY expires_at_ms ASC LIMIT ?"
+    );
+    let rows = conn
+        .query_all_raw(statement(
+            backend,
+            &select_sql,
+            vec![Value::from(now_ms), Value::from(i64::from(limit))],
+        ))
+        .await
+        .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+    if rows.is_empty() {
+        return Ok(0);
     }
-
-    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        Ok(())
+    let mut deleted = 0_u64;
+    let delete_sql =
+        format!("DELETE FROM {table} WHERE scope = ? AND event_id = ? AND expires_at_ms <= ?");
+    for row in rows {
+        let scope: String = row
+            .try_get_by_index(0)
+            .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+        let event_id: String = row
+            .try_get_by_index(1)
+            .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+        let res = conn
+            .execute_raw(statement(
+                backend,
+                &delete_sql,
+                vec![
+                    Value::from(scope),
+                    Value::from(event_id),
+                    Value::from(now_ms),
+                ],
+            ))
+            .await
+            .map_err(|err| InboundWebhookError::Store(err.to_string()))?;
+        deleted = deleted.saturating_add(res.rows_affected());
     }
-}
-
-#[cfg(feature = "webhook-sql")]
-struct InboundDedupeMigration {
-    table: String,
-    migration_name: String,
-}
-
-#[cfg(feature = "webhook-sql")]
-impl MigrationName for InboundDedupeMigration {
-    fn name(&self) -> &str {
-        &self.migration_name
-    }
-}
-
-#[cfg(feature = "webhook-sql")]
-#[sea_orm_migration::async_trait::async_trait]
-impl MigrationTrait for InboundDedupeMigration {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        validate_dedupe_table(&self.table).map_err(|err| DbErr::Custom(err.to_string()))?;
-        let db = manager.get_connection();
-        let sql_dialect = dialect(db).await?;
-        db.execute_unprepared(&create_dedupe_table_ddl(sql_dialect, &self.table))
-            .await?;
-        super::super::sql_comments::ensure_dedupe_comments(db, sql_dialect, &self.table).await
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        validate_dedupe_table(&self.table).map_err(|err| DbErr::Custom(err.to_string()))?;
-        manager
-            .get_connection()
-            .execute_unprepared(&format!("DROP TABLE IF EXISTS {}", self.table))
-            .await?;
-        Ok(())
-    }
-}
-
-#[cfg(feature = "webhook-sql")]
-fn create_dedupe_table_ddl(sql_dialect: SqlDialect, table: &str) -> String {
-    if sql_dialect.is_mysql_family() {
-        use crate::seaorm::sql::comments::{column_comment, table_comment};
-        format!(
-            "CREATE TABLE IF NOT EXISTS {table} (\
-                scope VARCHAR(128) NOT NULL{}, \
-                event_id VARCHAR(191) NOT NULL{}, \
-                received_at_ms BIGINT NOT NULL{}, \
-                expires_at_ms BIGINT NOT NULL{}, \
-                PRIMARY KEY (scope, event_id), \
-                INDEX idx_{table}_expires (expires_at_ms){}\
-            ){MYSQL_OPTIONS}{}",
-            column_comment(sql_dialect, "去重范围，区分不同来源或接入点"),
-            column_comment(sql_dialect, "外部事件 ID"),
-            column_comment(sql_dialect, "首次接收时刻，Unix 毫秒 UTC"),
-            column_comment(sql_dialect, "去重记录过期时刻，Unix 毫秒 UTC"),
-            column_comment(sql_dialect, "按过期时刻清理入站去重记录"),
-            table_comment(
-                sql_dialect,
-                super::super::sql_comments::DEDUPE_TABLE_COMMENT
-            )
-        )
-    } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {table} (\
-                scope TEXT NOT NULL, \
-                event_id TEXT NOT NULL, \
-                received_at_ms BIGINT NOT NULL, \
-                expires_at_ms BIGINT NOT NULL, \
-                PRIMARY KEY (scope, event_id)\
-            )"
-        )
-    }
+    Ok(deleted)
 }
 
 #[cfg(feature = "webhook-sql")]
@@ -304,17 +297,13 @@ fn is_duplicate_key_error(err: &DbErr) -> bool {
 }
 
 #[cfg(feature = "webhook-sql")]
-fn validate_dedupe_table(table: &str) -> Result<(), InboundWebhookError> {
-    WebhookTables {
-        outbox: table.to_owned(),
-    }
-    .validate()
-    .map_err(|err| InboundWebhookError::Store(err.to_string()))
+pub(super) fn validate_dedupe_table(table: &str) -> Result<(), InboundWebhookError> {
+    validate_table_name(table).map_err(|err| InboundWebhookError::Store(err.to_string()))
 }
 
 #[cfg(feature = "webhook-sql")]
 fn current_time_ms() -> i64 {
     kxed_core::clock::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis().min(i64::MAX as u128) as i64)
+        .map_or(0, kxed_utils::time::duration_ms_i64)
 }

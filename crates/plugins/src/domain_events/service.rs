@@ -32,6 +32,7 @@ pub(crate) struct DomainEventsInner {
     pub(crate) dispatcher: DomainEventDispatcher,
     pub(crate) relay: Arc<OutboxRelay>,
     pub(crate) wake: Arc<Notify>,
+    pub(crate) event_bridges: Arc<std::collections::BTreeMap<&'static str, String>>,
     #[cfg(feature = "domain-events-sql")]
     pub(crate) tables: DomainEventTables,
     #[cfg(feature = "domain-events-mesh")]
@@ -55,8 +56,16 @@ impl DomainEvents {
         Self { inner: None }
     }
 
-    fn require(&self) -> Result<&Arc<DomainEventsInner>, DomainEventError> {
+    pub(crate) fn inner_ref(&self) -> Option<&Arc<DomainEventsInner>> {
+        self.inner.as_ref()
+    }
+
+    pub(crate) fn require_inner(&self) -> Result<&Arc<DomainEventsInner>, DomainEventError> {
         self.inner.as_ref().ok_or(DomainEventError::NotConfigured)
+    }
+
+    fn require(&self) -> Result<&Arc<DomainEventsInner>, DomainEventError> {
+        self.require_inner()
     }
 
     pub fn source_service(&self) -> Result<&str, DomainEventError> {
@@ -278,6 +287,15 @@ fn build_new_record<E: Event>(
 ) -> Result<NewOutboxRecord, DomainEventError> {
     let payload_json =
         serde_json::to_string(event).map_err(|err| DomainEventError::serialize(E::NAME, err))?;
+    Ok(build_named_record(inner, E::NAME, payload_json, meta))
+}
+
+pub(crate) fn build_named_record(
+    inner: &DomainEventsInner,
+    event_name: &str,
+    payload_json: String,
+    meta: OutboxMeta,
+) -> NewOutboxRecord {
     let now_ms = kxed_utils::time::now_unix_ms_i64();
     let event_id = meta
         .event_id
@@ -303,10 +321,10 @@ fn build_new_record<E: Event>(
         .filter(|tp| !tp.trim().is_empty())
         .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent));
 
-    Ok(NewOutboxRecord {
+    NewOutboxRecord {
         event_id,
         source_service: inner.service_name.clone(),
-        event_name: E::NAME.to_owned(),
+        event_name: event_name.to_owned(),
         schema_version: meta.schema_version.unwrap_or(1),
         idempotency_key,
         partition_key,
@@ -321,5 +339,5 @@ fn build_new_record<E: Event>(
         created_at_ms: now_ms,
         request_id,
         traceparent,
-    })
+    }
 }

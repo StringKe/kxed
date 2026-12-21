@@ -336,7 +336,7 @@ mod store_tests {
             .plugin(
                 SearchPlugin::new()
                     .with_sync(SyncRegistry::new())
-                    .with_sync_table_prefix("tenant"),
+                    .with_table_prefix("tenant"),
             )
             .boot()
             .await
@@ -382,7 +382,7 @@ mod store_tests {
             .plugin(
                 SearchPlugin::new()
                     .with_sync(SyncRegistry::new())
-                    .with_sync_table_prefix("1bad-prefix"),
+                    .with_table_prefix("1bad-prefix"),
             )
             .boot()
             .await;

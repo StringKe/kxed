@@ -217,9 +217,10 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> V
             table_comment(dialect, NOTIFICATIONS_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {outbox_table} ({id}, {row}, created_at BIGINT NOT NULL{}, \
+            "CREATE TABLE IF NOT EXISTS {outbox_table} ({id}{}, {row}, created_at BIGINT NOT NULL{}, \
              lease_owner VARCHAR(96) NULL{}, lease_until BIGINT NOT NULL DEFAULT 0{}, \
              attempts INT NOT NULL DEFAULT 0{}, last_error VARCHAR(512) NULL{}{}){options}{}",
+            c("待投递记录 ID（雪花编号）"),
             c("创建时刻，Unix 毫秒 UTC"),
             c("当前领取投递的实例标识"),
             c("领取租约到期时刻，Unix 毫秒 UTC"),
@@ -229,8 +230,9 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> V
             table_comment(dialect, OUTBOX_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {dead_letter_table} ({id}, outbox_id BIGINT NOT NULL{}, {row}, \
+            "CREATE TABLE IF NOT EXISTS {dead_letter_table} ({id}{}, outbox_id BIGINT NOT NULL{}, {row}, \
              reason VARCHAR(512) NOT NULL{}, attempts INT NOT NULL{}, failed_at BIGINT NOT NULL{}{}){options}{}",
+            c("死信记录 ID（雪花编号）"),
             c("原 outbox 记录 ID"),
             c("进入死信的原因"),
             c("最终投递尝试次数"),
@@ -294,8 +296,11 @@ mod tests {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 3, "{dialect:?}");
             assert!(statements[0].contains("INDEX kxed_notifications_inbox"));
-            assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY"));
+            assert!(statements[1]
+                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '待投递记录 ID（雪花编号）'"));
             assert!(!statements[1].contains("AUTO_INCREMENT"));
+            assert!(statements[2]
+                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'"));
             assert!(statements[2].contains("INDEX kxed_notify_dead_letter_failed"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {

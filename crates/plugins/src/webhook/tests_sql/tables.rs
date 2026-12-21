@@ -185,3 +185,53 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
     .expect_err("invalid table prefix must fail check_config");
     assert!(err.to_string().contains("invalid SQL table identifier"));
 }
+
+#[tokio::test]
+async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_surface() {
+    use kxed_core::command::CommandProcess;
+    use kxed_core::plugin::{Plugin, PluginId, PluginManager, ProcessLocalProbe};
+    use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
+    use sea_orm::ConnectionTrait;
+
+    // 只读 CommandProcess 下启动严禁建表。
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let repo = ConfigLoader::testing().load().unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repo).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
+    manager.provide_framework_state(CommandProcess).unwrap();
+    manager.provide_framework_state(db.clone()).unwrap();
+    manager
+        .register(WebhookPlugin::new().with_table_prefix("cmd_only"))
+        .unwrap();
+    manager.boot().await.unwrap();
+    assert!(db
+        .execute_unprepared("SELECT 1 FROM cmd_only_webhook_outbox LIMIT 1")
+        .await
+        .is_err());
+    assert!(db
+        .execute_unprepared("SELECT 1 FROM cmd_only_webhook_inbound_dedupe LIMIT 1")
+        .await
+        .is_err());
+    manager.shutdown().await.unwrap();
+
+    // 未注册 SeaOrmPlugin 时上报进程内面；注册 SeaOrmPlugin 后上报空列表。
+    let probe_mem = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    let uses = WebhookPlugin::new()
+        .process_local_surfaces(&probe_mem)
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::TaskStorage);
+
+    let probe_sql = ProcessLocalProbe::new(
+        ConfigLoader::testing().load().unwrap(),
+        vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
+    );
+    assert!(WebhookPlugin::new()
+        .process_local_surfaces(&probe_sql)
+        .unwrap()
+        .is_empty());
+    <WebhookPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
+}

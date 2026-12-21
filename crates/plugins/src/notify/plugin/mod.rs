@@ -1,7 +1,7 @@
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::relay::NotifyRelay;
 use crate::notify::store::{NotifyStore, NotifyStoreBackend, NotifyTables, SqlNotifyStore};
-use crate::notify::{NotifyChannel, NotifyConfig, NotifyError};
+use crate::notify::{NotifyChannel, NotifyConfig, NotifyError, NotifyEventHook, NotifyEventSink};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
@@ -35,6 +35,7 @@ pub struct NotifyPlugin {
     relay: Option<Arc<NotifyRelay>>,
     channels: ChannelRegistry,
     custom_store: Option<Arc<dyn NotifyStoreBackend>>,
+    event_sink: Option<Arc<dyn NotifyEventSink>>,
     tables: Option<Result<NotifyTables, NotifyError>>,
 }
 
@@ -54,6 +55,13 @@ impl NotifyPlugin {
     #[must_use]
     pub fn with_store(mut self, store: Arc<dyn NotifyStoreBackend>) -> Self {
         self.custom_store = Some(store);
+        self
+    }
+
+    /// 注入标准脱敏通知事件接收器（用于接入统一事件总线或外部审计管线）。
+    #[must_use]
+    pub fn with_event_sink(mut self, sink: Arc<dyn NotifyEventSink>) -> Self {
+        self.event_sink = Some(sink);
         self
     }
 
@@ -118,6 +126,9 @@ impl Plugin for NotifyPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
+        if let Some(sink) = self.event_sink.clone() {
+            ctx.provide(NotifyEventHook::new(sink))?;
+        }
         let config = ctx.config::<NotifyConfig>()?;
         let push = ctx.app_state().get::<InstalledUserPush>().ok_or_else(|| {
             PluginError::message(

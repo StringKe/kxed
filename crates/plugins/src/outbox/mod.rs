@@ -15,7 +15,7 @@ mod relay;
     feature = "search"
 ))]
 pub mod sql;
-#[cfg(any(feature = "domain-events", feature = "notify"))]
+#[cfg(any(feature = "domain-events", feature = "notify", feature = "webhook"))]
 pub(crate) mod trace;
 #[cfg(feature = "redis")]
 mod wakeup;
@@ -27,8 +27,8 @@ pub use kxed_utils::retry::JitterMode;
 pub use lease::LeaseOwner;
 pub use policy::OutboxRelayPolicy;
 pub use relay::{
-    run_managed_relay_loop, run_relay_loop, surrender_with_deadline, ManagedRoundOutcome,
-    StopBudget, StopGate,
+    run_managed_relay_loop, run_relay_loop, run_relay_loop_with_drain, surrender_with_deadline,
+    ManagedRoundOutcome, StopBudget, StopGate,
 };
 #[cfg(feature = "redis")]
 pub use wakeup::{RedisWakeupBus, RedisWakeupSubscriber};

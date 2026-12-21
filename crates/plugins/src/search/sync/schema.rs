@@ -111,10 +111,11 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) 
 
     let mut statements = vec![
         format!(
-            "CREATE TABLE IF NOT EXISTS {outbox} ({id}, index_name VARCHAR(128) NOT NULL{}, \
+            "CREATE TABLE IF NOT EXISTS {outbox} ({id}{}, index_name VARCHAR(128) NOT NULL{}, \
              item_key VARCHAR(255) NOT NULL{}, created_at BIGINT NOT NULL{}, \
              lease_owner VARCHAR(96) NULL{}, lease_until BIGINT NOT NULL DEFAULT 0{}, \
              attempts INT NOT NULL DEFAULT 0{}, last_error VARCHAR(512) NULL{}{}){options}{}",
+            c("同步任务 ID（雪花编号）"),
             c("目标索引名称"),
             c("被同步条目的业务键"),
             c("入队时刻，Unix 毫秒 UTC"),
@@ -126,9 +127,10 @@ pub(super) fn create_statements(dialect: SqlDialect, tables: &SearchSyncTables) 
             table_comment(dialect, OUTBOX_TABLE_COMMENT)
         ),
         format!(
-            "CREATE TABLE IF NOT EXISTS {dead_letter} ({id}, index_name VARCHAR(128) NOT NULL{}, \
+            "CREATE TABLE IF NOT EXISTS {dead_letter} ({id}{}, index_name VARCHAR(128) NOT NULL{}, \
              item_key VARCHAR(255) NOT NULL{}, seq BIGINT NOT NULL{}, reason VARCHAR(512) NOT NULL{}, \
              attempts INT NOT NULL{}, failed_at BIGINT NOT NULL{}{}){options}{}",
+            c("死信记录 ID（雪花编号）"),
             c("目标索引名称"),
             c("被同步条目的业务键"),
             c("原 outbox 记录序号"),
@@ -183,6 +185,78 @@ async fn current(db: &DatabaseConnection, tables: &SearchSyncTables) -> Result<b
         .map_err(failed("search sync migration check"))
 }
 
+#[cfg(feature = "seaorm-migration")]
+/// 返回默认表名的检索同步 SeaORM 迁移，可并入应用 `Migrator::migrations()` 或由 `SearchPlugin` 自动发布。
+pub fn search_sync_migrations() -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+    search_sync_migrations_with_tables(SearchSyncTables::default())
+}
+
+#[cfg(feature = "seaorm-migration")]
+/// 按自定义 [`SearchSyncTables`] 生成检索同步 SeaORM 迁移。
+pub fn search_sync_migrations_with_tables(
+    tables: SearchSyncTables,
+) -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+    let migration_name = if tables == SearchSyncTables::default() {
+        "m20261221_000001_kxed_search_sync_tables".to_owned()
+    } else {
+        format!("m20261221_000001_{}", tables.outbox)
+    };
+    vec![Box::new(SearchSyncTablesMigration {
+        tables,
+        migration_name,
+    })]
+}
+
+#[cfg(feature = "seaorm-migration")]
+struct SearchSyncTablesMigration {
+    tables: SearchSyncTables,
+    migration_name: String,
+}
+
+#[cfg(feature = "seaorm-migration")]
+impl crate::seaorm::sea_orm_migration::MigrationName for SearchSyncTablesMigration {
+    fn name(&self) -> &str {
+        &self.migration_name
+    }
+}
+
+#[cfg(feature = "seaorm-migration")]
+#[crate::seaorm::sea_orm_migration::async_trait::async_trait]
+impl crate::seaorm::sea_orm_migration::MigrationTrait for SearchSyncTablesMigration {
+    async fn up(
+        &self,
+        manager: &crate::seaorm::sea_orm_migration::SchemaManager,
+    ) -> Result<(), crate::seaorm::sea_orm::DbErr> {
+        self.tables
+            .validate()
+            .map_err(|err| crate::seaorm::sea_orm::DbErr::Custom(err.to_string()))?;
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::dialect(db).await?;
+        create(db, dialect, &self.tables)
+            .await
+            .map_err(|err| crate::seaorm::sea_orm::DbErr::Custom(err.to_string()))
+    }
+
+    async fn down(
+        &self,
+        manager: &crate::seaorm::sea_orm_migration::SchemaManager,
+    ) -> Result<(), crate::seaorm::sea_orm::DbErr> {
+        self.tables
+            .validate()
+            .map_err(|err| crate::seaorm::sea_orm::DbErr::Custom(err.to_string()))?;
+        let db = manager.get_connection();
+        for table in [
+            self.tables.progress.as_str(),
+            self.tables.dead_letter.as_str(),
+            self.tables.outbox.as_str(),
+        ] {
+            db.execute_unprepared(&format!("DROP TABLE IF EXISTS {table}"))
+                .await?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::create_statements;
@@ -200,7 +274,11 @@ mod tests {
                 "{:?}",
                 statements[0]
             );
+            assert!(statements[0]
+                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '同步任务 ID（雪花编号）'"));
             assert!(statements[0].contains("INDEX kxed_search_outbox_claim"));
+            assert!(statements[1]
+                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'"));
             assert!(statements[1].contains("INDEX kxed_search_dead_letter_index"));
             assert!(statements[2].contains("previous_index VARCHAR(160) NULL"));
         }

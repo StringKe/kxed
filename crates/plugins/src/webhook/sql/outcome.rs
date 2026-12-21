@@ -6,17 +6,24 @@ use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, Value};
 
 impl SqlWebhookOutboxStore {
+    pub(super) fn batch_owner(&self) -> Result<Option<&str>, WebhookOutboxError> {
+        match &self.batch {
+            Some(batch) => batch
+                .get()
+                .map(|owner| Some(owner.as_str()))
+                .ok_or_else(|| WebhookOutboxError::Store("webhook batch not claimed".to_owned())),
+            None => Ok(None),
+        }
+    }
+
     pub(super) fn guard_batch(
         &self,
         sql: &mut String,
         values: &mut Vec<Value>,
     ) -> Result<(), WebhookOutboxError> {
-        if let Some(batch) = &self.batch {
-            let owner = batch
-                .get()
-                .ok_or_else(|| WebhookOutboxError::Store("webhook batch not claimed".to_owned()))?;
+        if let Some(owner) = self.batch_owner()? {
             sql.push_str(" AND lease_owner = ?");
-            values.push(owner.as_str().into());
+            values.push(owner.into());
         }
         Ok(())
     }

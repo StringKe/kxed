@@ -1,6 +1,7 @@
 //! 跨服务持久化领域事件插件：基于 `crate::outbox`、Mesh 事件总线、幂等 Inbox 与历史重放。
 //! 进程内事件使用 `kxed_runtime::event`，跨服务事务 Outbox/Inbox 与乱序水位裁决使用本插件。
 
+mod bridge;
 mod config;
 mod consumer;
 mod ctx;

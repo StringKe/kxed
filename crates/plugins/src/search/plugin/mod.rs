@@ -62,7 +62,7 @@ impl SearchPlugin {
 
     /// 为默认 SQL 同步表指定统一前缀（如 `"app"` 或 `"app_"` -> `app_search_outbox` / `app_search_dead_letter` / `app_search_import_progress`）。
     #[must_use]
-    pub fn with_sync_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
         match SearchSyncTables::with_prefix(prefix.as_ref()) {
             Ok(tables) => {
                 self.sync_tables = Some(tables);
@@ -96,6 +96,16 @@ impl Plugin for SearchPlugin {
         dependencies
             .require::<SeaOrmPlugin>()
             .provide_capability::<SearchCapability>();
+        #[cfg(feature = "seaorm-migration")]
+        if self.sync_store.is_none() && self.registry.is_some() && self.sync_tables_error.is_none()
+        {
+            let tables = self.sync_tables.clone().unwrap_or_default();
+            dependencies.publish(crate::seaorm::PluginMigrations::new(
+                "search_sync",
+                crate::seaorm::PRIORITY_PLUGIN,
+                move || crate::search::sync::search_sync_migrations_with_tables(tables.clone()),
+            ));
+        }
     }
 
     fn process_local_surfaces(
@@ -112,6 +122,7 @@ impl Plugin for SearchPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         if let Some(error) = &self.sync_tables_error {
             return Err(PluginError::config(error.clone()));
         }
@@ -120,6 +131,11 @@ impl Plugin for SearchPlugin {
                 "search.sync.enabled requires SearchPlugin::with_sync(registry)",
             ));
         }
+        Ok(())
+    }
+
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        probe.config::<SearchConfig>()?;
         Ok(())
     }
 
@@ -182,9 +198,10 @@ impl Plugin for SearchPlugin {
                 ConfiguredSearchEngine::Typesense(config.typesense.engine().map_err(engine_error)?)
             }
         };
+        let command = CommandProcess::is_active(&ctx.app_state());
         let unprepared = match &self.registry {
-            Some(registry) => prepare_indexes(&backend, registry).await?,
-            None => Vec::new(),
+            Some(registry) if !command => prepare_indexes(&backend, registry).await?,
+            _ => Vec::new(),
         };
         #[cfg(feature = "analytics-lake")]
         if let Some(lake) = config.lake.engine().map_err(engine_error)? {
@@ -206,12 +223,14 @@ impl Plugin for SearchPlugin {
                         .map_err(|error| PluginError::config(error.to_string()))?,
                 )
             };
-            store.migrate().await.map_err(|error| {
-                PluginError::message(format!("search sync migration failed: {error}"))
-            })?;
+            // 只读命令进程严禁在 start() 中执行建表 DDL；正常服务进程按既有策略确保表就绪并启动后台 relay。
+            if !command {
+                store.migrate().await.map_err(|error| {
+                    PluginError::message(format!("search sync migration failed: {error}"))
+                })?;
+            }
             let relay = ctx.provide(SyncRelay::with_store(search, registry, store))?;
-            // 命令进程只为 `search` 命令提供句柄，后台 relay 归服务进程，`search relay run` 手动推进一轮。
-            if !CommandProcess::is_active(&ctx.app_state()) {
+            if !command {
                 ctx.spawn_worker("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
                 self.relay = Some(relay);
             }

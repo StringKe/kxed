@@ -126,50 +126,18 @@ impl NotifyTables {
                 });
             }
         }
-        let hash = fnv1a_64(&[
-            self.notifications.as_bytes(),
-            b"|",
-            self.outbox.as_bytes(),
-            b"|",
-            self.dead_letter.as_bytes(),
-        ]);
-        Some(format!("{}_{hash:08x}", self.notifications))
+        let combined = format!(
+            "{}|{}|{}",
+            self.notifications, self.outbox, self.dead_letter
+        );
+        let digest = kxed_utils::crypto::sha256_hex(combined.as_bytes());
+        Some(format!("{}_{}", self.notifications, &digest[..8]))
     }
-}
-
-fn fnv1a_64(parts: &[&[u8]]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in parts {
-        for &byte in *part {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    hash
 }
 
 fn validate_ident(field: &str, name: &str) -> Result<(), NotifyError> {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > 63 {
-        return Err(NotifyError::invalid(format!(
-            "notify {field} table name {name:?} must be 1..=63 ASCII bytes"
-        )));
-    }
-    let first = bytes[0];
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return Err(NotifyError::invalid(format!(
-            "notify {field} table name {name:?} must start with an ASCII letter or `_`"
-        )));
-    }
-    if !bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-    {
-        return Err(NotifyError::invalid(format!(
-            "notify {field} table name {name:?} may only contain ASCII letters, digits and `_`"
-        )));
-    }
-    Ok(())
+    kxed_core::database::validate_table_name(name)
+        .map_err(|err| NotifyError::invalid(format!("notify {field} table name {name:?}: {err}")))
 }
 
 #[cfg(test)]

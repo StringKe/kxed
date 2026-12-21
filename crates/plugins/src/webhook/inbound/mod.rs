@@ -7,10 +7,11 @@ mod tests;
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use dedupe::{
-    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, SqlInboundDedupeStore,
-    WEBHOOK_INBOUND_DEDUPE_TABLE,
+    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, prune_expired_inbound_dedupe,
+    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE,
 };
 pub use dedupe::{InboundClaimOutcome, InboundDedupeStore, MemoryInboundDedupeStore};
+pub use kxed_utils::crypto::is_constant_time_eq;
 
 use super::signer::WebhookSigner;
 use axum::http::header::HOST;
@@ -273,18 +274,6 @@ pub fn verify_inbound_webhook_at(
                 .map_err(|err| InboundWebhookError::InvalidSignature(err.to_string()))
         }
     }
-}
-
-/// 常时间字节切片比对：避免因提前返回泄露密钥前缀或长度差异。
-pub fn is_constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    let mut diff = left.len() ^ right.len();
-    let max_len = left.len().max(right.len());
-    for i in 0..max_len {
-        let a = left.get(i).copied().unwrap_or(0);
-        let b = right.get(i).copied().unwrap_or(0);
-        diff |= usize::from(a ^ b);
-    }
-    diff == 0
 }
 
 fn normalize_host(raw: &str) -> String {

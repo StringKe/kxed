@@ -86,3 +86,44 @@ async fn leased_analytics_connection_leaves_time_for_shutdown_without_failing() 
         drop(held);
     }
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn command_process_skips_search_sync_ddl_in_start() {
+    use crate::seaorm::SeaOrmPlugin;
+    use crate::search::sync::SyncRegistry;
+    use crate::search::SearchPlugin;
+    use kxed_core::command::CommandProcess;
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    use kxed_core::testing::PluginHarness;
+
+    let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    <SearchPlugin as Plugin>::check_type_config(&probe).unwrap();
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("search.engine", "memory")
+        .config_override("search.sync.enabled", true)
+        .state(CommandProcess)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(
+            SearchPlugin::new()
+                .with_sync(SyncRegistry::new())
+                .with_table_prefix("cmd_probe"),
+        )
+        .boot()
+        .await
+        .expect("CommandProcess boot must succeed without executing search sync DDL");
+
+    let db = running
+        .app()
+        .require_state::<crate::seaorm::sea_orm::DatabaseConnection>()
+        .unwrap();
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM cmd_probe_search_outbox LIMIT 1")
+            .await
+            .is_err(),
+        "CommandProcess start() must not create search sync tables"
+    );
+    running.shutdown().await.unwrap();
+}

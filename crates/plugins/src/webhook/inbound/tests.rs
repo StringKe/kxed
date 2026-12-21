@@ -143,6 +143,7 @@ async fn sql_inbound_dedupe_store_and_tx_claim_detect_duplicates() {
         InboundClaimOutcome::Duplicate
     );
 
+    let now_ms = kxed_utils::time::now_unix_ms_i64();
     let tx = db.begin().await.unwrap();
     assert_eq!(
         claim_inbound_dedupe_in_tx(
@@ -150,8 +151,8 @@ async fn sql_inbound_dedupe_store_and_tx_claim_detect_duplicates() {
             WEBHOOK_INBOUND_DEDUPE_TABLE,
             "bot-1",
             "101",
-            1_000,
-            61_000
+            now_ms,
+            now_ms + 60_000
         )
         .await
         .unwrap(),
@@ -164,5 +165,61 @@ async fn sql_inbound_dedupe_store_and_tx_claim_detect_duplicates() {
             .await
             .unwrap(),
         InboundClaimOutcome::Duplicate
+    );
+}
+
+#[cfg(all(feature = "webhook-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn sql_inbound_dedupe_prunes_expired_rows_reclaims_expired_keys_and_links_prefix() {
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let store = SqlInboundDedupeStore::with_table_prefix(db.clone(), "acme").unwrap();
+    assert_eq!(store.table(), "acme_webhook_inbound_dedupe");
+    SqlInboundDedupeStore::migrate_table(&db, store.table())
+        .await
+        .unwrap();
+
+    // 插入 2 条已过期与 1 条未过期记录。
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "exp-1", 100, 200)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Claimed
+    );
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "exp-2", 100, 250)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Claimed
+    );
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "live-1", 100, 10_000)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Claimed
+    );
+
+    // 未过期前重复抢占返回 Duplicate；过期后可原子续期重新占领。
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "live-1", 300, 10_000)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Duplicate
+    );
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "exp-1", 300, 5_000)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Claimed
+    );
+
+    // 批量清理只删除仍处于过期状态的 exp-2，不误删已续期的 exp-1 与 live-1。
+    let pruned = store.prune_expired(300, 10).await.unwrap();
+    assert_eq!(pruned, 1);
+    assert_eq!(store.prune_expired(300, 10).await.unwrap(), 0);
+    assert_eq!(
+        claim_inbound_dedupe_in_tx(&db, store.table(), "s", "exp-2", 301, 5_000)
+            .await
+            .unwrap(),
+        InboundClaimOutcome::Claimed
     );
 }
