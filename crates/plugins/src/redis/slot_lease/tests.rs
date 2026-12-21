@@ -5,9 +5,58 @@ use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
 use tokio::sync::watch;
 
-use crate::redis::RedisConfig;
+use crate::redis::{is_same_slot, key_slot, RedisConfig};
 
 use super::*;
+
+#[tokio::test]
+async fn redis_slot_lease_keys_are_escaped_and_strictly_same_slot() {
+    let config = ConfigLoader::testing()
+        .with_override("redis.url", "redis-cluster://127.0.0.1:30001")
+        .unwrap()
+        .load()
+        .unwrap()
+        .config::<RedisConfig>()
+        .unwrap();
+    let pool = Arc::new(
+        config
+            .build_pool(config.client_config().await.unwrap())
+            .unwrap(),
+    );
+
+    for (prefix, pool_name, node_id, dead_node) in [
+        ("kxed:slot_lease", "smpp_acct_a", "node-a", "node-b"),
+        (
+            "app:{hijack}%7B:v1:",
+            "pool}1{2%3",
+            "node:{x}%7D",
+            "dead:{y}%25",
+        ),
+        ("", "", "{node}", "{dead}"),
+    ] {
+        let store = RedisSlotLeaseStore::new(Arc::clone(&pool), prefix);
+        let keys = [
+            store.epoch_key(pool_name, 0),
+            store.epoch_key(pool_name, 7),
+            store.slot_key(pool_name, 0),
+            store.slot_key(pool_name, 7),
+            store.nodes_key(pool_name),
+            store.node_key(pool_name, node_id),
+            store.takeover_key(pool_name, dead_node),
+        ];
+        assert!(
+            is_same_slot(&keys),
+            "all slot lease keys must land in one cluster slot: {keys:?}"
+        );
+        // 每个键仅包含一对未转义的花括号，确保 prefix/node_id/dead_node 不会注入额外 hash tag
+        for key in &keys {
+            assert_eq!(key.matches('{').count(), 1, "unexpected '{{' in {key}");
+            assert_eq!(key.matches('}').count(), 1, "unexpected '}}' in {key}");
+        }
+        assert_eq!(key_slot(&keys[0]), key_slot(&keys[5]));
+        assert_eq!(key_slot(&keys[0]), key_slot(&keys[6]));
+    }
+}
 
 #[tokio::test]
 async fn slot_lease_pool_enforces_fair_share_epoch_fence_and_rebalance() {

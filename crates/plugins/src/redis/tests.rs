@@ -330,3 +330,37 @@ async fn a_cancelled_probe_connect_aborts_the_router_task() {
         "the probe router task kept its connection open after ready was cancelled"
     );
 }
+
+#[test]
+fn cluster_urls_reject_nonzero_database_without_echoing_credentials() {
+    for valid in [
+        "redis-cluster://localhost:30001?node=localhost:30002",
+        "redis-cluster://localhost:30001/0?node=localhost:30002",
+        "valkey-cluster://localhost:30001/",
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override("redis.url", valid)
+            .unwrap()
+            .load()
+            .unwrap();
+        assert!(repository.config::<RedisConfig>().is_ok(), "{valid}");
+    }
+
+    for invalid in [
+        "redis-cluster://alice:super-secret@localhost:30001/1",
+        "valkey-cluster://:super-secret@localhost:30001/2?node=localhost:30002",
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override("redis.url", invalid)
+            .unwrap()
+            .load()
+            .unwrap();
+        let message = repository
+            .config::<RedisConfig>()
+            .err()
+            .expect("non-zero cluster DB must be rejected")
+            .to_string();
+        assert!(message.contains("non-zero database"), "{message}");
+        assert!(!message.contains("super-secret"), "{message}");
+    }
+}

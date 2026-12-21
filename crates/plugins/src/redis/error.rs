@@ -28,12 +28,25 @@ impl From<Error> for RedisError {
             | ErrorKind::Sentinel
             | ErrorKind::Cluster
             | ErrorKind::Backpressure => Self::Unavailable,
+            #[cfg(feature = "redis-replicas")]
+            ErrorKind::Replica => Self::Unavailable,
             ErrorKind::InvalidCommand | ErrorKind::InvalidArgument | ErrorKind::Parse => {
                 Self::Rejected
             }
             ErrorKind::NotFound => Self::NotFound,
+            ErrorKind::Unknown => classify_server_reply(error.details()),
             _ => Self::Indeterminate,
         }
+    }
+}
+
+/// Fred 对多数服务端回复错误统一归入 `ErrorKind::Unknown`；对语义明确的 Redis/Valkey 协议前缀做细分。
+fn classify_server_reply(details: &str) -> RedisError {
+    match details.split_whitespace().next().unwrap_or("") {
+        "CROSSSLOT" => RedisError::Rejected,
+        "TRYAGAIN" | "READONLY" | "CLUSTERDOWN" | "LOADING" | "MASTERDOWN" | "NOREPLICAS"
+        | "NOPERM" => RedisError::Unavailable,
+        _ => RedisError::Indeterminate,
     }
 }
 
@@ -125,6 +138,76 @@ mod tests {
             assert_eq!(error.code(), Some(code), "{kind:?}");
             assert_eq!(CallFailure::class(&error), class, "{kind:?}");
             assert!(!error.to_string().contains("secret"), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn cluster_and_server_reply_prefixes_map_accurately_without_leaking_details() {
+        let cases = [
+            (
+                "CROSSSLOT Keys in request don't hash to the same slot (secret)",
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "redis_rejected",
+                FailureClass::Settled,
+            ),
+            (
+                "TRYAGAIN Multiple keys request during rehashing of slot (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "READONLY You can't write against a read only replica (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "CLUSTERDOWN Hash slot not served (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "LOADING Valkey is loading the dataset in memory (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "MASTERDOWN Link with MASTER is down (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "NOREPLICAS Not enough good replicas to write (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                "NOPERM this user has no permissions (secret)",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "redis_unavailable",
+                FailureClass::NotExecuted,
+            ),
+        ];
+        for (details, status, code, class) in cases {
+            let error = redis_error_of(Error::new(ErrorKind::Unknown, details));
+            assert_eq!(error.status(), status, "{details}");
+            assert_eq!(error.code(), Some(code), "{details}");
+            assert_eq!(CallFailure::class(&error), class, "{details}");
+            assert!(!error.to_string().contains("secret"), "{details}");
+        }
+
+        #[cfg(feature = "redis-replicas")]
+        {
+            let error = redis_error_of(Error::new(ErrorKind::Replica, "replica secret"));
+            assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(error.code(), Some("redis_unavailable"));
+            assert_eq!(CallFailure::class(&error), FailureClass::NotExecuted);
+            assert!(!error.to_string().contains("secret"));
         }
     }
 }

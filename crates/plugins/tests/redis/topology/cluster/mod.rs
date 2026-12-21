@@ -8,9 +8,12 @@ use kxed_plugins::redis::fred::prelude::{
     ClientLike, ClusterInterface, KeysInterface, Server, Value,
 };
 use kxed_plugins::redis::fred::util::redis_keyslot;
-use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::{
+    del_keys, is_same_slot, mget_values, tagged_key, RedisPool, SlotLeaseOptions, SlotLeasePool,
+};
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const URL: &str = "KXED_TEST_REDIS_CLUSTER_URL";
 const CONTAINER_PREFIX: &str = "KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX";
@@ -185,5 +188,107 @@ async fn a_primary_failover_recovers_pool_reads_and_writes() {
     restarted.quit().await.unwrap();
     let deleted: i64 = pool.del(key.as_str()).await.unwrap();
     assert_eq!(deleted, 1);
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL and the redis-cluster compose profile"]
+async fn cluster_helpers_mget_values_and_del_keys_handle_cross_slot_batches_in_order() {
+    let (mut manager, pool) = boot(env(URL)).await;
+    let keys: Vec<String> = (0..64)
+        .map(|index| unique(&format!("batch-{index}")))
+        .collect();
+    let owners: BTreeSet<Server> = keys.iter().map(|key| owner(&pool, key)).collect();
+    assert_eq!(
+        owners.len(),
+        3,
+        "64 cross-slot keys must cover all three primaries: {owners:?}"
+    );
+    assert!(!is_same_slot(&keys));
+
+    for (index, key) in keys.iter().enumerate() {
+        if index % 4 != 0 {
+            pool.set::<(), _, _>(key.as_str(), format!("val-{index}"), None, None, false)
+                .await
+                .unwrap();
+        }
+    }
+
+    // 构造含重复键与缺失键的跨槽读取顺序，验证结果按原下标精确还原
+    let mut query = keys.clone();
+    query.push(keys[1].clone());
+    query.push(keys[0].clone());
+    let values: Vec<Option<String>> = mget_values(&pool, &query).await.unwrap();
+    let mut expected: Vec<Option<String>> = (0..64)
+        .map(|index| (index % 4 != 0).then(|| format!("val-{index}")))
+        .collect();
+    expected.push(Some("val-1".to_owned()));
+    expected.push(None);
+    assert_eq!(values, expected);
+
+    // 跨槽批量删除并返回实际删除键数（64 个里写入了 48 个）
+    let deleted = del_keys(&pool, &keys).await.unwrap();
+    assert_eq!(deleted, 48);
+    assert_eq!(del_keys(&pool, &keys).await.unwrap(), 0);
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL and the redis-cluster compose profile"]
+async fn slot_lease_pool_runs_full_lifecycle_on_cluster_with_special_characters() {
+    let (mut manager, pool) = boot(env(URL)).await;
+    let pool = Arc::new(pool);
+    let prefix = format!("kxed:{{cluster}}%test:{}", unique("lease"));
+    let pool_name = format!("acct{{a}}b%c:{}", unique("pool"));
+    let node_a_id = "node:{a}%1";
+    let node_b_id = "node:{b}%2";
+
+    assert!(is_same_slot(&[
+        tagged_key(&prefix, &pool_name, "nodes"),
+        tagged_key(&prefix, &pool_name, "slot:0"),
+    ]));
+
+    let options = SlotLeaseOptions::default()
+        .with_key_prefix(prefix)
+        .with_lease_duration(Duration::from_millis(800))
+        .with_renew_interval(Duration::from_millis(80))
+        .with_local_deadline(Duration::from_millis(400))
+        .with_node_ttl(Duration::from_millis(250))
+        .with_takeover_ttl(Duration::from_secs(2));
+
+    let node_a =
+        SlotLeasePool::redis(&pool_name, node_a_id, 2, Arc::clone(&pool), options.clone()).unwrap();
+    let node_b =
+        SlotLeasePool::redis(&pool_name, node_b_id, 2, Arc::clone(&pool), options).unwrap();
+
+    assert_eq!(
+        node_a.heartbeat_and_discover().await.unwrap().alive_nodes,
+        1
+    );
+    let lease0 = node_a.try_acquire(0).await.unwrap().unwrap();
+    assert_eq!(lease0.epoch, 1);
+    assert!(node_b.try_acquire(0).await.unwrap().is_none());
+
+    node_b.heartbeat_and_discover().await.unwrap();
+    assert_eq!(
+        node_a.heartbeat_and_discover().await.unwrap().alive_nodes,
+        2
+    );
+    let lease1 = node_b.try_acquire(1).await.unwrap().unwrap();
+    node_a.release(&lease0).await.unwrap();
+    let lease0_re = node_b.try_acquire(0).await.unwrap().unwrap();
+    assert_eq!(lease0_re.epoch, 2);
+
+    tokio::time::sleep(Duration::from_millis(320)).await;
+    let hb = node_b.heartbeat_and_discover().await.unwrap();
+    assert_eq!(hb.dead_nodes, vec![node_a_id.to_owned()]);
+    assert!(node_b.hold_takeover(node_a_id).await.unwrap());
+    assert!(node_b.hold_takeover(node_a_id).await.unwrap());
+    assert!(!node_a.hold_takeover(node_a_id).await.unwrap());
+    node_b.complete_takeover(node_a_id).await.unwrap();
+
+    node_b.release(&lease1).await.unwrap();
+    node_b.release(&lease0_re).await.unwrap();
+    let _ = node_b.complete_takeover(node_b_id).await;
     manager.shutdown().await.unwrap();
 }

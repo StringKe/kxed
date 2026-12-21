@@ -112,6 +112,9 @@ mod tests {
             "rediss://alice:secret@localhost:6380/1",
             "valkeys://localhost:6380",
             "rediss-cluster://localhost:30001?node=localhost:30002",
+            "valkeys-cluster://localhost:30001?node=localhost:30002",
+            "rediss-sentinel://localhost:26379?sentinelServiceName=kxed",
+            "valkeys-sentinel://localhost:26379?sentinelServiceName=kxed",
         ] {
             let config = parse(url).unwrap();
             assert!(config.tls.is_none(), "{url}");

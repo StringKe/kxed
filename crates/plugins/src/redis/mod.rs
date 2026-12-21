@@ -1,5 +1,6 @@
 //! 有界 Fred Redis/Valkey 连接池、超时换连与独立健康探测插件。
 
+pub mod cluster;
 mod config;
 mod ctx;
 mod error;
@@ -10,6 +11,10 @@ mod tls;
 mod trace;
 mod url;
 
+pub use cluster::{
+    del_keys, escape_hash_tag, group_keys_by_slot, hash_tag, is_same_slot, key_slot,
+    key_slot_bytes, mget_values, strip_or_escape_prefix, tagged_key, HASH_SLOT_COUNT,
+};
 pub use config::RedisConfig;
 #[cfg(feature = "redis-replicas")]
 pub use config::RedisReplicaConfig;
@@ -22,21 +27,6 @@ pub use slot_lease::{
     MemorySlotLeaseStore, RedisSlotLeaseStore, SlotLease, SlotLeaseError, SlotLeaseFuture,
     SlotLeaseOptions, SlotLeasePool, SlotLeaseReleaseReason, SlotLeaseStore, SlotPoolHeartbeat,
 };
-
-/// 转义 Redis Cluster hash tag 内的 `{`/`}`/`%`，防止动态键名破坏 `{...}` 槽位绑定。
-#[allow(dead_code)]
-pub(crate) fn escape_hash_tag(raw: &str) -> String {
-    let mut escaped = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '%' => escaped.push_str("%25"),
-            '{' => escaped.push_str("%7B"),
-            '}' => escaped.push_str("%7D"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
-}
 
 #[cfg(test)]
 mod tests;

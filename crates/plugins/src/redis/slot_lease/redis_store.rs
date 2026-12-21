@@ -4,10 +4,34 @@ use std::time::Duration;
 use fred::interfaces::{KeysInterface, SetsInterface};
 use fred::types::{Expiration, SetOptions};
 
-use crate::redis::script::{EXTEND_LOCK_SCRIPT, RELEASE_LOCK_SCRIPT};
-use crate::redis::{escape_hash_tag, RedisError, RedisPool};
+use crate::redis::script::{LuaScript, EXTEND_LOCK_SCRIPT, RELEASE_LOCK_SCRIPT};
+use crate::redis::{escape_hash_tag, tagged_key, RedisError, RedisPool};
 
 use super::types::{SlotLeaseError, SlotLeaseFuture, SlotLeaseStore};
+
+/// 同槽原子刷新节点登记与心跳 TTL，避免先 `SADD` 后 `SET` 失败产生误判死节点。
+static HEARTBEAT_NODE_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"redis.call("SADD", KEYS[1], ARGV[1])
+redis.call("SET", KEYS[2], "1", "PX", ARGV[2])
+return 1"#,
+);
+
+/// 同槽原子注销节点并清理其心跳键。
+static FORGET_NODE_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"redis.call("SREM", KEYS[1], ARGV[1])
+redis.call("DEL", KEYS[2])
+return 1"#,
+);
+
+/// 单键原子抢占或同持有者续约死节点接管租约，消除 `SET NX` 与续约间的竞态窗口。
+static HOLD_TAKEOVER_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"local cur = redis.call("GET", KEYS[1])
+if (not cur) or cur == ARGV[1] then
+    redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[2])
+    return 1
+end
+return 0"#,
+);
 
 /// 基于 Redis/Valkey 与原子 Lua 脚本的分布式 [`SlotLeaseStore`]。
 #[derive(Clone)]
@@ -24,32 +48,32 @@ impl RedisSlotLeaseStore {
         }
     }
 
-    fn tag(&self, pool: &str) -> String {
-        format!(
-            "{{{}:{}}}",
-            escape_hash_tag(&self.key_prefix),
-            escape_hash_tag(pool)
+    pub(super) fn epoch_key(&self, pool: &str, slot: u16) -> String {
+        tagged_key(&self.key_prefix, pool, &format!("epoch:{slot}"))
+    }
+
+    pub(super) fn slot_key(&self, pool: &str, slot: u16) -> String {
+        tagged_key(&self.key_prefix, pool, &format!("slot:{slot}"))
+    }
+
+    pub(super) fn nodes_key(&self, pool: &str) -> String {
+        tagged_key(&self.key_prefix, pool, "nodes")
+    }
+
+    pub(super) fn node_key(&self, pool: &str, node_id: &str) -> String {
+        tagged_key(
+            &self.key_prefix,
+            pool,
+            &format!("node:{}", escape_hash_tag(node_id)),
         )
     }
 
-    fn epoch_key(&self, pool: &str, slot: u16) -> String {
-        format!("{}:epoch:{slot}", self.tag(pool))
-    }
-
-    fn slot_key(&self, pool: &str, slot: u16) -> String {
-        format!("{}:slot:{slot}", self.tag(pool))
-    }
-
-    fn nodes_key(&self, pool: &str) -> String {
-        format!("{}:nodes", self.tag(pool))
-    }
-
-    fn node_key(&self, pool: &str, node_id: &str) -> String {
-        format!("{}:node:{node_id}", self.tag(pool))
-    }
-
-    fn takeover_key(&self, pool: &str, dead_node: &str) -> String {
-        format!("{}:takeover:{dead_node}", self.tag(pool))
+    pub(super) fn takeover_key(&self, pool: &str, dead_node: &str) -> String {
+        tagged_key(
+            &self.key_prefix,
+            pool,
+            &format!("takeover:{}", escape_hash_tag(dead_node)),
+        )
     }
 }
 
@@ -155,12 +179,14 @@ impl SlotLeaseStore for RedisSlotLeaseStore {
         let nodes_key = self.nodes_key(pool);
         let node_key = self.node_key(pool, node_id);
         let node_id = node_id.to_owned();
-        let ms = ttl_ms(ttl);
+        let ms = ttl_ms(ttl).to_string();
         Box::pin(async move {
-            let _: i64 = self.pool.sadd(&nodes_key, node_id).await.map_err(map_err)?;
-            let _: () = self
-                .pool
-                .set(&node_key, "1", Some(Expiration::PX(ms)), None, false)
+            let _: i64 = HEARTBEAT_NODE_SCRIPT
+                .eval(
+                    self.pool.as_ref(),
+                    vec![nodes_key, node_key],
+                    vec![node_id, ms],
+                )
                 .await
                 .map_err(map_err)?;
             Ok(())
@@ -189,8 +215,10 @@ impl SlotLeaseStore for RedisSlotLeaseStore {
         let node_key = self.node_key(pool, node_id);
         let node_id = node_id.to_owned();
         Box::pin(async move {
-            let _: i64 = self.pool.srem(&nodes_key, node_id).await.map_err(map_err)?;
-            let _: i64 = self.pool.del(&node_key).await.map_err(map_err)?;
+            let _: i64 = FORGET_NODE_SCRIPT
+                .eval(self.pool.as_ref(), vec![nodes_key, node_key], vec![node_id])
+                .await
+                .map_err(map_err)?;
             Ok(())
         })
     }
@@ -204,27 +232,13 @@ impl SlotLeaseStore for RedisSlotLeaseStore {
     ) -> SlotLeaseFuture<'a, bool> {
         let key = self.takeover_key(pool, dead_node);
         let owner = owner.to_owned();
-        let ms = ttl_ms(ttl);
+        let ms = ttl_ms(ttl).to_string();
         Box::pin(async move {
-            let taken: Option<String> = self
-                .pool
-                .set(
-                    &key,
-                    owner.clone(),
-                    Some(Expiration::PX(ms)),
-                    Some(SetOptions::NX),
-                    false,
-                )
+            let held: i64 = HOLD_TAKEOVER_SCRIPT
+                .eval(self.pool.as_ref(), vec![key], vec![owner, ms])
                 .await
                 .map_err(map_err)?;
-            if taken.is_some() {
-                return Ok(true);
-            }
-            let renewed: i64 = EXTEND_LOCK_SCRIPT
-                .eval(self.pool.as_ref(), vec![key], vec![owner, ms.to_string()])
-                .await
-                .map_err(map_err)?;
-            Ok(renewed == 1)
+            Ok(held == 1)
         })
     }
 

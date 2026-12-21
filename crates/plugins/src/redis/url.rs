@@ -43,6 +43,11 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
             "redis URL parameters sentinelUsername and sentinelPassword need the kxed feature `redis-sentinel` (kxed-plugins feature `redis-sentinel`)",
         ));
     }
+    if scheme.ends_with("-cluster") && has_nonzero_cluster_db(value) {
+        return Err(section_error(
+            "redis cluster URLs do not support selecting a non-zero database",
+        ));
+    }
     tls::parse(value)
         .map(|_| ())
         .map_err(|_| section_error("redis URL could not be parsed"))
@@ -53,6 +58,18 @@ fn has_sentinel_credentials(url: &str) -> bool {
         parsed.query_param("sentinelUsername").is_some()
             || parsed.query_param("sentinelPassword").is_some()
     })
+}
+
+fn has_nonzero_cluster_db(url: &str) -> bool {
+    let Some((_, after_scheme)) = url.split_once("://") else {
+        return false;
+    };
+    let without_query = after_scheme.split(['?', '#']).next().unwrap_or("");
+    let Some((_, path)) = without_query.split_once('/') else {
+        return false;
+    };
+    let trimmed = path.trim_matches('/');
+    !trimmed.is_empty() && trimmed != "0"
 }
 
 fn known_scheme(scheme: &str) -> bool {

@@ -5,7 +5,7 @@ use fred::clients::Client;
 use fred::error::Error;
 use fred::prelude::{ClientLike, Config};
 use fred::types::config::Server;
-use fred::types::{ConnectHandle, InfoKind};
+use fred::types::{ClusterHash, ConnectHandle, CustomCommand, InfoKind};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
 use std::time::Duration;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -59,9 +59,9 @@ async fn check(client: &Client) -> PluginResult {
         ));
     }
     if client.client_config().server.is_clustered() {
-        return Ok(());
+        return check_cluster_state(client).await;
     }
-    // 主节点被 REPLICAOF 降级后 PING 照常成功而写入全部 READONLY；INFO 被禁用时只能退回 PING。
+    // 主节点被 REPLICAOF 降级后 PING 照常成功而写入全部 READONLY；INFO 被 ACL/改名禁用时退回 PING。
     match client.info::<String>(Some(InfoKind::Replication)).await {
         Ok(info) if replica_role(&info) => {
             // 旧主节点降级后不断开普通连接，探测只发 PING/INFO 收不到 READONLY；只有重连才会重新解析 DNS 找到新主节点。
@@ -75,13 +75,40 @@ async fn check(client: &Client) -> PluginResult {
                 "redis endpoint is a replica; writes fail with READONLY",
             ))
         }
-        _ => Ok(()),
+        Ok(_) => Ok(()),
+        Err(error) if is_command_disabled(&error) => Ok(()),
+        Err(error) => Err(fred_error("redis health check failed", &error)),
+    }
+}
+
+async fn check_cluster_state(client: &Client) -> PluginResult {
+    let cmd = CustomCommand::new_static("CLUSTER", ClusterHash::Random, false);
+    match client.custom::<String, _>(cmd, vec!["INFO"]).await {
+        Ok(info) if cluster_state_failed(&info) => Err(redis_error("redis cluster state is fail")),
+        Ok(_) => Ok(()),
+        Err(error) if is_command_disabled(&error) => Ok(()),
+        Err(error) => Err(fred_error("redis cluster health check failed", &error)),
     }
 }
 
 fn replica_role(info: &str) -> bool {
     info.lines()
         .any(|line| matches!(line.trim(), "role:slave" | "role:replica"))
+}
+
+fn cluster_state_failed(info: &str) -> bool {
+    info.lines().any(|line| {
+        line.trim()
+            .strip_prefix("cluster_state:")
+            .is_some_and(|state| state.trim() != "ok")
+    })
+}
+
+fn is_command_disabled(error: &Error) -> bool {
+    let details = error.details();
+    details.starts_with("NOPERM")
+        || details.contains("unknown command")
+        || details.contains("unknown subcommand")
 }
 
 pub(super) struct HealthWatch {
@@ -157,5 +184,58 @@ impl HealthWatch {
             let error = last.map(|error| error.to_string()).unwrap_or_default();
             tracing::warn!(failures, error = %error, "redis pool connections failed since the last health check");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cluster_state_failed, is_command_disabled, replica_role};
+    use fred::error::{Error, ErrorKind};
+
+    #[test]
+    fn replica_role_matches_slave_and_replica_only() {
+        assert!(replica_role("# Replication\r\nrole:slave\r\n"));
+        assert!(replica_role("role:replica\n"));
+        assert!(!replica_role("# Replication\r\nrole:master\r\n"));
+    }
+
+    #[test]
+    fn cluster_state_failed_detects_non_ok_states() {
+        assert!(!cluster_state_failed(
+            "cluster_state:ok\r\ncluster_slots_assigned:16384\r\n"
+        ));
+        assert!(cluster_state_failed(
+            "cluster_state:fail\r\ncluster_slots_assigned:10922\r\n"
+        ));
+        assert!(cluster_state_failed("cluster_state:degraded\n"));
+        assert!(!cluster_state_failed(""));
+    }
+
+    #[test]
+    fn is_command_disabled_only_ignores_acl_or_unknown_command() {
+        assert!(is_command_disabled(&Error::new(
+            ErrorKind::Unknown,
+            "NOPERM this user has no permissions to run the 'cluster|info' command"
+        )));
+        assert!(is_command_disabled(&Error::new(
+            ErrorKind::Unknown,
+            "ERR unknown command 'INFO'"
+        )));
+        assert!(is_command_disabled(&Error::new(
+            ErrorKind::Unknown,
+            "ERR unknown subcommand 'INFO'"
+        )));
+        assert!(!is_command_disabled(&Error::new(
+            ErrorKind::Config,
+            "ERR This instance has cluster support disabled"
+        )));
+        assert!(!is_command_disabled(&Error::new(
+            ErrorKind::IO,
+            "connection reset"
+        )));
+        assert!(!is_command_disabled(&Error::new(
+            ErrorKind::Cluster,
+            "CLUSTERDOWN The cluster is down"
+        )));
     }
 }
