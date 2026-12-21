@@ -27,7 +27,7 @@ pub const GENERAL: &[&str] = &[
 /// 账户白名单（auth、identity 与 Fly 共用）。
 #[rustfmt::skip]
 pub const ACCOUNT: &[&str] = &[
-    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch", "unauthenticated", "tenant_suspended", "identity_already_bound", "identity_retired", "account_erased_recently", "reopen_required", "last_identity_cannot_unbind", "last_manager_protected", "required_actions_pending", "recent_auth_required", "feature_disabled",
+    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch", "invalid_identity", "unauthenticated", "tenant_suspended", "identity_already_bound", "identity_retired", "account_erased_recently", "reopen_required", "last_identity_cannot_unbind", "last_manager_protected", "required_actions_pending", "recent_auth_required", "feature_disabled",
 ];
 /// 事件式 WebSocket 白名单：客户端按 `reply` 与 `error` 帧里的 `error` 分支，这组码在 SPEC 第 5.2 节固定。
 #[rustfmt::skip]

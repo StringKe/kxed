@@ -45,7 +45,7 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 
 ## 配置与多 Realm 策略
 
-配置位于 `config/identity.toml`（命名空间 `identity`），支持为每个 Realm 独立声明登录方式、Cookie 名称、会话时长与 3 档删除再注册策略：
+配置位于应用配置目录的 `identity.toml`（命名空间 `identity`），支持为每个 Realm 独立声明登录方式、Cookie 名称、会话时长与 3 档删除再注册策略：
 
 - `Forbid`：删除或注销后永久禁止再次使用该标识注册。
 - `ReopenOriginalAfterCooldown { cooldown_days }`：满冷静期后按轮换盲索引 `BlindIndexKeyRing` 恢复原 `user_id`（恢复软删自动触发清权钩子）。
@@ -79,4 +79,6 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 | `required_actions_pending` | 需先完成强制改密或 MFA 绑定等半认证动作（HTTP 403） |
 | `recent_auth_required` | 敏感操作需近期再次验证身份（HTTP 403） |
 | `feature_disabled` | 当前策略或运行时开关已关闭该认证能力（HTTP 403） |
+| `invalid_input` | 请求参数格式或取值不符合字段约束（HTTP 400） |
+| `password_policy_violation` | 密码不满足长度、复杂度或历史复用策略（HTTP 422） |
 | `identity_config_failed` | 身份配置或密钥环无效（HTTP 500） |

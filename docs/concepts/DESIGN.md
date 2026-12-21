@@ -25,7 +25,7 @@
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举与 struct（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
 
 - core（请求、身份与插件）：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`AuthzError`、`DenyReason`、`PluginHarnessError`、`PluginError`、`AppErr`、`ArgError`、`ErrorSurface`
-- core（配置、密码学与 Webhook）：`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`、`AppKeyError`、`TableNameError`、`WebhookScheme`、`WebhookConfigError`、`WebhookSecretError`
+- core（配置、密码学与 Webhook）：`ConfigError`、`ReportingError`、`CryptoError`、`BlindIndexKeyError`、`SignatureError`、`AppKeyError`、`TableNameError`、`WebhookScheme`、`WebhookConfigError`、`WebhookSecretError`、`EventEmitError`
 - duration：`Error`
 - utils：`EncodingError`、`CompressionError`、`CipherError`、`TimeError`、`IdError`、`MoneyError`、`UrlError`、`CidrError`
 - facade 与 web-site：`EmitError`、`DispatchError`、`LoggingError`、`SitemapError`、`HeadTagError`、`TcpClientError`、`UdpRpcError` 与 `testing` 的 `TestWsError`
@@ -33,11 +33,11 @@
 - Task（提交与控制）：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`
 - Task（注册与存储）：`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegisterError`、`TaskServiceError`、`TriggerError`、`TaskFailure`、`TaskOutputError`、`TaskSettingsError`
 - Task（ID 与游标解析）：`ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` 与 `ParseDeadLetterCursorError`
-- Event：`EventJsonError`
+- Event：`EventJsonError`、`RuntimeEmitError`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`SiteMountError`、`DnsError`、`CloudFrontError`、`CloudFrontErrorKind`、`DnsVerdict`、`AwsSigV4Error`、`ObjectStoreError`、`TusError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OAuthProviderError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`IdempotencyConflict`
+- plugin（存储、认证与外呼）：`SiteMountError`、`DnsError`、`CloudFrontError`、`CloudFrontErrorKind`、`DnsVerdict`、`AwsSigV4Error`、`ObjectStoreError`、`TusError`、`AuditPipelineError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OAuthProviderError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`IdempotencyConflict`
 - plugin（设备与投递） `DeliveryError`、`DeliveryTablesError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`JsonRpcProtocolErrorKind`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`、`WebSsrError`
 - plugin（查询与报表） `RangeBound`、`ReliablePushTablesError`、`RestrictedMcpAuthError`、`RestrictedMcpIdentity`、`RestrictedMcpRequest`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`、`InboundWebhookError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SlotLeaseError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`SmsError`、`SmsDeliveryStatus`、`SmsReportOutcome`、`RollbackError`、`TimedTransactionError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`SettingsTablesError`、`StateMachineError`、`StoreError`、`ConsensusError`、`FlowError`

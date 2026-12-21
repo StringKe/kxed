@@ -21,6 +21,7 @@ pub const DOCUMENTS: &[&str] = &[
     "crates/plugins/docs/CLOUDFRONT.md",
     "crates/plugins/docs/DNS.md",
     "crates/plugins/docs/HTTP-CLIENT.md",
+    "crates/plugins/docs/IDENTITY.md",
     "crates/plugins/docs/OTP.md",
     "crates/plugins/docs/OBJECT-STORE.md",
     "crates/plugins/docs/SITE-MOUNT.md",

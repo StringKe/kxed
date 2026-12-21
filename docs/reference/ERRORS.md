@@ -97,3 +97,13 @@
 | 404 | `webhook_host_denied`、`webhook_credential_not_found` | 请求 `Host` 未命中白名单或路径参数对应的目标凭据不存在 |
 | 401 | `webhook_signature_rejected` | 共享密钥头或 HMAC-SHA256 签名不匹配、或时间窗过期 |
 | 500 | `webhook_inbound_failed` | 凭据加载或幂等去重存储读写失败 |
+| 400 | `event_invalid` | 事件名称为空或信封元数据非法 |
+| 400 | `invalid_redirect_host` | 登录或会话覆盖重定向目标 Host 不合法 |
+| 403 | `http_csrf_rejected` | 请求未通过 CSRF 来源或令牌校验 |
+| 403 | `http_websocket_origin_denied` | WebSocket 握手 `Origin` 未在允许列表内 |
+| 500 | `event_encode_failed` | 事件载荷编码失败 |
+| 500 | `event_exceeded` | 事件总线级联传播超过最大跳数上限 |
+| 500 | `event_max_hops_exceeded` | 运行时事件扇出触发防循环放大跳数上限 |
+| 503 | `event_rejected` | 事件总线队列满、载荷超限或处于禁止发射来源 |
+| 503 | `event_unavailable` | 事件总线或持久化任务存储暂时不可用 |
+| 503 | `http_invalid_forwarded_header` | 受信任代理未提供合法转发头 |
