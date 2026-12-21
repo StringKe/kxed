@@ -50,6 +50,10 @@
   - 新增 `SsrRenderer`、`SsrRenderConfig`、`SsrTemplate`，传入模板 bundle 与 `KxedSsrRequest` 返回 `KxedSsrResult`；编译一次可连续渲染多页多语言，共用 web-ssr 的 Worker 池、白名单沙箱、内存/栈上限与超时，示例见 `crates/kxed/examples/ssr-render`。
 #### 数据库、事务和迁移
 
+- **`seaorm::audit` 审计九列建表支持 `AuditSchemaOptions` 可配置选项（`kxed-plugins` 的 `seaorm`，主包经 `kxed::plugins::seaorm::audit` / `kxed::audit` 导出）**。
+  - 新增 `AuditSchemaOptions`（`with_nullable_actors`、`with_actor_type_len`（`1..=255`，默认 `64`）与 `with_timestamp_defaults`）以及 `columns_with_options`、`columns_with_default_comments_and_options`、`columns_with_comments_and_options`。
+  - 既有 `columns`、`columns_with_default_comments` 与 `columns_with_comments` 保持默认非空、64 字节列宽与时间默认值行为不变。
+
 - **事务调用方可以等待回滚结果**。使用 `transaction_for`、`AppCtxDatabase::transaction_for` 或 `timed_transaction_of` 给操作设置时限。`TransactionTimeoutOptions` 和 `DEFAULT_TRANSACTION_CLEANUP_TIMEOUT` 分别控制选项与默认清理时间。
   - 超时错误 `TimedTransactionError` 通过 `TimeoutPhase` 区分阶段。若返回 `RollbackHandle`，等待后台清理后再按 `RollbackConfirmation` 的 `Confirmed`、`Isolated` 或 `TimedOut` 处理。见[独立读回验证](docs/guide/33-transaction-timeout.md)。
   - MySQL、TiDB 与 PostgreSQL 使用独立控制连接尝试取消查询，池满时可按连接选项直连。回滚和协议同步检查完成后才允许复用连接。清理失败、超时或句柄泄露时隔离连接，监控 `kxed_database_release_close_total{reason="quarantined"}`。

@@ -8,10 +8,86 @@ use kxed_core::audit::{
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{ConnectionTrait, DbErr, TransactionSession, TransactionTrait};
 
+/// 审计九列的建表选项；默认保持框架标准：非空创建/更新人、`VARCHAR(64)` 操作者类型与方言时间默认值。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuditSchemaOptions {
+    nullable_actors: bool,
+    actor_type_len: u32,
+    timestamp_defaults: bool,
+}
+
+impl Default for AuditSchemaOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AuditSchemaOptions {
+    /// 创建默认选项：非空操作者列、`VARCHAR(64)` 操作者类型、时间列附带方言 `DEFAULT`。
+    pub const fn new() -> Self {
+        Self {
+            nullable_actors: false,
+            actor_type_len: MAX_ACTOR_TYPE_BYTES as u32,
+            timestamp_defaults: true,
+        }
+    }
+
+    /// 控制创建与更新人列（`created_by_*`、`updated_by_*`）是否允许 `NULL`（默认 `false`）。
+    /// 设为 `true` 时改为 `NULL` 且不附带 `DEFAULT 0` / `''`。
+    #[must_use]
+    pub const fn with_nullable_actors(mut self, nullable: bool) -> Self {
+        self.nullable_actors = nullable;
+        self
+    }
+
+    /// 设置 `*_by_type` 列的 `VARCHAR(n)` 宽度（默认 `64`，合法范围 `1..=255`）。
+    #[must_use]
+    pub const fn with_actor_type_len(mut self, len: u32) -> Self {
+        assert!(
+            len >= 1 && len <= 255,
+            "audit actor_type_len must be in 1..=255"
+        );
+        self.actor_type_len = len;
+        self
+    }
+
+    /// 控制 `created_at` 与 `updated_at` 是否附带 SQL `DEFAULT` 表达式（默认 `true`）。
+    /// 设为 `false` 时仅保留 `NOT NULL`，不附带 `DEFAULT`。
+    #[must_use]
+    pub const fn with_timestamp_defaults(mut self, enabled: bool) -> Self {
+        self.timestamp_defaults = enabled;
+        self
+    }
+
+    /// 创建与更新人列是否允许 `NULL`。
+    pub const fn is_nullable_actors(&self) -> bool {
+        self.nullable_actors
+    }
+
+    /// `*_by_type` 列的 `VARCHAR(n)` 宽度。
+    pub const fn actor_type_len(&self) -> u32 {
+        self.actor_type_len
+    }
+
+    /// `created_at` 与 `updated_at` 是否附带 SQL `DEFAULT` 表达式。
+    pub const fn has_timestamp_defaults(&self) -> bool {
+        self.timestamp_defaults
+    }
+}
+
 /// 九个审计列的 `sea_query::ColumnDef`，类型与默认值同框架内部表的 `audit_column_definitions`；`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型与之不同，审计实体建表用这里的定义。
 /// `dialect` 取自 `crate::seaorm::dialect`，MySQL 协议连接要靠它区分 TiDB。
 pub fn columns(dialect: SqlDialect, kind: ActorIdKind) -> [ColumnDef; 9] {
-    columns_with_comments(dialect, kind, |_| Option::<&str>::None)
+    columns_with_options(dialect, kind, AuditSchemaOptions::default())
+}
+
+/// 与 [`columns`] 相同，允许通过 [`AuditSchemaOptions`] 定制操作者列可空性、`*_by_type` 列宽与时间列默认值。
+pub fn columns_with_options(
+    dialect: SqlDialect,
+    kind: ActorIdKind,
+    options: AuditSchemaOptions,
+) -> [ColumnDef; 9] {
+    columns_with_comments_and_options(dialect, kind, options, |_| Option::<&str>::None)
 }
 
 /// 返回标准九个审计列的默认简体中文列注释。
@@ -32,20 +108,43 @@ pub fn default_audit_column_comment(column: &str) -> Option<&'static str> {
 
 /// 与 [`columns`] 相同，但在 MySQL/TiDB 方言下为九个审计列附加默认中文列注释，SQLite/PostgreSQL 安全忽略。
 pub fn columns_with_default_comments(dialect: SqlDialect, kind: ActorIdKind) -> [ColumnDef; 9] {
-    columns_with_comments(dialect, kind, default_audit_column_comment)
+    columns_with_default_comments_and_options(dialect, kind, AuditSchemaOptions::default())
+}
+
+/// 与 [`columns_with_default_comments`] 相同，同时接受 [`AuditSchemaOptions`] 定制审计列定义。
+pub fn columns_with_default_comments_and_options(
+    dialect: SqlDialect,
+    kind: ActorIdKind,
+    options: AuditSchemaOptions,
+) -> [ColumnDef; 9] {
+    columns_with_comments_and_options(dialect, kind, options, default_audit_column_comment)
 }
 
 /// 与 [`columns`] 相同，允许调用方通过回调按列名提供注释；MySQL/TiDB 写入列 `COMMENT`，SQLite/PostgreSQL 安全忽略。
 pub fn columns_with_comments<F, S>(
     dialect: SqlDialect,
     kind: ActorIdKind,
+    comment_for: F,
+) -> [ColumnDef; 9]
+where
+    F: FnMut(&'static str) -> Option<S>,
+    S: AsRef<str>,
+{
+    columns_with_comments_and_options(dialect, kind, AuditSchemaOptions::default(), comment_for)
+}
+
+/// 与 [`columns_with_comments`] 相同，同时接受 [`AuditSchemaOptions`] 定制操作者列可空性、`*_by_type` 列宽与时间列默认值。
+pub fn columns_with_comments_and_options<F, S>(
+    dialect: SqlDialect,
+    kind: ActorIdKind,
+    options: AuditSchemaOptions,
     mut comment_for: F,
 ) -> [ColumnDef; 9]
 where
     F: FnMut(&'static str) -> Option<S>,
     S: AsRef<str>,
 {
-    let mut cols = definitions(dialect, kind, |column, fill| {
+    let mut cols = definitions(dialect, kind, options, |column, fill| {
         // sea-query 给表达式默认值加括号，TiDB 只接受少数函数的括号默认值，时刻与零值都要写成字面形式。
         if dialect == SqlDialect::TiDb {
             let literal = match fill {
@@ -84,7 +183,7 @@ pub async fn add_columns(
     backfill(db.as_connection(), table, kind, now()).await
 }
 
-async fn backfill(
+pub(super) async fn backfill(
     db: &(impl ConnectionTrait + TransactionTrait),
     table: &str,
     kind: ActorIdKind,
@@ -95,14 +194,19 @@ async fn backfill(
         SqlDialect::Postgres => columns(dialect, kind),
         SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite => {
             let migrated = migrated_at(dialect, at);
-            definitions(dialect, kind, |column, fill| {
-                let literal = match fill {
-                    Fill::Now => migrated.as_str(),
-                    Fill::Zero => actor_id_zero(dialect, kind),
-                    Fill::Blank => "''",
-                };
-                column.extra(format!("DEFAULT {literal}"));
-            })
+            definitions(
+                dialect,
+                kind,
+                AuditSchemaOptions::default(),
+                |column, fill| {
+                    let literal = match fill {
+                        Fill::Now => migrated.as_str(),
+                        Fill::Zero => actor_id_zero(dialect, kind),
+                        Fill::Blank => "''",
+                    };
+                    column.extra(format!("DEFAULT {literal}"));
+                },
+            )
         }
     };
     // SQLite 一条 ALTER 只能加一列，逐列执行时靠事务（调用方已在事务中则是 savepoint）保证不留半迁移的表。
@@ -135,40 +239,63 @@ async fn backfill(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
 enum Fill {
     Now,
     Zero,
     Blank,
 }
 
+#[derive(Clone, Copy)]
+enum ColumnNullability {
+    NotNull(Option<Fill>),
+    Nullable,
+}
+
 fn definitions(
     dialect: SqlDialect,
     kind: ActorIdKind,
+    options: AuditSchemaOptions,
     mut default: impl FnMut(&mut ColumnDef, Fill),
 ) -> [ColumnDef; 9] {
     let time = timestamp_type(dialect);
     let id = actor_id_type(dialect, kind);
-    let actor_type = format!("VARCHAR({MAX_ACTOR_TYPE_BYTES})");
+    let actor_type = format!("VARCHAR({})", options.actor_type_len);
     let actor_type = actor_type.as_str();
+    let time_constraint =
+        ColumnNullability::NotNull(options.timestamp_defaults.then_some(Fill::Now));
+    let actor_id_constraint = if options.nullable_actors {
+        ColumnNullability::Nullable
+    } else {
+        ColumnNullability::NotNull(Some(Fill::Zero))
+    };
+    let actor_type_constraint = if options.nullable_actors {
+        ColumnNullability::Nullable
+    } else {
+        ColumnNullability::NotNull(Some(Fill::Blank))
+    };
     let [created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type, deleted_at, deleted_by_id, deleted_by_type] =
         AUDIT_COLUMNS;
     [
-        (created_at, time, Some(Fill::Now)),
-        (created_by_id, &id, Some(Fill::Zero)),
-        (created_by_type, actor_type, Some(Fill::Blank)),
-        (updated_at, time, Some(Fill::Now)),
-        (updated_by_id, &id, Some(Fill::Zero)),
-        (updated_by_type, actor_type, Some(Fill::Blank)),
-        (deleted_at, time, None),
-        (deleted_by_id, &id, None),
-        (deleted_by_type, actor_type, None),
+        (created_at, time, time_constraint),
+        (created_by_id, &id, actor_id_constraint),
+        (created_by_type, actor_type, actor_type_constraint),
+        (updated_at, time, time_constraint),
+        (updated_by_id, &id, actor_id_constraint),
+        (updated_by_type, actor_type, actor_type_constraint),
+        (deleted_at, time, ColumnNullability::Nullable),
+        (deleted_by_id, &id, ColumnNullability::Nullable),
+        (deleted_by_type, actor_type, ColumnNullability::Nullable),
     ]
-    .map(|(name, column_type, fill)| {
+    .map(|(name, column_type, constraint)| {
         let mut column = ColumnDef::new(name);
         column.custom(column_type.to_owned());
-        match fill {
-            Some(fill) => default(column.not_null(), fill),
-            None => {
+        match constraint {
+            ColumnNullability::NotNull(Some(fill)) => default(column.not_null(), fill),
+            ColumnNullability::NotNull(None) => {
+                column.not_null();
+            }
+            ColumnNullability::Nullable => {
                 column.null();
             }
         }
@@ -195,109 +322,6 @@ fn migrated_at(dialect: SqlDialect, at: DateTimeUtc) -> String {
                 at.format(&time::format_description::well_known::Rfc3339)
                     .unwrap_or_default()
             )
-        }
-    }
-}
-
-#[cfg(all(test, feature = "seaorm-sqlite"))]
-mod tests {
-    use super::super::stamp::from_micros;
-    use super::*;
-    use sea_orm::sea_query::{ExprTrait, Query};
-    use sea_orm::{Database, Value};
-
-    /// 毫秒对齐、整秒与普通微秒三种迁移时刻：按同一时刻绑定参数，等值命中存量行，keyset 游标不把它判为更大。
-    #[tokio::test]
-    async fn sqlite_backfill_matches_the_bound_timestamp_encoding() {
-        let db = Database::connect("sqlite::memory:").await.unwrap();
-        for micros in [
-            1_700_000_000_123_000_i64,
-            1_700_000_000_000_000,
-            1_700_000_000_123_456,
-        ] {
-            let at = from_micros(micros);
-            let table = format!("existing_{micros}");
-            let create = Table::create()
-                .table(table.clone())
-                .col(ColumnDef::new("id").big_integer().not_null().primary_key())
-                .to_owned();
-            db.execute(&create).await.unwrap();
-            let insert = Query::insert()
-                .into_table(table.clone())
-                .columns(["id"])
-                .values_panic([1_i64.into()])
-                .to_owned();
-            db.execute(&insert).await.unwrap();
-
-            backfill(&db, &table, ActorIdKind::BigInt, at)
-                .await
-                .unwrap();
-
-            let matching = |condition: Expr| {
-                Query::select()
-                    .column("id")
-                    .from(table.clone())
-                    .and_where(condition)
-                    .to_owned()
-            };
-            let equal = matching(Expr::col("created_at").eq(Value::from(at)));
-            assert_eq!(db.query_all(&equal).await.unwrap().len(), 1, "{at}");
-            let after = matching(Expr::col("updated_at").gt(Value::from(at)));
-            assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
-        }
-    }
-
-    /// 默认值表达式里的 `'now'` 换成固定时刻，整秒、毫秒对齐与普通毫秒三种默认值都按绑定编码等值命中，keyset 不判为更大。
-    #[tokio::test]
-    async fn sqlite_whole_second_default_matches_the_bound_timestamp_encoding() {
-        let db = Database::connect("sqlite::memory:").await.unwrap();
-        let expression = now_expr(SqlDialect::Sqlite);
-        for (index, (instant, micros)) in [
-            ("2023-11-14 22:13:20", 1_700_000_000_000_000_i64),
-            ("2023-11-14 22:13:20.120", 1_700_000_000_120_000),
-            ("2023-11-14 22:13:20.123", 1_700_000_000_123_000),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let fixed = expression.replace("'now'", &format!("'{instant}'"));
-            assert_ne!(fixed, expression, "SQLite now expression must read 'now'");
-            let table = format!("defaults_{index}");
-            let create = Table::create()
-                .table(table.clone())
-                .col(ColumnDef::new("id").big_integer().not_null().primary_key())
-                .col(
-                    ColumnDef::new("created_at")
-                        .custom(timestamp_type(SqlDialect::Sqlite).to_owned())
-                        .not_null()
-                        .default(Expr::cust(fixed)),
-                )
-                .to_owned();
-            db.execute(&create).await.unwrap();
-            let insert = Query::insert()
-                .into_table(table.clone())
-                .columns(["id"])
-                .values_panic([1_i64.into()])
-                .to_owned();
-            db.execute(&insert).await.unwrap();
-            let read = Query::select()
-                .column("created_at")
-                .from(table.clone())
-                .to_owned();
-            let row = db.query_one(&read).await.unwrap().unwrap();
-            let at: DateTimeUtc = row.try_get("", "created_at").unwrap();
-            assert_eq!(at, from_micros(micros));
-            let matching = |condition: Expr| {
-                Query::select()
-                    .column("id")
-                    .from(table.clone())
-                    .and_where(condition)
-                    .to_owned()
-            };
-            let equal = matching(Expr::col("created_at").eq(Value::from(at)));
-            assert_eq!(db.query_all(&equal).await.unwrap().len(), 1, "{at}");
-            let after = matching(Expr::col("created_at").gt(Value::from(at)));
-            assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
         }
     }
 }

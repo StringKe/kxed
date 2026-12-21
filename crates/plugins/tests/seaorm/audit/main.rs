@@ -57,4 +57,5 @@ scenarios!(
     batch::batch_updates_reject_audit_column_assignments,
     schema::add_columns_backfill_an_existing_table,
     schema::add_columns_is_all_or_nothing,
+    schema::columns_with_options_support_nullable_actors,
 );

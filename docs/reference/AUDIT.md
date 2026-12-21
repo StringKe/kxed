@@ -18,15 +18,23 @@
 | 列名 | 数据库类型与空值约束 | 业务语义 |
 | --- | --- | --- |
 | `created_at` | UTC 微秒时刻，非空 | 记录首次插入时刻 |
-| `created_by_id` / `created_by_type` | 统一 actor id / `VARCHAR(32)`（默认 `''`） | 创建者主键（无登录用户写零值）与身份来源类型 |
+| `created_by_id` / `created_by_type` | 统一 actor id / `VARCHAR(64)`（默认 `''`） | 创建者主键（无登录用户写零值）与身份来源类型 |
 | `updated_at` | UTC 微秒时刻，非空 | 最近一次业务更新时刻 |
-| `updated_by_id` / `updated_by_type` | 统一 actor id / `VARCHAR(32)`（默认 `''`） | 最近一次修改者主键与身份来源类型 |
+| `updated_by_id` / `updated_by_type` | 统一 actor id / `VARCHAR(64)`（默认 `''`） | 最近一次修改者主键与身份来源类型 |
 | `deleted_at` | UTC 微秒时刻，可空 | 软删除时刻；`NULL` 代表正常可见行 |
-| `deleted_by_id` / `deleted_by_type` | 统一 actor id（可空） / `VARCHAR(32)`（可空） | 执行软删除的操作者主键与类型 |
+| `deleted_by_id` / `deleted_by_type` | 统一 actor id（可空） / `VARCHAR(64)`（可空） | 执行软删除的操作者主键与类型 |
 
 时刻列在 PostgreSQL 下映射为 `TIMESTAMPTZ(6)`，MySQL 下为按 UTC 存储的 `DATETIME(6)`，SQLite 下为带 `+00:00` 的规范 RFC 3339 文本（可直接参与等值比较与游标分页）。
 
-使用 SeaORM 迁移时，从 `kxed::audit` 选择建列函数。`columns` 生成列定义，`columns_with_default_comments` 带默认说明，`columns_with_comments` 接收按列名返回可选注释的回调。MySQL 和 TiDB 会生成列注释，SQLite 和 PostgreSQL 在这一步忽略它。
+使用 SeaORM 迁移时，从 `kxed::audit` 选择建列函数。`columns` 生成默认列定义，`columns_with_default_comments` 带默认说明，`columns_with_comments` 接收按列名返回可选注释的回调。MySQL 和 TiDB 会生成列注释，SQLite 和 PostgreSQL 在这一步忽略它。
+
+业务表需要可空创建/更新人、自定义 `*_by_type` 宽度或去掉时间列 `DEFAULT` 时，通过 `AuditSchemaOptions` 传入 `columns_with_options`、`columns_with_default_comments_and_options` 或 `columns_with_comments_and_options`。
+
+| `AuditSchemaOptions` 构建方法 | 默认值 | 生效行为 |
+| --- | --- | --- |
+| `with_nullable_actors(bool)` | `false` | 设为 `true` 时 `created_by_*` 与 `updated_by_*` 为 `NULL` 且不设 `DEFAULT` |
+| `with_actor_type_len(u32)` | `64` | 设置三列 `*_by_type` 的 `VARCHAR(n)` 宽度，接受 `1..=255` |
+| `with_timestamp_defaults(bool)` | `true` | 设为 `false` 时 `created_at` 与 `updated_at` 仅保留 `NOT NULL`，不附带 `DEFAULT` |
 
 在游标、乐观锁或查询条件中复用时间时，用 `truncate_micros` 对齐数据库精度。`format_rfc3339_utc` 与 `parse_rfc3339` 处理时间文本，`from_unix_secs` 和 `from_unix_micros` 分别接收秒和微秒。见 [SeaORM 时间精度](../../crates/plugins/docs/SEAORM.md#时间精度)。
 

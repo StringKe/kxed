@@ -510,7 +510,7 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 1. 在 `#[derive(DeriveEntityModel)]` 前加 `#[kxed::audit]`，注入创建、更新和软删除共[九个审计字段](../../../docs/reference/AUDIT.md)。
 2. 操作者 ID 默认 `i64`，也可选 `id = Uuid` 或 `id = String`。启动时检查与 `audit.actor_id_type` 是否一致。
-3. 新表用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())`，存量表用 `audit::add_columns(db, table, kind).await?`。
+3. 新表用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())`（需可空操作者、自定义 `*_by_type` 宽度或去掉时间默认值时改用 `AuditSchemaOptions` 与 `columns_with_options` 系列，见[标准审计列](../../../docs/reference/AUDIT.md#标准-9-列与方言映射)），存量表用 `audit::add_columns(db, table, kind).await?`。
 4. 自定义 `ActiveModelBehavior` 时加 `behavior = false`，在钩子内调用 `audit::before_save` 和 `audit::before_delete`。
 
 ### 写入规则

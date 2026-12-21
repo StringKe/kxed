@@ -4,6 +4,8 @@ mod batch;
 pub(crate) mod history;
 mod registry;
 mod schema;
+#[cfg(test)]
+mod schema_tests;
 mod stamp;
 mod time;
 
@@ -26,8 +28,9 @@ pub use history::{
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
 pub use schema::{
-    add_columns, columns, columns_with_comments, columns_with_default_comments,
-    default_audit_column_comment,
+    add_columns, columns, columns_with_comments, columns_with_comments_and_options,
+    columns_with_default_comments, columns_with_default_comments_and_options, columns_with_options,
+    default_audit_column_comment, AuditSchemaOptions,
 };
 pub use sea_orm::prelude::{DateTimeUtc, Uuid};
 pub use stamp::{before_delete, before_save, now};
