@@ -1,16 +1,22 @@
 //! 四表统一身份底座（`kxed::plugins::identity`）：主体、标识、凭据与会话全闭环插件。
 
+pub mod cli;
 pub mod compat;
 pub mod config;
 pub mod error;
 pub mod events;
+pub mod factors;
 pub mod hooks;
+pub mod metrics;
 pub mod model;
 pub mod normalize;
 pub mod public_id;
+pub mod service;
 pub mod store;
+pub mod tenancy;
 pub mod types;
 
+pub use cli::{BootstrapAdminOutput, IdentityCliOps, IdentityDryRunReport};
 pub use compat::{AuditActorStamp, BlindIndexRing, UtcTimestamp};
 pub use config::{
     ApiKeyPolicy, AppSessionConfig, CookiePolicy, CookieSameSite, CredentialRules, DeleteMode,
@@ -25,6 +31,7 @@ pub use events::{IdentityEvent, IdentityEventBus, PendingEvents};
 pub use hooks::{
     AuthActionKind, IdentityHooks, NoopIdentityHooks, RiskCtx, RiskDecision, SharedIdentityHooks,
 };
+pub use metrics::{IdentityMetrics, IdentityMetricsSnapshot};
 pub use model::{
     ApiKeyMeta, AuthEventRecord, ChallengeTokenPayload, CredentialStatus, CredentialType,
     IdentityStatus, IdentityType, MembershipRecord, MembershipStatus, PasskeyMeta, RequiredAction,
@@ -40,12 +47,14 @@ pub use normalize::{
 pub use public_id::{
     PrefixedRandomGenerator, PublicIdGenerator, RandomDigitsGenerator, SequentialGenerator,
 };
+pub use service::{IdentityHandle, IdentityRateLimiter, IdentityService, SessionReadCache};
 #[cfg(feature = "seaorm")]
 pub use store::SqlIdentityStore;
 pub use store::{
     is_tenant_active, IdentityStore, IdentityTables, MemoryIdentityStore, PageResult,
     SharedIdentityStore, TenancyStore, TenantSortBy, UserSortBy,
 };
+pub use tenancy::{IssuedTenantInvitation, TenancyService};
 pub use types::{
     BindIdentityRequest, DeleteAccountRequest, ImportUserRequest, IssueApiKeyRequest,
     IssueSessionOptions, IssuedApiKey, IssuedSession, LoginOutcome, PasswordLoginRequest,
