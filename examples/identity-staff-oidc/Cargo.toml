@@ -1,0 +1,26 @@
+[package]
+name = "kxed-example-identity-staff-oidc"
+default-run = "kxed-example-identity-staff-oidc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Staff identity example integrating Fly admin, Passkey, OIDC provider, and restricted MCP over the unified identity core"
+
+[dependencies]
+base64 = { workspace = true }
+kxed = { workspace = true, features = ["identity", "auth", "auth-oauth-provider", "livecell-fly", "rpc-mcp", "session"] }
+ring = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

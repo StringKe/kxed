@@ -4427,6 +4427,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-identity-c-multi-region"
+version = "0.0.19-alpha"
+dependencies = [
+ "kxed",
+ "serde",
+]
+
+[[package]]
+name = "kxed-example-identity-staff-oidc"
+version = "0.0.19-alpha"
+dependencies = [
+ "base64 0.23.1",
+ "kxed",
+ "ring",
+ "serde",
+]
+
+[[package]]
 name = "kxed-example-livecell-cluster"
 version = "0.0.19-alpha"
 dependencies = [

@@ -1,0 +1,37 @@
+# 员工统一身份示例（Fly + Passkey + OIDC + 受限 MCP）
+
+在单个服务内将四表统一身份底座同时接入 `FlyAccountPlugin::with_identity`、Passkey、OIDC 授权服务端（`IdentityOidcSubjects`）与受限只读 MCP（`IdentityMcpAuthenticator` + RFC 9728 发现元数据），验证各插件共用同一 `staff` Realm 且互不冲突。
+
+## 启动
+
+在仓库根目录启动。该示例使用内存身份存储与临时 ES256 签名密钥，只适合本机演练。
+
+```bash
+cargo run --locked -p kxed-example-identity-staff-oidc
+```
+
+## 验证
+
+另开终端核对 Fly 登录页、OIDC 发现文档、RFC 9728 受保护资源元数据与受限 MCP 的 `WWW-Authenticate` 响应头。
+
+```bash
+curl --fail http://127.0.0.1:8080/account/login > /dev/null
+curl --fail http://127.0.0.1:8080/.well-known/openid-configuration; echo
+curl --fail http://127.0.0.1:8080/.well-known/oauth-protected-resource; echo
+curl -i -X POST http://127.0.0.1:8080/mcp \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+### 测试范围
+
+集成测试覆盖员工开户、Passkey 绑定与登录、Fly 登录页、OIDC 发现文档与客户端准入校验（`check_client_access`）、受限 MCP 的 RFC 9728 401 响应头以及员工 PAT 签发、调用与吊销即时失效。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
+
+```bash
+cargo test --locked -p kxed-example-identity-staff-oidc
+```
+
+## 源码
+
+[Cargo.toml](Cargo.toml) · [src/lib.rs](src/lib.rs) · [src/main.rs](src/main.rs) · [src/tests.rs](src/tests.rs)

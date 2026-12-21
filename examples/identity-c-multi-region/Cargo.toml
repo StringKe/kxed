@@ -1,0 +1,24 @@
+[package]
+name = "kxed-example-identity-c-multi-region"
+default-run = "kxed-example-identity-c-multi-region"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Multi-region consumer identity example with standard routes, OTP, OAuth, guest upgrade, SessionTicket, and account recovery"
+
+[dependencies]
+kxed = { workspace = true, features = ["identity", "auth-otp", "auth-oauth"] }
+serde = { workspace = true }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

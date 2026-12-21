@@ -33,6 +33,8 @@ cd kxed
 | [rpc-clients](rpc-clients/README.md) | 生成客户端并对照 REST 与 RPC 响应 | 8080 |
 | [mcp](mcp/README.md) | 通过 MCP 查询自己的订单 | 8080 |
 | [oauth-provider](oauth-provider/README.md) | 运行 OAuth 2.1、OIDC 与 Device Code 授权服务端 | 8080 |
+| [identity-staff-oidc](identity-staff-oidc/README.md) | 单应用打通员工统一身份、Fly 后台、Passkey、OIDC 与受限 MCP | 8080 |
+| [identity-c-multi-region](identity-c-multi-region/README.md) | 多市场 C 端双 Realm 独立 Cookie、OTP、OAuth、游客转正与注销恢复 | 8080 |
 | [grpc](grpc/README.md) | 在同一端口调用 HTTP 和 gRPC | 8080 |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 用换行符分隔 TCP 消息 | 8080、TCP 9443 |
 
