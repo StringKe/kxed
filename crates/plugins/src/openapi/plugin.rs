@@ -83,6 +83,7 @@ impl OpenApiPlugin {
         self
     }
 
+    #[cfg(feature = "auth")]
     fn effective_public(&self, config: &OpenApiConfig) -> bool {
         self.public.unwrap_or(config.public)
     }
@@ -112,6 +113,7 @@ impl OpenApiPlugin {
         Ok(())
     }
 
+    #[cfg(feature = "auth")]
     fn public_get_paths(&self, config: &OpenApiConfig) -> Vec<String> {
         let mut paths = vec![config.path.clone()];
         if let Some(asyncapi) = self.effective_asyncapi_path(config) {

@@ -8,7 +8,7 @@ use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use axum::http::{Extensions, HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::{AppCtx, AppErr};
 use kxed_i18n::{
     locale_set_cookie_named, negotiate, Catalog, Language, Locale, LocaleInputs, MessageArg,
@@ -170,7 +170,7 @@ impl RequestLanguage {
         self.switch_cookie(tag, self.is_https)
     }
 
-    #[cfg(any(test, feature = "templates", feature = "web-ssr"))]
+    #[cfg(any(test, feature = "web-ssr"))]
     pub(crate) fn negotiate_with_policy(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
@@ -179,18 +179,13 @@ impl RequestLanguage {
         Self::negotiate_with_request(setup, headers, None, None, policy, None, false)
     }
 
-    #[cfg(any(
-        test,
-        feature = "templates",
-        feature = "web-ssr",
-        feature = "debug-bar"
-    ))]
+    #[cfg(any(feature = "templates", feature = "debug-bar"))]
     pub(crate) fn negotiate_for_http(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
         request_path: Option<&str>,
         query: Option<&str>,
-        extensions: &Extensions,
+        extensions: &axum::http::Extensions,
     ) -> Self {
         let policy = SitePolicy::from_extensions(extensions).map(Arc::as_ref);
         let viewer = PreferredLocale::from_extensions(extensions);
