@@ -4,6 +4,7 @@ import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorProps } from '@tiptap/pm/view'
 import { StarterKit } from '@tiptap/starter-kit'
 import { FIELD_PREFIX } from '../../dom/field-path'
+import { nodeDepth } from './doc'
 import { imageNode } from './image'
 import { linkMark } from './link'
 import { STYLES, textLayout, textStyle } from './style'
@@ -81,6 +82,11 @@ export function createEditor(element: HTMLElement, config: RichTextConfig, edito
     extensions: [
       kit,
       blockDirection,
+      // 粘贴、Tab 缩进与表格插入都走事务，超过服务端层数上限的整笔拒绝。
+      Extension.create({
+        name: 'depthLimit',
+        addProseMirrorPlugins: () => [new Plugin({ filterTransaction: (tr) => !tr.docChanged || nodeDepth(tr.doc) <= config.maxDepth })],
+      }),
       textLayout(config.tools),
       ...(config.tools.some((tool) => tool in STYLES) ? [textStyle(config.tools)] : []),
       ...(has('link') ? [linkMark(config.protocols, offersTarget)] : []),

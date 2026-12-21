@@ -270,7 +270,8 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
       const text = source ? source.text : carrier.value
       if (text === lastSeen) return
       lastSeen = text
-      const doc = source && fit(editor.schema, headingLevels(config.tools), source)
+      const options = { levels: headingLevels(config.tools), maxDepth: config.maxDepth, protocols: config.protocols, offers: offersTarget }
+      const doc = source && fit(editor.schema, source, options)
       self.unsupported = !doc
       self.inTable = false
       loadDocument(editor, doc)

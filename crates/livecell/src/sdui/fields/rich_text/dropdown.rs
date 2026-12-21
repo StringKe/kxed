@@ -45,7 +45,9 @@ pub(super) fn render_headings(tab_stop: bool, toolbar: &Toolbar<'_>, sink: &mut 
             s.render(view! { <span ..attrs>{choice.label.as_str()}</span> });
         }
     });
-    let attrs = control_attrs(BLOCK, tab_stop, toolbar).class("kxed-rich-text-block");
+    let attrs = control_attrs(BLOCK, tab_stop, toolbar)
+        .aria("label", &label)
+        .class("kxed-rich-text-block");
     render(BLOCK, &label, attrs, face, choices, toolbar, sink);
 }
 

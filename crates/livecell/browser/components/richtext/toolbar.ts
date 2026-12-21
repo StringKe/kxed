@@ -26,7 +26,10 @@ export function placeTabStop(host: HTMLElement, off: Flags) {
 }
 
 export function roveToolbar(host: HTMLElement, event: KeyboardEvent) {
-  if ((event.target as Element).closest('[role="menu"]')) return
+  const target = event.target as Element
+  if (target.closest('[role="menu"]')) return
+  // 下拉触发键上的上下键归菜单开合，不能再漫游到相邻控件。
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && target.closest('[aria-haspopup]')) return
   const rtl = getComputedStyle(host).direction === 'rtl'
   const keys: Partial<Record<string, string>> = { ArrowRight: rtl ? 'ArrowUp' : 'ArrowDown', ArrowLeft: rtl ? 'ArrowDown' : 'ArrowUp', Home: 'Home', End: 'End' }
   const key = keys[event.key]

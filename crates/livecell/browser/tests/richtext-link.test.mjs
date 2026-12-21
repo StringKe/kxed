@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame } from './support/real-browser.mjs'
-import { carriedDoc, caretAt, DOC_END, DOC_START, docOf, editable, field, fieldRequest, formPage, imeKey, paragraph, selectAll, text, transfer, useTool, within } from './support/richtext-page.mjs'
+import { alertLine, carriedDoc, carrier, caretAt, DOC_END, DOC_START, docOf, editable, field, fieldRequest, formPage, imeKey, paragraph, reads, selectAll, text, transfer, useTool, within } from './support/richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -122,11 +122,13 @@ test('pasted in-app targets stay links only when the field offers them', async (
   })
 })
 
-test('a stored target that is no longer offered survives an edit elsewhere in the text', async () => {
+test('a stored target that is no longer offered locks the editor', async () => {
   const link = text('word', [{ type: 'link', attrs: { target: 'page:9' } }])
-  await within(browser, formPage(field('body', { value: docOf(paragraph('a '), paragraph(link)), targets: ['page:42'] })), async (page) => {
+  const value = docOf(paragraph('a '), paragraph(link))
+  await within(browser, formPage(field('body', { value, targets: ['page:42'] })), async (page) => {
+    await reads(alertLine(page), 'Content cannot be edited here')
     await caretAt(page, DOC_START)
     await page.keyboard.type('x')
-    assert.deepEqual(await carriedDoc(page), docOf(paragraph('xa '), paragraph(link)))
+    assert.deepEqual(await carriedDoc(page), value)
   })
 })

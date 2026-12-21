@@ -86,6 +86,8 @@ test('the keyboard shortcut matches the button and pressed states follow the car
     await page.keyboard.type('Title')
     await checked(page, 'block:heading2')
     await caretAt(page, DOC_START)
+    // 有的浏览器把 Mod+ArrowUp 落在当前行的行首，再上一行才回到上一段的加粗文字。
+    await page.keyboard.press('ArrowUp')
     await checked(page, 'block:')
     await pressed(page, 'bold', true)
   })
@@ -270,7 +272,7 @@ test('the shared sample document survives a round trip through the editor', asyn
   const files = { '/media/uploads/2026/cover.png': IMAGE_FILE }
   await within(
     browser,
-    formPage(field('body', { value: sample, tools: ALL_TOOLS })),
+    formPage(field('body', { value: sample, tools: ALL_TOOLS, targets: ['page:42'] })),
     async (page) => {
       await caretAt(page, DOC_END)
       await page.keyboard.type('x')
