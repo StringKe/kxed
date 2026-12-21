@@ -106,8 +106,8 @@ pub mod i18n;
 #[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
 #[path = "cache/idempotency_key.rs"]
 mod idempotency_key;
-#[cfg(feature = "auth")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
+#[cfg(feature = "identity")]
+#[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
 pub mod identity;
 #[cfg(feature = "inspect")]
 pub mod inspect;

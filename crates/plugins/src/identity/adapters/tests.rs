@@ -341,7 +341,7 @@ async fn plugin_process_local_surfaces_and_runtime_overrides_work() {
     let surfaces = plugin.process_local_surfaces(&probe).unwrap();
     assert!(surfaces
         .iter()
-        .any(|u| u.surface == ProcessLocalSurface::Auth));
+        .any(|u| u.surface == ProcessLocalSurface::Identity));
     assert!(surfaces
         .iter()
         .any(|u| u.surface == ProcessLocalSurface::Cache));

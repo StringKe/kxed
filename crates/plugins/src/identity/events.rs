@@ -174,6 +174,23 @@ impl IdentityEventBus {
         self.subscribers.write().push(Arc::new(subscriber));
     }
 
+    /// 桥接框架级 [`kxed_core::event_bus::PluginEventBus`]，将身份脱敏事件异步转发至统一事件总线。
+    pub fn attach_plugin_event_bus(&self, bus: kxed_core::event_bus::PluginEventBus) {
+        self.subscribe(move |event| {
+            let bus = bus.clone();
+            let name = event.event_name();
+            let payload = match serde_json::to_value(event) {
+                Ok(value) => value,
+                Err(_) => return,
+            };
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = bus.emit_json(name, payload).await;
+                });
+            }
+        });
+    }
+
     /// 立即向所有已注册监听器广播单条事件。
     pub fn emit(&self, event: &IdentityEvent) {
         let snapshot = self.subscribers.read().clone();

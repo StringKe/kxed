@@ -1,9 +1,9 @@
 //! 身份底座基础兼容与公共原语：轮换盲索引、审计主体归一化、不可见字符判定与微秒 UTC 时间戳。
 
-use kxed_core::audit::Actor;
-use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::audit::{Actor, AuditActorMapper};
+use kxed_core::crypto::{AppKey, AppKeyRing, BlindIndexKeyRing};
 use kxed_core::{ExposeSecret, SecretString};
-use kxed_utils::crypto::{hmac_sha256_hex, is_constant_time_eq, sha256_hex};
+use kxed_utils::crypto::{is_constant_time_eq, sha256_hex};
 use kxed_utils::time::{
     parse_rfc3339_lenient, system_time_from_unix_micros, system_time_to_unix_micros, TimeError,
 };
@@ -128,36 +128,21 @@ fn civil_from_unix_secs(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
     (year, m as u32, d as u32, hour, min, sec)
 }
 
-/// 轮换盲索引密钥环：兼容主密钥与历史密钥候选集查重，合流后无缝对接 `kxed_core::crypto::BlindIndexKeyRing`。
-#[derive(Clone)]
+/// 轮换盲索引密钥环：直接委派 [`kxed_core::crypto::BlindIndexKeyRing`]，自动跟随主密钥与历史密钥轮换。
+#[derive(Clone, Debug)]
 pub struct BlindIndexRing {
-    current: [u8; 32],
-    previous: Vec<[u8; 32]>,
-}
-
-impl fmt::Debug for BlindIndexRing {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("BlindIndexRing")
-            .field("previous_count", &self.previous.len())
-            .finish()
-    }
+    inner: BlindIndexKeyRing,
 }
 
 impl BlindIndexRing {
     /// 从框架 [`AppKeyRing`] 派生独立用途的盲索引密钥环，自动跟随 `app.key` 与 `app.previous_keys` 轮换。
     pub fn from_app_keyring(keyring: &AppKeyRing) -> Self {
-        let derive_key = |key: &AppKey| -> [u8; 32] {
-            let mut out = [0u8; 32];
-            key.derive(BLIND_INDEX_DERIVE_CONTEXT, &mut out);
-            out
-        };
-        let current = derive_key(keyring.current());
-        let previous = keyring.previous().iter().map(derive_key).collect();
-        Self { current, previous }
+        let inner = BlindIndexKeyRing::derive_from_app_keyring(keyring, BLIND_INDEX_DERIVE_CONTEXT)
+            .expect("non-empty blind index purpose");
+        Self { inner }
     }
 
-    /// 由独立的原始密钥材料构造盲索引密钥环（每把密钥须至少 32 字节或经 HKDF 派生）。
+    /// 由独立的原始密钥材料构造盲索引密钥环（每把密钥须至少 32 字节或经 HKDF/HMAC 规范派生）。
     pub fn from_secrets(current: &SecretString, previous: &[SecretString]) -> Self {
         let derive_raw = |secret: &SecretString| -> [u8; 32] {
             if let Ok(app_key) = AppKey::from_bytes(secret.expose_secret().as_bytes()) {
@@ -170,55 +155,41 @@ impl BlindIndexRing {
                 secret.expose_secret().as_bytes(),
             )
         };
-        Self {
-            current: derive_raw(current),
-            previous: previous.iter().map(derive_raw).collect(),
-        }
+        let cur = derive_raw(current);
+        let prev: Vec<[u8; 32]> = previous.iter().map(derive_raw).collect();
+        let inner = BlindIndexKeyRing::from_keys(&cur, prev).expect("32-byte derived keys");
+        Self { inner }
+    }
+
+    /// 返回底层 [`BlindIndexKeyRing`] 引用。
+    pub fn as_core_ring(&self) -> &BlindIndexKeyRing {
+        &self.inner
     }
 
     /// 使用当前主密钥计算定长编码后的 64 字符小写十六进制盲索引（防分隔符拼接碰撞）。
     pub fn compute(&self, domain: &str, parts: &[&str]) -> String {
-        let payload = encode_framed_parts(domain, parts);
-        hmac_sha256_hex(&self.current, &payload)
+        let slices = collect_parts(domain, parts);
+        self.inner.compute_parts(&slices)
     }
 
     /// 返回当前主密钥与全部历史密钥对应的候选盲索引列表（去重，供数据库 `IN (...)` 查重）。
     pub fn candidates(&self, domain: &str, parts: &[&str]) -> Vec<String> {
-        let payload = encode_framed_parts(domain, parts);
-        let mut out = Vec::with_capacity(1 + self.previous.len());
-        out.push(hmac_sha256_hex(&self.current, &payload));
-        for key in &self.previous {
-            let hash = hmac_sha256_hex(key, &payload);
-            if !out.contains(&hash) {
-                out.push(hash);
-            }
-        }
-        out
+        let slices = collect_parts(domain, parts);
+        self.inner.candidates_parts(&slices)
     }
 
     /// 以常量时间判断给定盲索引是否命中主密钥或任意历史轮换密钥。
     pub fn matches(&self, domain: &str, parts: &[&str], stored_hex: &str) -> bool {
-        let stored_bytes = stored_hex.as_bytes();
-        self.candidates(domain, parts)
-            .iter()
-            .any(|candidate| is_constant_time_eq(candidate.as_bytes(), stored_bytes))
+        let slices = collect_parts(domain, parts);
+        self.inner.matches_parts(&slices, stored_hex)
     }
 }
 
-/// 长度前缀编码避免 `(a|b, c)` 与 `(a, b|c)` 发生分隔符拼接碰撞。
-fn encode_framed_parts(domain: &str, parts: &[&str]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(64);
-    append_frame(&mut out, domain.as_bytes());
-    for part in parts {
-        append_frame(&mut out, part.as_bytes());
-    }
+fn collect_parts<'a>(domain: &'a str, parts: &[&'a str]) -> Vec<&'a [u8]> {
+    let mut out = Vec::with_capacity(1 + parts.len());
+    out.push(domain.as_bytes());
+    out.extend(parts.iter().map(|part| part.as_bytes()));
     out
-}
-
-fn append_frame(buf: &mut Vec<u8>, bytes: &[u8]) {
-    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-    buf.extend_from_slice(&len.to_be_bytes());
-    buf.extend_from_slice(bytes);
 }
 
 /// 9 列审计落库的可空操作主体戳：`*_by_type` 稳定归一化为 `'employee' | 'end_user' | 'app' | NULL`。
@@ -269,44 +240,16 @@ impl AuditActorStamp {
     }
 }
 
-/// 稳定小写枚举映射：只允许 `'employee' | 'end_user' | 'app'`，系统与后台任务统一归 `None`。
+/// 稳定小写枚举映射：委派 [`AuditActorMapper`]，只允许 `'employee' | 'end_user' | 'app'`，系统与后台任务统一归 `None`。
 pub fn normalize_actor_type(raw: &str) -> Option<&'static str> {
-    let lower = raw.trim().to_ascii_lowercase();
-    match lower.as_str() {
-        "employee" | "staff" | "admin" | "operator" | "fly" | "hub" => Some("employee"),
-        "end_user" | "member" | "user" | "guest" | "web" | "client" | "customer" => {
-            Some("end_user")
-        }
-        "app" | "service" | "application" | "api_client" | "bot" => Some("app"),
-        "system" | "cron" | "scheduler" | "janitor" | "event" | "resident" | "" => None,
-        _ => None,
-    }
+    AuditActorMapper::new()
+        .map_actor_type(raw)
+        .map(|kind| kind.as_str())
 }
 
-/// 不可见字符与双向控制字符判定（与 `crates/livecell/src/fly/account/invisible.txt` 逐码位对齐）。
+/// 不可见字符与双向控制字符判定（直接委派 `kxed_utils::text::is_invisible_or_bidi_char`）。
 pub fn is_invisible_or_bidi(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x00AD
-            | 0x034F
-            | 0x061C
-            | 0x115F
-            | 0x1160
-            | 0x17B4
-            | 0x17B5
-            | 0x180B..=0x180F
-            | 0x200B..=0x200F
-            | 0x202A..=0x202E
-            | 0x2060..=0x206F
-            | 0x3164
-            | 0xFE00..=0xFE0F
-            | 0xFEFF
-            | 0xFFA0
-            | 0xFFF0..=0xFFF8
-            | 0x1BCA0..=0x1BCA3
-            | 0x1D173..=0x1D17A
-            | 0xE0000..=0xE0FFF
-    )
+    kxed_utils::text::is_invisible_or_bidi_char(ch)
 }
 
 /// 生成 32 字节高熵随机令牌（64 字符小写十六进制）及其 SHA-256 哈希。

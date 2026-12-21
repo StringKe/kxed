@@ -15,7 +15,7 @@ use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{
     BatchLoopOptions, CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability,
-    PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun, ProcessLocalProbe,
+    PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
 pub use sql_wire::apply_runtime_overrides;
@@ -31,7 +31,7 @@ const DEFAULT_CLEANUP_BATCH_SIZE: u64 = 500;
 pub struct IdentityCapability;
 
 impl PluginCapability for IdentityCapability {
-    const HINT: Option<CapabilityHint> = Some(CapabilityHint::new("IdentityPlugin", "auth"));
+    const HINT: Option<CapabilityHint> = Some(CapabilityHint::new("IdentityPlugin", "identity"));
 }
 
 /// 统一身份插件的存储后端选择。
@@ -158,8 +158,8 @@ impl Plugin for IdentityPlugin {
             }
         }
         #[cfg(feature = "settings")]
-        dependencies.after::<crate::settings::SettingsPlugin>();
-        dependencies.after_id(PluginId::of::<crate::auth::AuthPlugin>());
+        dependencies.after_capability::<crate::settings::SettingsCapability>();
+        dependencies.after_capability::<crate::auth::AuthCapability>();
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
@@ -226,7 +226,7 @@ impl Plugin for IdentityPlugin {
         let mut uses = Vec::new();
         if matches!(self.backend, IdentityBackend::Memory) {
             uses.push(ProcessLocalUse::new(
-                ProcessLocalSurface::Auth,
+                ProcessLocalSurface::Identity,
                 "identity uses MemoryIdentityStore which is process-local",
             ));
         }
@@ -261,6 +261,9 @@ impl Plugin for IdentityPlugin {
         }
         if let Some(ref gen) = self.public_id_gen {
             service = service.with_public_id_generator(Arc::clone(gen));
+        }
+        if let Some(bus) = kxed_core::event_bus::PluginEventBus::from_state(&ctx.app_state()) {
+            service.events().attach_plugin_event_bus(bus);
         }
         let service_arc = Arc::new(service);
         let handle = IdentityHandle::from_arc(Arc::clone(&service_arc));

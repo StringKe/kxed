@@ -92,6 +92,7 @@ impl Default for IdentityConfig {
 
 kxed_core::config_section!(
     IdentityConfig,
+    owners = [crate::identity::IdentityPlugin],
     cluster_consistent = ["backend", "table_prefix", "default_realm"]
 );
 

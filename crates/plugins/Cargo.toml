@@ -313,6 +313,12 @@ i18n-db = [
     "dep:tracing",
 ]
 
+identity = ["auth"]
+identity-sql = ["identity", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
+identity-sqlite = ["identity-sql", "seaorm-sqlite"]
+identity-postgres = ["identity-sql", "seaorm-postgres"]
+identity-mysql = ["identity-sql", "seaorm-mysql"]
+
 inspect = [
     "dep:axum",
     "dep:form_urlencoded",
@@ -352,12 +358,13 @@ livecell = [
     "dep:utoipa",
 ]
 livecell-sdui = ["livecell", "kxed-livecell/sdui"]
-livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "auth-session", "auth-passkey", "dep:kxed-view", "dep:time"]
+livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "identity", "auth-session", "auth-passkey", "dep:kxed-view", "dep:time"]
 livecell-fly-seaorm = [
     "livecell-fly",
     "kxed-livecell/fly-seaorm",
     "seaorm",
     "auth-sql",
+    "identity-sql",
     "session-sql",
     "dep:blake3",
 ]

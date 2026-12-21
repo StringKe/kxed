@@ -1,8 +1,8 @@
 //! OAuth 2.1 / OIDC Provider 宿主主体适配器：桥接四表统一身份与 [`OAuthSubjectSource`]。
 
 use crate::auth::provider::{
-    AuthenticatedSubject, LogoutOutcome, OAuthProviderError, OAuthSubjectSource, SubjectClaims,
-    SubjectFuture, SubjectRevocationStatus,
+    AuthenticatedSubject, ClientAccessDecision, LogoutOutcome, OAuthProviderError,
+    OAuthSubjectSource, SubjectClaims, SubjectFuture, SubjectRevocationStatus,
 };
 use crate::identity::error::IdentityError;
 use crate::identity::middleware::{
@@ -68,22 +68,27 @@ impl IdentityOidcSubjects {
         self
     }
 
-    /// 校验主体是否有权访问目标 OIDC 客户端（供合流后接入 `OAuthSubjectSource::check_client_access`）。
+    async fn load_user(
+        &self,
+        subject: &str,
+    ) -> Result<Option<crate::identity::model::User>, OAuthProviderError> {
+        let Ok(user_id) = subject.trim().parse::<i64>() else {
+            return Ok(None);
+        };
+        self.handle
+            .store()
+            .find_user_by_id(user_id)
+            .await
+            .map_err(map_identity_to_oauth_err)
+    }
+
+    /// 校验主体是否有权访问目标 OIDC 客户端。
     pub async fn check_client_access_for_identity(
         &self,
         subject: &str,
         client_id: &str,
     ) -> Result<bool, OAuthProviderError> {
-        let Ok(user_id) = subject.trim().parse::<i64>() else {
-            return Ok(false);
-        };
-        let Some(user) = self
-            .handle
-            .store()
-            .find_user_by_id(user_id)
-            .await
-            .map_err(map_identity_to_oauth_err)?
-        else {
+        let Some(user) = self.load_user(subject).await? else {
             return Ok(false);
         };
         if !user.is_operable() || user.realm_id != self.realm_id {
@@ -92,38 +97,29 @@ impl IdentityOidcSubjects {
         Ok(self
             .client_access
             .as_ref()
-            .is_none_or(|check| check(user_id, client_id)))
+            .is_none_or(|check| check(user.id, client_id)))
     }
 
-    /// 生成面向吊销状态端点的额外扩展声明（供合流后接入 `SubjectRevocationStatus.extra`）。
+    /// 生成面向吊销状态端点的额外扩展声明（接入 `SubjectRevocationStatus.extra`）。
     pub async fn extra_revocation_claims(
         &self,
         subject: &str,
     ) -> Result<Map<String, Value>, OAuthProviderError> {
-        let mut extra = Map::new();
-        let Ok(user_id) = subject.trim().parse::<i64>() else {
-            return Ok(extra);
+        let extra = match self.load_user(subject).await? {
+            Some(user) => user_revocation_extra(&user).into_iter().collect(),
+            None => Map::new(),
         };
-        if let Some(user) = self
-            .handle
-            .store()
-            .find_user_by_id(user_id)
-            .await
-            .map_err(map_identity_to_oauth_err)?
-        {
-            extra.insert("realm_id".to_owned(), Value::String(user.realm_id));
-            extra.insert("public_id".to_owned(), Value::String(user.public_id));
-            extra.insert(
-                "kind".to_owned(),
-                Value::String(user.kind.as_str().to_owned()),
-            );
-            extra.insert(
-                "status".to_owned(),
-                Value::String(user.status.as_str().to_owned()),
-            );
-        }
         Ok(extra)
     }
+}
+
+fn user_revocation_extra(u: &crate::identity::model::User) -> BTreeMap<String, Value> {
+    BTreeMap::from([
+        ("realm_id".into(), Value::String(u.realm_id.clone())),
+        ("public_id".into(), Value::String(u.public_id.clone())),
+        ("kind".into(), Value::String(u.kind.as_str().into())),
+        ("status".into(), Value::String(u.status.as_str().into())),
+    ])
 }
 
 impl OAuthSubjectSource for IdentityOidcSubjects {
@@ -225,29 +221,46 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
                     _ => {}
                 }
             }
+            claims
+                .extra
+                .insert("public_id".into(), Value::String(summary.user.public_id));
             claims.extra.insert(
-                "public_id".to_owned(),
-                Value::String(summary.user.public_id),
-            );
-            claims.extra.insert(
-                "kind".to_owned(),
-                Value::String(summary.user.kind.as_str().to_owned()),
+                "kind".into(),
+                Value::String(summary.user.kind.as_str().into()),
             );
             if let Some(loc) = summary.user.preferred_locale {
-                claims.extra.insert("locale".to_owned(), Value::String(loc));
+                claims.extra.insert("locale".into(), Value::String(loc));
             }
             if let Some(tz) = summary.user.timezone {
-                claims
-                    .extra
-                    .insert("zoneinfo".to_owned(), Value::String(tz));
+                claims.extra.insert("zoneinfo".into(), Value::String(tz));
             }
             if let Some(roles) = self.app_roles.as_ref().and_then(|f| f(user_id, client_id)) {
                 claims.extra.insert(
-                    "app_roles".to_owned(),
+                    "app_roles".into(),
                     Value::Array(roles.into_iter().map(Value::String).collect()),
                 );
             }
             Ok(Some(claims.filtered_by_scopes(scopes)))
+        })
+    }
+
+    fn check_client_access<'a>(
+        &'a self,
+        subject: &'a AuthenticatedSubject,
+        client_id: &'a str,
+        _scopes: &'a [String],
+    ) -> SubjectFuture<'a, ClientAccessDecision> {
+        Box::pin(async move {
+            let allowed = self
+                .check_client_access_for_identity(&subject.subject, client_id)
+                .await?;
+            Ok(if allowed {
+                ClientAccessDecision::Allow
+            } else {
+                ClientAccessDecision::deny_redirect(
+                    "subject is not permitted to access this client",
+                )
+            })
         })
     }
 
@@ -260,28 +273,18 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
         Box::pin(async move {
             let mut out = BTreeMap::new();
             for sub in subjects {
-                let status = match sub.trim().parse::<i64>().ok() {
-                    Some(uid) => match self
-                        .handle
-                        .store()
-                        .find_user_by_id(uid)
-                        .await
-                        .map_err(map_identity_to_oauth_err)?
-                    {
-                        Some(u) if u.is_operable() && u.realm_id == self.realm_id => {
-                            SubjectRevocationStatus {
-                                active: true,
-                                sso_revoked_before: u.revoked_before_at.map(|t| t.as_unix_secs()),
-                                app_roles: self.app_roles.as_ref().and_then(|f| f(uid, client_id)),
-                            }
-                        }
-                        Some(u) => SubjectRevocationStatus {
-                            active: false,
+                let status = match self.load_user(sub).await? {
+                    Some(u) => {
+                        let active = u.is_operable() && u.realm_id == self.realm_id;
+                        SubjectRevocationStatus {
+                            active,
                             sso_revoked_before: u.revoked_before_at.map(|t| t.as_unix_secs()),
-                            app_roles: None,
-                        },
-                        None => SubjectRevocationStatus::default(),
-                    },
+                            app_roles: active
+                                .then(|| self.app_roles.as_ref().and_then(|f| f(u.id, client_id)))
+                                .flatten(),
+                            extra: user_revocation_extra(&u),
+                        }
+                    }
                     None => SubjectRevocationStatus::default(),
                 };
                 out.insert(sub.clone(), status);
