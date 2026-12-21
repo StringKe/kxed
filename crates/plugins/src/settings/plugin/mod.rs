@@ -4,20 +4,33 @@ use crate::seaorm::audit::history::{probe_table, AuditLogStore, AuditTables, Aud
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::sea_orm_migration::MigrationTrait;
 use crate::seaorm::SeaOrmPlugin;
+use crate::settings::events::{SettingsChangeEvent, SettingsEventBus};
 use crate::settings::flags::handle::{check_name, DeclaredFeature};
 use crate::settings::flags::store::{FeatureFlagStore, SqlFeatureFlagStore};
 use crate::settings::flags::{FeatureMeta, FeatureRollout, FeatureSnapshot, Features};
 use crate::settings::groups::handle::Groups;
 use crate::settings::groups::store::{SettingsStore, SqlSettingsStore};
 use crate::settings::tables::{SettingsSchemaMigration, SettingsTables, SettingsTablesError};
+use crate::settings::trace::SettingsTraceContributor;
 use crate::settings::SettingsConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    ProcessLocalProbe,
 };
 use refresh::{missing_flags_table, missing_groups_table, refresh};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::sync::broadcast;
+
+/// 依赖运行期配置组与特性开关能力的 plugin 用 `require_capability::<SettingsCapability>()` 排在本 plugin 之后。
+pub struct SettingsCapability;
+
+impl PluginCapability for SettingsCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("SettingsPlugin::new()", "settings"),
+    );
+}
 
 /// 在 SeaORM 连接（或自定义 [`SettingsStore`] / [`FeatureFlagStore`]）之上统一提供运行期配置组与特性开关。
 /// 配置组经 `#[derive(SettingsGroup)]` 声明，特性开关经 [`SettingsPlugin::with_feature`] 声明；
@@ -31,6 +44,7 @@ pub struct SettingsPlugin {
     settings_store: Option<Arc<dyn SettingsStore>>,
     feature_store: Option<Arc<dyn FeatureFlagStore>>,
     global_snapshot: FeatureSnapshot,
+    event_bus: SettingsEventBus,
 }
 
 impl SettingsPlugin {
@@ -41,6 +55,16 @@ impl SettingsPlugin {
     /// 返回可在插件装配阶段传给同步钩子的全局开关快照句柄；启动、写操作与定时刷新时自动更新同一份底层快照。
     pub fn snapshot(&self) -> FeatureSnapshot {
         self.global_snapshot.clone()
+    }
+
+    /// 返回共享的进程内设置与特性开关变更广播总线句柄。
+    pub fn event_bus(&self) -> SettingsEventBus {
+        self.event_bus.clone()
+    }
+
+    /// 在插件装配阶段预先订阅设置与特性开关的进程内脱敏变更事件流。
+    pub fn subscribe(&self) -> broadcast::Receiver<SettingsChangeEvent> {
+        self.event_bus.subscribe()
     }
 
     /// 每次保存设置组或写入开关覆盖在同一事务里写一条审计记录；
@@ -127,9 +151,12 @@ impl SettingsPlugin {
 
 impl Plugin for SettingsPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.provide_capability::<SettingsCapability>();
         if self.uses_sql_store() {
             dependencies.require::<SeaOrmPlugin>();
         }
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        dependencies.after::<kxed_runtime::event::EventPlugin>();
         #[cfg(feature = "seaorm-migration")]
         {
             if self.uses_sql_store() {
@@ -156,6 +183,10 @@ impl Plugin for SettingsPlugin {
                 }
             }
         }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(SettingsTraceContributor))
     }
 
     /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论；两个类型共用一个组名同样是配置错误。
@@ -223,7 +254,15 @@ impl Plugin for SettingsPlugin {
                 )
             }
         };
-        let groups = ctx.provide(Groups::new(settings_store))?;
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        if let Some(events) = ctx.app_state().get::<kxed_runtime::event::EventService>() {
+            self.event_bus.bind_event_service(events);
+        }
+        ctx.provide(self.event_bus.clone())?;
+        let groups = ctx.provide(Groups::with_event_bus(
+            settings_store,
+            self.event_bus.clone(),
+        ))?;
         let declared: HashMap<Arc<str>, DeclaredFeature> = self
             .features
             .iter()
@@ -250,10 +289,11 @@ impl Plugin for SettingsPlugin {
                 )
             }
         };
-        let features = ctx.provide(Features::new(
+        let features = ctx.provide(Features::with_event_bus(
             declared,
             feature_store,
             self.global_snapshot.clone(),
+            self.event_bus.clone(),
         ))?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表与首次读表只在服务进程进行。
         if CommandProcess::is_active(&ctx.app_state()) {

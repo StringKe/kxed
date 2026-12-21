@@ -2,6 +2,7 @@
 
 use super::shared_upload::{abort_in_background, Committing, Remote, Shared};
 use super::{ObjectStoreClient, ObjectStoreError};
+use crate::object_store::events::ObjectStoreOperation;
 use bytes::Bytes;
 use object_store::path::Path;
 use object_store::{
@@ -9,6 +10,7 @@ use object_store::{
 };
 use std::ops::Range;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
 
@@ -234,6 +236,7 @@ impl ObjectWriter {
     /// 上传剩余分片并合并成对象。分片失败时底层已清理分片；还在等分片时超时返回 `TimedOut`，对象不会出现；合并请求发出后超时返回 [`ObjectStoreError::CommitUnknown`]，存储端可能已经合并。两种超时都由后台继续 abort。
     /// 具名 disk 配了 `mirror_to` 时，主存储合并成功后再把整个对象复制到镜像，镜像失败按 `mirror_policy` 处理。
     pub async fn finish(self) -> Result<PutResult, ObjectStoreError> {
+        let started = Instant::now();
         let Self {
             stores,
             path,
@@ -241,6 +244,7 @@ impl ObjectWriter {
             remote,
             committing,
             held,
+            written,
             ..
         } = self;
         let merged = match stores.bounded(upload.finish()).await {
@@ -255,9 +259,22 @@ impl ObjectWriter {
             merged => merged,
         };
         drop(held);
-        let merged = merged?;
-        stores.mirror_object(&path).await?;
-        Ok(merged)
+        let outcome = match merged {
+            Ok(merged) => match stores.mirror_object(&path).await {
+                Ok(()) => Ok(merged),
+                Err(error) => Err(error),
+            },
+            Err(error) => Err(error),
+        };
+        stores.observe_mutation(
+            ObjectStoreOperation::Put,
+            &path,
+            None,
+            Some(written),
+            started,
+            outcome.as_ref().err(),
+        );
+        outcome
     }
 
     /// 放弃这次上传并清理已上传的分片，对象不会出现。

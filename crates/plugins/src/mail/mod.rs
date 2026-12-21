@@ -22,6 +22,7 @@ mod auth;
 mod config;
 mod ctx;
 mod error;
+mod events;
 mod fake;
 #[cfg(feature = "mail-imap")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mail-imap")))]
@@ -36,9 +37,11 @@ mod plugin;
 #[cfg(feature = "mail-pop3")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mail-pop3")))]
 pub mod pop3;
+mod smtp;
 #[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "mail-imap", feature = "mail-pop3"))))]
 pub mod tls;
+mod trace;
 
 pub use account::MailAccountConfig;
 pub use address::MailAddress;
@@ -50,6 +53,9 @@ pub use config::{
 };
 pub use ctx::AppCtxMail;
 pub use error::MailError;
+pub use events::{
+    MailEvent, MailEventBus, MailSendFailedEvent, MailSentEvent, DEFAULT_EVENT_CHANNEL_CAPACITY,
+};
 pub use fake::{MailFake, RecordedAttachment, RecordedMail};
 #[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "mail-imap", feature = "mail-pop3"))))]

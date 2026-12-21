@@ -1,19 +1,15 @@
+use crate::mail::events::{MailEvent, MailEventBus};
 use crate::mail::metrics::SendMetricGuard;
-use crate::mail::{
-    MailAccountConfig, MailAddress, MailAuth, MailConfig, MailError, MailFake, MailMessage,
-    MailTlsMode,
-};
+use crate::mail::smtp::build_smtp_transport;
+use crate::mail::{MailAccountConfig, MailAddress, MailConfig, MailError, MailFake, MailMessage};
 #[cfg(any(feature = "object-store", feature = "templates"))]
 use kxed_core::plugin::AppState;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::{AppCtx, ExposeSecret};
-use lettre::transport::smtp::authentication::{Credentials, Mechanism};
-use lettre::transport::smtp::client::{Tls, TlsParameters};
-use lettre::transport::smtp::extension::ClientId;
-use lettre::transport::smtp::PoolConfig;
+use kxed_core::AppCtx;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
 use tracing::Instrument;
 
 /// 一次发信成功的回执信息。
@@ -50,6 +46,7 @@ struct Shared {
     send_timeout: Duration,
     max_recipients: usize,
     max_attachment_bytes: usize,
+    event_bus: MailEventBus,
 }
 
 /// 通用异步邮件客户端句柄。`clone` 共享同一个 SMTP 连接池或 `MailFake`；
@@ -70,6 +67,13 @@ impl Mailer {
 
     /// 按动态多账号配置 [`MailAccountConfig`] 创建独立的 SMTP [`Mailer`] 句柄（支持密码与 `XOAUTH2`）。
     pub fn connect(account: &MailAccountConfig) -> Result<Self, MailError> {
+        Self::connect_with_events(account, MailEventBus::new())
+    }
+
+    fn connect_with_events(
+        account: &MailAccountConfig,
+        event_bus: MailEventBus,
+    ) -> Result<Self, MailError> {
         account.validate()?;
         let transport = build_smtp_transport(account)?;
         Ok(Self {
@@ -80,6 +84,7 @@ impl Mailer {
                 send_timeout: account.send_timeout,
                 max_recipients: account.max_recipients,
                 max_attachment_bytes: account.max_attachment_bytes,
+                event_bus,
             }),
             #[cfg(any(feature = "object-store", feature = "templates"))]
             state: None,
@@ -91,21 +96,36 @@ impl Mailer {
         config: &MailConfig,
         override_from: Option<MailAddress>,
     ) -> PluginResult<Self> {
+        Self::new_with_events(config, override_from, MailEventBus::new())
+    }
+
+    pub(crate) fn new_with_events(
+        config: &MailConfig,
+        override_from: Option<MailAddress>,
+        event_bus: MailEventBus,
+    ) -> PluginResult<Self> {
         let account = MailAccountConfig::from_mail_config(config, override_from)
             .map_err(|error| PluginError::config(error.to_string()))?;
-        Self::connect(&account).map_err(|error| PluginError::config(error.to_string()))
+        Self::connect_with_events(&account, event_bus)
+            .map_err(|error| PluginError::config(error.to_string()))
     }
 
     /// 以缺省配置构造直连 [`MailFake`] 的客户端，供单元测试直接传入业务服务。
     pub fn fake(fake: &MailFake) -> Self {
-        Self::from_fake(fake.clone(), &MailConfig::default(), None)
-            .expect("default MailConfig is always valid")
+        Self::from_fake_with_events(
+            fake.clone(),
+            &MailConfig::default(),
+            None,
+            MailEventBus::new(),
+        )
+        .expect("default MailConfig is always valid")
     }
 
-    pub(crate) fn from_fake(
+    pub(crate) fn from_fake_with_events(
         fake: MailFake,
         config: &MailConfig,
         override_from: Option<MailAddress>,
+        event_bus: MailEventBus,
     ) -> PluginResult<Self> {
         let default_from = match override_from {
             Some(address) => Some(address),
@@ -121,11 +141,22 @@ impl Mailer {
                 send_timeout: config.send_timeout,
                 max_recipients: config.max_recipients,
                 max_attachment_bytes: config.max_attachment_bytes,
+                event_bus,
             }),
             #[cfg(any(feature = "object-store", feature = "templates"))]
             state: None,
             deadline: None,
         })
+    }
+
+    /// 返回当前客户端关联的脱敏事件总线。
+    pub fn event_bus(&self) -> &MailEventBus {
+        &self.shared.event_bus
+    }
+
+    /// 订阅当前客户端发出的邮件发送成功/失败脱敏事件流。
+    pub fn subscribe(&self) -> broadcast::Receiver<MailEvent> {
+        self.shared.event_bus.subscribe()
     }
 
     pub(crate) fn scoped(&self, ctx: &AppCtx) -> Self {
@@ -148,26 +179,56 @@ impl Mailer {
         message: MailMessage,
         timeout: Duration,
     ) -> Result<MailReceipt, MailError> {
+        let channel = if self.is_fake() { "fake" } else { "smtp" };
+        let recipient_count = message
+            .to
+            .len()
+            .saturating_add(message.cc.len())
+            .saturating_add(message.bcc.len());
+        #[cfg(feature = "templates")]
+        let template = message.html_template.as_ref().map(|spec| spec.name.clone());
+        #[cfg(not(feature = "templates"))]
+        let template: Option<String> = None;
+
         let span = tracing::info_span!("mail.send");
         async move {
             let started = Instant::now();
             let guard = SendMetricGuard::start();
             let result = self.send_inner(message, timeout, started).await;
+            let elapsed = started.elapsed();
             match result {
                 Ok(receipt) => {
-                    guard.finish("ok", started.elapsed(), receipt.attachment_bytes);
+                    guard.finish("ok", elapsed, receipt.attachment_bytes);
+                    self.shared.event_bus.record_send_result(
+                        channel,
+                        template,
+                        receipt.recipient_count,
+                        receipt.attachment_bytes,
+                        "ok",
+                        started,
+                        false,
+                    );
                     Ok(receipt)
                 }
                 Err(error) => {
-                    let elapsed_ms = started.elapsed().as_millis() as u64;
                     let outcome = crate::mail::metrics::error_outcome(&error);
+                    let elapsed_ms = kxed_utils::time::duration_ms_i64(elapsed);
                     tracing::warn!(
                         error = %error,
                         reason = outcome,
                         elapsed_ms,
                         "mail send failed"
                     );
-                    guard.finish(outcome, started.elapsed(), 0);
+                    guard.finish(outcome, elapsed, 0);
+                    self.shared.event_bus.record_send_result(
+                        channel,
+                        template,
+                        recipient_count,
+                        0,
+                        outcome,
+                        started,
+                        true,
+                    );
                     Err(error)
                 }
             }
@@ -264,63 +325,6 @@ impl Mailer {
         }
         Ok(requested.min(remaining))
     }
-}
-
-fn build_smtp_transport(
-    account: &MailAccountConfig,
-) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailError> {
-    let tls = match account.tls_mode {
-        MailTlsMode::StartTls => {
-            let params = TlsParameters::new_rustls(account.smtp_host.clone()).map_err(|error| {
-                MailError::Unavailable {
-                    reason: format!("mail tls setup failed: {error}"),
-                }
-            })?;
-            Tls::Required(params)
-        }
-        MailTlsMode::Implicit => {
-            let params = TlsParameters::new_rustls(account.smtp_host.clone()).map_err(|error| {
-                MailError::Unavailable {
-                    reason: format!("mail tls setup failed: {error}"),
-                }
-            })?;
-            Tls::Wrapper(params)
-        }
-        MailTlsMode::None => Tls::None,
-    };
-    let pool = PoolConfig::new()
-        .max_size(account.pool_max_connections)
-        .min_idle(account.pool_min_idle_connections)
-        .idle_timeout(account.pool_idle_timeout);
-    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&account.smtp_host)
-        .port(account.smtp_port)
-        .tls(tls)
-        .timeout(Some(account.connect_timeout))
-        .pool_config(pool);
-    match &account.auth {
-        MailAuth::None => {}
-        MailAuth::Password { username, password } => {
-            builder = builder.credentials(Credentials::new(
-                username.clone(),
-                password.expose_secret().to_owned(),
-            ));
-        }
-        MailAuth::OAuth2 {
-            username,
-            access_token,
-        } => {
-            builder = builder
-                .credentials(Credentials::new(
-                    username.clone(),
-                    access_token.expose_secret().to_owned(),
-                ))
-                .authentication(vec![Mechanism::Xoauth2]);
-        }
-    }
-    if let Some(helo) = &account.helo_domain {
-        builder = builder.hello_name(ClientId::Domain(helo.clone()));
-    }
-    Ok(builder.build())
 }
 
 impl std::fmt::Debug for Mailer {

@@ -1,7 +1,9 @@
 use crate::object_store::ctx::Disks;
 use crate::object_store::disks::DiskSource;
+use crate::object_store::events::{ObjectStoreEvent, ObjectStoreEventBus};
 use crate::object_store::settings::check_buffer_bytes;
 use crate::object_store::store::Buffers;
+use crate::object_store::trace::ObjectStoreTraceContributor;
 use crate::object_store::{LocalStoreConfig, ObjectStoreClient, ObjectStoreConfig, S3Config};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -10,6 +12,7 @@ use kxed_core::plugin::{
 use kxed_core::{ConfigSection, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tokio::sync::broadcast;
 
 /// 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。
 pub struct ObjectStoreCapability;
@@ -28,6 +31,7 @@ pub struct ObjectStorePlugin {
     memory: bool,
     read_buffer_bytes: Option<u64>,
     write_buffer_bytes: Option<u64>,
+    event_bus: ObjectStoreEventBus,
 }
 
 /// 缺省存储实际选用的后端；预检、build、进程内数据面判定与 start 都经 [`ObjectStorePlugin::backend`] 得出同一个结论。
@@ -62,6 +66,16 @@ impl ObjectStorePlugin {
             memory: true,
             ..Self::with_stores(ObjectStoreClient::memory())
         }
+    }
+
+    /// 返回共享的对象存储脱敏事件广播总线句柄。
+    pub fn event_bus(&self) -> ObjectStoreEventBus {
+        self.event_bus.clone()
+    }
+
+    /// 在插件装配阶段预先订阅对象存储核心操作的脱敏事件流。
+    pub fn subscribe(&self) -> broadcast::Receiver<ObjectStoreEvent> {
+        self.event_bus.subscribe()
     }
 
     /// 发布的句柄上读进内存的段合计上限，覆盖 `object_store.read_buffer_bytes`，三个构造器同一含义；范围与配置键相同（1 MiB 到 4 GiB），越界时预检与 start 报同一条配置错误。
@@ -177,7 +191,10 @@ impl ObjectStorePlugin {
         for (name, disk) in &settings.disks {
             opened.insert(
                 name.clone(),
-                disk.open(name, self.memory)?.with_buffers(&buffers),
+                disk.open(name, self.memory)?
+                    .with_buffers(&buffers)
+                    .with_event_bus(self.event_bus.clone())
+                    .with_bucket_label(name.as_str()),
             );
         }
         let mut disks = BTreeMap::new();
@@ -189,7 +206,9 @@ impl ObjectStorePlugin {
             disks.insert(name.clone(), Arc::new(client));
         }
         let stores = match top {
-            Some(top) => top.with_buffers(&buffers),
+            Some(top) => top
+                .with_buffers(&buffers)
+                .with_event_bus(self.event_bus.clone()),
             None => match disks.get(&settings.default) {
                 Some(disk) => (**disk).clone(),
                 None => {
@@ -206,9 +225,12 @@ impl ObjectStorePlugin {
 impl Plugin for ObjectStorePlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<ObjectStoreCapability>();
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        declaration.after::<kxed_runtime::event::EventPlugin>();
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(ObjectStoreTraceContributor))?;
         if let Some(reason) = self.process_local_reason(&ctx.process_local_probe()?)? {
             let topology = ctx.require_state::<ProcessTopology>()?;
             if !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore) {
@@ -245,6 +267,11 @@ impl Plugin for ObjectStorePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        if let Some(events) = ctx.app_state().get::<kxed_runtime::event::EventService>() {
+            self.event_bus.bind_event_service(events);
+        }
+        ctx.provide(self.event_bus.clone())?;
         let (stores, disks) = self.open(&ctx, &*ctx.config::<ObjectStoreConfig>()?)?;
         ctx.provide(stores)?;
         ctx.provide(disks)?;

@@ -5,6 +5,7 @@ mod download;
 mod error;
 mod local_list;
 mod mirror;
+mod observe;
 mod open;
 mod ops;
 mod range;
@@ -21,6 +22,7 @@ mod tests;
 mod transfer;
 mod variant;
 mod version;
+mod write;
 
 pub(crate) use budget::Buffers;
 pub use error::ObjectStoreError;
@@ -37,21 +39,19 @@ pub mod fuzz_entry {
     pub use super::variant::fuzz_entry::*;
 }
 
+use crate::object_store::events::{ObjectStoreEventBus, ObjectStoreOperation};
 use crate::object_store::settings::DEFAULT_BUFFER_BYTES;
 use budget::BufferBudget;
 use bytes::Bytes;
 use object_store::multipart::MultipartStore;
 use object_store::path::Path;
 use object_store::signer::Signer;
-use object_store::{
-    Attribute, AttributeValue, Attributes, ObjectMeta, ObjectStore, ObjectStoreExt, PutMode,
-    PutOptions, PutPayload, PutResult,
-};
+use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt};
 use std::future::Future;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -75,6 +75,9 @@ pub struct ObjectStoreClient {
     read_budget: BufferBudget,
     write_budget: BufferBudget,
     variant_flights: variant::VariantFlights,
+    backend: &'static str,
+    bucket: Arc<str>,
+    event_bus: ObjectStoreEventBus,
 }
 
 /// [`ObjectStoreClient::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，`next` 原样作为下一次 `list` 的 `after`，为 `None` 时已列完。
@@ -113,6 +116,9 @@ impl ObjectStoreClient {
             read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             variant_flights: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+            backend: "custom",
+            bucket: Arc::from("custom"),
+            event_bus: ObjectStoreEventBus::new(),
         }
     }
 
@@ -168,102 +174,17 @@ impl ObjectStoreClient {
         self.local_root.as_deref()
     }
 
-    /// 具名 disk 配了 `mirror_to` 时，主存储写成功后再写镜像，失败按 `mirror_policy` 处理，见 [`ObjectStoreMirrorPolicy`]；`delete`、`copy`、`rename`、`writer` 与 `writer_bounded` 同理。
-    pub async fn put(
-        &self,
-        path: &Path,
-        payload: impl Into<PutPayload>,
-    ) -> Result<PutResult, ObjectStoreError> {
-        let payload = payload.into();
-        let written = self.bounded(self.store.put(path, payload.clone())).await?;
-        self.mirror_put(path, payload, Attributes::new()).await?;
-        Ok(written)
-    }
-
-    /// 写入对象并附带 HTTP 元数据头（`Content-Type`、`Cache-Control`），并按 disk 配置同步写入镜像。
-    pub async fn put_with_headers(
-        &self,
-        path: &Path,
-        payload: impl Into<PutPayload>,
-        content_type: Option<&str>,
-        cache_control: Option<&str>,
-    ) -> Result<PutResult, ObjectStoreError> {
-        let mut attributes = Attributes::new();
-        if let Some(content_type) = content_type {
-            attributes.insert(
-                Attribute::ContentType,
-                AttributeValue::from(content_type.to_owned()),
-            );
-        }
-        if let Some(cache_control) = cache_control {
-            attributes.insert(
-                Attribute::CacheControl,
-                AttributeValue::from(cache_control.to_owned()),
-            );
-        }
-        self.put_with_attributes(path, payload.into(), attributes)
-            .await
-    }
-
-    pub(super) async fn put_with_attributes(
-        &self,
-        path: &Path,
-        payload: PutPayload,
-        attributes: Attributes,
-    ) -> Result<PutResult, ObjectStoreError> {
-        let options = PutOptions {
-            attributes: attributes.clone(),
-            ..Default::default()
-        };
-        let written = self
-            .bounded(self.store.put_opts(path, payload.clone(), options))
-            .await?;
-        self.mirror_put(path, payload, attributes).await?;
-        Ok(written)
-    }
-
-    /// 仅当对象尚不存在时写入（`PutMode::Create`），并按 disk 配置同步写入镜像。
-    pub async fn put_create(
-        &self,
-        path: &Path,
-        payload: impl Into<PutPayload>,
-    ) -> Result<PutResult, ObjectStoreError> {
-        let payload = payload.into();
-        let options = PutOptions {
-            mode: PutMode::Create,
-            ..Default::default()
-        };
-        let written = self
-            .bounded(self.store.put_opts(path, payload.clone(), options))
-            .await?;
-        self.mirror_put(path, payload, Attributes::new()).await?;
-        Ok(written)
-    }
-
-    /// 由调用方自行施加超时并托管迟到落盘清理的 `PutMode::Create` 写入（含镜像同步）。
-    #[cfg(feature = "livecell-object-store")]
-    pub(crate) async fn put_create_unbounded(
-        &self,
-        path: &Path,
-        payload: PutPayload,
-    ) -> Result<PutResult, ObjectStoreError> {
-        let options = PutOptions {
-            mode: PutMode::Create,
-            ..Default::default()
-        };
-        let written = self
-            .store
-            .put_opts(path, payload.clone(), options)
-            .await
-            .map_err(map_store_error)?;
-        self.mirror_put(path, payload, Attributes::new()).await?;
-        Ok(written)
-    }
-
     /// 整个对象读进内存，请求与读完 body 各受一次 `timeout`；大对象用 [`Self::reader`] 或 [`Self::signed_url`]。
     pub async fn get(&self, path: &Path) -> Result<Bytes, ObjectStoreError> {
-        let result = self.bounded(self.store.get(path)).await?;
-        self.bounded(result.bytes()).await
+        let started = Instant::now();
+        let outcome = async {
+            let result = self.bounded(self.store.get(path)).await?;
+            self.bounded(result.bytes()).await
+        }
+        .await;
+        let bytes = outcome.as_ref().ok().map(|data| data.len() as u64);
+        self.observe_read("get", Some(path), bytes, started, outcome.as_ref().err());
+        outcome
     }
 
     pub async fn get_range(
@@ -271,16 +192,31 @@ impl ObjectStoreClient {
         path: &Path,
         range: Range<u64>,
     ) -> Result<Bytes, ObjectStoreError> {
-        self.bounded(self.store.get_range(path, range)).await
+        let started = Instant::now();
+        let outcome = self.bounded(self.store.get_range(path, range)).await;
+        let bytes = outcome.as_ref().ok().map(|data| data.len() as u64);
+        self.observe_read(
+            "get_range",
+            Some(path),
+            bytes,
+            started,
+            outcome.as_ref().err(),
+        );
+        outcome
     }
 
     pub async fn head(&self, path: &Path) -> Result<ObjectMeta, ObjectStoreError> {
-        self.bounded(self.store.head(path)).await
+        let started = Instant::now();
+        let outcome = self.bounded(self.store.head(path)).await;
+        let bytes = outcome.as_ref().ok().map(|meta| meta.size);
+        self.observe_read("head", Some(path), bytes, started, outcome.as_ref().err());
+        outcome
     }
 
     /// 主存储里已没有这个对象时仍删镜像再返回 NotFound：上一次删除可能停在主存储已删、镜像失败之后，重试要能补删镜像。
     pub async fn delete(&self, path: &Path) -> Result<(), ObjectStoreError> {
-        match self.bounded(self.store.delete(path)).await {
+        let started = Instant::now();
+        let outcome = match self.bounded(self.store.delete(path)).await {
             Err(error) if error.is_not_found() => {
                 self.mirror_delete(path).await?;
                 Err(error)
@@ -289,7 +225,16 @@ impl ObjectStoreClient {
                 outcome?;
                 self.mirror_delete(path).await
             }
-        }
+        };
+        self.observe_mutation(
+            ObjectStoreOperation::Delete,
+            path,
+            None,
+            None,
+            started,
+            outcome.as_ref().err(),
+        );
+        outcome
     }
 
     /// 对象不存在返回 `Ok(false)`；超时与存储错误照常返回 `Err`，不当作不存在。

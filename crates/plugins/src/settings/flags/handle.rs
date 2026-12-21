@@ -1,68 +1,16 @@
-use crate::settings::flags::store::{FeatureFlagStore, OverrideRow};
+use crate::settings::events::{FeatureFlagChangeAction, SettingsChangeEvent, SettingsEventBus};
+use crate::settings::flags::snapshot::Overrides;
+pub(crate) use crate::settings::flags::snapshot::{check_name, check_scope, DeclaredFeature};
+pub use crate::settings::flags::snapshot::{
+    FeatureScopeOverride, FeatureSnapshot, FeatureSummary, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES,
+};
+use crate::settings::flags::store::FeatureFlagStore;
 use crate::settings::flags::{FeatureMeta, FeatureRollout, FeaturesError};
+use crate::settings::trace::record_op;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
-use tokio::sync::Mutex;
-
-/// 开关名的字节上限，也是覆盖表 `feature` 列的宽度。
-pub const MAX_FEATURE_NAME_BYTES: usize = 64;
-/// scope 的字节上限（匹配 64 字节 guard + `:` + 256 字节 subject），也是覆盖表 `scope` 列的宽度。
-pub const MAX_SCOPE_BYTES: usize = 321;
-
-/// 一条按范围生效的强制覆写。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FeatureScopeOverride {
-    pub scope: String,
-    pub active: bool,
-}
-
-/// 一个已声明开关的当前状态：业务元数据、缺省放量、全局覆写与各范围覆写（按范围名排序）。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FeatureSummary {
-    pub name: String,
-    pub label: Option<String>,
-    pub description: Option<String>,
-    pub category: Option<String>,
-    pub rollout: FeatureRollout,
-    pub global: Option<bool>,
-    pub scopes: Vec<FeatureScopeOverride>,
-}
-
-#[derive(Clone)]
-pub(crate) struct DeclaredFeature {
-    pub(crate) rollout: FeatureRollout,
-    pub(crate) meta: FeatureMeta,
-}
-
-/// 线程安全的全局功能开关内存快照句柄，供同步钩子（如 `.with_strict_origin_check(move || snapshot.is_enabled_sync("..."))`）无阻塞读取。
-/// 在代码声明、插件启动、后台写操作（`enable`/`disable`/`reset`）与定时刷新时自动同步更新。
-#[derive(Clone, Debug, Default)]
-pub struct FeatureSnapshot {
-    global: Arc<RwLock<HashMap<String, bool>>>,
-}
-
-impl FeatureSnapshot {
-    /// 零阻塞读取已声明开关的当前全局生效态（`全局覆盖 -> 声明放量`；未声明开关返回 `false`）。
-    pub fn is_enabled_sync(&self, name: &str) -> bool {
-        self.global
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(name)
-            .copied()
-            .unwrap_or(false)
-    }
-
-    pub(crate) fn seed(&self, name: &str, enabled: bool) {
-        self.global
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(name.to_owned(), enabled);
-    }
-
-    pub(crate) fn replace(&self, next: HashMap<String, bool>) {
-        *self.global.write().unwrap_or_else(PoisonError::into_inner) = next;
-    }
-}
+use std::time::Instant;
+use tokio::sync::{broadcast, Mutex};
 
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
 pub struct Features {
@@ -71,13 +19,24 @@ pub struct Features {
     snapshot: RwLock<Option<Arc<Overrides>>>,
     global_snapshot: FeatureSnapshot,
     reload: Mutex<()>,
+    event_bus: SettingsEventBus,
 }
 
 impl Features {
+    #[cfg(test)]
     pub(crate) fn new(
         declared: HashMap<Arc<str>, DeclaredFeature>,
         store: Arc<dyn FeatureFlagStore>,
         global_snapshot: FeatureSnapshot,
+    ) -> Self {
+        Self::with_event_bus(declared, store, global_snapshot, SettingsEventBus::new())
+    }
+
+    pub(crate) fn with_event_bus(
+        declared: HashMap<Arc<str>, DeclaredFeature>,
+        store: Arc<dyn FeatureFlagStore>,
+        global_snapshot: FeatureSnapshot,
+        event_bus: SettingsEventBus,
     ) -> Self {
         let initial = declared
             .iter()
@@ -90,7 +49,13 @@ impl Features {
             snapshot: RwLock::new(None),
             global_snapshot,
             reload: Mutex::new(()),
+            event_bus,
         }
+    }
+
+    /// 订阅当前设置/特性开关的进程内脱敏变更事件流。
+    pub fn subscribe(&self) -> broadcast::Receiver<SettingsChangeEvent> {
+        self.event_bus.subscribe()
     }
 
     /// 零阻塞读取已声明开关的当前全局生效态（`全局覆盖 -> 声明放量`；未声明开关返回 `false`），供同步钩子直接调用无需 `block_on`。
@@ -126,13 +91,34 @@ impl Features {
 
     /// 删除 `enable` 或 `disable` 写入的这一条覆盖，返回是否实际移除了记录。`scope` 为 `None` 时只删全局覆盖，各 scope 的覆盖仍然生效；没有覆盖的 scope 回到代码里声明的放量。生效时机与 [`Features::enable`] 相同。
     pub async fn reset(&self, feature: &str, scope: Option<&str>) -> Result<bool, FeaturesError> {
+        let started = Instant::now();
         self.validate(feature, scope)?;
-        let removed = self
-            .store
-            .remove(feature, scope.unwrap_or_default())
-            .await?;
-        self.reload_after_write(feature).await;
-        Ok(removed)
+        let res = self.store.remove(feature, scope.unwrap_or_default()).await;
+        match res {
+            Ok(removed) => {
+                self.reload_after_write(feature).await;
+                if removed {
+                    self.event_bus.publish_feature_flag_changed(
+                        feature,
+                        scope,
+                        FeatureFlagChangeAction::Reset,
+                    );
+                }
+                record_op(
+                    "flag.reset",
+                    feature,
+                    format!("scope={} removed={removed}", scope.unwrap_or("global")),
+                    started,
+                    "ok",
+                    false,
+                );
+                Ok(removed)
+            }
+            Err(error) => {
+                record_op("flag.reset", feature, "failed", started, "error", true);
+                Err(error)
+            }
+        }
     }
 
     /// 列出全部已声明开关及其当前覆盖状态，按开关名排序；范围覆盖按范围名排序。
@@ -180,10 +166,27 @@ impl Features {
         feature: &str,
         scope: Option<&str>,
     ) -> Result<bool, FeaturesError> {
+        let started = Instant::now();
         let rollout = self.rollout(feature)?;
-        let overrides = self.overrides().await?;
-        let forced = overrides.resolve(feature, scope);
-        Ok(forced.unwrap_or_else(|| rollout.admits(feature, scope)))
+        let overrides = match self.overrides().await {
+            Ok(overrides) => overrides,
+            Err(error) => {
+                record_op("flag.eval", feature, "load failed", started, "error", true);
+                return Err(error);
+            }
+        };
+        let active = overrides
+            .resolve(feature, scope)
+            .unwrap_or_else(|| rollout.admits(feature, scope));
+        record_op(
+            "flag.eval",
+            feature,
+            format!("active={active}"),
+            started,
+            "ok",
+            false,
+        );
+        Ok(active)
     }
 
     /// 重读整张覆盖表并换上新快照；重读串行进行，后完成的一次读到的不比先完成的旧。
@@ -214,11 +217,37 @@ impl Features {
         scope: Option<&str>,
         active: bool,
     ) -> Result<(), FeaturesError> {
+        let started = Instant::now();
+        let op = if active {
+            "flag.enable"
+        } else {
+            "flag.disable"
+        };
         self.validate(feature, scope)?;
-        self.store
+        if let Err(error) = self
+            .store
             .write(feature, scope.unwrap_or_default(), active)
-            .await?;
+            .await
+        {
+            record_op(op, feature, "failed", started, "error", true);
+            return Err(error);
+        }
         self.reload_after_write(feature).await;
+        let action = if active {
+            FeatureFlagChangeAction::Enabled
+        } else {
+            FeatureFlagChangeAction::Disabled
+        };
+        self.event_bus
+            .publish_feature_flag_changed(feature, scope, action);
+        record_op(
+            op,
+            feature,
+            format!("scope={}", scope.unwrap_or("global")),
+            started,
+            "ok",
+            false,
+        );
         Ok(())
     }
 
@@ -259,64 +288,6 @@ impl Features {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
-}
-
-#[derive(Default)]
-struct Overrides {
-    by_feature: HashMap<String, Forced>,
-}
-
-#[derive(Default)]
-struct Forced {
-    global: Option<bool>,
-    scopes: HashMap<String, bool>,
-}
-
-impl Overrides {
-    fn from_rows(rows: Vec<OverrideRow>) -> Self {
-        let mut overrides = Self::default();
-        for row in rows {
-            let forced = overrides.by_feature.entry(row.feature).or_default();
-            if row.scope.is_empty() {
-                forced.global = Some(row.active);
-            } else {
-                forced.scopes.insert(row.scope, row.active);
-            }
-        }
-        overrides
-    }
-
-    fn resolve(&self, feature: &str, scope: Option<&str>) -> Option<bool> {
-        let forced = self.by_feature.get(feature)?;
-        scope
-            .and_then(|scope| forced.scopes.get(scope).copied())
-            .or(forced.global)
-    }
-}
-
-pub(crate) fn check_scope(scope: &str) -> Result<(), FeaturesError> {
-    if scope.is_empty() || scope.len() > MAX_SCOPE_BYTES {
-        return Err(FeaturesError::InvalidScope(format!(
-            "a scope is 1 to {MAX_SCOPE_BYTES} bytes"
-        )));
-    }
-    Ok(())
-}
-
-/// 开关名进命令行与覆盖表：只用 `[a-z0-9_.-]`，1 到 `MAX_FEATURE_NAME_BYTES` 字节。
-pub(crate) fn check_name(name: &str) -> Result<(), String> {
-    let allowed = |byte: &u8| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.' | b'-')
-    };
-    if name.is_empty()
-        || name.len() > MAX_FEATURE_NAME_BYTES
-        || !name.as_bytes().iter().all(allowed)
-    {
-        return Err(format!(
-            "features: `{name}` is not a valid feature name; use 1 to {MAX_FEATURE_NAME_BYTES} bytes of a-z, 0-9, `_`, `.` and `-`"
-        ));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

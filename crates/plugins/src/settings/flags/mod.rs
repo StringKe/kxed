@@ -7,6 +7,7 @@ pub(crate) mod handle;
 mod layer;
 mod meta;
 mod rollout;
+mod snapshot;
 pub(crate) mod store;
 
 pub use ctx::AppCtxFeatures;

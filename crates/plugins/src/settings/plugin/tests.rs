@@ -363,3 +363,114 @@ async fn sql_stores_and_single_migration_work_with_custom_table_prefix() {
         mig.down(&manager).await.unwrap();
     }
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct SecretGroup {
+    api_token: String,
+}
+
+impl SettingsGroup for SecretGroup {
+    const NAME: &'static str = "secret_group";
+    const LABEL: &'static str = "Secret";
+    const FIELDS: &'static [crate::settings::SettingsField] = &[];
+}
+
+struct SettingsConsumerPlugin;
+
+impl kxed_core::plugin::Plugin for SettingsConsumerPlugin {
+    fn declare(&self, declaration: &mut kxed_core::plugin::PluginDeclaration) {
+        declaration.require_capability::<crate::settings::SettingsCapability>();
+    }
+}
+
+#[tokio::test]
+async fn plugin_provides_capability_registers_trace_and_broadcasts_redacted_events() {
+    use crate::settings::{FeatureFlagChangeAction, SettingsChangeEvent};
+    use kxed_core::debug_trace::TraceRegistry;
+    use kxed_core::plugin::PluginManager;
+    use kxed_core::ConfigLoader;
+
+    let settings_store = Arc::new(MemorySettingsStore::default());
+    let feature_store = Arc::new(MemoryFeatureStore::default());
+    let plugin = SettingsPlugin::new()
+        .with_settings_store(settings_store)
+        .with_feature_store(feature_store)
+        .with_feature("fast-checkout", FeatureRollout::none());
+    let mut rx = plugin.subscribe();
+
+    let config = ConfigLoader::testing().load().unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(config).unwrap();
+    manager
+        .provide_framework_state(kxed_core::ProcessTopology::single_process())
+        .unwrap();
+    manager.register(plugin).unwrap();
+    manager.register(SettingsConsumerPlugin).unwrap();
+    manager.build().unwrap();
+
+    let registry = TraceRegistry::for_state(&manager.app_state()).unwrap();
+    assert!(
+        registry
+            .panels()
+            .iter()
+            .any(|panel| panel.id == crate::settings::trace::SETTINGS_PANEL_ID),
+        "SettingsTraceContributor must be registered in build()"
+    );
+
+    manager.start().await.unwrap();
+    let groups = manager.app_state().require::<Groups>().unwrap();
+    let features = manager.app_state().require::<Features>().unwrap();
+
+    let secret_value = "sk_live_never_expose_in_events";
+    let v1 = groups
+        .save::<SecretGroup>(serde_json::json!({"api_token": secret_value}), 0)
+        .await
+        .unwrap();
+    assert_eq!(v1, 1);
+
+    let first = tokio::time::timeout(EVENT_LIMIT, rx.recv())
+        .await
+        .expect("setting event before timeout")
+        .expect("setting event");
+    let first_json = serde_json::to_string(&first).unwrap();
+    assert!(!first_json.contains(secret_value), "{first_json}");
+    match first {
+        SettingsChangeEvent::Setting(evt) => {
+            assert_eq!(evt.group, "secret_group");
+            assert_eq!(evt.changed_keys, vec!["api_token".to_owned()]);
+            assert_eq!(evt.version, 1);
+        }
+        other => panic!("unexpected event: {other:?}"),
+    }
+
+    features
+        .enable("fast-checkout", Some("tenant:acme"))
+        .await
+        .unwrap();
+    features.disable("fast-checkout", None).await.unwrap();
+    assert!(features
+        .reset("fast-checkout", Some("tenant:acme"))
+        .await
+        .unwrap());
+
+    for expected in [
+        (Some("tenant:acme"), FeatureFlagChangeAction::Enabled),
+        (None, FeatureFlagChangeAction::Disabled),
+        (Some("tenant:acme"), FeatureFlagChangeAction::Reset),
+    ] {
+        let evt = tokio::time::timeout(EVENT_LIMIT, rx.recv())
+            .await
+            .expect("flag event before timeout")
+            .expect("flag event");
+        match evt {
+            SettingsChangeEvent::FeatureFlag(flag) => {
+                assert_eq!(flag.flag, "fast-checkout");
+                assert_eq!(flag.scope.as_deref(), expected.0);
+                assert_eq!(flag.action, expected.1);
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+
+    manager.shutdown().await.unwrap();
+}

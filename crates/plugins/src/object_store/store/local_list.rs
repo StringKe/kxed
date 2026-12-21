@@ -117,10 +117,10 @@ fn object_meta(entry: &DirEntry, key: &Path) -> object_store::Result<Option<Obje
         Err(error) => return Err(generic(error)),
     };
     let modified = metadata.modified().map_err(generic)?;
-    let micros = modified
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_micros();
+    let micros = kxed_utils::time::system_time_to_unix_micros(modified)
+        .ok()
+        .and_then(|value| u64::try_from(value).ok())
+        .unwrap_or(0);
     #[cfg(unix)]
     let inode = std::os::unix::fs::MetadataExt::ino(&metadata);
     // object_store 的 `LocalFileSystem` 在非 Unix 上同样记 0，`list` 与 `head` 的 ETag 仍一致。

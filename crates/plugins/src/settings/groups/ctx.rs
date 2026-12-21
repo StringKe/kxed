@@ -1,7 +1,9 @@
+use crate::settings::events::SettingsEventBus;
 use crate::settings::groups::handle::Groups;
 use crate::settings::groups::{SettingsError, SettingsGroup};
 use kxed_core::{AppCtx, AppErr};
 use std::future::Future;
+use std::sync::Arc;
 
 /// 从任何带 `AppCtx` 的上下文（handler、Task、durable 订阅、命令）读写设置组；没有注册 `SettingsPlugin` 时返回 500、code `state_not_registered`。
 pub trait AppCtxSettings {
@@ -14,6 +16,9 @@ pub trait AppCtxSettings {
         value: &T,
         version: i64,
     ) -> impl Future<Output = Result<i64, AppErr>> + Send;
+
+    /// 返回进程内设置与特性开关变更广播总线句柄。
+    fn settings_events(&self) -> Result<Arc<SettingsEventBus>, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxSettings for C {
@@ -33,5 +38,10 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxSettings for C {
         let encoded = serde_json::to_value(value)
             .map_err(|_| SettingsError::Storage("settings encoding failed".to_owned()));
         async move { Ok(groups?.save::<T>(encoded?, version).await?) }
+    }
+
+    #[track_caller]
+    fn settings_events(&self) -> Result<Arc<SettingsEventBus>, AppErr> {
+        self.as_ref().require_state::<SettingsEventBus>()
     }
 }

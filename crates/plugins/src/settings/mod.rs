@@ -29,6 +29,9 @@
 
 mod comments;
 mod config;
+mod events;
+#[cfg(all(test, any(feature = "domain-events", feature = "i18n-db")))]
+mod events_tests;
 pub mod flags;
 #[cfg(any(
     feature = "settings-fly",
@@ -38,6 +41,7 @@ mod fly;
 pub mod groups;
 mod plugin;
 mod tables;
+mod trace;
 
 /// `#[derive(SettingsGroup)]` 展开时引用的路径，应用不直接使用。
 #[doc(hidden)]
@@ -47,6 +51,10 @@ pub mod __private {
 }
 
 pub use config::SettingsConfig;
+pub use events::{
+    FeatureFlagChangeAction, FeatureFlagChangedEvent, SettingChangedEvent, SettingsChangeEvent,
+    SettingsEventBus, DEFAULT_EVENT_CHANNEL_CAPACITY,
+};
 pub use flags::{
     require_feature, AppCtxFeatures, FeatureFlagStore, FeatureMeta, FeatureOverrideRow,
     FeatureRollout, FeatureScopeConfig, FeatureScopeLoader, FeatureScopeOverride, FeatureSnapshot,
@@ -70,7 +78,7 @@ pub use groups::{
     AppCtxSettings, SettingsError, SettingsField, SettingsFieldKind, SettingsGroup, SettingsRow,
     SettingsStore, SettingsStoreFuture, SqlSettingsStore, MAX_SETTINGS_BYTES, SETTINGS_TABLE,
 };
-pub use plugin::SettingsPlugin;
+pub use plugin::{SettingsCapability, SettingsPlugin};
 pub use tables::{
     SettingsTables, SettingsTablesError, DEFAULT_FEATURES_TABLE, DEFAULT_FEATURES_WRITE_LOCK_TABLE,
     DEFAULT_SETTINGS_TABLE,

@@ -1,12 +1,13 @@
 //! 设置与特性开关的表名配置、严格标识符校验与单条合并建表迁移。
 
-use crate::seaorm::audit::history::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::settings::flags::store::{create_features_statement, create_write_lock_statements};
 use crate::settings::groups::store::create_settings_statement;
-use std::collections::HashSet;
+use kxed_core::database::{
+    derived_index_name, validate_distinct_table_names, validate_table_name, TableNameError,
+};
 use std::fmt;
 
 /// 默认设置表名。
@@ -96,46 +97,34 @@ impl SettingsTables {
         )
     }
 
-    /// 校验 3 张表名均合法且互不重复。
+    /// 校验 3 张表名均合法且互不重复（复用 `kxed_core::database` 校验规则）。
     pub fn validate(&self) -> Result<(), SettingsTablesError> {
         let entries = [
-            ("settings", &self.settings),
-            ("features", &self.features),
-            ("features_write_lock", &self.features_write_lock),
+            ("settings", self.settings.as_str()),
+            ("features", self.features.as_str()),
+            ("features_write_lock", self.features_write_lock.as_str()),
         ];
-        let mut seen = HashSet::with_capacity(entries.len());
         for (field, value) in entries {
-            if !is_valid_sql_identifier(value) {
+            if validate_table_name(value).is_err() {
                 return Err(SettingsTablesError::InvalidIdentifier {
                     field,
-                    value: value.clone(),
+                    value: value.to_owned(),
                 });
             }
-            if !seen.insert(value.as_str()) {
-                return Err(SettingsTablesError::DuplicateTableName {
-                    name: value.clone(),
-                });
-            }
+        }
+        if let Err(TableNameError::Duplicate { name }) = validate_distinct_table_names(&[
+            self.settings.as_str(),
+            self.features.as_str(),
+            self.features_write_lock.as_str(),
+        ]) {
+            return Err(SettingsTablesError::DuplicateTableName { name });
         }
         Ok(())
     }
 
     /// 生成不超过 63 字节的合法 SQL 索引名（`idx_{table}_{suffix}`）。
     pub fn derived_index_name(table: &str, suffix: &str) -> String {
-        let full = format!("idx_{table}_{suffix}");
-        if full.len() <= MAX_SQL_IDENTIFIER_LEN {
-            return full;
-        }
-        let tag = blake3::hash(full.as_bytes()).to_hex();
-        let short = &tag.as_str()[..8];
-        let overhead = "idx_".len() + 1 + short.len() + 1 + suffix.len();
-        let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-        format!(
-            "idx_{}_{}_{}",
-            &table[..keep.min(table.len())],
-            short,
-            suffix
-        )
+        derived_index_name(table, suffix)
     }
 }
 
@@ -232,7 +221,14 @@ mod tests {
     fn derived_index_name_stays_within_63_bytes() {
         let long = "x".repeat(60);
         let idx = SettingsTables::derived_index_name(&long, "updated_at");
-        assert!(idx.len() <= MAX_SQL_IDENTIFIER_LEN, "{idx}");
-        assert!(is_valid_sql_identifier(&idx), "{idx}");
+        assert!(
+            idx.len() <= kxed_core::database::MAX_TABLE_NAME_LEN,
+            "{idx}"
+        );
+        assert!(validate_table_name(&idx).is_ok(), "{idx}");
+        assert!(matches!(
+            SettingsTables::new("Dup", "dup", "lock"),
+            Err(SettingsTablesError::DuplicateTableName { .. })
+        ));
     }
 }

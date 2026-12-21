@@ -1,4 +1,6 @@
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,14 +42,16 @@ impl BucketCacheKey {
 }
 
 fn fingerprint_pair(left: &[u8], right: &[u8]) -> (u64, u64) {
-    let mut h1 = 0xcbf2_9ce4_8422_2325_u64;
-    let mut h2 = 0x8422_2325_cbf2_9ce4_u64;
-    for byte in left.iter().chain(&[0xff]).chain(right.iter()) {
-        h1 ^= u64::from(*byte);
-        h1 = h1.wrapping_mul(0x0000_0100_0000_01b3);
-        h2 = h2.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ u64::from(*byte);
-    }
-    (h1, h2)
+    let hash_with = |domain: u8| {
+        let mut hasher = DefaultHasher::new();
+        domain.hash(&mut hasher);
+        left.len().hash(&mut hasher);
+        left.hash(&mut hasher);
+        right.len().hash(&mut hasher);
+        right.hash(&mut hasher);
+        hasher.finish()
+    };
+    (hash_with(1), hash_with(2))
 }
 
 struct CachedClient {
@@ -149,5 +153,26 @@ impl S3ClientPool {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fingerprint_pair;
+
+    #[test]
+    fn credential_fingerprint_is_deterministic_and_length_prefixed() {
+        assert_eq!(
+            fingerprint_pair(b"ak", b"sk"),
+            fingerprint_pair(b"ak", b"sk")
+        );
+        assert_ne!(
+            fingerprint_pair(b"a\xff", b"b"),
+            fingerprint_pair(b"a", b"\xffb")
+        );
+        assert_ne!(
+            fingerprint_pair(b"ak1", b"sk"),
+            fingerprint_pair(b"ak2", b"sk")
+        );
     }
 }

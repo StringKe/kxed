@@ -13,10 +13,12 @@
 mod config;
 mod ctx;
 mod disks;
+mod events;
 mod local;
 mod plugin;
 mod settings;
 mod store;
+mod trace;
 #[cfg(feature = "object-store-tus")]
 mod tus;
 #[cfg(feature = "object-store-multipart")]
@@ -24,6 +26,10 @@ mod upload;
 
 pub use config::S3Config;
 pub use ctx::AppCtxObjectStore;
+pub use events::{
+    redact_path_summary, ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreOperation,
+    DEFAULT_EVENT_CHANNEL_CAPACITY,
+};
 pub use local::LocalStoreConfig;
 pub use object_store;
 /// 对象 key：`ObjectPath::from("avatars/42")` 按 `/` 分段，`.` 与 `..` 段被编码成普通名字。

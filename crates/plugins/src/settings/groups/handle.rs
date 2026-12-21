@@ -1,8 +1,11 @@
+use crate::settings::events::SettingsEventBus;
 use crate::settings::groups::store::{SettingsRow, SettingsStore};
 use crate::settings::groups::{SettingsError, SettingsGroup, MAX_SETTINGS_BYTES};
+use crate::settings::trace::record_op;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Instant;
 use tokio::sync::Mutex;
 
 /// 进程内的设置快照与写入口，经 `AppCtxSettings` 使用。读取看最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
@@ -10,6 +13,7 @@ pub(crate) struct Groups {
     store: Arc<dyn SettingsStore>,
     snapshot: RwLock<Option<Arc<Snapshot>>>,
     reload: Mutex<()>,
+    event_bus: SettingsEventBus,
 }
 
 type Snapshot = HashMap<String, Stored>;
@@ -20,19 +24,44 @@ struct Stored {
 }
 
 impl Groups {
+    #[cfg(test)]
     pub(crate) fn new(store: Arc<dyn SettingsStore>) -> Self {
+        Self::with_event_bus(store, SettingsEventBus::new())
+    }
+
+    pub(crate) fn with_event_bus(
+        store: Arc<dyn SettingsStore>,
+        event_bus: SettingsEventBus,
+    ) -> Self {
         Self {
             store,
             snapshot: RwLock::new(None),
             reload: Mutex::new(()),
+            event_bus,
         }
     }
 
     pub(crate) async fn read<T: SettingsGroup>(&self) -> Result<(T, i64), SettingsError> {
-        let snapshot = self.current_or_load().await?;
+        let started = Instant::now();
+        let snapshot = match self.current_or_load().await {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                record_op("group.read", T::NAME, "load failed", started, "error", true);
+                return Err(error);
+            }
+        };
         let Some(stored) = snapshot.get(T::NAME) else {
+            record_op("group.read", T::NAME, "v0 (default)", started, "ok", false);
             return Ok((T::default(), 0));
         };
+        record_op(
+            "group.read",
+            T::NAME,
+            format!("v{}", stored.version),
+            started,
+            "ok",
+            false,
+        );
         Ok((decode::<T>(&stored.value), stored.version))
     }
 
@@ -43,7 +72,14 @@ impl Groups {
         value: Value,
         version: i64,
     ) -> Result<i64, SettingsError> {
-        let mut stored = self.stored_at(T::NAME, version).await?;
+        let started = Instant::now();
+        let mut stored = match self.stored_at(T::NAME, version).await {
+            Ok(stored) => stored,
+            Err(error) => {
+                record_op("group.save", T::NAME, "load failed", started, "error", true);
+                return Err(error);
+            }
+        };
         let mut changed = Vec::new();
         if let Value::Object(fields) = value {
             changed = fields
@@ -57,12 +93,42 @@ impl Groups {
         let payload = serde_json::to_string(&stored)
             .map_err(|_| SettingsError::Storage("settings encoding failed".to_owned()))?;
         if payload.len() > MAX_SETTINGS_BYTES {
+            record_op("group.save", T::NAME, "too large", started, "error", true);
             return Err(SettingsError::TooLarge(T::NAME.to_owned()));
         }
+        let changed_for_event = changed.clone();
         let saved = self.store.save(T::NAME, payload, version, changed).await;
         // 重读失败保留旧快照，不能覆盖已确定的写入或冲突结果。
         if let Err(error) = self.refresh().await {
             tracing::warn!(%error, group = T::NAME, "settings saved but not reloaded yet");
+        }
+        match &saved {
+            Ok(new_version) => {
+                let key_count = changed_for_event.len();
+                self.event_bus
+                    .publish_setting_changed(T::NAME, changed_for_event, *new_version);
+                record_op(
+                    "group.save",
+                    T::NAME,
+                    format!("v{new_version} ({key_count} keys)"),
+                    started,
+                    "ok",
+                    false,
+                );
+            }
+            Err(SettingsError::VersionConflict(_)) => {
+                record_op(
+                    "group.save",
+                    T::NAME,
+                    format!("conflict at v{version}"),
+                    started,
+                    "conflict",
+                    true,
+                );
+            }
+            Err(_) => {
+                record_op("group.save", T::NAME, "save failed", started, "error", true);
+            }
         }
         saved
     }

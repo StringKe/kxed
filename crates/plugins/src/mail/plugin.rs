@@ -1,13 +1,17 @@
+use crate::mail::events::{MailEvent, MailEventBus};
 #[cfg(feature = "mail-imap")]
 use crate::mail::imap::{ImapClient, ImapConfig, ImapFake};
 #[cfg(feature = "mail-pop3")]
 use crate::mail::pop3::{Pop3Client, Pop3Config, Pop3Fake};
+use crate::mail::trace::MailTraceContributor;
 use crate::mail::{MailAddress, MailConfig, MailFake, Mailer};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
+use std::sync::Arc;
+use tokio::sync::broadcast;
 
 /// 依赖邮件收发能力的 plugin 或通道用 `require_capability::<MailCapability>()` 排在本 plugin 之后。
 pub struct MailCapability;
@@ -27,6 +31,7 @@ pub struct MailPlugin {
     verify_on_startup: Option<bool>,
     default_from: Option<String>,
     mailer: Option<Mailer>,
+    event_bus: MailEventBus,
     #[cfg(feature = "mail-imap")]
     imap_fake: Option<ImapFake>,
     #[cfg(feature = "mail-imap")]
@@ -52,6 +57,16 @@ impl MailPlugin {
             fake: Some(fake),
             ..Self::default()
         }
+    }
+
+    /// 返回共享的邮件脱敏事件广播总线句柄。
+    pub fn event_bus(&self) -> MailEventBus {
+        self.event_bus.clone()
+    }
+
+    /// 在插件装配阶段预先订阅进程内邮件发送成功/失败脱敏事件流。
+    pub fn subscribe(&self) -> broadcast::Receiver<MailEvent> {
+        self.event_bus.subscribe()
     }
 
     /// 覆盖 `mail.smtp.verify_on_startup`，控制是否在 `ready` 阶段向 SMTP 服务端发起 NOOP 连通性校验。
@@ -119,6 +134,12 @@ impl MailPlugin {
 impl Plugin for MailPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<MailCapability>();
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        declaration.after::<kxed_runtime::event::EventPlugin>();
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(MailTraceContributor))
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
@@ -140,14 +161,21 @@ impl Plugin for MailPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<MailConfig>()?;
         let override_from = self.parsed_default_from()?;
+        #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
+        if let Some(events) = ctx.app_state().get::<kxed_runtime::event::EventService>() {
+            self.event_bus.bind_event_service(events);
+        }
+        ctx.provide(self.event_bus.clone())?;
         let fake = self.fake.clone().or_else(|| {
             ctx.app_state()
                 .get::<MailFake>()
                 .map(|state| (*state).clone())
         });
         let mailer = match fake {
-            Some(fake) => Mailer::from_fake(fake, &config, override_from)?,
-            None => Mailer::new_with_override(&config, override_from)?,
+            Some(fake) => {
+                Mailer::from_fake_with_events(fake, &config, override_from, self.event_bus.clone())?
+            }
+            None => Mailer::new_with_events(&config, override_from, self.event_bus.clone())?,
         };
         ctx.provide(mailer.clone())?;
         self.mailer = Some(mailer);

@@ -19,6 +19,8 @@ impl ObjectStoreClient {
             multipart: Some(store.clone()),
             process_local: true,
             sorted_listing: true,
+            backend: "memory",
+            bucket: Arc::from("memory"),
             ..Self::new(store)
         }
     }
@@ -55,6 +57,8 @@ impl ObjectStoreClient {
         Ok(Self {
             process_local: true,
             local_root: Some(absolute),
+            backend: "local",
+            bucket: Arc::from("local"),
             ..Self::new(Arc::new(local.with_fsync(true)))
         })
     }
@@ -92,6 +96,8 @@ impl ObjectStoreClient {
             multipart: Some(s3.clone()),
             timeout: settings.timeout,
             sorted_listing: true,
+            backend: "s3",
+            bucket: Arc::from(settings.bucket.as_str()),
             ..Self::new(s3)
         })
     }
