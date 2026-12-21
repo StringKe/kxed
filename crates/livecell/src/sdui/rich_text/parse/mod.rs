@@ -3,6 +3,8 @@
 
 mod block;
 mod inline;
+mod style;
+mod table;
 
 use super::error::{RichTextError, RichTextErrorKind as Kind};
 use super::node::Block;
@@ -103,6 +105,7 @@ impl Parser<'_> {
             "orderedList" => rules.allows(Tool::NumberList),
             "listItem" => rules.allows(Tool::BulletList) || rules.allows(Tool::NumberList),
             "image" => rules.allows(Tool::Image),
+            "table" | "tableRow" | "tableHeader" | "tableCell" => rules.allows(Tool::Table),
             _ => false,
         };
         if enabled {

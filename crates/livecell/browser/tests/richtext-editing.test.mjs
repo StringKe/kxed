@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame } from './support/real-browser.mjs'
-import { alertLine, ALL_TOOLS, carriedDoc, carrier, caretAt, countInputs, DOC_END, DOC_START, docOf, editable, field, fieldRequest, formPage, IMAGE_FILE, inputs, MOD, paragraph, reads, selectAll, text, toolButton, transfer, useTool, within } from './support/richtext-page.mjs'
+import { alertLine, ALL_TOOLS, carriedDoc, carrier, caretAt, choose, countInputs, DOC_END, DOC_START, docOf, editable, field, fieldRequest, formPage, IMAGE_FILE, inputs, MOD, paragraph, reads, selectAll, text, toolButton, transfer, useTool, within } from './support/richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -15,6 +15,7 @@ afterAll(async () => {
 const item = (...content) => ({ type: 'listItem', content })
 const list = (type, ...content) => ({ type, content })
 const pressed = (page, tool, on) => page.locator(`[data-kxed-richtext-tool="${tool}"][aria-pressed="${on}"]`).waitFor()
+const checked = (page, option) => page.locator(`[data-kxed-richtext-option="${option}"][aria-checked="true"]`).waitFor({ state: 'attached' })
 
 test('typing writes the canonical document to the carrier and clearing writes an empty string', async () => {
   await within(browser, formPage(field('body')), async (page) => {
@@ -35,9 +36,8 @@ test('every formatting button produces its node or mark in its own editor only',
   const cases = {
     bold: paragraph(text('word', [{ type: 'bold' }])),
     italic: paragraph(text('word', [{ type: 'italic' }])),
+    underline: paragraph(text('word', [{ type: 'underline' }])),
     strike: paragraph(text('word', [{ type: 'strike' }])),
-    heading2: { type: 'heading', attrs: { level: 2 }, content: [word] },
-    heading3: { type: 'heading', attrs: { level: 3 }, content: [word] },
     quote: { type: 'blockquote', content: [paragraph(word)] },
     code: { type: 'codeBlock', content: [word] },
     bullet: list('bulletList', item(paragraph(word))),
@@ -82,11 +82,11 @@ test('the keyboard shortcut matches the button and pressed states follow the car
     await pressed(page, 'bold', true)
     await caretAt(page, DOC_END)
     await page.keyboard.press('Enter')
-    await useTool(page, 'heading2')
+    await choose(page, 'block', 'heading2')
     await page.keyboard.type('Title')
-    await pressed(page, 'heading2', true)
+    await checked(page, 'block:heading2')
     await caretAt(page, DOC_START)
-    await pressed(page, 'heading2', false)
+    await checked(page, 'block:')
     await pressed(page, 'bold', true)
   })
 })

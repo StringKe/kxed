@@ -1,5 +1,6 @@
-//! 富文本字段的 DOM 合同：值载体、工具栏、面板、锁定与资产。校验与脱水在 `validation`。
+//! 富文本字段的 DOM 合同：值载体、工具栏、面板、锁定与资产。下拉与表格面板在 `controls`，校验与脱水在 `validation`。
 
+mod controls;
 mod validation;
 
 use super::{RichText, RichTextTool};
@@ -115,10 +116,10 @@ fn the_toolbar_follows_the_declared_tools_and_groups_neighbours() {
         ]),
         json!({}),
     );
-    assert_eq!(tools(&html), ["heading2", "bold", "italic", "undo"]);
+    assert_eq!(tools(&html), ["block", "bold", "italic", "undo"]);
     let position = |needle: &str| html.find(needle).unwrap_or_else(|| panic!("{needle}"));
     let order = [
-        position("data-kxed-richtext-group=\"block-tools\""),
+        position("data-kxed-richtext-group=\"heading-tools\""),
         position("data-kxed-richtext-group=\"text-tools\""),
         position("class=\"kxed-rich-text-spacer\""),
         position("data-kxed-richtext-group=\"history-tools\""),
@@ -330,6 +331,7 @@ fn the_field_loads_its_styles_and_editor_script() {
         "/richtext.css",
         "/richtext-body.css",
         "/overlay.css",
+        "/menu.css",
         "/kxed-richtext.js",
     ] {
         let loaded = assets.iter().any(|asset| match asset {

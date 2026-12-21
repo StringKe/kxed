@@ -6,6 +6,8 @@ import { StarterKit } from '@tiptap/starter-kit'
 import { FIELD_PREFIX } from '../../dom/field-path'
 import { imageNode } from './image'
 import { linkMark } from './link'
+import { STYLES, textLayout, textStyle } from './style'
+import { tableExtensions } from './table'
 
 // 服务端渲染字段时写下的配置；imageUrl 与 accept 只在图片工具生效时出现。
 export interface RichTextConfig {
@@ -54,8 +56,10 @@ export function createEditor(element: HTMLElement, config: RichTextConfig, edito
   const lists = has('bullet') || has('number')
   const levels = headingLevels(config.tools)
   const kit = StarterKit.configure({
+    // 表格只放进最外层，要换成自己的 doc 节点。
+    ...(has('table') && { document: false }),
     link: false,
-    underline: false,
+    underline: has('underline') && {},
     code: false,
     horizontalRule: false,
     // 它在以图片或代码块结尾的文档末尾自动补空段落，补出来的段落会进字段值。
@@ -74,7 +78,15 @@ export function createEditor(element: HTMLElement, config: RichTextConfig, edito
   return new Editor({
     element,
     injectCSS: false,
-    extensions: [kit, blockDirection, ...(has('link') ? [linkMark(config.protocols, offersTarget)] : []), ...(has('image') && config.imageUrl ? [imageNode(config.imageUrl)] : [])],
+    extensions: [
+      kit,
+      blockDirection,
+      textLayout(config.tools),
+      ...(config.tools.some((tool) => tool in STYLES) ? [textStyle(config.tools)] : []),
+      ...(has('link') ? [linkMark(config.protocols, offersTarget)] : []),
+      ...(has('image') && config.imageUrl ? [imageNode(config.imageUrl)] : []),
+      ...(has('table') ? tableExtensions : []),
+    ],
     editorProps,
   })
 }

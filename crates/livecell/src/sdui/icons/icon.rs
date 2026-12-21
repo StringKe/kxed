@@ -149,6 +149,16 @@ icons! {
     Bold, bold, "bold" => render(editor::BOLD_BODY);
     Italic, italic, "italic" => render(editor::ITALIC_BODY);
     Strikethrough, strikethrough, "strikethrough" | "strike" => render(editor::STRIKETHROUGH_BODY);
+    Underline, underline, "underline" => render(editor::UNDERLINE_BODY);
+    Baseline, baseline, "baseline" => render(editor::BASELINE_BODY);
+    Highlighter, highlighter, "highlighter" => render(editor::HIGHLIGHTER_BODY);
+    ALargeSmall, a_large_small, "a-large-small" => render(editor::A_LARGE_SMALL_BODY);
+    ListChevronsUpDown, list_chevrons_up_down, "list-chevrons-up-down" => render(editor::LIST_CHEVRONS_UP_DOWN_BODY);
+    RemoveFormatting, remove_formatting, "remove-formatting" => render(editor::REMOVE_FORMATTING_BODY);
+    AlignLeft, align_left, "align-left" => render(editor::ALIGN_LEFT_BODY);
+    AlignCenter, align_center, "align-center" => render(editor::ALIGN_CENTER_BODY);
+    AlignRight, align_right, "align-right" => render(editor::ALIGN_RIGHT_BODY);
+    AlignJustify, align_justify, "align-justify" => render(editor::ALIGN_JUSTIFY_BODY);
     Heading, heading, "heading" => render(editor::HEADING_BODY);
     Heading2, heading_2, "heading-2" => render(editor::HEADING_2_BODY);
     Heading3, heading_3, "heading-3" => render(editor::HEADING_3_BODY);

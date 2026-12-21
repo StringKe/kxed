@@ -3,8 +3,20 @@ import { readFileSync } from 'node:fs'
 import { nextFrame, openPage } from './real-browser.mjs'
 
 // 富文本字段的 DOM 夹具，只保留组件与 runtime 用到的结构；工具分组、Tooltip 与按钮样式以 src/sdui/fields/rich_text 为准。
-export const ALL_TOOLS = ['bold', 'italic', 'strike', 'link', 'heading2', 'heading3', 'quote', 'code', 'bullet', 'number', 'outdent', 'indent', 'image', 'undo', 'redo']
-const COMMANDS = ['outdent', 'indent', 'image', 'undo', 'redo']
+export const ALL_TOOLS = ['heading2', 'heading3', 'bold', 'italic', 'underline', 'strike', 'textColor', 'highlight', 'fontSize', 'lineHeight', 'clearFormat', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'bullet', 'number', 'outdent', 'indent', 'quote', 'code', 'link', 'image', 'table', 'undo', 'redo']
+const COMMANDS = ['clearFormat', 'outdent', 'indent', 'image', 'table', 'undo', 'redo']
+const COLORS = ['', 'gray', 'red', 'orange', 'green', 'blue', 'purple']
+const PRESETS = { textColor: COLORS, highlight: COLORS, fontSize: ['', 'small', 'large', 'huge'], lineHeight: ['', 'compact', 'relaxed', 'loose'] }
+const TABLE_ACTIONS = {
+  rowAbove: 'tableOff.addRow',
+  rowBelow: 'tableOff.addRow',
+  deleteRow: 'tableOff.deleteRow',
+  columnLeft: 'tableOff.addColumn',
+  columnRight: 'tableOff.addColumn',
+  deleteColumn: 'tableOff.deleteColumn',
+  toggleHeader: '',
+  deleteTable: '',
+}
 export const TEXT = {
   uploadFailed: 'Upload failed',
   tooLarge: 'File too large',
@@ -24,7 +36,7 @@ export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 export const IMAGE_FILE = { type: 'image/png', body: PNG }
 
 const stylesheet = (name) => readFileSync(new URL(`../../../assets/${name}.css`, import.meta.url), 'utf8')
-const HEAD = `<style>${['tokens', 'tokens-components', 'livecell', 'components', 'richtext', 'richtext-body'].map(stylesheet).join('\n')}</style>`
+const HEAD = `<style>${['tokens', 'tokens-components', 'livecell', 'components', 'menu', 'richtext', 'richtext-body'].map(stylesheet).join('\n')}</style>`
 const CAPABILITIES = { protocol: 1, transport: ['get', 'post'] }
 
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
@@ -32,6 +44,29 @@ const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;'
 export const text = (value, marks) => ({ type: 'text', text: value, ...(marks && { marks }) })
 export const paragraph = (...content) => ({ type: 'paragraph', ...(content.length > 0 && { content: content.map((item) => (typeof item === 'string' ? text(item) : item)) }) })
 export const docOf = (...content) => ({ type: 'doc', content })
+
+const option = (slug, value) => `<button type="button" class="kxed-menu-item" role="menuitemradio" tabindex="-1" data-kxed-richtext-option="${slug}:${value}" x-bind:aria-checked="choice.${slug} === '${value}'"${slug === 'block' && value ? ` x-bind:disabled="off.${value}"` : ''}>${value || 'default'}</button>`
+
+const dropdown = (slug, attributes, values) =>
+  `<span class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})" x-on:click.outside="close()" x-on:click="select($event)" x-on:keydown.escape="escape($event)" x-on:keydown.tab="tab($event)">
+    <button ${attributes} aria-haspopup="menu" x-ref="kxedMenuTrigger" x-bind:aria-expanded="open ? 'true' : 'false'" x-bind:data-kxed-active="active.${slug}" x-on:click="toggle()" x-on:keydown.arrow-down.prevent="openAt(false)" x-on:keydown.arrow-up.prevent="openAt(true)">${slug}</button>
+    <span class="kxed-menu-panel" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak data-placement="bottom-start">${values.map((value) => option(slug, value)).join('')}</span>
+  </span>`
+
+// 两个标题级别合成一个下拉。
+function controls(tools, locked) {
+  const levels = tools.filter((tool) => tool.startsWith('heading'))
+  return tools
+    .filter((tool) => tool !== levels[1])
+    .map((tool, index) => {
+      const slug = tool === levels[0] ? 'block' : tool
+      const attributes = `type="button" class="kxed-rich-text-button" data-kxed-richtext-tool="${slug}" aria-label="${slug}" tabindex="${index === 0 ? 0 : -1}" x-bind:disabled="off.${slug}"${locked && ' disabled'}`
+      const values = slug === 'block' ? ['', ...levels] : PRESETS[slug]
+      if (values) return dropdown(slug, attributes, values)
+      return `<button ${attributes}${COMMANDS.includes(slug) ? '' : ` x-bind:aria-pressed="active.${slug}"`}><svg viewBox="0 0 24 24"></svg></button>`
+    })
+    .join('')
+}
 
 // value 是文档对象或原样写进载体的字符串；locked 是 disabled 或 readonly；path 是按条目身份的字段路径；live 是实时字段的回传时机。载体与根元素带增量补丁的槽位号 0 与 1。
 export function field(name, { value = '', tools = ALL_TOOLS, locked = '', aria = {}, targets = [], rules = [], path = name, live = '', autofocus = false, config = {} } = {}) {
@@ -50,16 +85,13 @@ export function field(name, { value = '', tools = ALL_TOOLS, locked = '', aria =
     ...config,
   }
   const raw = typeof value === 'string' ? value : JSON.stringify(value)
-  const buttons = tools.map(
-    (tool, index) =>
-      `<span class="kxed-tooltip"><button type="button" class="kxed-rich-text-button" data-kxed-richtext-tool="${tool}" aria-label="${tool}" tabindex="${index === 0 ? 0 : -1}"${COMMANDS.includes(tool) ? '' : ` x-bind:aria-pressed="active.${tool}"`} x-bind:disabled="off.${tool}"${locked && ' disabled'}><svg viewBox="0 0 24 24"></svg></button></span>`,
-  )
+  const tableActions = Object.entries(TABLE_ACTIONS).map(([action, off]) => `<button type="button" x-on:click="editTable('${action}')"${off && ` x-bind:disabled="${off}"`}>${action}</button>`)
   const options = targets.map((target) => `<option value="${target}">${target}</option>`).join('')
   return `<div class="kxed-field" data-livecell-field="${name}" x-data="kxedRichtext()">
     <span id="${name}-label">${name}</span>
     <div class="kxed-rich-text-editor" x-ref="root" data-kx-s="1" data-livecell-key="rich-text:${name}" data-kxed-richtext="${escaped(JSON.stringify(settings))}" data-kxed-richtext-attrs="${escaped(JSON.stringify({ 'aria-labelledby': `${name}-label`, ...aria }))}"${locked && ` data-kxed-richtext-locked="${locked}"`}${autofocus ? ' data-kxed-richtext-autofocus' : ''}>
       <input type="hidden" id="${name}-value" name="${name}" x-ref="value" data-kx-s="0" value="${escaped(raw)}"${locked && ` ${locked}`} data-livecell-value="json" ${binding} data-livecell-rules="${escaped(JSON.stringify(rules))}" x-on:input="adopt()">
-      <div class="kxed-rich-text-toolbar" role="toolbar" aria-label="Formatting" aria-controls="${name}" x-on:click="run($event)" x-on:mousedown="hold($event)" x-on:keydown="rove($event)"><span class="kxed-rich-text-group" data-kxed-richtext-group="text-tools">${buttons.join('')}</span></div>
+      <div class="kxed-rich-text-toolbar" role="toolbar" aria-label="Formatting" aria-controls="${name}" x-on:click="run($event)" x-on:mousedown="hold($event)" x-on:keydown="rove($event)" x-on:keydown.escape.capture="leaveMenu($event)"><span class="kxed-rich-text-group" data-kxed-richtext-group="text-tools">${controls(tools, locked)}</span></div>
       <div class="kxed-rich-text-panel" x-show="linkOpen" x-cloak x-on:keydown.escape.stop="closePanel($event)" x-on:input.stop x-on:change.stop>
         ${options && `<select class="kxed-select" x-ref="linkTarget" aria-label="Page" x-on:change="pickTarget()"><option value="">URL</option>${options}</select>`}
         <input class="kxed-input" type="text" inputmode="url" x-ref="linkUrl" aria-label="URL" x-bind:disabled="usingTarget" x-on:keydown.enter="applyLink($event)">
@@ -71,6 +103,7 @@ export function field(name, { value = '', tools = ALL_TOOLS, locked = '', aria =
         <input class="kxed-input" type="text" x-ref="imageAlt" aria-label="Alternative text" maxlength="512" x-on:keydown.enter="applyAlt($event)">
         <button type="button" x-on:click="applyAlt()">Apply text</button>
       </div>
+      ${tools.includes('table') ? `<div class="kxed-rich-text-panel" role="group" aria-label="Table actions" x-show="inTable" x-cloak x-on:keydown.escape.stop="closePanel($event)" x-on:mousedown="hold($event)">${tableActions.join('')}</div>` : ''}
       ${image && !locked ? `<input type="file" hidden multiple x-ref="file" accept="${settings.accept}" x-on:input.stop x-on:change.stop="pick()">` : ''}
       <div class="kxed-rich-text-content" id="${name}" x-ref="mount" data-livecell-ignore data-livecell-key="rich-text-content:${name}"></div>
       <div class="kxed-rich-text-status" x-ref="status" data-livecell-ignore data-livecell-key="rich-text-status:${name}" tabindex="-1"></div>
@@ -152,6 +185,16 @@ export async function useTool(page, tool, name = 'body') {
   await toolButton(page, tool, name).click()
   await nextFrame(page)
 }
+
+// 从下拉里选一项，value 为空串是「默认」。菜单收起后焦点先回触发键，编辑器随后才拿回，光标要等它写完选区才能动。
+export async function choose(page, tool, value, name = 'body') {
+  await toolButton(page, tool, name).click()
+  await page.locator(`[data-livecell-field="${name}"] [data-kxed-richtext-option="${tool}:${value}"]`).click()
+  await page.locator(`#${name} > .ProseMirror:focus`).waitFor()
+  await page.waitForTimeout(50)
+}
+
+export const tableAction = (page, action, name = 'body') => page.locator(`[data-livecell-field="${name}"] [aria-label="Table actions"]`).getByRole('button', { name: action, exact: true })
 
 export async function reads(locator, expected) {
   await locator.filter({ hasText: expected === '' ? /^$/ : expected }).waitFor({ state: 'attached' })

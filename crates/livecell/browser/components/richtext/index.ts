@@ -1,28 +1,24 @@
 import type { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorProps } from '@tiptap/pm/view'
-import { composing } from '../../dom/event-action'
-import { roveFocus, stepIndex } from '../../dom/roving'
 import type { KxedBrowser } from '../../extensions/hooks'
 import { emitInput, focusWhenShown, type AlpineMagics, type Component } from '../alpine'
 import { fit, parse, reading } from './doc'
 import { createEditor, editableAttributes, fieldPath, headingLevels, loadDocument, type RichTextConfig } from './editor'
 import { clipAlt, imageUploads, pastedFiles, type ImageUploads } from './image'
 import { safeHref } from './link'
-import { activeTools, TOOLS, unusableTools, type Flags } from './tools'
+import { runTableEdit, tableLimits } from './table'
+import { imeOwns, menuOpen, picked, placeTabStop, roveToolbar } from './toolbar'
+import { activeTools, currentChoices, TOOLS, unusableTools, type Choices, type Flags } from './tools'
 
 const SENDS_ON_LEAVE = '[data-livecell-events*="change"],[data-livecell-events*="blur"],[data-livecell-on-change],[data-livecell-on-blur]'
-
-// 组字期间的回车与 Esc 归输入法，用来确认或取消候选词。
-function imeOwns(event?: Event): boolean {
-  if (event && composing(event)) return true
-  event?.preventDefault()
-  return false
-}
 
 interface RichTextState {
   active: Flags
   off: Flags
+  choice: Choices
+  tableOff: Flags
+  inTable: boolean
   linkOpen: boolean
   altOpen: boolean
   usingTarget: boolean
@@ -35,6 +31,8 @@ interface RichTextState {
   run(event: Event): void
   hold(event: Event): void
   rove(event: KeyboardEvent): void
+  leaveMenu(event: KeyboardEvent): void
+  editTable(edit: string): void
   pickTarget(): void
   applyLink(event?: Event): void
   removeLink(): void
@@ -67,8 +65,6 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
 
   // init 早于子元素的 x-ref 登记，$refs 此时是空的，所以直接按属性找。
   const part = <T extends HTMLElement>(name: string) => field.querySelector<T>(`[x-ref="${name}"]`)
-  const buttons = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[data-kxed-richtext-tool]'))
-  const toolOf = (button: HTMLElement) => button.dataset.kxedRichtextTool ?? ''
 
   function showStatus() {
     const { text } = config
@@ -87,11 +83,12 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   function refresh() {
     Object.assign(self.active, activeTools(editor, config.tools))
     Object.assign(self.off, unusableTools(editor, config.tools, config.maxDepth))
-    // 整条工具栏只有一个 Tab 停靠点，停在禁用的按钮上就进不了工具栏。
-    const all = buttons()
-    const enabled = all.filter((button) => !self.off[toolOf(button)])
-    const stop = enabled.find((button) => button.tabIndex === 0) ?? enabled[0]
-    for (const button of all) button.tabIndex = button === stop ? 0 : -1
+    Object.assign(self.choice, currentChoices(editor))
+    placeTabStop(host, self.off)
+    const limits = editor.isEditable ? tableLimits(editor.state) : null
+    // 载入时光标可能就在文末的表格里，用户点进编辑区之前不展开面板。
+    self.inTable = !!limits && (self.inTable || editor.view.hasFocus())
+    Object.assign(self.tableOff, limits)
   }
 
   function hidePanels() {
@@ -239,6 +236,9 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   return {
     active: {},
     off: {},
+    choice: {},
+    tableOff: {},
+    inTable: false,
     linkOpen: false,
     altOpen: false,
     usingTarget: false,
@@ -272,6 +272,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
       lastSeen = text
       const doc = source && fit(editor.schema, headingLevels(config.tools), source)
       self.unsupported = !doc
+      self.inTable = false
       loadDocument(editor, doc)
       hidePanels()
       present()
@@ -283,26 +284,25 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
       editor.commands.focus()
     },
     run(event) {
-      const button = (event.target as Element).closest<HTMLElement>('[data-kxed-richtext-tool]')
-      const name = button ? toolOf(button) : ''
+      const { name, value } = picked(event) ?? { name: '', value: '' }
       if (!name || self.off[name]) return
       if (name === 'image') part('file')?.click()
       else if (name === 'link') openLink()
-      else TOOLS[name]?.run(editor.chain().focus()).run()
+      else TOOLS[name]?.run(editor.chain().focus(), value).run()
     },
     // 按钮拿走焦点会让编辑区丢掉可见选区。
     hold(event) {
       event.preventDefault()
     },
     rove(event) {
-      const rtl = getComputedStyle(host).direction === 'rtl'
-      const keys: Partial<Record<string, string>> = { ArrowRight: rtl ? 'ArrowUp' : 'ArrowDown', ArrowLeft: rtl ? 'ArrowDown' : 'ArrowUp', Home: 'Home', End: 'End' }
-      const key = keys[event.key]
-      const enabled = buttons().filter((button) => !button.disabled)
-      if (!key || enabled.length === 0) return
-      event.preventDefault()
-      const current = enabled.indexOf(document.activeElement as HTMLButtonElement)
-      roveFocus(buttons(), enabled[stepIndex(current, enabled.length, key)])
+      roveToolbar(host, event)
+    },
+    // 菜单收起时把焦点还给触发键；编辑器在下一帧才拿焦点，落在它后面，光标因此回到编辑区。
+    leaveMenu(event) {
+      if (menuOpen(event)) editor.commands.focus()
+    },
+    editTable(edit) {
+      runTableEdit(editor, edit)
     },
     pickTarget() {
       self.usingTarget = !!part<HTMLSelectElement>('linkTarget')?.value

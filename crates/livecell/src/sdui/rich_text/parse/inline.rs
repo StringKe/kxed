@@ -1,4 +1,4 @@
-//! 行内节点与标记：文字、换行，以及加粗、斜体、删除线与链接。
+//! 行内节点与标记：文字、换行，以及加粗、斜体、下划线、删除线、文字样式与链接。
 
 use super::{Kind, Object, Parsed, Parser, Tool, NODE_KEYS};
 use crate::sdui::rich_text::node::{Inline, LinkRef, Marks};
@@ -73,28 +73,35 @@ impl Parser<'_> {
             .get("type")
             .and_then(Value::as_str)
             .ok_or_else(malformed)?;
-        let tool = match kind {
-            "bold" => Tool::Bold,
-            "italic" => Tool::Italic,
-            "strike" => Tool::Strike,
-            "link" => Tool::Link,
-            _ => return Err(self.fail(Kind::UnknownMark)),
+        let tools: &[Tool] = match kind {
+            "bold" => &[Tool::Bold],
+            "italic" => &[Tool::Italic],
+            "underline" => &[Tool::Underline],
+            "strike" => &[Tool::Strike],
+            "textStyle" => &[Tool::TextColor, Tool::Highlight, Tool::FontSize],
+            "link" => &[Tool::Link],
+            _ => &[],
         };
-        if !self.rules.allows(tool) {
+        if !tools.iter().any(|tool| self.rules.allows(*tool)) {
             return Err(self.fail(Kind::UnknownMark));
         }
         self.keys(mark, MARK_KEYS)?;
-        let repeated = if tool == Tool::Link {
-            let attrs = self.attrs(mark, &["href", "target"])?;
-            marks.link.replace(self.link(attrs)?).is_some()
-        } else {
-            self.attrs(mark, &[])?;
-            let flag = match tool {
-                Tool::Bold => &mut marks.bold,
-                Tool::Italic => &mut marks.italic,
-                _ => &mut marks.strike,
-            };
-            std::mem::replace(flag, true)
+        let repeated = match kind {
+            "link" => {
+                let attrs = self.attrs(mark, &["href", "target"])?;
+                marks.link.replace(self.link(attrs)?).is_some()
+            }
+            "textStyle" => marks.style.replace(self.text_style(mark)?).is_some(),
+            _ => {
+                self.attrs(mark, &[])?;
+                let flag = match kind {
+                    "bold" => &mut marks.bold,
+                    "italic" => &mut marks.italic,
+                    "underline" => &mut marks.underline,
+                    _ => &mut marks.strike,
+                };
+                std::mem::replace(flag, true)
+            }
         };
         if repeated {
             Err(self.fail(Kind::InvalidContent))

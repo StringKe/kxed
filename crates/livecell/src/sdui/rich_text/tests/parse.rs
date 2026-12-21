@@ -1,4 +1,4 @@
-use super::{doc, linked, marked, paragraph, parsed, rejected, text, Kind};
+use super::{doc, linked, marked, paragraph, parsed, rejected, table, text, Kind};
 use crate::sdui::rich_text::{RichTextDoc, RichTextRules, RichTextTool as Tool};
 use serde_json::{json, Value};
 
@@ -44,6 +44,7 @@ fn each_tool_opens_exactly_its_own_node_or_mark() {
     let cases = [
         (Tool::Bold, marked(json!([{"type": "bold"}]))),
         (Tool::Italic, marked(json!([{"type": "italic"}]))),
+        (Tool::Underline, marked(json!([{"type": "underline"}]))),
         (Tool::Strike, marked(json!([{"type": "strike"}]))),
         (Tool::Link, linked(json!({"href": "https://e.test/"}))),
         (
@@ -68,6 +69,10 @@ fn each_tool_opens_exactly_its_own_node_or_mark() {
             block(json!({"type": "orderedList", "attrs": {"start": 2}, "content": [line]})),
         ),
         (Tool::Image, block(json!({"type": "image", "attrs": image}))),
+        (
+            Tool::Table,
+            block(table(json!([[paragraph(json!([text("x")]))]]))),
+        ),
     ];
     for (tool, value) in cases {
         if let Err(error) = RichTextDoc::parse(&value, &RichTextRules::new(&[tool])) {
@@ -79,7 +84,10 @@ fn each_tool_opens_exactly_its_own_node_or_mark() {
             .chain([Tool::Image])
             .filter(|other| *other != tool)
             .collect();
-        let is_mark = matches!(tool, Tool::Bold | Tool::Italic | Tool::Strike | Tool::Link);
+        let is_mark = matches!(
+            tool,
+            Tool::Bold | Tool::Italic | Tool::Underline | Tool::Strike | Tool::Link
+        );
         let expected = if is_mark {
             (Kind::UnknownMark, MARK.to_owned())
         } else {
@@ -104,7 +112,11 @@ fn malformed_structure_reports_its_kind_and_path() {
         case(json!({"content": []}), Kind::InvalidContent, ""),
         case(paragraph(json!([])), Kind::InvalidContent, ""),
         case(doc(json!({})), Kind::InvalidContent, "content"),
-        case(block(json!({"type": "table"})), Kind::UnknownNode, BLOCK),
+        case(
+            block(json!({"type": "horizontalRule"})),
+            Kind::UnknownNode,
+            BLOCK,
+        ),
         case(block(text("x")), Kind::InvalidContent, BLOCK),
         case(
             block(paragraph(json!([paragraph(json!([]))]))),
@@ -147,7 +159,7 @@ fn malformed_structure_reports_its_kind_and_path() {
             "content.0.content.0.marks",
         ),
         case(
-            marked(json!([{"type": "underline"}])),
+            marked(json!([{"type": "superscript"}])),
             Kind::UnknownMark,
             MARK,
         ),
@@ -173,7 +185,7 @@ fn attributes_outside_the_table_report_their_kind_and_path() {
     };
     let level = "content.0.attrs.level";
     let start = "content.0.attrs.start";
-    let align = "content.0.attrs.textAlign";
+    let indent = "content.0.attrs.indent";
     assert_rejections(vec![
         case(
             block(json!({"type": "heading"})),
@@ -193,17 +205,17 @@ fn attributes_outside_the_table_report_their_kind_and_path() {
             level,
         ),
         case(
-            heading(json!({"level": 2, "textAlign": "left"})),
+            heading(json!({"level": 2, "indent": 1})),
             Kind::UnknownAttribute,
-            align,
+            indent,
         ),
         case(list(json!(0)), Kind::InvalidAttribute, start),
         case(list(json!(100_000)), Kind::InvalidAttribute, start),
         case(list(Value::Null), Kind::UnknownAttribute, start),
         case(
-            block(json!({"type": "paragraph", "attrs": {"textAlign": "left"}})),
+            block(json!({"type": "paragraph", "attrs": {"indent": 1}})),
             Kind::UnknownAttribute,
-            align,
+            indent,
         ),
     ]);
 }

@@ -124,8 +124,11 @@ for (const [path, sync] of Object.entries(PATHS)) {
   test(`${path}: content the editor cannot hold stays in the carrier until a valid document arrives`, async () => {
     const heading = { type: 'heading', attrs: { level: 2 }, content: [text('Title')] }
     const rule = { type: 'horizontalRule' }
-    const broken = [JSON.stringify(docOf(paragraph('a'), rule)), JSON.stringify(docOf(rule)), JSON.stringify(docOf(heading)), 'not json']
-    const tools = ['bold', 'heading3']
+    const cell = { type: 'tableCell', content: [paragraph('a')] }
+    const uneven = { type: 'table', content: [1, 2].map((count) => ({ type: 'tableRow', content: Array(count).fill(cell) })) }
+    const aligned = { ...paragraph('a'), attrs: { textAlign: 'left' } }
+    const broken = [...[docOf(paragraph('a'), rule), docOf(rule), docOf(heading), docOf(uneven), docOf(aligned)].map((doc) => JSON.stringify(doc)), 'not json']
+    const tools = ['bold', 'heading3', 'table']
     await within(browser, componentPage(field('body', { tools })), async (page) => {
       await countInputs(page)
       for (const value of broken) {

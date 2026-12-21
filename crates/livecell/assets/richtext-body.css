@@ -109,6 +109,66 @@
   font: inherit;
 }
 
+/* 列多时表格在自己的框里横向滚动，正文不被撑宽。 */
+.kxed-rich-text-body :where([data-kxed-table]) {
+  margin: var(--kxed-space-2) 0;
+  overflow-x: auto;
+}
+
+.kxed-rich-text-body table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.kxed-rich-text-body :is(th, td) {
+  min-width: 6rem;
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  border: 1px solid var(--kxed-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.kxed-rich-text-body th {
+  background: var(--kxed-table-head-bg);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-rich-text-body :is(th, td) > *:last-child {
+  margin-bottom: 0;
+}
+
+/* 文档只存档位名，取值都在这里。颜色先落成变量，工具栏里的色块用同一份。 */
+[data-kxed-text-color="gray"] { --kxed-rich-text-ink: light-dark(var(--kxed-gray-7), var(--kxed-gray-5)); }
+[data-kxed-text-color="red"] { --kxed-rich-text-ink: light-dark(var(--kxed-red-9), var(--kxed-red-4)); }
+[data-kxed-text-color="orange"] { --kxed-rich-text-ink: light-dark(var(--kxed-orange-9), var(--kxed-orange-4)); }
+[data-kxed-text-color="green"] { --kxed-rich-text-ink: light-dark(var(--kxed-green-9), var(--kxed-green-4)); }
+[data-kxed-text-color="blue"] { --kxed-rich-text-ink: light-dark(var(--kxed-blue-9), var(--kxed-blue-4)); }
+[data-kxed-text-color="purple"] { --kxed-rich-text-ink: light-dark(var(--kxed-violet-9), var(--kxed-violet-4)); }
+
+[data-kxed-text-background="gray"] { --kxed-rich-text-tint: light-dark(var(--kxed-gray-3), var(--kxed-gray-7)); }
+[data-kxed-text-background="red"] { --kxed-rich-text-tint: light-dark(var(--kxed-red-2), color-mix(in srgb, var(--kxed-red-9), black 50%)); }
+[data-kxed-text-background="orange"] { --kxed-rich-text-tint: light-dark(var(--kxed-orange-2), color-mix(in srgb, var(--kxed-orange-9), black 50%)); }
+[data-kxed-text-background="green"] { --kxed-rich-text-tint: light-dark(var(--kxed-green-2), color-mix(in srgb, var(--kxed-green-9), black 50%)); }
+[data-kxed-text-background="blue"] { --kxed-rich-text-tint: light-dark(var(--kxed-blue-2), color-mix(in srgb, var(--kxed-blue-9), black 50%)); }
+[data-kxed-text-background="purple"] { --kxed-rich-text-tint: light-dark(var(--kxed-violet-2), color-mix(in srgb, var(--kxed-violet-9), black 50%)); }
+
+.kxed-rich-text-body [data-kxed-text-color] { color: var(--kxed-rich-text-ink); }
+.kxed-rich-text-body [data-kxed-text-background] { background: var(--kxed-rich-text-tint); }
+
+.kxed-rich-text-body [data-kxed-text-size="small"] { font-size: var(--kxed-rich-text-size-small); }
+.kxed-rich-text-body [data-kxed-text-size="large"] { font-size: var(--kxed-rich-text-size-large); }
+.kxed-rich-text-body [data-kxed-text-size="huge"] { font-size: var(--kxed-rich-text-size-huge); }
+
+.kxed-rich-text-body [data-kxed-line-height="compact"] { line-height: 1.25; }
+.kxed-rich-text-body [data-kxed-line-height="relaxed"] { line-height: 1.75; }
+.kxed-rich-text-body [data-kxed-line-height="loose"] { line-height: 2; }
+
+/* 左、右对齐落在文字方向的起点与终点，从右到左的段落里左对齐在右侧。 */
+.kxed-rich-text-body [data-kxed-text-align="left"] { text-align: start; }
+.kxed-rich-text-body [data-kxed-text-align="center"] { text-align: center; }
+.kxed-rich-text-body [data-kxed-text-align="right"] { text-align: end; }
+.kxed-rich-text-body [data-kxed-text-align="justify"] { text-align: justify; }
+
 .kxed-rich-text-body img {
   display: block;
   max-width: 100%;

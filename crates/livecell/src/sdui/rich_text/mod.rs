@@ -17,10 +17,17 @@ pub use tool::RichTextTool;
 use node::Block;
 use serde_json::Value;
 
-/// 解析规则：由工具推出允许的节点与标记，加链接协议白名单。
+/// 文字颜色与背景色的档位名。文档只存档位名，具体颜色由展示方按自己的底色配。
+pub(crate) const COLORS: &[&str] = &["gray", "red", "orange", "green", "blue", "purple"];
+/// 字号档位，标准字号不写属性。
+pub(crate) const SIZES: &[&str] = &["small", "large", "huge"];
+/// 行距档位，标准行距不写属性。
+pub(crate) const LINE_HEIGHTS: &[&str] = &["compact", "relaxed", "loose"];
+
+/// 解析规则：由工具推出允许的节点、标记与属性，加链接协议白名单。
 #[derive(Clone, Debug)]
 pub struct RichTextRules {
-    tools: u16,
+    tools: u32,
     protocols: Vec<String>,
 }
 
@@ -44,7 +51,7 @@ impl RichTextRules {
     /// 全部工具。展示侧用它，字段后来收窄工具也不影响旧文档渲染。
     pub fn all() -> Self {
         Self {
-            tools: u16::MAX,
+            tools: u32::MAX,
             ..Self::new(&[])
         }
     }

@@ -1,4 +1,4 @@
-//! 工具栏与编辑区之间的两块行内面板（链接与图片替代文字），以及状态行下的清空按钮。这些控件不带 `name` 与 `data-livecell-*`，不会被当成字段收集。
+//! 工具栏与编辑区之间的行内面板（链接、图片替代文字与表格操作），以及状态行下的清空按钮。这些控件不带 `name` 与 `data-livecell-*`，不会被当成字段收集。
 
 use super::RichText;
 use crate::sdui::fields::{render_button, text_button};
@@ -67,6 +67,71 @@ pub(super) fn render_alt(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
                 x-on:keydown.enter="applyAlt($event)"
             >
             {Lazy::new(|s| action_button(apply_ref, "applyAlt()", s))}
+        </div>
+    });
+}
+
+/// 光标在表格里时出现的行内面板。插入到上限、删到只剩一行或一列时按钮禁用，判定在组件里算好放进 `tableOff`。
+pub(super) fn render_table(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    const ACTIONS: [(&str, &str, Option<&str>); 8] = [
+        (
+            "sdui-richtext-row-above",
+            "editTable('rowAbove')",
+            Some("tableOff.addRow"),
+        ),
+        (
+            "sdui-richtext-row-below",
+            "editTable('rowBelow')",
+            Some("tableOff.addRow"),
+        ),
+        (
+            "sdui-richtext-row-delete",
+            "editTable('deleteRow')",
+            Some("tableOff.deleteRow"),
+        ),
+        (
+            "sdui-richtext-column-left",
+            "editTable('columnLeft')",
+            Some("tableOff.addColumn"),
+        ),
+        (
+            "sdui-richtext-column-right",
+            "editTable('columnRight')",
+            Some("tableOff.addColumn"),
+        ),
+        (
+            "sdui-richtext-column-delete",
+            "editTable('deleteColumn')",
+            Some("tableOff.deleteColumn"),
+        ),
+        (
+            "sdui-richtext-header-row",
+            "editTable('toggleHeader')",
+            None,
+        ),
+        (
+            "sdui-richtext-table-delete",
+            "editTable('deleteTable')",
+            None,
+        ),
+    ];
+    let attrs = panel("inTable")
+        .role("group")
+        .aria("label", ctx.sdui("sdui-richtext-table-actions"))
+        // 按下按钮时留住编辑区的选区，连续增删行列不用回到表格里再点一次。
+        .attr("x-on:mousedown", "hold($event)");
+    sink.render(view! {
+        <div ..attrs>
+            {Lazy::new(|s| {
+                for (label, call, off) in ACTIONS {
+                    let mut button = text_button(&ctx.sdui(label), Size::Xs)
+                        .alpine("x-on:click", call);
+                    if let Some(off) = off {
+                        button = button.alpine("x-bind:disabled", off);
+                    }
+                    render_button(&button, s);
+                }
+            })}
         </div>
     });
 }

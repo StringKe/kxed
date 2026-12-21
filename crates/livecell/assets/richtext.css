@@ -1,4 +1,4 @@
-/* 富文本字段外观。DOM 是 .kxed-rich-text-editor 依次放 .kxed-rich-text-toolbar、.kxed-rich-text-panel（链接与替代文字）、.kxed-rich-text-content、.kxed-rich-text-status 与内容不受支持时才显示的 .kxed-rich-text-clear；可编辑元素 .ProseMirror 由脚本建在 .kxed-rich-text-content 里，正文排版在 richtext-body.css。 */
+/* 富文本字段外观。DOM 是 .kxed-rich-text-editor 依次放 .kxed-rich-text-toolbar、.kxed-rich-text-panel（链接、替代文字与表格操作）、.kxed-rich-text-content、.kxed-rich-text-status 与内容不受支持时才显示的 .kxed-rich-text-clear；可编辑元素 .ProseMirror 由脚本建在 .kxed-rich-text-content 里，正文排版在 richtext-body.css。 */
 
 /* 不用 overflow: hidden 裁圆角：工具栏按钮的 Tooltip 要伸出外框；里面各层都不铺底色，直角不露出来。 */
 .kxed-rich-text-editor {
@@ -30,7 +30,7 @@
   border-bottom: 1px solid var(--kxed-border);
 }
 
-/* 每个按钮外面是它的 Tooltip 锚点；组不裁切溢出，说明才能伸出工具栏，两端按钮自己带圆角。 */
+/* 直接子元素是按钮，或包着触发键与面板的 .kxed-menu。组不裁切溢出，下拉与说明才能伸出工具栏，两端按钮自己带圆角。 */
 .kxed-rich-text-group {
   display: inline-flex;
   align-items: center;
@@ -38,20 +38,22 @@
   border-radius: var(--kxed-radius);
 }
 
-.kxed-rich-text-group > .kxed-tooltip {
+.kxed-rich-text-group > .kxed-menu {
   display: inline-flex;
 }
 
-.kxed-rich-text-group > * + * {
+.kxed-rich-text-group > :not(:first-child) {
   border-inline-start: 1px solid var(--kxed-border);
 }
 
-.kxed-rich-text-group > :first-child .kxed-rich-text-button {
+.kxed-rich-text-group > .kxed-rich-text-button:first-child,
+.kxed-rich-text-group > :first-child > .kxed-rich-text-button {
   border-start-start-radius: var(--kxed-radius);
   border-end-start-radius: var(--kxed-radius);
 }
 
-.kxed-rich-text-group > :last-child .kxed-rich-text-button {
+.kxed-rich-text-group > .kxed-rich-text-button:last-child,
+.kxed-rich-text-group > :last-child > .kxed-rich-text-button {
   border-start-end-radius: var(--kxed-radius);
   border-end-end-radius: var(--kxed-radius);
 }
@@ -99,9 +101,55 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-.kxed-rich-text-button[aria-pressed="true"] {
+.kxed-rich-text-button:is([aria-pressed="true"], [data-kxed-active]) {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
+}
+
+/* 宽度固定，换块类型时后面的按钮不跟着移动。 */
+.kxed-rich-text-block {
+  justify-content: space-between;
+  min-width: 7rem;
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-rich-text-chevron {
+  display: inline-flex;
+  margin-inline-start: var(--kxed-space-1);
+}
+
+.kxed-rich-text-chevron > svg {
+  width: var(--kxed-icon-size-xs);
+  height: var(--kxed-icon-size-xs);
+}
+
+.kxed-rich-text-check {
+  display: inline-flex;
+  margin-inline-start: auto;
+  visibility: hidden;
+}
+
+.kxed-rich-text-option[aria-checked="true"] > .kxed-rich-text-check {
+  visibility: visible;
+}
+
+.kxed-rich-text-check > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
+/* 颜色取自 richtext-body.css 里正文用的那两个变量；默认项没有变量，文字颜色显示正文色，背景色显示空框。 */
+.kxed-rich-text-swatch {
+  flex-shrink: 0;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-rich-text-ink, var(--kxed-text));
+}
+
+.kxed-rich-text-swatch[data-kxed-text-background] {
+  background: var(--kxed-rich-text-tint, transparent);
 }
 
 .kxed-rich-text-button[disabled] {
@@ -197,6 +245,11 @@
 .kxed-rich-text-content .ProseMirror-selectednode {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
+}
+
+/* 跨格选中时浏览器自己的选区被隐藏，选中的格子靠底色认出来。 */
+.kxed-rich-text-content .selectedCell {
+  background: var(--kxed-primary-light);
 }
 
 .kxed-rich-text-content img.ProseMirror-separator {

@@ -1,6 +1,7 @@
 //! 富文本字段。字段值是文档 JSON，编辑能力来自浏览器端的 `kxedRichtext` 组件；服务端渲染工具栏、值载体与编辑器配置，提交时按同一份工具与协议校验文档。
 
 mod control;
+mod dropdown;
 mod image;
 mod panel;
 mod rule;
@@ -26,7 +27,7 @@ use crate::sdui::{view, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 use rule::Policy;
 use serde_json::Value;
 
-/// 富文本字段。取值是 Tiptap 文档 JSON，空白文档就是 `null`；浏览器送来的文档按 `toolbar` 放开的节点与标记严格校验，表外的内容报字段错误。
+/// 富文本字段。取值是 Tiptap 文档 JSON，空白文档就是 `null`；浏览器送来的文档按 `toolbar` 放开的节点、标记与属性严格校验，表外的内容报字段错误。
 /// 读取与展示经 `RichTextDoc`，详情页用 `TextEntry::rich_text`。
 /// 取值是对象，`format_state_using` 与 `after_state_hydrated` 这两个文本钩子对它不生效；编辑区没有占位文字，`placeholder` 同样不生效。
 pub struct RichText {
@@ -204,6 +205,9 @@ impl RichText {
                     }
                     if images {
                         panel::render_alt(ctx, s);
+                    }
+                    if tools.contains(&RichTextTool::Table) {
+                        panel::render_table(ctx, s);
                     }
                     if images && locked.is_none() {
                         control::render_file_input(&self.policy, ctx, s);

@@ -73,9 +73,10 @@ export interface ImageUploads {
   abort(): void
 }
 
-// insertContentAt 会拿图片替换掉空文字块，光标随之选中图片，接着打字就把图片冲掉；所以插到空文字块前面，列表项首块前放不下图片时插到它后面。
+// insertContentAt 会拿图片替换掉空文字块，光标随之选中图片，接着打字就把图片冲掉；所以插到空文字块前面，列表项首块前放不下图片时插到它后面。格子里不放图片，插到表格后面，否则表格会被拆成两张。
 function insertionPoint({ doc, schema }: EditorState, pos: number): number {
   const $pos = doc.resolve(pos)
+  if ($pos.depth > 1 && $pos.node(1).type.name === 'table') return $pos.after(1)
   if (!$pos.parent.isTextblock || $pos.parent.childCount > 0) return pos
   const index = $pos.index(-1)
   return $pos.node(-1).canReplaceWith(index, index, schema.nodes.image) ? $pos.before() : $pos.after()

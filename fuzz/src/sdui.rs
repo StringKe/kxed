@@ -1,6 +1,6 @@
 //! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本、富文本文档 JSON、待清洗的 HTML 片段，以及表格游标分页回传的 cursor token。
 
-use crate::markup::{check_markup, Whitelist};
+use crate::markup::{check_markup, Whitelist, RICH_TEXT};
 use kxed_livecell::sdui::{
     markdown_to_html, sanitize_html, MemoryRecords, RecordError, RecordPage, RecordSource,
     RichTextDoc, RichTextRules, RichTextTool, SortDirection, TableGroup, TableQuery, TableSort,
@@ -52,34 +52,6 @@ const MARKDOWN: Whitelist = Whitelist {
         "type",
     ],
     fixed: &[],
-    relative_urls: true,
-};
-
-/// `RichTextDoc::to_html` 的全部标签与属性；图片与目标链接的地址由调用方解析，本文件给的是站内相对地址。
-const RICH_TEXT: Whitelist = Whitelist {
-    tags: &[
-        "a",
-        "blockquote",
-        "br",
-        "code",
-        "em",
-        "h2",
-        "h3",
-        "img",
-        "li",
-        "ol",
-        "p",
-        "pre",
-        "s",
-        "strong",
-        "ul",
-    ],
-    attributes: &["alt", "dir", "height", "href", "src", "start", "width"],
-    fixed: &[
-        ("rel", "noopener noreferrer nofollow"),
-        ("loading", "lazy"),
-        ("decoding", "async"),
-    ],
     relative_urls: true,
 };
 

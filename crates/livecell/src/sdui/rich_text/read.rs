@@ -19,7 +19,7 @@ enum Piece<'a> {
 fn walk<'a>(blocks: &'a [Block], visit: &mut impl FnMut(Piece<'a>)) {
     for block in blocks {
         match block {
-            Block::Paragraph(content) | Block::Heading { content, .. } => {
+            Block::Paragraph { content, .. } | Block::Heading { content, .. } => {
                 visit(Piece::Block);
                 for inline in content {
                     visit(match inline {
@@ -39,6 +39,11 @@ fn walk<'a>(blocks: &'a [Block], visit: &mut impl FnMut(Piece<'a>)) {
                 }
             }
             Block::Image { token, alt, .. } => visit(Piece::Image { token, alt }),
+            Block::Table(rows) => {
+                for cell in rows.iter().flatten() {
+                    walk(&cell.content, visit);
+                }
+            }
         }
     }
 }
@@ -125,7 +130,7 @@ pub(crate) fn blank_value(value: &Value) -> bool {
 
 /// 可能算空白的节点类型，浏览器端的 `isBlank` 用同一张名单。图片与名单外的类型都算有内容：
 /// 归成空值会绕过解析器，不认识的存量内容就被悄悄清掉了。
-const BLANKABLE: [&str; 10] = [
+const BLANKABLE: [&str; 14] = [
     "doc",
     "paragraph",
     "heading",
@@ -134,6 +139,10 @@ const BLANKABLE: [&str; 10] = [
     "bulletList",
     "orderedList",
     "listItem",
+    "table",
+    "tableRow",
+    "tableHeader",
+    "tableCell",
     "text",
     "hardBreak",
 ];

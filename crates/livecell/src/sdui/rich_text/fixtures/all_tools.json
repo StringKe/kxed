@@ -1,7 +1,7 @@
 {
   "type": "doc",
   "content": [
-    { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Launch notes" }] },
+    { "type": "heading", "attrs": { "level": 2, "textAlign": "center" }, "content": [{ "type": "text", "text": "Launch notes" }] },
     {
       "type": "paragraph",
       "content": [
@@ -18,6 +18,15 @@
       ]
     },
     { "type": "heading", "attrs": { "level": 3 }, "content": [{ "type": "text", "text": "Details" }] },
+    {
+      "type": "paragraph",
+      "attrs": { "textAlign": "justify", "lineHeight": "relaxed" },
+      "content": [
+        { "type": "text", "text": "Loud", "marks": [{ "type": "bold" }, { "type": "textStyle", "attrs": { "color": "red", "background": "blue", "size": "large" } }, { "type": "underline" }] },
+        { "type": "text", "text": " and " },
+        { "type": "text", "text": "quiet", "marks": [{ "type": "textStyle", "attrs": { "size": "small" } }] }
+      ]
+    },
     { "type": "blockquote", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Quoted line" }] }] },
     { "type": "codeBlock", "content": [{ "type": "text", "text": "let total = 1 < 2;\nprint(total)" }] },
     {
@@ -35,6 +44,25 @@
     },
     { "type": "orderedList", "content": [{ "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Only" }] }] }] },
     { "type": "image", "attrs": { "token": "uploads/2026/cover.png", "alt": "Cover", "width": 1200, "height": 630 } },
+    {
+      "type": "table",
+      "content": [
+        {
+          "type": "tableRow",
+          "content": [
+            { "type": "tableHeader", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Name" }] }] },
+            { "type": "tableHeader", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Count" }] }] }
+          ]
+        },
+        {
+          "type": "tableRow",
+          "content": [
+            { "type": "tableCell", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Rows" }] }] },
+            { "type": "tableCell", "content": [{ "type": "paragraph", "attrs": { "textAlign": "right" }, "content": [{ "type": "text", "text": "2" }] }] }
+          ]
+        }
+      ]
+    },
     { "type": "paragraph", "content": [{ "type": "text", "text": "结尾段落" }] }
   ]
 }

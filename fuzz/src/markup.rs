@@ -10,6 +10,56 @@ pub(crate) struct Whitelist {
 
 const SCHEMES: &[&str] = &["http", "https", "mailto"];
 
+/// `RichTextDoc::to_html` 的全部标签与属性；图片与目标链接的地址由调用方解析，调用方给的是站内相对地址。
+pub(crate) const RICH_TEXT: Whitelist = Whitelist {
+    tags: &[
+        "a",
+        "blockquote",
+        "br",
+        "code",
+        "div",
+        "em",
+        "h2",
+        "h3",
+        "img",
+        "li",
+        "ol",
+        "p",
+        "pre",
+        "s",
+        "span",
+        "strong",
+        "table",
+        "tbody",
+        "td",
+        "th",
+        "tr",
+        "u",
+        "ul",
+    ],
+    attributes: &[
+        "alt",
+        "data-kxed-line-height",
+        "data-kxed-table",
+        "data-kxed-text-align",
+        "data-kxed-text-background",
+        "data-kxed-text-color",
+        "data-kxed-text-size",
+        "dir",
+        "height",
+        "href",
+        "src",
+        "start",
+        "width",
+    ],
+    fixed: &[
+        ("rel", "noopener noreferrer nofollow"),
+        ("loading", "lazy"),
+        ("decoding", "async"),
+    ],
+    relative_urls: true,
+};
+
 /// 文本里的 `<` 都由 writer 转义，未转义的 `<` 一定开启 writer 写出的标签；属性值一律带双引号。
 pub(crate) fn check_markup(html: &str, whitelist: &Whitelist) {
     let mut rest = html;
@@ -33,12 +83,18 @@ fn check_tag<'a>(tag: &'a str, html: &str, whitelist: &Whitelist) -> &'a str {
         if let Some(after) = rest.strip_prefix('>') {
             return after;
         }
-        let (name, quoted) = rest
-            .split_once("=\"")
-            .unwrap_or_else(|| panic!("malformed attribute in {html}"));
-        let (value, after) = quoted
-            .split_once('"')
-            .unwrap_or_else(|| panic!("unterminated attribute in {html}"));
+        let name_end = rest
+            .find(['=', ' ', '>'])
+            .unwrap_or_else(|| panic!("unterminated tag in {html}"));
+        let (name, after) = rest.split_at(name_end);
+        // 没有 `=` 的是无值属性，取值按空串核对。
+        let (value, after) = match after.strip_prefix('=') {
+            None => ("", after),
+            Some(quoted) => quoted
+                .strip_prefix('"')
+                .and_then(|quoted| quoted.split_once('"'))
+                .unwrap_or_else(|| panic!("malformed attribute in {html}")),
+        };
         match whitelist.fixed.iter().find(|(fixed, _)| *fixed == name) {
             Some((_, expected)) => assert_eq!(value, *expected, "unexpected {name} in {html}"),
             None => assert!(

@@ -16,6 +16,8 @@ export function safeHref(raw: string | null | undefined, protocols: readonly str
 export function linkMark(protocols: readonly string[], offers: (target: string) => boolean) {
   return Mark.create({
     name: 'link',
+    // 与 to_html 一样排在最外层，链接里的文字才能换颜色。
+    priority: 1000,
     inclusive: false,
     addAttributes() {
       return {

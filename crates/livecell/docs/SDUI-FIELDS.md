@@ -46,7 +46,7 @@ fn main() {
 
 | 字段 | 架构与常用配置 |
 | --- | --- |
-| `RichText` | `kxedRichtext` 组件用 Tiptap 3 编辑，脚本在单独的 `kxed-richtext.js` 里。取值经隐藏 input 以 JSON 上送（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。`toolbar` 从 `RichTextTool` 15 项里选，见[富文本文档](#富文本文档) |
+| `RichText` | `kxedRichtext` 组件用 Tiptap 3 编辑，脚本在单独的 `kxed-richtext.js` 里。取值经隐藏 input 以 JSON 上送（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。`toolbar` 从 `RichTextTool` 26 项里选，见[富文本文档](#富文本文档) |
 | `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
 | `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，`min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条，开启后 `rows` 不生效。伸缩靠 CSS `field-sizing: content`，不跑测量脚本 |
 | `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
@@ -57,17 +57,34 @@ fn main() {
 
 `toolbar` 决定工具栏按钮，也决定文档里允许出现什么。浏览器与服务端读同一份工具表。`paragraph`、`text` 与 `hardBreak` 总是允许。
 
-| `RichTextTool` | 放开的节点或标记 |
+| `RichTextTool` | 放开的节点、标记或属性 |
 | --- | --- |
-| `Bold`、`Italic`、`Strike` | 标记 `bold`、`italic`、`strike` |
+| `Bold`、`Italic`、`Underline`、`Strike` | 标记 `bold`、`italic`、`underline`、`strike` |
+| `TextColor`、`Highlight`、`FontSize` | 标记 `textStyle` 的 `color`、`background`、`size`。一段文字最多一个 `textStyle`，至少带一个属性 |
 | `Link` | 标记 `link`，属性是 `href` 或 `target` 二选一 |
 | `Heading2`、`Heading3` | 节点 `heading`，`level` 为 2 或 3 |
 | `Quote`、`Code` | 节点 `blockquote`、`codeBlock` |
 | `BulletList`、`NumberList` | 节点 `bulletList`、`orderedList` 与 `listItem` |
+| `Table` | 节点 `table`、`tableRow`、`tableHeader`、`tableCell` |
+| `AlignLeft`、`AlignCenter`、`AlignRight`、`AlignJustify` | 段落与标题的 `attrs.textAlign`，每个工具只放开自己的取值 |
+| `LineHeight` | 段落与标题的 `attrs.lineHeight` |
 | `Image` | 节点 `image`，属性是 `token`、`alt`、`width`、`height`。声明了 `image_url` 才生效 |
-| `Outdent`、`Indent`、`Undo`、`Redo` | 只对应编辑命令 |
+| `ClearFormat`、`Outdent`、`Indent`、`Undo`、`Redo` | 只对应编辑命令 |
 
-默认工具栏是 `RichTextTool::DEFAULT`，即除 `Image` 外的 14 项。下面的字段只开一部分工具，链接可以选站内页面，图片走页面的上传处理器。
+段落与标题的排版、文字样式存的是档位名，不是 CSS 值。具体颜色、字号与行距由展示方按自己的底色配，`to_html` 把档位名写进 `data-kxed-*` 属性，取值在 `richtext-body.css`。
+
+| 属性 | 写在哪 | 取值 |
+| --- | --- | --- |
+| `textAlign` | `paragraph`、`heading` 的 `attrs` | `left`、`center`、`right`、`justify` |
+| `lineHeight` | `paragraph`、`heading` 的 `attrs` | `compact`、`relaxed`、`loose` |
+| `color`、`background` | `textStyle` 的 `attrs` | `gray`、`red`、`orange`、`green`、`blue`、`purple` |
+| `size` | `textStyle` 的 `attrs` | `small`、`large`、`huge` |
+
+表格只能放在最外层，1 到 50 行、1 到 10 列，每行格子数相同。格子里只放段落，至少一个；格子、行与表格都没有属性，合并格子的 `colspan`、`rowspan` 与列宽 `colwidth` 都不在表内。编辑器粘贴时把合并格子拆成单格、把放不进格子的块改成段落、丢掉图片，超出上限的表格只保留文字；插入表格、Tab 加行与粘贴撑大表格都在上限处拦下。转 HTML 时表格包在 `data-kxed-table` 的 `div` 里，供横向滚动。
+
+默认工具栏是 `RichTextTool::DEFAULT`，即除 `Image` 外的 25 项。下面的字段只开一部分工具，链接可以选站内页面，图片走页面的上传处理器。
+
+工具栏按声明顺序渲染，相邻同组控件合成一组，history 组前插一段弹性留白。两个标题级别合进一个「正文与标题」下拉，下拉出现在先声明的那个标题的位置，只列放开的级别与「正文」。颜色、背景色、字号与行距各是一个下拉，第一项「默认」去掉对应属性。光标在表格里时工具栏下方出现表格面板：上方插入行、下方插入行、删除行、左侧插入列、右侧插入列、删除列、切换表头行与删除表格，到达行列上限或只剩一行一列时对应按钮禁用。清除格式去掉所选文字的加粗、倾斜、下划线、删除线与文字样式，以及所在段落的对齐与行距，保留链接与标题级别。
 
 <!-- 不编译：省略了 use 导入，图片地址与验签函数由应用提供。 -->
 ```rust,ignore

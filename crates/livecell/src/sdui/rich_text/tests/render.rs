@@ -1,5 +1,5 @@
-use super::{doc, media, page, paragraph, parsed, picture, text};
-use crate::sdui::rich_text::RichTextRules;
+use super::{doc, media, page, paragraph, parsed, picture, table, text};
+use crate::sdui::rich_text::{blank_value, RichTextRules};
 use serde_json::{json, Value};
 
 const SAMPLE: &str = include_str!("../fixtures/all_tools.json");
@@ -21,19 +21,25 @@ fn the_shared_sample_parses_reads_back_and_renders() {
     assert!(!sample.is_blank());
     assert_eq!(sample.image_tokens(), ["uploads/2026/cover.png"]);
     assert_eq!(sample.link_targets(), ["page:42"]);
-    let plain = "Launch notes\nPlain, bold, italic, struck\nsite and page\nDetails\nQuoted line\n\
-                 let total = 1 < 2;\nprint(total)\nFirst\nSecond\nNested\nOnly\nCover\n结尾段落";
+    let plain = "Launch notes\nPlain, bold, italic, struck\nsite and page\nDetails\nLoud and quiet\n\
+                 Quoted line\nlet total = 1 < 2;\nprint(total)\nFirst\nSecond\nNested\nOnly\nCover\n\
+                 Name\nCount\nRows\n2\n结尾段落";
     assert_eq!(sample.plain_text(), plain);
     // 代码块里的那个换行是文字，其余换行与图片的 alt 不计入字数。
     let separators = plain.matches('\n').count() - 1;
     let counted = plain.chars().count() - separators - "Cover".len();
     assert_eq!(sample.char_count(), counted);
     let html = [
-        "<h2 dir=\"auto\">Launch notes</h2>".to_owned(),
+        "<h2 dir=\"auto\" data-kxed-text-align=\"center\">Launch notes</h2>".to_owned(),
         "<p dir=\"auto\">Plain, <strong>bold</strong>, <em>italic</em>, <s>struck</s><br>".into(),
         format!("<a href=\"https://example.com/a?b=1&amp;c=2\" {REL}>site</a> and "),
         format!("<a href=\"/go/page:42\" {REL}>page</a></p>"),
         "<h3 dir=\"auto\">Details</h3>".into(),
+        "<p dir=\"auto\" data-kxed-text-align=\"justify\" data-kxed-line-height=\"relaxed\">"
+            .into(),
+        "<span data-kxed-text-color=\"red\" data-kxed-text-background=\"blue\" ".into(),
+        "data-kxed-text-size=\"large\"><strong><u>Loud</u></strong></span> and ".into(),
+        "<span data-kxed-text-size=\"small\">quiet</span></p>".into(),
         // 只有最外层的块带 dir：里层再写，外层的 auto 就算不出方向。
         "<blockquote dir=\"auto\"><p>Quoted line</p></blockquote>".into(),
         "<pre dir=\"ltr\"><code>let total = 1 &lt; 2;\nprint(total)</code></pre>".into(),
@@ -44,7 +50,11 @@ fn the_shared_sample_parses_reads_back_and_renders() {
         "<ol dir=\"auto\"><li><p>Only</p></li></ol>".into(),
         "<img src=\"/media/uploads/2026/cover.png\" alt=\"Cover\" width=\"1200\" height=\"630\" "
             .into(),
-        format!("{LAZY}><p dir=\"auto\">结尾段落</p>"),
+        format!("{LAZY}>"),
+        "<div data-kxed-table dir=\"auto\"><table><tbody>".into(),
+        "<tr><th><p>Name</p></th><th><p>Count</p></th></tr>".into(),
+        "<tr><td><p>Rows</p></td><td><p data-kxed-text-align=\"right\">2</p></td></tr>".into(),
+        "</tbody></table></div><p dir=\"auto\">结尾段落</p>".into(),
     ];
     assert_eq!(sample.to_html(&media, &page), html.concat());
 }
@@ -59,9 +69,11 @@ fn blank_documents_have_no_image_and_only_whitespace() {
         doc(json!([paragraph(json!([{"type": "hardBreak"}]))])),
         doc(json!([paragraph(json!([text("\u{feff}")]))])),
         doc(json!([{"type": "codeBlock"}])),
+        doc(json!([table(json!([[paragraph(json!([text(" ")]))]]))])),
     ];
     for value in &blank {
         assert!(parsed(value).is_blank(), "{value}");
+        assert!(value.is_null() || blank_value(value), "{value}");
     }
     let empty = parsed(&Value::Null);
     assert_eq!((empty.plain_text(), empty.char_count()), (String::new(), 0));
@@ -70,9 +82,11 @@ fn blank_documents_have_no_image_and_only_whitespace() {
     let filled = [
         doc(json!([paragraph(json!([text(" x ")]))])),
         doc(json!([picture("a/b.png", "")])),
+        doc(json!([table(json!([[paragraph(json!([text("x")]))]]))])),
     ];
     for value in &filled {
         assert!(!parsed(value).is_blank(), "{value}");
+        assert!(!blank_value(value), "{value}");
     }
 }
 
@@ -100,7 +114,8 @@ fn reading_keeps_document_order_and_repeats() {
 #[test]
 fn html_escapes_text_and_attributes_and_nests_marks_in_a_fixed_order() {
     let link = json!({"type": "link", "attrs": {"href": "https://e.test/?a=\"1\"&b='2'"}});
-    let marks = json!([{"type": "strike"}, link, {"type": "italic"}, {"type": "bold"}]);
+    let style = json!({"type": "textStyle", "attrs": {"color": "gray"}});
+    let marks = json!([{"type": "strike"}, link, {"type": "italic"}, {"type": "underline"}, {"type": "bold"}, style]);
     let read = parsed(&doc(json!([
         paragraph(json!([{"type": "text", "text": "<b> & \"q\"", "marks": marks}])),
         picture("a/b.png", "a \"b\" <c>"),
@@ -108,7 +123,8 @@ fn html_escapes_text_and_attributes_and_nests_marks_in_a_fixed_order() {
     let html = [
         "<p dir=\"auto\">".to_owned(),
         format!("<a href=\"https://e.test/?a=&quot;1&quot;&amp;b=&#39;2&#39;\" {REL}>"),
-        "<strong><em><s>&lt;b&gt; &amp; \"q\"</s></em></strong></a></p>".into(),
+        "<span data-kxed-text-color=\"gray\"><strong><em><u><s>&lt;b&gt; &amp; \"q\"".into(),
+        "</s></u></em></strong></span></a></p>".into(),
         "<img src=\"/media/a/b.png\" alt=\"a &quot;b&quot; &lt;c&gt;\" ".into(),
         format!("width=\"2\" height=\"3\" {LAZY}>"),
     ];

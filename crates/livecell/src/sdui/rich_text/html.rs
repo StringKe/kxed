@@ -1,7 +1,7 @@
 //! 文档转 HTML。标签与属性是固定的一小组，文字与属性值全部转义。
 //! 只有最外层的块带 `dir="auto"`，浏览器按整块第一个强方向字符定方向，列表符号、缩进与引用竖线跟着走；里层的块不写，从最外层块继承，写了反而会让外层算不出方向。
 
-use super::node::{Block, Inline, LinkRef, Marks};
+use super::node::{Block, Cell, Inline, Layout, LinkRef, Marks};
 use super::RichTextDoc;
 use crate::sdui::url::is_safe_href;
 use crate::{escape_attr_into, escape_text_into};
@@ -38,9 +38,15 @@ impl Writer<'_> {
     fn blocks(&mut self, blocks: &[Block], dir: &str) {
         for block in blocks {
             match block {
-                Block::Paragraph(content) => self.inlines("p", dir, content),
-                Block::Heading { level: 2, content } => self.inlines("h2", dir, content),
-                Block::Heading { content, .. } => self.inlines("h3", dir, content),
+                Block::Paragraph { layout, content } => self.inlines("p", dir, *layout, content),
+                Block::Heading {
+                    level,
+                    layout,
+                    content,
+                } => {
+                    let tag = if *level == 2 { "h2" } else { "h3" };
+                    self.inlines(tag, dir, *layout, content);
+                }
                 Block::Blockquote(content) => {
                     let _ = write!(self.html, "<blockquote{dir}>");
                     self.blocks(content, "");
@@ -71,7 +77,31 @@ impl Writer<'_> {
                     width,
                     height,
                 } => self.image(token, alt, *width, *height),
+                Block::Table(rows) => self.table(rows, dir),
             }
+        }
+    }
+
+    /// 外层的 `div` 是横向滚动的框，列多时表格在框里滚，不撑宽页面。
+    fn table(&mut self, rows: &[Vec<Cell>], dir: &str) {
+        let _ = write!(self.html, "<div data-kxed-table{dir}><table><tbody>");
+        for row in rows {
+            self.html.push_str("<tr>");
+            for cell in row {
+                let tag = if cell.header { "th" } else { "td" };
+                let _ = write!(self.html, "<{tag}>");
+                self.blocks(&cell.content, "");
+                let _ = write!(self.html, "</{tag}>");
+            }
+            self.html.push_str("</tr>");
+        }
+        self.html.push_str("</tbody></table></div>");
+    }
+
+    /// 档位名写进 `data-kxed-*`，颜色、字号与行距的取值都在 `richtext-body.css`。对齐不用 `data-kxed-align`：那是浮层定位的属性，局部刷新不更新它。
+    fn preset(&mut self, name: &str, value: Option<&str>) {
+        if let Some(value) = value {
+            let _ = write!(self.html, " data-kxed-{name}=\"{value}\"");
         }
     }
 
@@ -83,8 +113,11 @@ impl Writer<'_> {
         }
     }
 
-    fn inlines(&mut self, tag: &str, dir: &str, content: &[Inline]) {
-        let _ = write!(self.html, "<{tag}{dir}>");
+    fn inlines(&mut self, tag: &str, dir: &str, layout: Layout, content: &[Inline]) {
+        let _ = write!(self.html, "<{tag}{dir}");
+        self.preset("text-align", layout.align);
+        self.preset("line-height", layout.line_height);
+        self.html.push('>');
         for inline in content {
             match inline {
                 Inline::Text { text, marks } => self.text(text, marks),
@@ -94,7 +127,8 @@ impl Writer<'_> {
         let _ = write!(self.html, "</{tag}>");
     }
 
-    /// 标记的嵌套顺序固定为 `a > strong > em > s`，同一份文档每次得到同一段 HTML。
+    /// 标记的嵌套顺序固定为 `a > span > strong > em > u > s`，同一份文档每次得到同一段 HTML。
+    /// 样式在链接里层，选了颜色的链接文字才显示所选的颜色。
     fn text(&mut self, text: &str, marks: &Marks) {
         let href = marks.link.as_ref().and_then(|link| match link {
             LinkRef::Href(href) => Some(href.clone()),
@@ -103,6 +137,7 @@ impl Writer<'_> {
         let tags = [
             (marks.bold, "strong"),
             (marks.italic, "em"),
+            (marks.underline, "u"),
             (marks.strike, "s"),
         ];
         if let Some(href) = &href {
@@ -111,12 +146,22 @@ impl Writer<'_> {
             self.html
                 .push_str("\" rel=\"noopener noreferrer nofollow\">");
         }
+        if let Some(style) = marks.style {
+            self.html.push_str("<span");
+            self.preset("text-color", style.color);
+            self.preset("text-background", style.background);
+            self.preset("text-size", style.size);
+            self.html.push('>');
+        }
         for (_, tag) in tags.iter().filter(|(on, _)| *on) {
             let _ = write!(self.html, "<{tag}>");
         }
         escape_text_into(&mut self.html, text);
         for (_, tag) in tags.iter().rev().filter(|(on, _)| *on) {
             let _ = write!(self.html, "</{tag}>");
+        }
+        if marks.style.is_some() {
+            self.html.push_str("</span>");
         }
         if href.is_some() {
             self.html.push_str("</a>");
