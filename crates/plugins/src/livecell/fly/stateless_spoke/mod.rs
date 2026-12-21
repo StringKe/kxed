@@ -225,9 +225,9 @@ impl Plugin for FlyStatelessSpokePlugin {
         self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
         #[cfg(feature = "auth-sync")]
-        declaration.after::<crate::mesh::MeshPlugin>();
+        declaration.after_capability::<crate::mesh::MeshCapability>();
         #[cfg(feature = "livecell-fly-seaorm")]
-        declaration.after::<crate::seaorm::SeaOrmPlugin>();
+        declaration.after_capability::<crate::seaorm::DatabaseCapability>();
     }
 
     fn routes(

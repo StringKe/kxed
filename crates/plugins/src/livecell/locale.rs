@@ -23,7 +23,10 @@ kxed_core::config_section!(I18nConfig, owners = [crate::livecell::LivecellPlugin
 
 /// `i18n.dir` 只有 `I18nPlugin` 读：没注册它时写了这个键，handler 文案会落到页面目录里查不到，按配置错误拒绝。
 pub(crate) fn check_unread_dir(probe: &ProcessLocalProbe) -> PluginResult {
-    if probe.is_registered::<I18nPlugin>() || !probe.configured("i18n.dir")? {
+    if probe.has_capability::<crate::i18n::I18nCapability>()
+        || probe.is_registered::<I18nPlugin>()
+        || !probe.configured("i18n.dir")?
+    {
         return Ok(());
     }
     Err("livecell: i18n.dir is read only by I18nPlugin, which this App does not register; register I18nPlugin to load handler messages from that directory, or remove i18n.dir and give page messages with LivecellPlugin::with_messages".into())

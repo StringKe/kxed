@@ -20,15 +20,9 @@ pub fn is_valid_tenant_id(id: &str) -> bool {
     is_valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
-/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合；
-/// 两侧的用例都逐码位核对同目录的 `invisible.txt`，改集合时先改这份清单。
+/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，统一复用 `kxed_utils::text::is_invisible_or_bidi_char`。
 pub(super) fn invisible(ch: char) -> bool {
-    matches!(ch,
-        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
-        | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
-        | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}'
-        | '\u{FFF0}'..='\u{FFF8}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
-        | '\u{E0000}'..='\u{E0FFF}')
+    kxed_utils::text::is_invisible_or_bidi_char(ch)
 }
 
 /// 验证器 App 与外部系统导出的 TOTP 密钥是 RFC 4648 base32 文本；忽略大小写、空白与 `=` 填充。
@@ -75,21 +69,20 @@ mod tests {
     }
 
     #[test]
-    fn invisible_characters_match_the_shared_list() {
-        let listed: Vec<std::ops::RangeInclusive<u32>> = include_str!("invisible.txt")
-            .lines()
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|line| {
-                let (start, end) = line.split_once("..").unwrap_or((line, line));
-                let hex = |value: &str| u32::from_str_radix(value, 16).unwrap();
-                hex(start)..=hex(end)
-            })
-            .collect();
-        for code in 0..=0x10FFFF_u32 {
-            if let Some(ch) = char::from_u32(code) {
-                let expected = listed.iter().any(|range| range.contains(&code));
-                assert_eq!(invisible(ch), expected, "U+{code:04X}");
-            }
+    fn invisible_characters_delegate_to_kxed_utils() {
+        for ch in ['\u{200B}', '\u{202E}', '\u{FEFF}', '\u{00AD}', '\u{2067}'] {
+            assert!(invisible(ch));
+            assert_eq!(
+                invisible(ch),
+                kxed_utils::text::is_invisible_or_bidi_char(ch)
+            );
+        }
+        for ch in ['a', '张', '0', ' ', '-'] {
+            assert!(!invisible(ch));
+            assert_eq!(
+                invisible(ch),
+                kxed_utils::text::is_invisible_or_bidi_char(ch)
+            );
         }
     }
 

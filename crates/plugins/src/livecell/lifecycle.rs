@@ -21,10 +21,8 @@ use std::sync::Arc;
 
 #[cfg(feature = "livecell-object-store")]
 use crate::livecell::object_upload;
-#[cfg(feature = "livecell-fly-seaorm")]
-use crate::livecell::FlyDatabaseAccountPlugin;
 #[cfg(feature = "livecell-fly")]
-use crate::livecell::{FlyAccountPlugin, FlyRecordAudit};
+use crate::livecell::{FlyAccountCapability, FlyRecordAudit};
 
 /// [`LivecellPlugin`] 注册后向插件依赖图提供的 Livecell 运行时能力标记。
 pub struct LivecellCapability;
@@ -293,26 +291,20 @@ impl Plugin for LivecellPlugin {
     }
 }
 
-/// 弱序依赖集中声明：待 `PluginDeclaration::after_capability` 合入后整体切换为面向 Capability 排序
-///（`SecurityCapability` / `AuthCapability` / `FlyAccountCapability` / `I18nCapability`）。
+/// 面向 Capability 声明弱序依赖：存在对应能力提供方时排在其后，未注册时不报错，兼容组合插件与自定义提供方。
 fn declare_weak_ordering(dependencies: &mut PluginDeclaration) {
     #[cfg(any(
         feature = "livecell-security",
         all(feature = "livecell", feature = "security")
     ))]
-    dependencies.after::<crate::security::SecurityPlugin>();
+    dependencies.after_capability::<crate::security::SecurityCapability>();
     #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-    dependencies.after::<crate::auth::AuthPlugin>();
+    dependencies.after_capability::<crate::auth::AuthCapability>();
     // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
     #[cfg(feature = "livecell-fly")]
-    {
-        dependencies.after::<FlyAccountPlugin>();
-        dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
-    }
-    #[cfg(feature = "livecell-fly-seaorm")]
-    dependencies.after::<FlyDatabaseAccountPlugin>();
+    dependencies.after_capability::<FlyAccountCapability>();
     // 注册了 I18nPlugin 时 handler 参数 RequestLanguage 用它的目录，Livecell 在它之后才判断要不要补一份。
-    dependencies.after::<crate::i18n::I18nPlugin>();
+    dependencies.after_capability::<crate::i18n::I18nCapability>();
 }
 
 /// management `/stat` 的 `plugins.livecell` 段：page 只在持有它的进程里，各节点分别报告。

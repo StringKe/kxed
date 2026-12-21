@@ -344,6 +344,6 @@ impl FlyAccountPlugin {
             feature = "livecell-security",
             all(feature = "livecell", feature = "security")
         ))]
-        _dependencies.after::<crate::security::SecurityPlugin>();
+        _dependencies.after_capability::<crate::security::SecurityCapability>();
     }
 }
