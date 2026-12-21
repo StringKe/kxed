@@ -16,16 +16,16 @@ impl super::RedisOAuthProviderStore {
             .saturating_sub(code.auth_time)
             .max(60)
             .saturating_add(REPLAY_RETENTION_SECS);
-        self.set_json(&self.key("code", &code.code_hash), &code, Some(ttl))
+        self.set_json(&self.auth_code_key(&code.code_hash), &code, Some(ttl))
             .await?;
-        let sub_key = self.key("sub_clients", &code.subject);
+        let sub_key = self.subject_clients_key(&code.subject);
         let _: i64 = self
             .pool
             .sadd(&sub_key, &code.client_id)
             .await
             .map_err(unavailable)?;
         if let Some(sid) = &code.sid {
-            let sid_key = self.key("sid_clients", &format!("{}:{sid}", code.subject));
+            let sid_key = self.sid_clients_key(&code.subject, sid);
             let _: i64 = self
                 .pool
                 .sadd(&sid_key, &code.client_id)
@@ -40,14 +40,14 @@ impl super::RedisOAuthProviderStore {
         code_hash: &str,
         now: i64,
     ) -> Result<AuthCodeConsumeResult, OAuthProviderError> {
-        let key = self.key("code", code_hash);
+        let key = self.auth_code_key(code_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut code)) = self.get_json::<StoredAuthCode>(&key).await? else {
                 return Ok(AuthCodeConsumeResult::NotFound);
             };
             if code.consumed_at.is_some() {
                 let _ = self
-                    .revoke_index(&self.key("grant", &code.grant_id), now)
+                    .revoke_index(&self.grant_key(&code.grant_id), now)
                     .await?;
                 return Ok(AuthCodeConsumeResult::Replayed {
                     grant_id: code.grant_id,
@@ -82,14 +82,14 @@ impl super::RedisOAuthProviderStore {
             .saturating_sub(token.issued_at)
             .max(60)
             .saturating_add(REPLAY_RETENTION_SECS);
-        self.set_json(&self.key("tok", &token.token_hash), &token, Some(ttl))
+        self.set_json(&self.token_key(&token.token_hash), &token, Some(ttl))
             .await?;
-        for (kind, id) in [
-            ("grant", &token.grant_id),
-            ("family", &token.family_id),
-            ("client_tokens", &token.client_id),
-        ] {
-            let idx = self.key(kind, id);
+        let index_keys = [
+            self.grant_key(&token.grant_id),
+            self.family_key(&token.family_id),
+            self.client_tokens_key(&token.client_id),
+        ];
+        for idx in index_keys {
             let _: i64 = self
                 .pool
                 .sadd(&idx, &token.token_hash)
@@ -104,16 +104,13 @@ impl super::RedisOAuthProviderStore {
         if let Some(sub) = &token.subject {
             let _: i64 = self
                 .pool
-                .sadd(self.key("sub_clients", sub), &token.client_id)
+                .sadd(self.subject_clients_key(sub), &token.client_id)
                 .await
                 .map_err(unavailable)?;
             if let Some(sid) = &token.sid {
                 let _: i64 = self
                     .pool
-                    .sadd(
-                        self.key("sid_clients", &format!("{sub}:{sid}")),
-                        &token.client_id,
-                    )
+                    .sadd(self.sid_clients_key(sub, sid), &token.client_id)
                     .await
                     .map_err(unavailable)?;
             }
@@ -126,7 +123,7 @@ impl super::RedisOAuthProviderStore {
         token_hash: &str,
         now: i64,
     ) -> Result<RefreshConsumeResult, OAuthProviderError> {
-        let key = self.key("tok", token_hash);
+        let key = self.token_key(token_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut token)) = self.get_json::<StoredToken>(&key).await? else {
                 return Ok(RefreshConsumeResult::NotFound);
@@ -136,7 +133,7 @@ impl super::RedisOAuthProviderStore {
             }
             if token.consumed_at.is_some() {
                 let _ = self
-                    .revoke_index(&self.key("family", &token.family_id), now)
+                    .revoke_index(&self.family_key(&token.family_id), now)
                     .await?;
                 return Ok(RefreshConsumeResult::Replayed {
                     family_id: token.family_id,
@@ -172,9 +169,21 @@ impl super::RedisOAuthProviderStore {
         now: i64,
     ) -> Result<u64, OAuthProviderError> {
         let members: Vec<String> = self.pool.smembers(index_key).await.map_err(unavailable)?;
+        if members.is_empty() {
+            return Ok(0);
+        }
+        let keys: Vec<String> = members.iter().map(|h| self.token_key(h)).collect();
+        let loaded = self.mget_json::<StoredToken>(&keys).await?;
+        let mut join_set = tokio::task::JoinSet::new();
+        for (hash, item) in members.into_iter().zip(loaded) {
+            if item.is_some_and(|(_, tok)| tok.revoked_at.is_none()) {
+                let store = self.clone();
+                join_set.spawn(async move { store.revoke_token_inner(&hash, now).await });
+            }
+        }
         let mut count = 0_u64;
-        for hash in members {
-            if self.revoke_token_inner(&hash, now).await? {
+        while let Some(res) = join_set.join_next().await {
+            if res.map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))?? {
                 count += 1;
             }
         }
@@ -186,7 +195,7 @@ impl super::RedisOAuthProviderStore {
         token_hash: &str,
         now: i64,
     ) -> Result<bool, OAuthProviderError> {
-        let key = self.key("tok", token_hash);
+        let key = self.token_key(token_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut token)) = self.get_json::<StoredToken>(&key).await? else {
                 return Ok(false);
@@ -216,8 +225,8 @@ impl super::RedisOAuthProviderStore {
         sid: Option<&str>,
     ) -> Result<Vec<String>, OAuthProviderError> {
         let key = match sid {
-            Some(sid) => self.key("sid_clients", &format!("{subject}:{sid}")),
-            None => self.key("sub_clients", subject),
+            Some(sid) => self.sid_clients_key(subject, sid),
+            None => self.subject_clients_key(subject),
         };
         let members: Vec<String> = self.pool.smembers(&key).await.map_err(unavailable)?;
         Ok(members

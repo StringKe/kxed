@@ -1,11 +1,18 @@
+mod cluster;
+
+pub(crate) use cluster::{del_keys_batch, mget_values};
+#[cfg(test)]
+pub(crate) use cluster::{group_keys_by_slot, is_same_slot, key_slot};
+
 use crate::auth::stateful::token::digest;
 use crate::auth::{AuthError, AuthSessionInfo, StoredAuthSession, UnavailableCause};
+use crate::redis::escape_hash_tag;
 use crate::redis::fred::error::Error as FredError;
 use crate::redis::fred::prelude::{
     ClientLike, Expiration, KeysInterface, SetOptions, SetsInterface,
 };
 use crate::redis::fred::types::config::Options;
-use crate::redis::fred::types::{ClusterHash, CustomCommand};
+use crate::redis::script::{LuaScript, RELEASE_LOCK_SCRIPT};
 use crate::redis::RedisPool;
 use std::time::{Duration, Instant};
 
@@ -18,8 +25,9 @@ const LOCK_WAIT_LIMIT: Duration = Duration::from_secs(4);
 const LOCK_RETRY_BASE_MS: u64 = 8;
 const LOCK_RETRY_CAP_MS: u64 = 64;
 
-const RELEASE_LOCK_SCRIPT: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
-const CAS_RECORD_SCRIPT: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("SET", KEYS[1], ARGV[2], "EX", tonumber(ARGV[3])) return 1 end return 0"#;
+static CAS_RECORD_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("SET", KEYS[1], ARGV[2], "EX", tonumber(ARGV[3])) return 1 end return 0"#,
+);
 
 pub(crate) fn is_valid_namespace(namespace: &str) -> bool {
     !namespace.is_empty()
@@ -30,25 +38,37 @@ pub(crate) fn is_valid_namespace(namespace: &str) -> bool {
 }
 
 pub(crate) fn record_key(prefix: &str, namespace: &str, id: &str) -> String {
-    format!("{prefix}:auth:{namespace}:rec:{id}")
+    format!(
+        "{}:auth:{}:rec:{}",
+        escape_hash_tag(prefix),
+        escape_hash_tag(namespace),
+        escape_hash_tag(id),
+    )
+}
+
+fn subject_scoped_key(prefix: &str, namespace: &str, subject: &str, suffix: &str) -> String {
+    format!(
+        "{}:auth:{}:{{sub:{}}}:{suffix}",
+        escape_hash_tag(prefix),
+        escape_hash_tag(namespace),
+        digest(subject),
+    )
 }
 
 pub(crate) fn subject_key(prefix: &str, namespace: &str, subject: &str) -> String {
-    format!("{prefix}:auth:{namespace}:sub:{}", digest(subject))
+    subject_scoped_key(prefix, namespace, subject, "idx")
 }
 
 pub(crate) fn lock_key(prefix: &str, namespace: &str, subject: &str) -> String {
-    format!("{prefix}:auth:{namespace}:lock:{}", digest(subject))
+    subject_scoped_key(prefix, namespace, subject, "lock")
 }
 
 pub(crate) fn record_ttl_secs(info: &AuthSessionInfo, now: i64) -> Option<i64> {
     let deadline = if info.idle_secs == 0 {
         info.expires_at
     } else {
-        Ord::min(
-            info.expires_at,
-            info.last_seen_at.saturating_add(info.idle_secs as i64),
-        )
+        info.expires_at
+            .min(info.last_seen_at.saturating_add(info.idle_secs as i64))
     };
     let remaining = deadline.saturating_sub(now);
     (remaining > 0).then_some(remaining)
@@ -61,12 +81,10 @@ pub(crate) fn absolute_ttl_secs(info: &AuthSessionInfo, now: i64) -> Option<i64>
 }
 
 pub(crate) fn index_ttl_secs(current_ttl: i64, record_ttl: i64) -> i64 {
-    let target = record_ttl.max(1).saturating_add(INDEX_TTL_SLACK_SECS);
-    if current_ttl > target {
-        current_ttl
-    } else {
-        target
-    }
+    record_ttl
+        .max(1)
+        .saturating_add(INDEX_TTL_SLACK_SECS)
+        .max(current_ttl)
 }
 
 pub(crate) fn encode_record(
@@ -81,12 +99,16 @@ pub(crate) fn encode_record(
     Ok((body, ttl_secs))
 }
 
-pub(crate) async fn acquire_lock(pool: &RedisPool, key: &str) -> Result<String, AuthError> {
-    let owner = random_lock_owner()?;
-    let once = Options {
+fn single_attempt() -> Options {
+    Options {
         max_attempts: Some(1),
         ..Options::default()
-    };
+    }
+}
+
+pub(crate) async fn acquire_lock(pool: &RedisPool, key: &str) -> Result<String, AuthError> {
+    let owner = random_lock_owner()?;
+    let once = single_attempt();
     let deadline = Instant::now() + LOCK_WAIT_LIMIT;
     let mut backoff_ms = LOCK_RETRY_BASE_MS;
     loop {
@@ -116,14 +138,7 @@ pub(crate) async fn acquire_lock(pool: &RedisPool, key: &str) -> Result<String, 
 }
 
 pub(crate) async fn release_lock(pool: &RedisPool, key: String, owner: &str) {
-    let command = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
-    let args = vec![
-        RELEASE_LOCK_SCRIPT.to_owned(),
-        "1".to_owned(),
-        key,
-        owner.to_owned(),
-    ];
-    let _ = pool.custom::<i64, _>(command, args).await;
+    let _ = RELEASE_LOCK_SCRIPT.delete_if_equal(pool, key, owner).await;
 }
 
 pub(crate) async fn with_lock<T, Fut>(
@@ -173,16 +188,15 @@ pub(crate) async fn cas_record(
     replacement: &str,
     ttl_secs: i64,
 ) -> Result<bool, AuthError> {
-    let command = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
     let args = vec![
-        CAS_RECORD_SCRIPT.to_owned(),
-        "1".to_owned(),
-        key,
         expected.to_owned(),
         replacement.to_owned(),
         ttl_secs.max(1).to_string(),
     ];
-    let updated: i64 = pool.custom(command, args).await.map_err(unavailable)?;
+    let updated = CAS_RECORD_SCRIPT
+        .run(pool, key, args)
+        .await
+        .map_err(unavailable)?;
     Ok(updated == 1)
 }
 
@@ -192,10 +206,7 @@ pub(crate) async fn set_nx(
     body: String,
     ttl_secs: i64,
 ) -> Result<bool, AuthError> {
-    let once = Options {
-        max_attempts: Some(1),
-        ..Options::default()
-    };
+    let once = single_attempt();
     let created: Option<String> = pool
         .with_options(&once)
         .set(
@@ -234,10 +245,7 @@ pub(crate) async fn mget_raw(
     pool: &RedisPool,
     keys: &[String],
 ) -> Result<Vec<Option<String>>, AuthError> {
-    if keys.is_empty() {
-        return Ok(Vec::new());
-    }
-    pool.mget(keys.to_vec()).await.map_err(unavailable)
+    mget_values(pool, keys).await.map_err(unavailable)
 }
 
 pub(crate) async fn del_key(pool: &RedisPool, key: &str) -> Result<(), AuthError> {
@@ -246,10 +254,7 @@ pub(crate) async fn del_key(pool: &RedisPool, key: &str) -> Result<(), AuthError
 }
 
 pub(crate) async fn del_keys(pool: &RedisPool, keys: &[String]) -> Result<(), AuthError> {
-    if keys.is_empty() {
-        return Ok(());
-    }
-    let _: i64 = pool.del(keys.to_vec()).await.map_err(unavailable)?;
+    let _ = del_keys_batch(pool, keys).await.map_err(unavailable)?;
     Ok(())
 }
 
@@ -267,13 +272,12 @@ pub(crate) async fn srem_ids(
     sub_key: &str,
     ids: &[String],
 ) -> Result<(), AuthError> {
-    if ids.is_empty() {
-        return Ok(());
+    if !ids.is_empty() {
+        let _: i64 = pool
+            .srem(sub_key, ids.to_vec())
+            .await
+            .map_err(unavailable)?;
     }
-    let _: i64 = pool
-        .srem(sub_key, ids.to_vec())
-        .await
-        .map_err(unavailable)?;
     Ok(())
 }
 

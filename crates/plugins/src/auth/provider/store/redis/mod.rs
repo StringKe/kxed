@@ -1,6 +1,9 @@
 mod admin;
+mod keys;
 mod ops;
 mod scripts;
+#[cfg(test)]
+mod tests;
 mod tokens;
 
 use super::{
@@ -19,11 +22,11 @@ pub(super) const REPLAY_RETENTION_SECS: i64 = 3600;
 pub(super) const CAS_ATTEMPTS: usize = 6;
 pub(super) const SLOW_DOWN_INCREMENT_SECS: u64 = 5;
 
-/// 基于 [`RedisPool`] 的集群共享存储（兼容 Redis 与 Valkey）；键名附带 `{oauth_provider}` Cluster hash tag，禁止 `KEYS *`。
+/// 基于 [`RedisPool`] 的集群共享存储（兼容 Redis/Valkey 的单机、主备、Sentinel 与 Cluster 四类拓扑）；按实体细粒度 hash tag 分片并自动按槽位分组批量读取，禁止 `KEYS *`。
 #[derive(Clone)]
 pub struct RedisOAuthProviderStore {
     pub(super) pool: RedisPool,
-    key_prefix: String,
+    pub(super) key_prefix: String,
 }
 
 impl std::fmt::Debug for RedisOAuthProviderStore {
@@ -57,14 +60,6 @@ impl RedisOAuthProviderStore {
         self.key_prefix = prefix;
         Ok(self)
     }
-
-    pub(super) fn key(&self, kind: &str, id: &str) -> String {
-        format!(
-            "{}:{{oauth_provider}}:{kind}:{}",
-            self.key_prefix,
-            scripts::escape_segment(id)
-        )
-    }
 }
 
 impl OAuthProviderStore for RedisOAuthProviderStore {
@@ -78,7 +73,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     ) -> ProviderStoreFuture<'a, Option<StoredClient>> {
         Box::pin(async move {
             Ok(self
-                .get_json::<StoredClient>(&self.key("client", client_id))
+                .get_json::<StoredClient>(&self.client_key(client_id))
                 .await?
                 .map(|(_, v)| v))
         })
@@ -130,7 +125,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     ) -> ProviderStoreFuture<'a, Option<StoredToken>> {
         Box::pin(async move {
             Ok(self
-                .get_json::<StoredToken>(&self.key("tok", token_hash))
+                .get_json::<StoredToken>(&self.token_key(token_hash))
                 .await?
                 .map(|(_, v)| v))
         })
@@ -149,11 +144,11 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     }
 
     fn revoke_grant<'a>(&'a self, grant_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
-        Box::pin(async move { self.revoke_index(&self.key("grant", grant_id), now).await })
+        Box::pin(async move { self.revoke_index(&self.grant_key(grant_id), now).await })
     }
 
     fn revoke_family<'a>(&'a self, family_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
-        Box::pin(async move { self.revoke_index(&self.key("family", family_id), now).await })
+        Box::pin(async move { self.revoke_index(&self.family_key(family_id), now).await })
     }
 
     fn revoke_client_tokens<'a>(
@@ -210,7 +205,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         client_id: &'a str,
     ) -> ProviderStoreFuture<'a, Option<StoredConsent>> {
         Box::pin(async move {
-            let key = self.key("consent", &format!("{subject}:{client_id}"));
+            let key = self.consent_key(subject, client_id);
             Ok(self
                 .get_json::<StoredConsent>(&key)
                 .await?

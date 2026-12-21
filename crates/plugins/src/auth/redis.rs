@@ -14,7 +14,7 @@ use std::fmt;
 
 const CAS_ATTEMPTS: usize = 4;
 
-/// 基于 [`RedisPool`] 的集群共享认证记录存储（兼容 Redis 与 Valkey）；按 `key_prefix` 隔离应用、按 `namespace` 隔离守卫，不依赖 `KEYS *`。
+/// 基于 [`RedisPool`] 的集群共享认证记录存储（兼容 Redis/Valkey 的单机、主备、Sentinel 与 Cluster 四类拓扑）；同主体索引与锁共用 `{sub:<digest>}` hash tag，记录键按 ID 自由分片且批量读写自动按槽位分组，不依赖 `KEYS *`。
 #[derive(Clone)]
 pub struct RedisAuthStore {
     pool: RedisPool,

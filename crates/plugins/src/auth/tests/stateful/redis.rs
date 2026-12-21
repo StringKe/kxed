@@ -1,7 +1,7 @@
 use crate::auth::config::is_valid_redis_key_prefix;
 use crate::auth::stateful::store::redis_ops::{
-    absolute_ttl_secs, encode_record, index_ttl_secs, is_valid_namespace, lock_key, record_key,
-    record_ttl_secs, subject_key,
+    absolute_ttl_secs, encode_record, group_keys_by_slot, index_ttl_secs, is_same_slot,
+    is_valid_namespace, key_slot, lock_key, record_key, record_ttl_secs, subject_key,
 };
 use crate::auth::{
     AuthBackendKind, AuthConfig, AuthError, AuthKind, AuthPlugin, AuthPrincipal, AuthSessionInfo,
@@ -9,6 +9,7 @@ use crate::auth::{
 };
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, GuardName, ProcessLocalSurface};
+use std::collections::BTreeSet;
 
 fn sample_session(
     id: &str,
@@ -59,11 +60,14 @@ fn key_construction_and_namespace_isolation() {
     let sub_a = subject_key("app_a", "user", "alice@example.com");
     let sub_b = subject_key("app_b", "user", "alice@example.com");
     let lck_a = lock_key("app_a", "user", "alice@example.com");
-    assert!(sub_a.starts_with("app_a:auth:user:sub:"));
-    assert!(lck_a.starts_with("app_a:auth:user:lock:"));
+    assert!(sub_a.starts_with("app_a:auth:user:{sub:"));
+    assert!(sub_a.ends_with("}:idx"));
+    assert!(lck_a.starts_with("app_a:auth:user:{sub:"));
+    assert!(lck_a.ends_with("}:lock"));
     assert!(!sub_a.contains("alice@example.com"));
     assert!(!lck_a.contains("alice@example.com"));
     assert_ne!(sub_a, sub_b);
+    assert!(is_same_slot(&[&sub_a, &lck_a]));
 
     assert!(is_valid_namespace("user"));
     assert!(is_valid_namespace("admin_v2.guard-1"));
@@ -214,4 +218,75 @@ fn with_redis_and_backend_require_redis_plugin_and_are_shared() {
         .expect_err("auth.backend = valkey must fail without RedisPlugin")
         .to_string();
     assert!(err.contains("RedisPlugin"), "{err}");
+}
+
+#[test]
+fn subject_and_lock_keys_share_slot_even_with_special_chars() {
+    let cases = [
+        ("kxed", "user", "alice"),
+        ("app{evil}", "ns{bad}", "user{tag}%25:1"),
+        ("app{}empty", "ns{}empty", "bob{}%"),
+        ("pre%7Btag%7D", "guard%25", "charlie"),
+    ];
+    for (prefix, ns, subject) in cases {
+        let sub = subject_key(prefix, ns, subject);
+        let lck = lock_key(prefix, ns, subject);
+        assert!(is_same_slot(&[&sub, &lck]), "sub={sub} lck={lck}");
+        let tag_start = sub.find('{').expect("hash tag start");
+        let tag_end = sub[tag_start + 1..].find('}').expect("hash tag end");
+        assert!(
+            sub[tag_start + 1..tag_start + 1 + tag_end].starts_with("sub:"),
+            "prefix/ns must not hijack hash tag: {sub}"
+        );
+    }
+    let slots: BTreeSet<u16> = (0..64)
+        .map(|i| key_slot(&subject_key("kxed", "user", &format!("subject-{i}"))))
+        .collect();
+    assert!(
+        slots.len() >= 32,
+        "subjects must shard across slots: {}",
+        slots.len()
+    );
+}
+
+#[test]
+fn record_key_escapes_braces_and_shards_across_slots() {
+    let raw = record_key("app{1}", "ns{2}", "id{3}%25");
+    assert!(!raw.contains('{') && !raw.contains('}'), "{raw}");
+    assert_ne!(
+        record_key("kxed", "user", "a{b}"),
+        record_key("kxed", "user", "a%7Bb%7D")
+    );
+    let slots: BTreeSet<u16> = (0..64)
+        .map(|i| key_slot(&record_key("kxed", "user", &format!("sess-{i:032x}"))))
+        .collect();
+    assert!(
+        slots.len() >= 32,
+        "records must shard across slots: {}",
+        slots.len()
+    );
+}
+
+#[test]
+fn group_keys_by_slot_groups_and_preserves_indices() {
+    let keys = vec![
+        subject_key("kxed", "user", "alice"),
+        record_key("kxed", "user", "sess-1"),
+        lock_key("kxed", "user", "alice"),
+        record_key("kxed", "user", "sess-2"),
+        record_key("kxed", "user", "sess-1"),
+    ];
+    let groups = group_keys_by_slot(&keys);
+    assert!(groups.len() >= 2);
+    let alice_slot = key_slot(&keys[0]);
+    assert_eq!(groups[&alice_slot], vec![0, 2]);
+    let mut seen = Vec::new();
+    for (slot, indices) in &groups {
+        for &idx in indices {
+            assert_eq!(key_slot(&keys[idx]), *slot);
+            seen.push(idx);
+        }
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, vec![0, 1, 2, 3, 4]);
 }

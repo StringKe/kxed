@@ -10,8 +10,8 @@ impl super::RedisOAuthProviderStore {
         &self,
         device: StoredDeviceCode,
     ) -> Result<(), OAuthProviderError> {
-        let dev_key = self.key("dev", &device.device_code_hash);
-        let usr_key = self.key("dev_usr", &device.user_code_hash);
+        let dev_key = self.device_code_key(&device.device_code_hash);
+        let usr_key = self.device_user_code_key(&device.user_code_hash);
         let ttl = device.expires_at.max(60);
         self.set_json(&dev_key, &device, Some(ttl)).await?;
         let _: () = self
@@ -32,7 +32,7 @@ impl super::RedisOAuthProviderStore {
         &self,
         user_code_hash: &str,
     ) -> Result<Option<StoredDeviceCode>, OAuthProviderError> {
-        let usr_key = self.key("dev_usr", user_code_hash);
+        let usr_key = self.device_user_code_key(user_code_hash);
         let Some(dev_hash) = self
             .pool
             .get::<Option<String>, _>(&usr_key)
@@ -41,7 +41,7 @@ impl super::RedisOAuthProviderStore {
         else {
             return Ok(None);
         };
-        let dev_key = self.key("dev", &dev_hash);
+        let dev_key = self.device_code_key(&dev_hash);
         Ok(self
             .get_json::<StoredDeviceCode>(&dev_key)
             .await?
@@ -60,7 +60,7 @@ impl super::RedisOAuthProviderStore {
         tenant: Option<&str>,
         now: i64,
     ) -> Result<bool, OAuthProviderError> {
-        let usr_key = self.key("dev_usr", user_code_hash);
+        let usr_key = self.device_user_code_key(user_code_hash);
         let Some(dev_hash) = self
             .pool
             .get::<Option<String>, _>(&usr_key)
@@ -69,7 +69,7 @@ impl super::RedisOAuthProviderStore {
         else {
             return Ok(false);
         };
-        let dev_key = self.key("dev", &dev_hash);
+        let dev_key = self.device_code_key(&dev_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut dev)) = self.get_json::<StoredDeviceCode>(&dev_key).await? else {
                 return Ok(false);
@@ -99,7 +99,7 @@ impl super::RedisOAuthProviderStore {
         user_code_hash: &str,
         now: i64,
     ) -> Result<bool, OAuthProviderError> {
-        let usr_key = self.key("dev_usr", user_code_hash);
+        let usr_key = self.device_user_code_key(user_code_hash);
         let Some(dev_hash) = self
             .pool
             .get::<Option<String>, _>(&usr_key)
@@ -108,7 +108,7 @@ impl super::RedisOAuthProviderStore {
         else {
             return Ok(false);
         };
-        let dev_key = self.key("dev", &dev_hash);
+        let dev_key = self.device_code_key(&dev_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut dev)) = self.get_json::<StoredDeviceCode>(&dev_key).await? else {
                 return Ok(false);
@@ -133,7 +133,7 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<DevicePollResult, OAuthProviderError> {
-        let dev_key = self.key("dev", device_code_hash);
+        let dev_key = self.device_code_key(device_code_hash);
         for _ in 0..CAS_ATTEMPTS {
             let Some((raw, mut dev)) = self.get_json::<StoredDeviceCode>(&dev_key).await? else {
                 return Ok(DevicePollResult::NotFound);
@@ -187,8 +187,8 @@ impl super::RedisOAuthProviderStore {
         &self,
         client: crate::auth::provider::StoredClient,
     ) -> Result<(), OAuthProviderError> {
-        let key = self.key("client", &client.client_id);
-        let idx = self.key("clients", "all");
+        let key = self.client_key(&client.client_id);
+        let idx = self.clients_index_key();
         self.set_json(&key, &client, None).await?;
         let _: i64 = self
             .pool
@@ -201,25 +201,23 @@ impl super::RedisOAuthProviderStore {
     pub(super) async fn list_backchannel_logout_clients_inner(
         &self,
     ) -> Result<Vec<crate::auth::provider::StoredClient>, OAuthProviderError> {
-        let idx = self.key("clients", "all");
+        let idx = self.clients_index_key();
         let ids: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut out = Vec::new();
-        for cid in ids {
-            let key = self.key("client", &cid);
-            if let Some((_, client)) = self
-                .get_json::<crate::auth::provider::StoredClient>(&key)
-                .await?
-            {
-                if client.is_active
+        let keys: Vec<String> = ids.iter().map(|cid| self.client_key(cid)).collect();
+        let out = self
+            .mget_json::<crate::auth::provider::StoredClient>(&keys)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|(_, client)| client)
+            .filter(|client| {
+                client.is_active
                     && client
                         .backchannel_logout_uri
                         .as_deref()
                         .is_some_and(|u| !u.trim().is_empty())
-                {
-                    out.push(client);
-                }
-            }
-        }
+            })
+            .collect();
         Ok(out)
     }
 
@@ -227,8 +225,8 @@ impl super::RedisOAuthProviderStore {
         &self,
         job: LogoutDeliveryJob,
     ) -> Result<(), OAuthProviderError> {
-        let key = self.key("logout", &job.jti);
-        let idx = self.key("logout_pending", "all");
+        let key = self.logout_key(&job.jti);
+        let idx = self.logout_pending_index_key();
         self.set_json(&key, &job, Some(86_400)).await?;
         let _: i64 = self.pool.sadd(&idx, &job.jti).await.map_err(unavailable)?;
         Ok(())
@@ -239,17 +237,17 @@ impl super::RedisOAuthProviderStore {
         now: i64,
         limit: usize,
     ) -> Result<Vec<LogoutDeliveryJob>, OAuthProviderError> {
-        let idx = self.key("logout_pending", "all");
+        let idx = self.logout_pending_index_key();
         let jtis: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut out = Vec::new();
-        for jti in jtis {
-            let key = self.key("logout", &jti);
-            if let Some((_, job)) = self.get_json::<LogoutDeliveryJob>(&key).await? {
-                if job.status == LogoutDeliveryStatus::Pending && job.next_attempt_at <= now {
-                    out.push(job);
-                }
-            }
-        }
+        let keys: Vec<String> = jtis.iter().map(|jti| self.logout_key(jti)).collect();
+        let mut out: Vec<LogoutDeliveryJob> = self
+            .mget_json::<LogoutDeliveryJob>(&keys)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|(_, job)| job)
+            .filter(|job| job.status == LogoutDeliveryStatus::Pending && job.next_attempt_at <= now)
+            .collect();
         out.sort_by_key(|job| job.next_attempt_at);
         out.truncate(limit);
         Ok(out)
@@ -263,7 +261,7 @@ impl super::RedisOAuthProviderStore {
         next_attempt_at: i64,
         last_error: Option<&str>,
     ) -> Result<(), OAuthProviderError> {
-        let key = self.key("logout", jti);
+        let key = self.logout_key(jti);
         let Some((_, mut job)) = self.get_json::<LogoutDeliveryJob>(&key).await? else {
             return Ok(());
         };
@@ -273,7 +271,7 @@ impl super::RedisOAuthProviderStore {
         job.last_error = last_error.map(str::to_owned);
         self.set_json(&key, &job, Some(86_400)).await?;
         if status != LogoutDeliveryStatus::Pending {
-            let idx = self.key("logout_pending", "all");
+            let idx = self.logout_pending_index_key();
             let _: i64 = self.pool.srem(&idx, jti).await.map_err(unavailable)?;
         }
         Ok(())

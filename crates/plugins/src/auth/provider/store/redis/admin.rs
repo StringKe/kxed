@@ -5,15 +5,16 @@ use std::collections::BTreeSet;
 
 impl super::RedisOAuthProviderStore {
     pub(super) async fn list_clients_inner(&self) -> Result<Vec<StoredClient>, OAuthProviderError> {
-        let idx = self.key("clients", "all");
+        let idx = self.clients_index_key();
         let ids: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut out = Vec::new();
-        for cid in ids {
-            let key = self.key("client", &cid);
-            if let Some((_, client)) = self.get_json::<StoredClient>(&key).await? {
-                out.push(client);
-            }
-        }
+        let keys: Vec<String> = ids.iter().map(|cid| self.client_key(cid)).collect();
+        let mut out: Vec<StoredClient> = self
+            .mget_json::<StoredClient>(&keys)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|(_, client)| client)
+            .collect();
         out.sort_by(|a, b| {
             b.created_at
                 .cmp(&a.created_at)
@@ -26,8 +27,8 @@ impl super::RedisOAuthProviderStore {
         &self,
         client_id: &str,
     ) -> Result<bool, OAuthProviderError> {
-        let key = self.key("client", client_id);
-        let idx = self.key("clients", "all");
+        let key = self.client_key(client_id);
+        let idx = self.clients_index_key();
         let removed: i64 = self.pool.del(&key).await.map_err(unavailable)?;
         let _: i64 = self.pool.srem(&idx, client_id).await.map_err(unavailable)?;
         Ok(removed > 0)
@@ -39,7 +40,7 @@ impl super::RedisOAuthProviderStore {
         secret_id: Option<&str>,
         now: i64,
     ) -> Result<(), OAuthProviderError> {
-        let key = self.key("client", client_id);
+        let key = self.client_key(client_id);
         let Some((_, mut client)) = self.get_json::<StoredClient>(&key).await? else {
             return Ok(());
         };
@@ -58,12 +59,9 @@ impl super::RedisOAuthProviderStore {
         &self,
         consent: StoredConsent,
     ) -> Result<(), OAuthProviderError> {
-        let key = self.key(
-            "consent",
-            &format!("{}:{}", consent.subject, consent.client_id),
-        );
+        let key = self.consent_key(&consent.subject, &consent.client_id);
         self.set_json(&key, &consent, None).await?;
-        let idx = self.key("client_consents", &consent.client_id);
+        let idx = self.client_consents_key(&consent.client_id);
         let _: i64 = self
             .pool
             .sadd(&idx, &consent.subject)
@@ -76,17 +74,20 @@ impl super::RedisOAuthProviderStore {
         &self,
         client_id: &str,
     ) -> Result<Vec<StoredConsent>, OAuthProviderError> {
-        let idx = self.key("client_consents", client_id);
+        let idx = self.client_consents_key(client_id);
         let subs: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut out = Vec::new();
-        for sub in subs {
-            let key = self.key("consent", &format!("{sub}:{client_id}"));
-            if let Some((_, consent)) = self.get_json::<StoredConsent>(&key).await? {
-                if consent.revoked_at.is_none() {
-                    out.push(consent);
-                }
-            }
-        }
+        let keys: Vec<String> = subs
+            .iter()
+            .map(|sub| self.consent_key(sub, client_id))
+            .collect();
+        let mut out: Vec<StoredConsent> = self
+            .mget_json::<StoredConsent>(&keys)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|(_, consent)| consent)
+            .filter(|consent| consent.revoked_at.is_none())
+            .collect();
         out.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
         Ok(out)
     }
@@ -97,7 +98,7 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<bool, OAuthProviderError> {
-        let key = self.key("consent", &format!("{subject}:{client_id}"));
+        let key = self.consent_key(subject, client_id);
         let Some((_, mut consent)) = self.get_json::<StoredConsent>(&key).await? else {
             return Ok(false);
         };
@@ -115,13 +116,33 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<u64, OAuthProviderError> {
-        let idx = self.key("client_consents", client_id);
+        let idx = self.client_consents_key(client_id);
         let subs: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut count = 0_u64;
-        for sub in subs {
-            if self.revoke_consent_inner(&sub, client_id, now).await? {
-                count += 1;
+        let keys: Vec<String> = subs
+            .iter()
+            .map(|sub| self.consent_key(sub, client_id))
+            .collect();
+        let loaded = self.mget_json::<StoredConsent>(&keys).await?;
+        let mut join_set = tokio::task::JoinSet::new();
+        for (key, item) in keys.into_iter().zip(loaded) {
+            let Some((_, mut consent)) = item else {
+                continue;
+            };
+            if consent.revoked_at.is_some() {
+                continue;
             }
+            consent.revoked_at = Some(now);
+            consent.updated_at = now;
+            let store = self.clone();
+            join_set.spawn(async move {
+                store.set_json(&key, &consent, None).await?;
+                Ok::<_, OAuthProviderError>(1_u64)
+            });
+        }
+        let mut count = 0_u64;
+        while let Some(res) = join_set.join_next().await {
+            count +=
+                res.map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))??;
         }
         Ok(count)
     }
@@ -131,7 +152,7 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<u64, OAuthProviderError> {
-        self.revoke_index(&self.key("client_tokens", client_id), now)
+        self.revoke_index(&self.client_tokens_key(client_id), now)
             .await
     }
 
@@ -141,18 +162,24 @@ impl super::RedisOAuthProviderStore {
         subject: &str,
         now: i64,
     ) -> Result<u64, OAuthProviderError> {
-        let idx = self.key("client_tokens", client_id);
+        let idx = self.client_tokens_key(client_id);
         let hashes: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
+        let keys: Vec<String> = hashes.iter().map(|h| self.token_key(h)).collect();
+        let loaded = self.mget_json::<StoredToken>(&keys).await?;
+        let mut join_set = tokio::task::JoinSet::new();
+        for (hash, item) in hashes.into_iter().zip(loaded) {
+            let Some((_, tok)) = item else {
+                continue;
+            };
+            if tok.subject.as_deref() == Some(subject) && tok.revoked_at.is_none() {
+                let store = self.clone();
+                join_set.spawn(async move { store.revoke_token_inner(&hash, now).await });
+            }
+        }
         let mut count = 0_u64;
-        for hash in hashes {
-            let key = self.key("tok", &hash);
-            if let Some((_, tok)) = self.get_json::<StoredToken>(&key).await? {
-                if tok.subject.as_deref() == Some(subject)
-                    && tok.revoked_at.is_none()
-                    && self.revoke_token_inner(&hash, now).await?
-                {
-                    count += 1;
-                }
+        while let Some(res) = join_set.join_next().await {
+            if res.map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))?? {
+                count += 1;
             }
         }
         Ok(count)
@@ -163,17 +190,17 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<Vec<StoredToken>, OAuthProviderError> {
-        let idx = self.key("client_tokens", client_id);
+        let idx = self.client_tokens_key(client_id);
         let hashes: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
-        let mut out = Vec::new();
-        for hash in hashes {
-            let key = self.key("tok", &hash);
-            if let Some((_, tok)) = self.get_json::<StoredToken>(&key).await? {
-                if tok.is_active(now) {
-                    out.push(tok);
-                }
-            }
-        }
+        let keys: Vec<String> = hashes.iter().map(|h| self.token_key(h)).collect();
+        let mut out: Vec<StoredToken> = self
+            .mget_json::<StoredToken>(&keys)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|(_, tok)| tok)
+            .filter(|tok| tok.is_active(now))
+            .collect();
         out.sort_by_key(|a| std::cmp::Reverse(a.issued_at));
         Ok(out)
     }
@@ -183,13 +210,17 @@ impl super::RedisOAuthProviderStore {
         client_id: &str,
         now: i64,
     ) -> Result<Vec<String>, OAuthProviderError> {
+        let (tokens, consents) = tokio::try_join!(
+            self.list_client_tokens_inner(client_id, now),
+            self.list_client_consents_inner(client_id),
+        )?;
         let mut subjects = BTreeSet::new();
-        for tok in self.list_client_tokens_inner(client_id, now).await? {
+        for tok in tokens {
             if let Some(sub) = tok.subject {
                 subjects.insert(sub);
             }
         }
-        for consent in self.list_client_consents_inner(client_id).await? {
+        for consent in consents {
             subjects.insert(consent.subject);
         }
         Ok(subjects.into_iter().collect())

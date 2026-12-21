@@ -2,6 +2,7 @@ use super::{redis_err, validate_reason, RedisEntityStore};
 use crate::auth::engine::store::{
     generate_authority_id, normalize_authority_id, StoredEdge, StoredEntity, StoredPolicy,
 };
+use crate::auth::stateful::store::redis_ops::mget_values;
 use fred::prelude::KeysInterface;
 use fred::types::SetOptions;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
@@ -85,14 +86,22 @@ impl RedisEntityStore {
     pub(super) async fn authoritative_state_impl(
         &self,
     ) -> Result<(Option<String>, u64), AuthzError> {
-        let rev = self.authoritative_revision_impl().await?;
-        let raw: Option<String> = self
-            .client
-            .get(self.authoritative_authority_id_key())
+        let keys = [
+            self.authoritative_revision_key(),
+            self.authoritative_authority_id_key(),
+        ];
+        let mut vals: Vec<Option<String>> = mget_values(&self.client, &keys)
             .await
-            .map_err(|err| redis_err("get authoritative_authority_id", err))?;
+            .map_err(|err| redis_err("mget authoritative_state", err))?;
+        let raw_auth = vals.pop().flatten();
+        let raw_rev = vals.pop().flatten();
+        let rev = raw_rev
+            .as_deref()
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+            .max(0) as u64;
         Ok((
-            normalize_authority_id(raw.as_deref()).map(str::to_owned),
+            normalize_authority_id(raw_auth.as_deref()).map(str::to_owned),
             rev,
         ))
     }

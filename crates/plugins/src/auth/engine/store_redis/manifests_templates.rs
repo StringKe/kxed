@@ -3,7 +3,7 @@ use crate::auth::engine::store::{
     now_utc_us, validate_template_link_mutation, StoreDelta, StoredManifest, StoredPolicyTemplate,
     StoredTemplateLink,
 };
-use fred::prelude::{HashesInterface, KeysInterface};
+use fred::prelude::HashesInterface;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -80,16 +80,19 @@ impl RedisEntityStore {
                 .hgetall(self.template_links_key())
                 .await
                 .map_err(|err| redis_err("hgetall template_links", err))?;
-        for (link_id, raw) in entries {
-            if let Ok(link) = serde_json::from_str::<StoredTemplateLink>(&raw) {
-                if link.template_id == template_id {
-                    let _: i64 = self
-                        .client
-                        .hdel(self.template_links_key(), link_id)
-                        .await
-                        .map_err(|err| redis_err("hdel template_link", err))?;
-                }
-            }
+        let to_delete: Vec<String> = entries
+            .into_iter()
+            .filter_map(|(link_id, raw)| {
+                let link = serde_json::from_str::<StoredTemplateLink>(&raw).ok()?;
+                (link.template_id == template_id).then_some(link_id)
+            })
+            .collect();
+        if !to_delete.is_empty() {
+            let _: i64 = self
+                .client
+                .hdel(self.template_links_key(), to_delete)
+                .await
+                .map_err(|err| redis_err("hdel template_links", err))?;
         }
         Ok(())
     }
@@ -243,40 +246,35 @@ impl RedisEntityStore {
         delta: &StoreDelta,
         replace_full: bool,
     ) -> Result<(), AuthzError> {
-        if replace_full {
-            let _: i64 = self
-                .client
-                .del(self.policy_templates_key())
-                .await
-                .map_err(|err| redis_err("del policy_templates", err))?;
-            let _: i64 = self
-                .client
-                .del(self.template_links_key())
-                .await
-                .map_err(|err| redis_err("del template_links", err))?;
-        } else {
-            for tpl_id in &delta.deleted_policy_templates {
+        if !replace_full {
+            if !delta.deleted_policy_templates.is_empty() {
                 let _: i64 = self
                     .client
-                    .hdel(self.policy_templates_key(), tpl_id)
+                    .hdel(
+                        self.policy_templates_key(),
+                        delta.deleted_policy_templates.clone(),
+                    )
                     .await
-                    .map_err(|err| redis_err("hdel policy_template", err))?;
-                self.cascade_delete_links_for_template(tpl_id).await?;
+                    .map_err(|err| redis_err("hdel policy_templates", err))?;
+                for tpl_id in &delta.deleted_policy_templates {
+                    self.cascade_delete_links_for_template(tpl_id).await?;
+                }
             }
-            for link_id in &delta.deleted_template_links {
+            if !delta.deleted_template_links.is_empty() {
                 let _: i64 = self
                     .client
-                    .hdel(self.template_links_key(), link_id)
+                    .hdel(
+                        self.template_links_key(),
+                        delta.deleted_template_links.clone(),
+                    )
                     .await
-                    .map_err(|err| redis_err("hdel template_link", err))?;
+                    .map_err(|err| redis_err("hdel template_links", err))?;
             }
         }
-        for tpl in &delta.policy_templates {
-            self.write_template(tpl).await?;
-        }
-        for link in &delta.template_links {
-            self.write_template_link(link).await?;
-        }
+        tokio::try_join!(
+            self.write_templates(&delta.policy_templates),
+            self.write_template_links(&delta.template_links),
+        )?;
         Ok(())
     }
 }

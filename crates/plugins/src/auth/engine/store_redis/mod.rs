@@ -1,4 +1,4 @@
-//! Redis `EntityStore` 后端（基于 `fred` 客户端，支持多实例共享实体与策略快照）。
+//! Redis `EntityStore` 后端（基于 `fred` 客户端，支持单机、主备、Sentinel 与 Cluster 四类拓扑）。
 
 mod crud;
 mod delta;
@@ -14,6 +14,8 @@ use crate::auth::engine::store::{
     StoredPolicyTemplate, StoredTemplateLink,
 };
 use crate::auth::engine::store_methods::{invalidate_after, shared_entity_methods};
+use crate::auth::stateful::store::redis_ops::del_keys_batch;
+use crate::redis::escape_hash_tag;
 use fred::prelude::{Client as RedisClient, KeysInterface};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
@@ -32,7 +34,18 @@ fn validate_reason(reason: &str) -> Result<(), AuthzError> {
     Ok(())
 }
 
-/// 基于 Redis Hash/Key 的 `EntityStore` 后端。
+pub(super) fn store_key(prefix: &str, suffix: &str) -> String {
+    let safe = escape_hash_tag(prefix);
+    format!("{safe}:authz:{{store:{safe}}}:{suffix}")
+}
+
+pub(super) fn entity_edge_key(prefix: &str, uid: &EntityUid, suffix: &str) -> String {
+    let safe_prefix = escape_hash_tag(prefix);
+    let safe_uid = escape_hash_tag(&uid.to_string());
+    format!("{safe_prefix}:authz:{{ent:{safe_uid}}}:{suffix}")
+}
+
+/// 基于 Redis Hash/Key 的 `EntityStore` 后端：store 级元数据共用 `{store:<prefix>}` 槽位，实体邻接边按 `{ent:<uid>}` 分片。
 pub struct RedisEntityStore {
     pub(super) client: RedisClient,
     prefix: String,
@@ -62,20 +75,31 @@ impl RedisEntityStore {
         Ok(rev.max(0) as u64)
     }
 
+    pub(super) async fn del_keys(
+        &self,
+        keys: &[String],
+        operation: &'static str,
+    ) -> Result<(), AuthzError> {
+        let _ = del_keys_batch(&self.client, keys)
+            .await
+            .map_err(|err| redis_err(operation, err))?;
+        Ok(())
+    }
+
     pub(super) fn entities_key(&self) -> String {
-        format!("{}:authz:entities", self.prefix)
+        store_key(&self.prefix, "entities")
     }
 
     pub(super) fn edges_key(&self, child: &EntityUid) -> String {
-        format!("{}:authz:edges:{child}", self.prefix)
+        entity_edge_key(&self.prefix, child, "edges")
     }
 
     pub(super) fn parent_edges_key(&self, parent: &EntityUid) -> String {
-        format!("{}:authz:parent_edges:{parent}", self.prefix)
+        entity_edge_key(&self.prefix, parent, "parent_edges")
     }
 
     pub(super) fn all_edges_key(&self) -> String {
-        format!("{}:authz:all_edges", self.prefix)
+        store_key(&self.prefix, "all_edges")
     }
 
     pub(super) fn edge_field(child: &EntityUid, parent: &EntityUid) -> String {
@@ -83,35 +107,35 @@ impl RedisEntityStore {
     }
 
     pub(super) fn policies_key(&self) -> String {
-        format!("{}:authz:policies", self.prefix)
+        store_key(&self.prefix, "policies")
     }
 
     pub(super) fn policy_templates_key(&self) -> String {
-        format!("{}:authz:policy_templates", self.prefix)
+        store_key(&self.prefix, "policy_templates")
     }
 
     pub(super) fn template_links_key(&self) -> String {
-        format!("{}:authz:template_links", self.prefix)
+        store_key(&self.prefix, "template_links")
     }
 
     pub(super) fn manifests_key(&self) -> String {
-        format!("{}:authz:manifests", self.prefix)
+        store_key(&self.prefix, "manifests")
     }
 
     pub(super) fn revision_key(&self) -> String {
-        format!("{}:authz:revision", self.prefix)
+        store_key(&self.prefix, "revision")
     }
 
     pub(super) fn authoritative_revision_key(&self) -> String {
-        format!("{}:authz:authoritative_revision", self.prefix)
+        store_key(&self.prefix, "authoritative_revision")
     }
 
     pub(super) fn self_authority_id_key(&self) -> String {
-        format!("{}:authz:authority_id", self.prefix)
+        store_key(&self.prefix, "authority_id")
     }
 
     pub(super) fn authoritative_authority_id_key(&self) -> String {
-        format!("{}:authz:authoritative_authority_id", self.prefix)
+        store_key(&self.prefix, "authoritative_authority_id")
     }
 }
 

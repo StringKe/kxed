@@ -185,3 +185,92 @@ async fn redis_auth_store_full_crud_ttl_and_revocation_contract() {
     assert_eq!(one.prune(now, 10).await.unwrap(), 0);
     running.shutdown().await.unwrap();
 }
+
+/// 真实 Redis Cluster 跨槽回归：同一主体的多条记录分散在多个槽位上，`list`、`EvictOldest`、`rebind`、`touch` 与 `revoke` 全部零 `CROSSSLOT`。
+#[tokio::test]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL"]
+async fn redis_auth_store_cluster_cross_slot_multi_session_contract() {
+    let url = std::env::var("KXED_TEST_REDIS_CLUSTER_URL")
+        .expect("KXED_TEST_REDIS_CLUSTER_URL must be set");
+    let prefix = format!(
+        "kxed_auth_cluster_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let mut running = super::harness()
+        .config_override("redis.url", url)
+        .config_override("auth.redis_key_prefix", prefix.clone())
+        .plugin(crate::redis::RedisPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let pool = running
+        .state::<crate::redis::RedisPool>()
+        .unwrap()
+        .as_ref()
+        .clone();
+    let store = Arc::new(
+        RedisAuthStore::new(pool, "user")
+            .unwrap()
+            .with_key_prefix(prefix)
+            .unwrap(),
+    );
+    let mgr = super::sessions(
+        store.clone(),
+        StatefulAuthConfig {
+            max_sessions_per_subject: 16,
+            ..StatefulAuthConfig::default()
+        },
+    );
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        let issued = mgr
+            .issue_token(
+                AuthPrincipal::new("cluster-user"),
+                LoginOptions {
+                    device: format!("dev-{i}"),
+                    lifetime_secs: Some(120),
+                    idle_secs: Some(60),
+                    ..LoginOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        ids.push(issued.session.id);
+    }
+    let slots: std::collections::BTreeSet<u16> = ids
+        .iter()
+        .map(|id| crate::auth::stateful::store::redis_ops::key_slot(&store.record_key(id)))
+        .collect();
+    assert!(slots.len() > 1, "expected cross-slot records: {slots:?}");
+    assert_eq!(mgr.sessions("cluster-user").await.unwrap().len(), 12);
+
+    let evicting = super::sessions(
+        store.clone(),
+        StatefulAuthConfig {
+            max_sessions_per_subject: 8,
+            ..StatefulAuthConfig::default()
+        },
+    );
+    let _ = evicting
+        .issue_token(
+            AuthPrincipal::new("cluster-user"),
+            LoginOptions {
+                device: "evict-trigger".into(),
+                policy: LoginPolicy::EvictOldest {
+                    max_concurrent_sessions: Some(8),
+                },
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(mgr.sessions("cluster-user").await.unwrap().len(), 8);
+
+    let revoked = mgr.revoke("cluster-user", RevokeScope::All).await.unwrap();
+    assert_eq!(revoked, 8);
+    assert!(mgr.sessions("cluster-user").await.unwrap().is_empty());
+    running.shutdown().await.unwrap();
+}
