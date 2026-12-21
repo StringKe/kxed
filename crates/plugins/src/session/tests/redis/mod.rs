@@ -236,7 +236,7 @@ async fn redis_count_scans_every_page() {
     for id in &ids {
         let _: Option<String> = pool
             .set(
-                format!("kxed:session:{id}"),
+                format!("kxed:session:{{{id}}}"),
                 "{}",
                 Some(Expiration::EX(300)),
                 None,
@@ -250,7 +250,7 @@ async fn redis_count_scans_every_page() {
     let counted = store.count().await.unwrap().unwrap();
     assert!(counted >= ids.len() as u64, "{counted}");
     for id in &ids {
-        let _: () = pool.del(format!("kxed:session:{id}")).await.unwrap();
+        let _: () = pool.del(format!("kxed:session:{{{id}}}")).await.unwrap();
     }
     running.shutdown().await.unwrap();
 }

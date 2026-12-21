@@ -1,8 +1,10 @@
 use super::{
-    is_sharded_pubsub_unsupported, sharded_channel_name, RedisWakeupBus, RedisWakeupSubscriber,
+    is_sharded_pubsub_unsupported, sharded_channel_name, ActiveSubscription, PubsubMode,
+    RedisWakeupBus, RedisWakeupSubscriber,
 };
 use fred::error::{Error, ErrorKind};
-use fred::prelude::{ClientLike, Config, Pool};
+use fred::interfaces::EventInterface;
+use fred::prelude::{Client, ClientLike, Config, Pool};
 use fred::util::redis_keyslot;
 use kxed_core::testing::EVENT_LIMIT;
 use std::collections::BTreeSet;
@@ -69,6 +71,42 @@ async fn disabled_subscriber_and_local_only_bus_work_without_redis() {
     assert!(!sub.is_active());
     assert!(!sub.is_sharded());
     assert!(sub.recv_event().await.is_none());
+}
+
+#[tokio::test]
+async fn subscriber_degrades_to_none_when_connection_task_exits() {
+    for needs_resubscribe in [false, true] {
+        let client = Client::new(Config::default(), None, None, None);
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let conn_task = tokio::spawn(async move {
+            let _ = done_rx.await;
+        });
+        let mut sub = RedisWakeupSubscriber {
+            channel: "kxed:outbox:test".to_owned(),
+            active: Some(ActiveSubscription {
+                messages: client.message_rx(),
+                reconnects: client.reconnect_rx(),
+                cluster_changes: client.cluster_change_rx(),
+                client,
+                conn_task,
+                mode: PubsubMode::Sharded,
+                wire_channel: "{kxed:outbox:test}".to_owned(),
+                clustered: true,
+                needs_resubscribe,
+            }),
+        };
+        assert!(sub.is_active());
+        assert!(sub.is_sharded());
+
+        // 模拟底层连接任务退出（如重连耗尽、认证失败或 router 终止），即使 RedisClient 仍被持有也须立即降级。
+        let _ = done_tx.send(());
+        let outcome = tokio::time::timeout(EVENT_LIMIT, sub.recv_event())
+            .await
+            .expect("recv_event must not hang or loop after conn_task exits");
+        assert!(outcome.is_none(), "needs_resubscribe={needs_resubscribe}");
+        assert!(!sub.is_active(), "needs_resubscribe={needs_resubscribe}");
+        assert!(!sub.is_sharded(), "needs_resubscribe={needs_resubscribe}");
+    }
 }
 
 #[tokio::test]

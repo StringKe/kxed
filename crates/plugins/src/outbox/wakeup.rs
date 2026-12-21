@@ -250,7 +250,6 @@ impl RedisWakeupSubscriber {
         }
     }
 
-    /// 当前是否处于活跃订阅态（`false` 表示已降级为纯轮询）。
     pub fn is_active(&self) -> bool {
         self.active.is_some()
     }
@@ -266,8 +265,7 @@ impl RedisWakeupSubscriber {
         &self.channel
     }
 
-    /// 等待下一次跨进程唤醒信号；断线重连或集群槽位迁移后会自动重新订阅并触发一次补扫。
-    /// 若已降级或底层订阅通道关闭，将持续挂起把调度权交给外层 `poll_interval` 兜底。
+    /// 等待下一次跨进程唤醒信号；断线重连或拓扑变更后自动重订并补扫，通道失效时挂起交由轮询兜底。
     pub async fn wait(&mut self) {
         if self.recv_event().await.is_none() {
             std::future::pending::<()>().await;
@@ -278,35 +276,34 @@ impl RedisWakeupSubscriber {
     pub async fn recv_event(&mut self) -> Option<()> {
         loop {
             let sub = self.active.as_mut()?;
+            if sub.conn_task.is_finished() {
+                self.disable_in_place();
+                return None;
+            }
             let needs_retry = sub.needs_resubscribe;
             let clustered = sub.clustered;
             tokio::select! {
+                _ = &mut sub.conn_task => {
+                    self.disable_in_place();
+                    return None;
+                }
                 msg = sub.messages.recv() => match msg {
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => return Some(()),
-                    Err(broadcast::error::RecvError::Closed) => {
-                        self.disable_in_place();
-                        return None;
-                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
                 },
                 reconnected = sub.reconnects.recv() => match reconnected {
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
                         sub.needs_resubscribe = !sub.try_resubscribe().await;
                         return Some(());
                     }
-                    Err(broadcast::error::RecvError::Closed) => {
-                        self.disable_in_place();
-                        return None;
-                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
                 },
                 changed = sub.cluster_changes.recv(), if clustered => match changed {
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
                         sub.needs_resubscribe = !sub.try_resubscribe().await;
                         return Some(());
                     }
-                    Err(broadcast::error::RecvError::Closed) => {
-                        self.disable_in_place();
-                        return None;
-                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
                 },
                 () = tokio::time::sleep(RESUBSCRIBE_RETRY_DELAY), if needs_retry => {
                     if sub.try_resubscribe().await {
@@ -316,6 +313,8 @@ impl RedisWakeupSubscriber {
                 }
             }
         }
+        self.disable_in_place();
+        None
     }
 
     /// 主动关闭独立订阅连接并回收后台任务。
