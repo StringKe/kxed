@@ -1,8 +1,12 @@
 //! MCP 后台治理模式执行器：`search_tools` 权限感知检索与 `execute_tools` 统一受控执行。
 
+mod config;
 mod execute;
 mod search;
 
+pub use config::{
+    McpGovernanceConfig, DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT,
+};
 pub(crate) use execute::execute_tools;
 pub(crate) use search::search_tools;
 

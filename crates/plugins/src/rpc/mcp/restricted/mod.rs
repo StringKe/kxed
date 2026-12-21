@@ -2,6 +2,7 @@
 
 mod context;
 mod protocol;
+mod response;
 mod timeout;
 
 #[cfg(test)]

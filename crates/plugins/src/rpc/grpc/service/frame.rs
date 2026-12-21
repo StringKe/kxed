@@ -26,6 +26,15 @@ pub(super) fn write_error_headers(headers: &mut HeaderMap, error: &AppErr) {
     if let Some(code) = error.code().and_then(|c| HeaderValue::from_str(c).ok()) {
         headers.insert("kxed-error", code);
     }
+    let retry_after = error
+        .retry_after()
+        .map(|after| after.as_secs())
+        .or((error.status() == axum::http::StatusCode::SERVICE_UNAVAILABLE).then_some(1));
+    if let Some(secs) = retry_after {
+        if let Ok(val) = HeaderValue::from_str(&secs.to_string()) {
+            headers.insert("retry-after", val);
+        }
+    }
 }
 
 /// 封装 5 字节帧头：1 字节压缩标志（固定 0）加 4 字节大端长度。

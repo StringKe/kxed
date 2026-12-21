@@ -1,3 +1,4 @@
+use super::evolve::evolved_column_specs;
 use super::schema::specs;
 use super::{dialect, unavailable, AuthTables};
 use crate::auth::AuthError;
@@ -88,6 +89,13 @@ pub(super) async fn ensure_comments(
             comment: "会话业务数据 JSON",
         },
     ];
+    for (name, definition, comment) in evolved_column_specs(dialect) {
+        record_columns.push(CommentedColumn {
+            name,
+            definition,
+            comment,
+        });
+    }
     record_columns.extend(audit);
     let boundaries = specs(tables);
     let specs = [
@@ -101,20 +109,15 @@ pub(super) async fn ensure_comments(
             table: &tables.records,
             comment: RECORDS_TABLE_COMMENT,
             columns: record_columns,
-            indexes: vec![
-                CommentedIndex {
-                    name: boundaries[0].name.clone(),
-                    unique: boundaries[0].unique,
-                    columns: boundaries[0].columns,
-                    comment: boundaries[0].comment.unwrap_or_default(),
-                },
-                CommentedIndex {
-                    name: boundaries[1].name.clone(),
-                    unique: boundaries[1].unique,
-                    columns: boundaries[1].columns,
-                    comment: boundaries[1].comment.unwrap_or_default(),
-                },
-            ],
+            indexes: boundaries
+                .into_iter()
+                .map(|index| CommentedIndex {
+                    name: index.name,
+                    unique: index.unique,
+                    columns: index.columns,
+                    comment: index.comment.unwrap_or_default(),
+                })
+                .collect(),
         },
     ];
     for spec in &specs {

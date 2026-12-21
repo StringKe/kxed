@@ -160,6 +160,12 @@ pub(super) async fn ensure_comments(
                     "status, next_attempt_at",
                     "按状态与下次尝试时刻领取到期投递",
                 ),
+                idx(
+                    format!("idx_{l}_lease"),
+                    false,
+                    "status, lease_until",
+                    "按状态与租约到期时刻抢占未锁定或租约过期的投递任务",
+                ),
             ],
         },
     ];

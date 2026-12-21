@@ -56,6 +56,7 @@ impl OAuthProviderService {
                 active: false,
                 sso_revoked_before: None,
                 app_roles: None,
+                extra: BTreeMap::new(),
             });
             statuses.insert(sub, entry);
         }

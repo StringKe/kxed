@@ -22,6 +22,32 @@ impl super::MemoryOAuthProviderStore {
         state.device_codes.get(dev_hash).cloned()
     }
 
+    #[allow(clippy::type_complexity)]
+    pub(super) fn approve_device_tuple(
+        &self,
+        (user_code_hash, subject, sid, auth_time, acr, amr, tenant, now): (
+            &str,
+            &str,
+            Option<&str>,
+            i64,
+            Option<&str>,
+            Vec<String>,
+            Option<&str>,
+            i64,
+        ),
+    ) -> bool {
+        self.approve_device_sync(
+            user_code_hash,
+            subject,
+            sid,
+            auth_time,
+            acr,
+            amr,
+            tenant,
+            now,
+        )
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn approve_device_sync(
         &self,
@@ -132,7 +158,9 @@ impl super::MemoryOAuthProviderStore {
     }
 
     pub(super) fn enqueue_logout_sync(&self, job: LogoutDeliveryJob) {
-        self.state.lock().logout_jobs.insert(job.jti.clone(), job);
+        let mut state = self.state.lock();
+        state.logout_leases.remove(&job.jti);
+        state.logout_jobs.insert(job.jti.clone(), job);
     }
 
     pub(super) fn due_logouts_sync(&self, now: i64, limit: usize) -> Vec<LogoutDeliveryJob> {
@@ -140,11 +168,49 @@ impl super::MemoryOAuthProviderStore {
         let mut jobs: Vec<_> = state
             .logout_jobs
             .values()
-            .filter(|job| job.status == LogoutDeliveryStatus::Pending && job.next_attempt_at <= now)
+            .filter(|job| {
+                job.status == LogoutDeliveryStatus::Pending
+                    && job.next_attempt_at <= now
+                    && state
+                        .logout_leases
+                        .get(&job.jti)
+                        .is_none_or(|(_, until)| *until <= now)
+            })
             .cloned()
             .collect();
         jobs.sort_by_key(|job| job.next_attempt_at);
         jobs.truncate(limit);
+        jobs
+    }
+
+    pub(super) fn claim_due_logouts_sync(
+        &self,
+        lease_owner: &str,
+        now: i64,
+        lease_until: i64,
+        limit: usize,
+    ) -> Vec<LogoutDeliveryJob> {
+        let mut state = self.state.lock();
+        let mut jobs: Vec<_> = state
+            .logout_jobs
+            .values()
+            .filter(|job| {
+                job.status == LogoutDeliveryStatus::Pending
+                    && job.next_attempt_at <= now
+                    && state
+                        .logout_leases
+                        .get(&job.jti)
+                        .is_none_or(|(_, until)| *until <= now)
+            })
+            .cloned()
+            .collect();
+        jobs.sort_by_key(|job| job.next_attempt_at);
+        jobs.truncate(limit);
+        for job in &jobs {
+            state
+                .logout_leases
+                .insert(job.jti.clone(), (lease_owner.to_owned(), lease_until));
+        }
         jobs
     }
 
@@ -156,7 +222,9 @@ impl super::MemoryOAuthProviderStore {
         next_attempt_at: i64,
         last_error: Option<&str>,
     ) {
-        if let Some(job) = self.state.lock().logout_jobs.get_mut(jti) {
+        let mut state = self.state.lock();
+        state.logout_leases.remove(jti);
+        if let Some(job) = state.logout_jobs.get_mut(jti) {
             job.status = status;
             job.attempts = attempts;
             job.next_attempt_at = next_attempt_at;
@@ -166,24 +234,56 @@ impl super::MemoryOAuthProviderStore {
 
     pub(super) fn purge_expired_sync(&self, before: i64) -> u64 {
         let mut state = self.state.lock();
-        purge_locked(&mut state, before)
+        purge_locked(&mut state, before, usize::MAX)
+    }
+
+    pub(super) fn purge_expired_batch_sync(&self, before: i64, batch_limit: usize) -> u64 {
+        let mut state = self.state.lock();
+        purge_locked(&mut state, before, batch_limit.max(1))
     }
 }
 
-fn purge_locked(state: &mut State, before: i64) -> u64 {
+fn purge_locked(state: &mut State, before: i64, limit: usize) -> u64 {
     let mut removed = 0_u64;
-    let codes_before = state.auth_codes.len();
-    state.auth_codes.retain(|_, code| code.expires_at > before);
-    removed += (codes_before - state.auth_codes.len()) as u64;
-    let tokens_before = state.tokens.len();
-    state.tokens.retain(|_, token| token.expires_at > before);
-    removed += (tokens_before - state.tokens.len()) as u64;
-    let dev_before = state.device_codes.len();
-    state.device_codes.retain(|_, dev| dev.expires_at > before);
+    let code_keys: Vec<String> = state
+        .auth_codes
+        .iter()
+        .filter(|(_, code)| code.expires_at < before)
+        .take(limit)
+        .map(|(k, _)| k.clone())
+        .collect();
+    for key in code_keys {
+        if state.auth_codes.remove(&key).is_some() {
+            removed += 1;
+        }
+    }
+    let token_keys: Vec<String> = state
+        .tokens
+        .iter()
+        .filter(|(_, token)| token.expires_at < before)
+        .take(limit)
+        .map(|(k, _)| k.clone())
+        .collect();
+    for key in token_keys {
+        if state.tokens.remove(&key).is_some() {
+            removed += 1;
+        }
+    }
+    let dev_keys: Vec<String> = state
+        .device_codes
+        .iter()
+        .filter(|(_, dev)| dev.expires_at < before)
+        .take(limit)
+        .map(|(k, _)| k.clone())
+        .collect();
+    for key in dev_keys {
+        if state.device_codes.remove(&key).is_some() {
+            removed += 1;
+        }
+    }
     let live_dev: BTreeSet<String> = state.device_codes.keys().cloned().collect();
     state
         .user_code_index
         .retain(|_, dev_hash| live_dev.contains(dev_hash));
-    removed += (dev_before - state.device_codes.len()) as u64;
     removed
 }

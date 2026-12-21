@@ -1,6 +1,7 @@
 //! `JsonRpcRouter`：可独立构建的 JSON-RPC 2.0 Axum Router，支持严格单请求解码、先鉴权后解析、
 //! 自定义协议错误格式与方法分发；既可交给 `JsonRpcPlugin` 挂主路由，也可直接挂到独立 HTTP 监听。
 
+use super::events::{validate_resource_metadata_url, JsonRpcEventHook, SharedJsonRpcEventHook};
 use super::flexible::{
     JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher, JsonRpcFuture, SharedMethodHandler,
 };
@@ -36,6 +37,8 @@ pub struct JsonRpcRouter {
     authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
     dispatcher: Option<Arc<dyn JsonRpcDispatcher>>,
     method_handlers: BTreeMap<String, SharedMethodHandler>,
+    resource_metadata_url: Option<String>,
+    event_hook: Option<SharedJsonRpcEventHook>,
 }
 
 impl Default for JsonRpcRouter {
@@ -65,6 +68,8 @@ impl JsonRpcRouter {
             authenticator: None,
             dispatcher: None,
             method_handlers: BTreeMap::new(),
+            resource_metadata_url: None,
+            event_hook: None,
         }
     }
 
@@ -159,6 +164,27 @@ impl JsonRpcRouter {
         self
     }
 
+    /// 配置可选 RFC 9728 受保护资源元数据 URL；返回 HTTP 401 时自动附加 `WWW-Authenticate` 响应头。
+    #[must_use]
+    pub fn with_resource_metadata_url(mut self, url: impl Into<String>) -> Self {
+        self.resource_metadata_url = Some(url.into());
+        self
+    }
+
+    /// 注册统一脱敏事件发射钩子（预留给宿主桥接 `EventEmitter` 或审计管线）。
+    #[must_use]
+    pub fn with_event_hook(mut self, hook: impl JsonRpcEventHook) -> Self {
+        self.event_hook = Some(Arc::new(hook));
+        self
+    }
+
+    /// 注册共享引用形式的统一脱敏事件发射钩子。
+    #[must_use]
+    pub fn with_shared_event_hook(mut self, hook: Arc<dyn JsonRpcEventHook>) -> Self {
+        self.event_hook = Some(hook);
+        self
+    }
+
     /// 注册非 Procedure 自定义分发器；返回 `NotHandled` 时按 `procedure_fallback` 决定是否回退 Procedure 注册表。
     #[must_use]
     pub fn with_dispatcher(mut self, dispatcher: Arc<dyn JsonRpcDispatcher>) -> Self {
@@ -243,6 +269,9 @@ impl JsonRpcRouter {
                 ));
             }
         }
+        if let Some(url) = &self.resource_metadata_url {
+            validate_resource_metadata_url(url)?;
+        }
         Ok(())
     }
 
@@ -269,6 +298,8 @@ impl JsonRpcRouter {
             authenticator: self.authenticator.clone(),
             dispatcher: self.dispatcher.clone(),
             method_handlers: self.method_handlers.clone(),
+            resource_metadata_url: self.resource_metadata_url.clone(),
+            event_hook: self.event_hook.clone(),
         })
     }
 

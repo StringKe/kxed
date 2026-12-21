@@ -70,6 +70,32 @@ impl JsonRpcAuthFailure {
     pub fn rpc(err: JsonRpcError) -> Self {
         Self::RpcError(err)
     }
+
+    /// 构造标准未认证失败（HTTP 401 `unauthenticated`）。
+    pub fn unauthenticated() -> Self {
+        Self::HttpResponse(AppErr::unauthorized())
+    }
+
+    /// 构造标准认证已过期失败（HTTP 401 `authentication_expired`）。
+    pub fn authentication_expired() -> Self {
+        Self::HttpResponse(
+            AppErr::new(
+                axum::http::StatusCode::UNAUTHORIZED,
+                "authentication has expired",
+            )
+            .with_code("authentication_expired"),
+        )
+    }
+
+    /// 构造标准权限不足失败（HTTP 403 `forbidden`）。
+    pub fn forbidden() -> Self {
+        Self::HttpResponse(AppErr::forbidden())
+    }
+
+    /// 构造标准认证服务暂不可用失败（HTTP 503 `authentication_unavailable`，fail-closed）。
+    pub fn unavailable() -> Self {
+        Self::HttpResponse(AppErr::authentication_unavailable())
+    }
 }
 
 /// 自定义 JSON-RPC 鉴权提取器（支持静态 Bearer、多客户令牌绑定与数据库凭据鉴权）。

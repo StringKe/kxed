@@ -1,8 +1,12 @@
 //! Streamable HTTP 上的 JSON-RPC：`initialize`、`ping`、`tools/list` 与 `tools/call`，无会话模式。
 
+use super::events::{
+    attach_resource_metadata_header, classify_http_status, classify_tool_value, emit_call_event,
+    outcome_of_app_err, tool_app_error_with, tool_failure, tool_structured, tool_success,
+    McpAuditOutcome, SharedMcpEventHook,
+};
 use super::governance::{
-    execute_tools, format_app_error, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME,
-    SEARCH_TOOLS_NAME,
+    execute_tools, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
 };
 use super::restricted;
 use super::schema::{flat_tools, governance_tools};
@@ -49,8 +53,9 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
         .and_then(Value::as_str)
         .unwrap_or_default();
     if let McpModeState::Restricted(runtime) = &state.mode {
-        return restricted::handle_request(
+        let mut resp = restricted::handle_request(
             runtime,
+            state.event_hook.as_ref(),
             &parts.headers,
             &parts.extensions,
             id,
@@ -58,6 +63,8 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
             message.get("params"),
         )
         .await;
+        attach_resource_metadata_header(&mut resp, state.resource_metadata_url.as_deref());
+        return resp;
     }
     let outcome = match method {
         "initialize" => Ok(initialize()),
@@ -67,9 +74,15 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
             McpModeState::Governance(config) => Ok(governance_tools(config)),
             McpModeState::Restricted(_) => unreachable!("handled above"),
         },
-        "tools/call" => match &state.mode {
-            McpModeState::Flat => match call(
-                None,
+        "tools/call" => {
+            let governance = match &state.mode {
+                McpModeState::Flat => None,
+                McpModeState::Governance(config) => Some(config),
+                McpModeState::Restricted(_) => unreachable!("handled above"),
+            };
+            match call(
+                governance,
+                state.event_hook.as_ref(),
                 &parts.headers,
                 &parts.extensions,
                 message.get("params"),
@@ -77,21 +90,15 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
             .await
             {
                 CallOutcome::JsonRpc(result) => result,
-                CallOutcome::Http(response) => return response,
-            },
-            McpModeState::Governance(config) => match call(
-                Some(config),
-                &parts.headers,
-                &parts.extensions,
-                message.get("params"),
-            )
-            .await
-            {
-                CallOutcome::JsonRpc(result) => result,
-                CallOutcome::Http(response) => return response,
-            },
-            McpModeState::Restricted(_) => unreachable!("handled above"),
-        },
+                CallOutcome::Http(mut response) => {
+                    attach_resource_metadata_header(
+                        &mut response,
+                        state.resource_metadata_url.as_deref(),
+                    );
+                    return response;
+                }
+            }
+        }
         _ if id.is_none() => return StatusCode::ACCEPTED.into_response(),
         _ => Err((-32601, "method not found")),
     };
@@ -127,10 +134,16 @@ pub(super) enum CallOutcome {
 /// 未认证返回 HTTP 401，客户端版本过旧返回 HTTP 426；业务错误用 tool 结果，协议错误用 JSON-RPC error。
 async fn call(
     governance: Option<&McpGovernanceConfig>,
+    event_hook: Option<&SharedMcpEventHook>,
     headers: &HeaderMap,
     extensions: &axum::http::Extensions,
     params: Option<&Value>,
 ) -> CallOutcome {
+    let mode_label = if governance.is_some() {
+        "governance"
+    } else {
+        "flat"
+    };
     let Some(params) = params else {
         return CallOutcome::JsonRpc(Err((-32602, "tools/call needs params")));
     };
@@ -144,13 +157,24 @@ async fn call(
     let Ok(ctx) = AppCtx::from_extensions(extensions) else {
         return CallOutcome::JsonRpc(Err((-32603, "request context is missing")));
     };
+    let request_id = ctx.request_context().map(|req| req.request_id().to_owned());
     let client_ip = ctx.client_ip();
     let credential = match resolve_bearer_credential(&ctx, headers, "an MCP").await {
         Ok(credential) => credential,
-        Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
-            return CallOutcome::Http(error.into_response());
-        }
         Err(error) => {
+            emit_call_event(
+                event_hook,
+                mode_label,
+                name,
+                None,
+                None,
+                request_id,
+                outcome_of_app_err(&error),
+                error.code().map(str::to_owned),
+            );
+            if error.status() == StatusCode::UNAUTHORIZED {
+                return CallOutcome::Http(error.into_response());
+            }
             return CallOutcome::JsonRpc(Ok(tool_app_error_with(
                 &error,
                 ctx.app_state()
@@ -161,6 +185,14 @@ async fn call(
             )));
         }
     };
+    let subject = credential
+        .as_ref()
+        .map(|c| c.subject.to_string())
+        .or_else(|| ctx.identity().map(|id| id.subject().to_owned()));
+    let tenant = credential
+        .as_ref()
+        .and_then(|c| c.tenant.as_deref().map(str::to_owned))
+        .or_else(|| ctx.identity().and_then(|id| id.tenant().map(str::to_owned)));
     let formatter = ctx
         .app_state()
         .get::<kxed_core::SharedErrorFormatter>()
@@ -173,6 +205,16 @@ async fn call(
     ) {
         Ok(session) => session,
         Err(error) => {
+            emit_call_event(
+                event_hook,
+                mode_label,
+                name,
+                subject,
+                tenant,
+                request_id,
+                outcome_of_app_err(&error),
+                error.code().map(str::to_owned),
+            );
             return CallOutcome::JsonRpc(Ok(tool_app_error_with(
                 &error,
                 formatter.as_ref(),
@@ -181,18 +223,28 @@ async fn call(
             )));
         }
     };
-    if let Some(config) = governance {
-        return call_governed(&session, config, headers, name, arguments).await;
-    }
-    call_flat(
-        &session,
-        headers,
-        extensions,
-        formatter.as_ref(),
-        name,
-        arguments,
-    )
-    .await
+    let result = if let Some(config) = governance {
+        call_governed(&session, config, headers, name, arguments).await
+    } else {
+        call_flat(
+            &session,
+            headers,
+            extensions,
+            formatter.as_ref(),
+            name,
+            arguments,
+        )
+        .await
+    };
+    let (outcome, error_code) = match &result {
+        CallOutcome::Http(resp) => classify_http_status(resp.status()),
+        CallOutcome::JsonRpc(Ok(value)) => classify_tool_value(value),
+        CallOutcome::JsonRpc(Err(_)) => (McpAuditOutcome::Error, None),
+    };
+    emit_call_event(
+        event_hook, mode_label, name, subject, tenant, request_id, outcome, error_code,
+    );
+    result
 }
 
 async fn call_governed(
@@ -266,52 +318,4 @@ async fn call_flat(
         Err(error) => tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
     };
     CallOutcome::JsonRpc(Ok(outcome))
-}
-
-pub(super) fn tool_success(value: Value) -> Value {
-    tool_structured(value, false)
-}
-
-fn tool_structured(value: Value, is_error: bool) -> Value {
-    json!({
-        "content": [{ "type": "text", "text": value.to_string() }],
-        "structuredContent": value,
-        "isError": is_error,
-    })
-}
-
-pub(super) fn tool_app_error_with(
-    error: &AppErr,
-    formatter: Option<&kxed_core::SharedErrorFormatter>,
-    headers: Option<&HeaderMap>,
-    extensions: Option<&axum::http::Extensions>,
-) -> Value {
-    let text = error.to_string();
-    let structured = formatter
-        .and_then(|fmt| {
-            let mut body = error.body();
-            if body.request_id.is_none() {
-                body.request_id = kxed_core::audit::current_request_id();
-            }
-            let ctx = kxed_core::ErrorFormatCtx {
-                surface: kxed_core::ErrorSurface::Mcp,
-                status: error.status(),
-                request_id: body.request_id.as_deref(),
-                operation_id: kxed_core::resolve_operation_id(&body, extensions, None),
-                request_headers: headers,
-                response_headers: None,
-                request_extensions: extensions,
-            };
-            fmt.format_error(&body, &ctx)
-        })
-        .unwrap_or_else(|| format_app_error(error, None));
-    json!({
-        "content": [{ "type": "text", "text": text }],
-        "structuredContent": { "error": structured },
-        "isError": true,
-    })
-}
-
-fn tool_failure(text: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "isError": true })
 }

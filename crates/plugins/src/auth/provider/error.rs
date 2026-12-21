@@ -172,17 +172,6 @@ impl OAuthProviderError {
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             _ => code.status_code(),
         };
-        let mut header_value = format!(
-            "Bearer error=\"{}\", error_description=\"{}\"",
-            code.as_str(),
-            sanitize_header_param(description)
-        );
-        if let Some(uri) = resource_metadata {
-            header_value.push_str(&format!(
-                ", resource_metadata=\"{}\"",
-                sanitize_header_param(uri)
-            ));
-        }
         let body = OAuthErrorBody {
             error: code.as_str(),
             error_description: description,
@@ -191,11 +180,60 @@ impl OAuthProviderError {
         response
             .headers_mut()
             .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        if let Ok(value) = HeaderValue::from_str(&header_value) {
+        if let Some(value) = bearer_www_authenticate_header_value(
+            Some(code),
+            Some(description),
+            resource_metadata,
+            None,
+        ) {
             response.headers_mut().insert(WWW_AUTHENTICATE, value);
         }
         response
     }
+}
+
+/// 生成符合 RFC 6750 与 RFC 9728 的标准 401/403 `WWW-Authenticate` Bearer 挑战头文本。
+pub fn bearer_www_authenticate_header(
+    code: Option<OAuthErrorCode>,
+    description: Option<&str>,
+    resource_metadata: Option<&str>,
+    scope: Option<&str>,
+) -> String {
+    let mut parts = Vec::new();
+    if let Some(code) = code {
+        parts.push(format!("error=\"{}\"", code.as_str()));
+    }
+    if let Some(desc) = description.filter(|s| !s.trim().is_empty()) {
+        parts.push(format!(
+            "error_description=\"{}\"",
+            sanitize_header_param(desc)
+        ));
+    }
+    if let Some(scope) = scope.filter(|s| !s.trim().is_empty()) {
+        parts.push(format!("scope=\"{}\"", sanitize_header_param(scope)));
+    }
+    if let Some(uri) = resource_metadata.filter(|s| !s.trim().is_empty()) {
+        parts.push(format!(
+            "resource_metadata=\"{}\"",
+            sanitize_header_param(uri)
+        ));
+    }
+    if parts.is_empty() {
+        "Bearer".to_owned()
+    } else {
+        format!("Bearer {}", parts.join(", "))
+    }
+}
+
+/// 生成可直接写入 HTTP 响应头的 RFC 6750 / RFC 9728 `WWW-Authenticate` [`HeaderValue`]。
+pub fn bearer_www_authenticate_header_value(
+    code: Option<OAuthErrorCode>,
+    description: Option<&str>,
+    resource_metadata: Option<&str>,
+    scope: Option<&str>,
+) -> Option<HeaderValue> {
+    let raw = bearer_www_authenticate_header(code, description, resource_metadata, scope);
+    HeaderValue::from_str(&raw).ok()
 }
 
 #[derive(Serialize)]

@@ -24,19 +24,23 @@ pub use config::{
     DEFAULT_DEVICE_POLL_INTERVAL, DEFAULT_ID_TOKEN_LIFETIME, DEFAULT_LOGOUT_TOKEN_LIFETIME,
     DEFAULT_PATH_PREFIX, DEFAULT_REFRESH_TOKEN_LIFETIME,
 };
-pub use error::{OAuthErrorCode, OAuthProviderError};
+pub use error::{
+    bearer_www_authenticate_header, bearer_www_authenticate_header_value, OAuthErrorCode,
+    OAuthProviderError,
+};
 pub use http::router as oauth_provider_router;
 pub use keys::{
     JwkDocument, JwkKey, SigningAlgorithm, SigningKey, SigningKeySet, VerifyingKey, VerifyingKeySet,
 };
 pub use logout::{BackchannelLogoutFailure, OAuthBackchannelFailureHook};
 pub use model::{
-    AuthorizationServerMetadata, DeviceAuthorizationResponse, DeviceCodeStatus,
-    DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, IntrospectionResponse,
-    LogoutDeliveryJob, LogoutDeliveryStatus, OAuthClientType, ProtectedResourceMetadata,
-    StoredAuthCode, StoredClient, StoredClientSecret, StoredConsent, StoredDeviceCode, StoredToken,
-    StoredTokenKind, TokenIssueResponse, BACKCHANNEL_LOGOUT_EVENT, GRANT_AUTHORIZATION_CODE,
-    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    protected_resource_metadata_router, AuthorizationServerMetadata, DeviceAuthorizationResponse,
+    DeviceCodeStatus, DynamicClientRegistrationRequest, DynamicClientRegistrationResponse,
+    IntrospectionResponse, LogoutDeliveryJob, LogoutDeliveryStatus, OAuthClientType,
+    ProtectedResourceMetadata, StoredAuthCode, StoredClient, StoredClientSecret, StoredConsent,
+    StoredDeviceCode, StoredToken, StoredTokenKind, TokenIssueResponse, BACKCHANNEL_LOGOUT_EVENT,
+    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    PROTECTED_RESOURCE_METADATA_PATH,
 };
 pub use pages::{
     ConsentRenderCtx, DefaultOAuthPageRenderer, LogoutConfirmRenderCtx, OAuthPageRenderer,
@@ -103,8 +107,8 @@ pub use store::{
     DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE, DEFAULT_OAUTH_TOKENS_TABLE,
 };
 pub use subject::{
-    AuthenticatedSubject, LogoutOutcome, OAuthSubjectSource, SubjectClaims, SubjectFuture,
-    SubjectRevocationStatus,
+    AuthenticatedSubject, ClientAccessDecision, LogoutOutcome, OAuthSubjectSource, SubjectClaims,
+    SubjectFuture, SubjectRevocationStatus,
 };
 
 #[cfg(test)]

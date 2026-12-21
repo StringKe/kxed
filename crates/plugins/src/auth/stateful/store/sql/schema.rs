@@ -1,16 +1,17 @@
 use super::comments::{ensure_comments, RECORDS_TABLE_COMMENT, SUBJECTS_TABLE_COMMENT};
+use super::evolve::{evolve_records, evolved_column_specs, selects, EVOLVED_RECORD_COLUMNS};
 use super::{begin_detached, dialect, unavailable, AuthError, AuthTables};
 use crate::auth::UnavailableCause;
 use crate::seaorm::lock_for_ddl_named;
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
-use kxed_core::database::ErrorCause;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
 use std::fmt;
 
 const SUBJECT_COLUMNS: [&str; 2] = ["namespace", "account"];
-const RECORD_COLUMNS: [&str; 9] = [
+/// 存量 `kxed_auth_records` 核心旧列（缺失任一列说明表已损坏，不盲目补列）。
+const LEGACY_RECORD_COLUMNS: [&str; 9] = [
     "namespace",
     "id",
     "account",
@@ -22,7 +23,7 @@ const RECORD_COLUMNS: [&str; 9] = [
     "body",
 ];
 
-/// 已存在的表缺本版本的列。`CREATE TABLE IF NOT EXISTS` 对它不起作用，放行会让之后每条查询都失败成 503。
+/// 已存在的表缺核心基础列。`CREATE TABLE IF NOT EXISTS` 对它不起作用，放行会让之后每条查询都失败成 503。
 pub(crate) struct SchemaMismatch {
     table: String,
     missing: Vec<&'static str>,
@@ -71,7 +72,7 @@ impl MigrateError {
     }
 }
 
-/// 结构完整时只读目录，不执行 DDL；缺结构时 PostgreSQL 在带 `lock_timeout` 的事务里建，遇写事务持锁时失败而不是排队。
+/// 结构完整时只读目录，不执行 DDL；存量旧表缺少增量演进列时幂等安全补列与补索引，核心旧列缺失才报错。
 pub(super) async fn migrate(
     database: &DatabaseConnection,
     kind: ActorIdKind,
@@ -96,22 +97,31 @@ pub(super) async fn migrate(
         lock_for_ddl_named(&transaction, &lock_name)
             .await
             .map_err(unavailable)?;
-        create(&transaction, dialect, kind, tables).await?;
+        create_and_evolve(&transaction, dialect, kind, tables).await?;
         Ok(transaction.commit().await.map_err(unavailable)?)
     } else {
-        create(database, dialect, kind, tables).await?;
+        create_and_evolve(database, dialect, kind, tables).await?;
         ensure_comments(database, kind, tables).await?;
         Ok(())
     }
 }
 
-fn columns(is_subjects: bool) -> impl Iterator<Item = &'static str> {
+fn core_columns(is_subjects: bool) -> impl Iterator<Item = &'static str> {
     let own: &[&'static str] = if is_subjects {
         &SUBJECT_COLUMNS
     } else {
-        &RECORD_COLUMNS
+        &LEGACY_RECORD_COLUMNS
     };
     own.iter().chain(AUDIT_COLUMNS.iter()).copied()
+}
+
+fn all_columns(is_subjects: bool) -> impl Iterator<Item = &'static str> {
+    let evolved: &[&'static str] = if is_subjects {
+        &[]
+    } else {
+        &EVOLVED_RECORD_COLUMNS
+    };
+    core_columns(is_subjects).chain(evolved.iter().copied())
 }
 
 fn probes(tables: &AuthTables) -> [String; 2] {
@@ -120,12 +130,12 @@ fn probes(tables: &AuthTables) -> [String; 2] {
         (tables.records.as_str(), false),
     ]
     .map(|(table, is_subjects)| {
-        let columns = columns(is_subjects).collect::<Vec<_>>().join(", ");
+        let columns = all_columns(is_subjects).collect::<Vec<_>>().join(", ");
         format!("SELECT {columns} FROM {table} WHERE 1 = 0")
     })
 }
 
-/// 逐列只读探测已存在的表；连接或瞬时错误按不可用返回，不误报成结构不符。
+/// 逐列只读探测已存在表的核心旧列；仅核心列缺失时视为结构不符，增量列缺失交给幂等补列。
 async fn mismatch(
     database: &DatabaseConnection,
     tables: &AuthTables,
@@ -138,7 +148,7 @@ async fn mismatch(
             continue;
         }
         let mut missing = Vec::new();
-        for column in columns(is_subjects) {
+        for column in core_columns(is_subjects) {
             if !selects(
                 database,
                 &format!("SELECT {column} FROM {table} WHERE 1 = 0"),
@@ -159,21 +169,14 @@ async fn mismatch(
     Ok(None)
 }
 
-async fn selects(database: &DatabaseConnection, sql: &str) -> Result<bool, AuthError> {
-    match database.execute_unprepared(sql).await {
-        Ok(_) => Ok(true),
-        Err(error) => {
-            let cause = ErrorCause::of(&error);
-            if cause.connection || cause.transient {
-                Err(unavailable(error))
-            } else {
-                Ok(false)
-            }
-        }
-    }
-}
-
-pub(super) fn specs(tables: &AuthTables) -> [Index<'_>; 2] {
+pub(super) fn specs(tables: &AuthTables) -> [Index<'_>; 3] {
+    let mut single_device = Index::new(
+        &tables.records,
+        tables.single_device_index(),
+        "active_single_device_key",
+    )
+    .with_comment("单设备互斥活跃占位键唯一索引，撤销后置 NULL 允许再登录");
+    single_device.unique = true;
     [
         Index::new(
             &tables.records,
@@ -187,23 +190,33 @@ pub(super) fn specs(tables: &AuthTables) -> [Index<'_>; 2] {
             "namespace, expires_at",
         )
         .with_comment("按命名空间与过期时刻清理过期会话"),
+        single_device,
     ]
 }
 
-async fn create(
-    database: &impl ConnectionTrait,
+pub(crate) fn create_statements(
     dialect: SqlDialect,
     kind: ActorIdKind,
     tables: &AuthTables,
-) -> Result<(), AuthError> {
+) -> [String; 2] {
     let mysql = dialect.is_mysql_family();
     let audit = audit_column_definitions(dialect, kind);
     let options = dialect.table_options();
     let subjects = &tables.subjects;
     let records = &tables.records;
     let indexes = specs(tables);
-    database
-        .execute_unprepared(&format!(
+    let evolved_cols: String = evolved_column_specs(dialect)
+        .into_iter()
+        .map(|(name, def, comment)| format!("{name} {def}{}", column_comment(dialect, comment)))
+        .collect::<Vec<_>>()
+        .join(",\n    ");
+    let inline: String = indexes
+        .iter()
+        .filter(|_| mysql)
+        .map(Index::inline)
+        .collect();
+    [
+        format!(
             "CREATE TABLE IF NOT EXISTS {subjects} (
     namespace VARCHAR(64) NOT NULL{c_namespace}, account VARCHAR(64) NOT NULL{c_account},
     {audit},
@@ -212,20 +225,13 @@ async fn create(
             c_namespace = column_comment(dialect, "账户所属命名空间"),
             c_account = column_comment(dialect, "登录账号名"),
             t_subjects = table_comment(dialect, SUBJECTS_TABLE_COMMENT)
-        ))
-        .await
-        .map_err(unavailable)?;
-    let inline: String = indexes
-        .iter()
-        .filter(|_| mysql)
-        .map(Index::inline)
-        .collect();
-    database
-        .execute_unprepared(&format!(
+        ),
+        format!(
             "CREATE TABLE IF NOT EXISTS {records} (
     namespace VARCHAR(64) NOT NULL{c_namespace}, id VARCHAR(32) NOT NULL{c_id}, account VARCHAR(64) NOT NULL{c_account},
     device VARCHAR(128) NOT NULL{c_device}, expires_at BIGINT NOT NULL{c_expires}, idle_secs BIGINT NOT NULL{c_idle},
     last_seen_at BIGINT NOT NULL{c_last_seen}, cookie_id VARCHAR(256) NULL{c_cookie}, body TEXT NOT NULL{c_body},
+    {evolved_cols},
     {audit},
     PRIMARY KEY (namespace, id){inline}
 ){options}{t_records}",
@@ -239,9 +245,24 @@ async fn create(
             c_cookie = column_comment(dialect, "会话 Cookie 标识，NULL 表示未绑定"),
             c_body = column_comment(dialect, "会话业务数据 JSON"),
             t_records = table_comment(dialect, RECORDS_TABLE_COMMENT)
-        ))
-        .await
-        .map_err(unavailable)?;
+        ),
+    ]
+}
+
+async fn create_and_evolve(
+    database: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    kind: ActorIdKind,
+    tables: &AuthTables,
+) -> Result<(), AuthError> {
+    for stmt in create_statements(dialect, kind, tables) {
+        database
+            .execute_unprepared(&stmt)
+            .await
+            .map_err(unavailable)?;
+    }
+    evolve_records(database, dialect, tables).await?;
+    let indexes = specs(tables);
     indexes::ensure(database, &indexes)
         .await
         .map_err(unavailable)

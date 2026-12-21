@@ -151,6 +151,36 @@ impl SubjectClaims {
     }
 }
 
+/// 授权前主体对目标客户端的准入决策。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClientAccessDecision {
+    /// 允许继续授权流程。
+    Allow,
+    /// 拒绝该主体访问目标客户端；`direct_error = true` 时直接在 OP 页展示错误而不重定向回客户端。
+    Deny {
+        description: String,
+        direct_error: bool,
+    },
+}
+
+impl ClientAccessDecision {
+    /// 构造拒绝访问决策，并重定向回客户端（带 `error=access_denied`）。
+    pub fn deny_redirect(description: impl Into<String>) -> Self {
+        Self::Deny {
+            description: description.into(),
+            direct_error: false,
+        }
+    }
+
+    /// 构造拒绝访问决策，并直接在 OP 侧展示错误页。
+    pub fn deny_direct(description: impl Into<String>) -> Self {
+        Self::Deny {
+            description: description.into(),
+            direct_error: true,
+        }
+    }
+}
+
 /// 主体吊销状态条目（供 Back-Channel 兜底端点批量返回）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubjectRevocationStatus {
@@ -161,6 +191,9 @@ pub struct SubjectRevocationStatus {
     /// 可选：该主体面向当前客户端的实时应用角色（仅当客户端允许角色声明时填充）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_roles: Option<Vec<String>>,
+    /// 宿主按需扩展的额外声明字段（序列化时展平到顶层对象，空时不输出）。
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// 宿主本地登出结果（可返回 `Set-Cookie` 等响应头以清理浏览器会话）。
@@ -189,6 +222,17 @@ pub trait OAuthSubjectSource: Send + Sync + 'static {
         client_id: &'a str,
     ) -> SubjectFuture<'a, Option<SubjectClaims>>;
 
+    /// 校验已认证主体是否有权访问目标客户端（覆盖 `/authorize`、`/consent` 与 `/device` 批准三条入口）。
+    /// 默认放行；宿主可覆写以按应用角色、部门或客户端白名单拦截未授权主体。
+    fn check_client_access<'a>(
+        &'a self,
+        _subject: &'a AuthenticatedSubject,
+        _client_id: &'a str,
+        _scopes: &'a [String],
+    ) -> SubjectFuture<'a, ClientAccessDecision> {
+        Box::pin(async { Ok(ClientAccessDecision::Allow) })
+    }
+
     /// 批量查询主体的活跃状态、撤销水位与可选应用角色（供 Back-Channel 兜底状态端点调用）。
     /// 默认按 `load_subject_claims` 逐条回落检查是否活跃；宿主可覆写以提供单次批量查询与水位/角色。
     fn load_revocation_statuses<'a>(
@@ -209,6 +253,7 @@ pub trait OAuthSubjectSource: Send + Sync + 'static {
                         active: claims.is_some(),
                         sso_revoked_before: None,
                         app_roles: None,
+                        extra: BTreeMap::new(),
                     },
                 );
             }

@@ -1,8 +1,10 @@
-use super::{unavailable, AuthError, SqlAuthStore};
+use super::{active, unavailable, AuthError, SqlAuthStore};
 use crate::auth::AuthAudit;
 use kxed_core::audit::{now_expr, ActorIdValue, SqlDialect, Stamp};
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
+use kxed_core::command::MAX_RUN_ROWS;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::ConnectionTrait;
+use std::collections::BTreeSet;
 
 impl SqlAuthStore {
     fn now(&self) -> Expr {
@@ -65,10 +67,58 @@ impl SqlAuthStore {
                 .value("deleted_by_id", id)
                 .value("deleted_by_type", kind)
                 .value("expires_at", keep)
+                .value("expires_at_utc", super::query::ts_val(keep))
+                .value("active_single_device_key", Option::<String>::None)
                 .cond_where(condition)
                 .to_owned();
             connection.execute(&query).await
         };
         Ok(result.map_err(unavailable)?.rows_affected())
+    }
+
+    pub(super) async fn prune_records(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        let query = Query::select()
+            .from(self.tables.records_iden())
+            .columns(["id", "account"])
+            .cond_where(self.scope())
+            .and_where(Expr::col("expires_at").lte(now))
+            .order_by("expires_at", Order::Asc)
+            .limit(limit.min(MAX_RUN_ROWS) as u64)
+            .to_owned();
+        let rows = self.database.query_all(&query).await.map_err(unavailable)?;
+        let mut ids = Vec::with_capacity(rows.len());
+        let mut accounts = BTreeSet::new();
+        for row in rows {
+            ids.push(row.try_get::<String>("", "id").map_err(unavailable)?);
+            accounts.insert(row.try_get::<String>("", "account").map_err(unavailable)?);
+        }
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let transaction = self.begin().await?;
+        // 登录与撤销先锁账户行再经账户索引改会话；清理按账户排序先锁同一批账户行，按主键删除才不会与之形成相反的加锁顺序。
+        let query = Query::select()
+            .from(self.tables.subjects_iden())
+            .column("account")
+            .cond_where(self.scope())
+            .and_where(Expr::col("account").is_in(accounts))
+            .order_by("account", Order::Asc)
+            .lock(LockType::Update)
+            .to_owned();
+        transaction.query_all(&query).await.map_err(unavailable)?;
+        let query = Query::delete()
+            .from_table(self.tables.records_iden())
+            .cond_where(self.scope())
+            .cond_where(active(now).not())
+            .and_where(Expr::col("expires_at").lte(now))
+            .and_where(Expr::col("id").is_in(ids))
+            .to_owned();
+        let deleted = transaction
+            .execute(&query)
+            .await
+            .map_err(unavailable)?
+            .rows_affected();
+        transaction.commit().await.map_err(unavailable)?;
+        Ok(deleted)
     }
 }

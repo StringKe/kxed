@@ -6,9 +6,10 @@ use crate::auth::provider::crypto::{
     generate_token, hash_secret, now_unix_secs, verify_csrf_payload,
 };
 use crate::auth::provider::{
-    AuthenticatedSubject, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredAuthCode,
-    StoredClient, StoredConsent,
+    AuthenticatedSubject, ClientAccessDecision, OAuthAuditKind, OAuthErrorCode, OAuthProviderError,
+    StoredAuthCode, StoredClient, StoredConsent,
 };
+use serde_json::Value;
 
 impl OAuthProviderService {
     /// 处理 `/oauth2/consent` POST 表单提交：校验绑定当前主体的防 CSRF 挑战，批准签发 code 或拒绝回跳。
@@ -65,6 +66,37 @@ impl OAuthProviderService {
                 &challenge.redirect_uri,
                 OAuthErrorCode::AccessDenied,
                 "the resource owner denied the request",
+                challenge.state.as_deref(),
+            )));
+        }
+        if let ClientAccessDecision::Deny {
+            description,
+            direct_error,
+        } = self
+            .subjects
+            .check_client_access(&subject, &client.client_id, &challenge.scopes)
+            .await?
+        {
+            let mut event = self
+                .audit_event(OAuthAuditKind::AuthorizeDenied, now)
+                .with_client_id(client.client_id.clone())
+                .with_subject(subject.subject.clone())
+                .with_detail(description.clone())
+                .with_metadata("reason", Value::String("client_access_denied".to_owned()));
+            if let Some(sid) = &subject.sid {
+                event = event.with_sid(sid.clone());
+            }
+            self.emit_audit(event);
+            if direct_error {
+                return Ok(AuthorizeDecision::DirectError {
+                    code: OAuthErrorCode::AccessDenied,
+                    description,
+                });
+            }
+            return Ok(AuthorizeDecision::Redirect(build_error_redirect(
+                &challenge.redirect_uri,
+                OAuthErrorCode::AccessDenied,
+                &description,
                 challenge.state.as_deref(),
             )));
         }

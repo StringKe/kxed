@@ -1,5 +1,6 @@
 //! JSON-RPC 2.0 挂入 Axum Router 的只读运行时状态与方法名解析。
 
+use super::events::SharedJsonRpcEventHook;
 use super::flexible::{JsonRpcAuthenticator, JsonRpcDispatcher, SharedMethodHandler};
 use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
 use std::borrow::Cow;
@@ -24,6 +25,8 @@ pub(crate) struct JsonRpcState {
     pub(crate) authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
     pub(crate) dispatcher: Option<Arc<dyn JsonRpcDispatcher>>,
     pub(crate) method_handlers: BTreeMap<String, SharedMethodHandler>,
+    pub(crate) resource_metadata_url: Option<String>,
+    pub(crate) event_hook: Option<SharedJsonRpcEventHook>,
 }
 
 impl JsonRpcState {

@@ -3,7 +3,7 @@ use crate::auth::provider::{
     DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob, LogoutDeliveryStatus,
     OAuthProviderError, StoredDeviceCode,
 };
-use crate::redis::fred::prelude::{Expiration, KeysInterface, SetsInterface};
+use crate::redis::fred::prelude::{Expiration, KeysInterface, SetOptions, SetsInterface};
 
 impl super::RedisOAuthProviderStore {
     pub(super) async fn save_device_code_inner(
@@ -253,6 +253,36 @@ impl super::RedisOAuthProviderStore {
         Ok(out)
     }
 
+    pub(super) async fn claim_due_logouts_inner(
+        &self,
+        lease_owner: &str,
+        now: i64,
+        lease_until: i64,
+        limit: usize,
+    ) -> Result<Vec<LogoutDeliveryJob>, OAuthProviderError> {
+        let candidates = self.due_logouts_inner(now, limit).await?;
+        let ttl = lease_until.saturating_sub(now).max(1);
+        let mut claimed = Vec::with_capacity(candidates.len());
+        for job in candidates {
+            let lease_key = self.logout_lease_key(&job.jti);
+            let acquired: Option<String> = self
+                .pool
+                .set(
+                    &lease_key,
+                    lease_owner,
+                    Some(Expiration::EX(ttl)),
+                    Some(SetOptions::NX),
+                    false,
+                )
+                .await
+                .map_err(unavailable)?;
+            if acquired.is_some() {
+                claimed.push(job);
+            }
+        }
+        Ok(claimed)
+    }
+
     pub(super) async fn update_logout_inner(
         &self,
         jti: &str,
@@ -261,6 +291,8 @@ impl super::RedisOAuthProviderStore {
         next_attempt_at: i64,
         last_error: Option<&str>,
     ) -> Result<(), OAuthProviderError> {
+        let lease_key = self.logout_lease_key(jti);
+        let _: i64 = self.pool.del(&lease_key).await.map_err(unavailable)?;
         let key = self.logout_key(jti);
         let Some((_, mut job)) = self.get_json::<LogoutDeliveryJob>(&key).await? else {
             return Ok(());

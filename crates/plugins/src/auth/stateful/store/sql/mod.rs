@@ -6,6 +6,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType};
 
 mod audit;
 mod comments;
+mod evolve;
 mod health;
 mod locality;
 mod query;
@@ -15,7 +16,10 @@ mod tables;
 mod tests;
 mod write;
 
-use query::{active, decode, dialect, inactive_at, live, unavailable};
+use query::{
+    active, decode_with_absolute_expiry, dialect, inactive_at, inactive_at_capped, live, ts_val,
+    unavailable,
+};
 pub(crate) use query::{begin_detached, db_error_cause};
 pub use tables::{AuthTables, AuthTablesError};
 
@@ -163,7 +167,13 @@ impl SqlAuthStore {
     fn select(&self) -> SelectStatement {
         Query::select()
             .from(self.tables.records_iden())
-            .columns(["id", "body", "last_seen_at", "cookie_id"])
+            .columns([
+                "id",
+                "body",
+                "last_seen_at",
+                "cookie_id",
+                "absolute_expires_at",
+            ])
             .cond_where(self.scope())
             .to_owned()
     }
@@ -179,13 +189,24 @@ impl SqlAuthStore {
         let Some(row) = self.database.query_one(&query).await.map_err(unavailable)? else {
             return Ok(None);
         };
-        let mut record = decode(row)?;
+        let (mut record, row_abs_exp) = decode_with_absolute_expiry(row)?;
+        let abs_exp = row_abs_exp.map_or(record.info.expires_at, |abs| {
+            Ord::min(record.info.expires_at, abs)
+        });
+        // 已达到绝对过期上限时不再放行也不再滑动续期。
+        if now >= abs_exp {
+            return Ok(None);
+        }
         // 活动时间按节流间隔写回，避免高频请求每秒写库；更新条件仅命中现存活跃行，并发撤销后不会被复活。
         if touch && super::should_touch(&record.info, now) {
+            let next_exp = inactive_at_capped(&record.info, now, abs_exp);
             let query = Query::update()
                 .table(self.tables.records_iden())
                 .value("last_seen_at", now)
-                .value("expires_at", inactive_at(&record.info, now))
+                .value("last_seen_at_utc", ts_val(now))
+                .value("expires_at", next_exp)
+                .value("expires_at_utc", ts_val(next_exp))
+                .value("absolute_expires_at", ts_val(abs_exp))
                 .cond_where(condition)
                 .and_where(Expr::col("last_seen_at").lt(now))
                 .to_owned();
@@ -231,7 +252,17 @@ impl SqlAuthStore {
         if rows.len() > 1_024 {
             return Err(AuthError::Capacity);
         }
-        rows.into_iter().map(decode).collect()
+        let mut sessions = Vec::with_capacity(rows.len());
+        for row in rows {
+            let (record, row_abs_exp) = decode_with_absolute_expiry(row)?;
+            let abs_exp = row_abs_exp.map_or(record.info.expires_at, |abs| {
+                Ord::min(record.info.expires_at, abs)
+            });
+            if now < abs_exp {
+                sessions.push(record);
+            }
+        }
+        Ok(sessions)
     }
 }
 

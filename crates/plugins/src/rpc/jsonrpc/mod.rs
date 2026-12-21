@@ -4,6 +4,7 @@
 mod client;
 mod dispatch;
 mod error;
+mod events;
 mod flexible;
 mod idempotency;
 mod parse;
@@ -20,6 +21,7 @@ pub use client::{
     JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError,
     JsonRpcStrictResponseOptions,
 };
+pub use events::{JsonRpcEvent, JsonRpcEventHook, JsonRpcEventOutcome};
 pub use flexible::{
     JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller, JsonRpcDispatchResult,
     JsonRpcDispatcher, JsonRpcFuture,

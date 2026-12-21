@@ -24,6 +24,7 @@ pub(super) struct State {
     pub(super) device_codes: HashMap<String, StoredDeviceCode>,
     pub(super) user_code_index: HashMap<String, String>,
     pub(super) logout_jobs: HashMap<String, LogoutDeliveryJob>,
+    pub(super) logout_leases: HashMap<String, (String, i64)>,
 }
 
 /// 进程内内存存储实现：单互斥锁保障全部授权码、刷新链与设备码状态转换的原子并发安全。
@@ -34,7 +35,7 @@ pub struct MemoryOAuthProviderStore {
 
 impl std::fmt::Debug for MemoryOAuthProviderStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MemoryOAuthProviderStore").finish()
+        f.write_str("MemoryOAuthProviderStore")
     }
 }
 
@@ -262,18 +263,17 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         tenant: Option<&'a str>,
         now: i64,
     ) -> ProviderStoreFuture<'a, bool> {
-        Box::pin(async move {
-            Ok(self.approve_device_sync(
-                user_code_hash,
-                subject,
-                sid,
-                auth_time,
-                acr,
-                amr,
-                tenant,
-                now,
-            ))
-        })
+        let params = (
+            user_code_hash,
+            subject,
+            sid,
+            auth_time,
+            acr,
+            amr,
+            tenant,
+            now,
+        );
+        Box::pin(async move { Ok(self.approve_device_tuple(params)) })
     }
 
     fn deny_device_code<'a>(
@@ -311,6 +311,15 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.due_logouts_sync(now, limit)) })
     }
 
+    fn claim_due_logout_deliveries<'a>(
+        &'a self,
+        owner: &'a str,
+        now: i64,
+        until: i64,
+        limit: usize,
+    ) -> ProviderStoreFuture<'a, Vec<LogoutDeliveryJob>> {
+        Box::pin(async move { Ok(self.claim_due_logouts_sync(owner, now, until, limit)) })
+    }
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
@@ -324,8 +333,14 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
             Ok(())
         })
     }
-
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.purge_expired_sync(before)) })
+    }
+    fn purge_expired_batch<'a>(
+        &'a self,
+        before: i64,
+        limit: usize,
+    ) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { Ok(self.purge_expired_batch_sync(before, limit)) })
     }
 }

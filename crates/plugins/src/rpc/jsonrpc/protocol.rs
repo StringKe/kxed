@@ -2,12 +2,14 @@
 
 use super::dispatch::dispatch_call;
 use super::error::{internal_error, invalid_request, parse_error};
-use super::flexible::{authenticate, AuthRejected, PreparedAuth};
-use super::parse::{parse_call_object, parse_json_rejecting_duplicates, StrictJsonError};
-use super::plugin::JsonRpcState;
-use super::strict::{
-    JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind, JsonRpcStrictSingleOptions,
+use super::events::{
+    auth_http_rejected, emit_call_result, emit_jsonrpc_event, emit_rpc_auth_rejected,
+    outcome_from_app_err, subject_of, JsonRpcEvent,
 };
+use super::flexible::{authenticate, AuthRejected, PreparedAuth};
+use super::parse::parse_call_object;
+use super::plugin::JsonRpcState;
+use super::strict::{JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind};
 use super::types::{JsonRpcError, JsonRpcId, JsonRpcResponse, ParsedCall, INVALID_PARAMS};
 use crate::rpc::http::{check_origin, is_json_content};
 use axum::body::to_bytes;
@@ -22,6 +24,17 @@ use std::sync::Arc;
 pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     if let Err(error) = check_origin(&parts.headers, &parts.uri, &parts.extensions, "JSON-RPC") {
+        emit_jsonrpc_event(
+            state.event_hook.as_ref(),
+            JsonRpcEvent {
+                method: None,
+                subject: None,
+                request_id: None,
+                batch_size: None,
+                outcome: outcome_from_app_err(&error),
+                error_code: error.code().map(str::to_owned),
+            },
+        );
         return error.into_response();
     }
     let Ok(ctx) = AppCtx::from_extensions(&parts.extensions) else {
@@ -33,11 +46,17 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
             &parts.headers,
         );
     };
+    let req_id = ctx.request_context().map(|req| req.request_id().to_owned());
     let pre_auth = if state.auth_before_parse {
         match authenticate(&state, ctx.clone(), &parts.headers).await {
             Ok(prepared) => Some(prepared),
-            Err(AuthRejected::Http(err)) => return err.into_response(),
-            Err(AuthRejected::Rpc(err)) => return single_error(JsonRpcId::Null, err),
+            Err(AuthRejected::Http(err)) => {
+                return auth_http_rejected(&state, err, None, req_id, None);
+            }
+            Err(AuthRejected::Rpc(err)) => {
+                emit_rpc_auth_rejected(&state, &err, None, req_id, None);
+                return single_error(JsonRpcId::Null, err);
+            }
         }
     } else {
         None
@@ -53,7 +72,7 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
     let bytes = match to_bytes(body, state.max_body_bytes).await {
         Ok(bytes) => bytes,
         Err(error) => {
-            let (kind, message) = if is_length_limit_error(&error) {
+            let (kind, message) = if super::parse::is_length_limit_error(&error) {
                 (
                     JsonRpcProtocolErrorKind::BodyTooLarge,
                     "Parse error: body exceeds limit",
@@ -73,7 +92,7 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
             );
         }
     };
-    let payload = match parse_body(&state, &bytes) {
+    let payload = match super::parse::parse_body(&state, &bytes) {
         Ok(payload) => payload,
         Err((kind, error)) => {
             return protocol_error(&state, kind, JsonRpcId::Null, error, &parts.headers);
@@ -103,46 +122,6 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
     }
 }
 
-fn parse_body(
-    state: &JsonRpcState,
-    bytes: &[u8],
-) -> Result<Value, (JsonRpcProtocolErrorKind, JsonRpcError)> {
-    let reject_duplicates = state
-        .strict_single
-        .as_ref()
-        .is_some_and(JsonRpcStrictSingleOptions::should_reject_duplicate_fields);
-    if reject_duplicates {
-        parse_json_rejecting_duplicates(bytes).map_err(|error| match error {
-            StrictJsonError::DuplicateKey(key) => (
-                JsonRpcProtocolErrorKind::InvalidRequest,
-                invalid_request(&format!("Invalid Request: duplicate field `{key}`")),
-            ),
-            StrictJsonError::Syntax => (
-                JsonRpcProtocolErrorKind::ParseError,
-                parse_error("Parse error: invalid JSON"),
-            ),
-        })
-    } else {
-        serde_json::from_slice::<Value>(bytes).map_err(|_| {
-            (
-                JsonRpcProtocolErrorKind::ParseError,
-                parse_error("Parse error: invalid JSON"),
-            )
-        })
-    }
-}
-
-fn is_length_limit_error(error: &axum::Error) -> bool {
-    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
-    while let Some(err) = current {
-        if err.to_string().contains("length limit exceeded") {
-            return true;
-        }
-        current = err.source();
-    }
-    false
-}
-
 async fn handle_single(
     state: &JsonRpcState,
     ctx: AppCtx,
@@ -169,12 +148,17 @@ async fn handle_single(
         return protocol_error(state, kind, id, error, headers);
     }
     let is_notification = parsed.id.is_none();
+    let req_id = ctx.request_context().map(|req| req.request_id().to_owned());
+    let method_name = parsed.method.clone();
     let prepared = match pre_auth {
         Some(prepared) => prepared,
         None => match authenticate(state, ctx, headers).await {
             Ok(prepared) => prepared,
-            Err(AuthRejected::Http(err)) => return err.into_response(),
+            Err(AuthRejected::Http(err)) => {
+                return auth_http_rejected(state, err, Some(method_name), req_id, None);
+            }
             Err(AuthRejected::Rpc(err)) => {
+                emit_rpc_auth_rejected(state, &err, Some(method_name), req_id, None);
                 return match parsed.id {
                     Some(id) => single_error(id, err),
                     None => StatusCode::NO_CONTENT.into_response(),
@@ -182,7 +166,16 @@ async fn handle_single(
             }
         },
     };
+    let subject = subject_of(&prepared);
     let response = dispatch_call(state, &prepared, None, parsed, headers).await;
+    emit_call_result(
+        state,
+        &method_name,
+        subject,
+        req_id,
+        None,
+        response.as_ref(),
+    );
     if is_notification {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -222,12 +215,17 @@ async fn handle_batch(
             headers,
         );
     }
+    let req_id = ctx.request_context().map(|req| req.request_id().to_owned());
+    let batch_len = items.len();
     let auth = match pre_auth {
         Some(prepared) => Ok(prepared),
         None => authenticate(state, ctx, headers).await,
     };
     if let Err(AuthRejected::Http(err)) = auth {
-        return err.into_response();
+        return auth_http_rejected(state, err, None, req_id, Some(batch_len));
+    }
+    if let Err(AuthRejected::Rpc(err)) = &auth {
+        emit_rpc_auth_rejected(state, err, None, req_id.clone(), Some(batch_len));
     }
     let mut responses = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {

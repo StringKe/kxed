@@ -55,6 +55,7 @@ pub struct OAuthProviderService {
     pub(crate) csrf_secret: Arc<Zeroizing<[u8; 32]>>,
     pub(crate) http: Option<HttpClient>,
     pub(crate) rate_limiter: Option<RateLimiter>,
+    pub(crate) instance_id: String,
 }
 
 impl std::fmt::Debug for OAuthProviderService {
@@ -88,6 +89,7 @@ impl OAuthProviderService {
             csrf_secret: Arc::new(Zeroizing::new(csrf_bytes)),
             http: None,
             rate_limiter: None,
+            instance_id: format!("oauth-{}", uuid::Uuid::new_v4()),
         })
     }
 

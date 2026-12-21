@@ -38,7 +38,7 @@ pub(super) async fn migrate(
             tables.device_codes
         ),
         format!(
-            "SELECT id, jti, status, next_attempt_at FROM {} WHERE 1 = 0",
+            "SELECT id, jti, status, next_attempt_at, lease_owner, lease_until FROM {} WHERE 1 = 0",
             tables.logout_deliveries
         ),
     ];

@@ -1,3 +1,4 @@
+mod client_access_and_leases;
 mod client_console;
 mod device;
 mod edge_and_plugin;

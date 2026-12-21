@@ -56,6 +56,22 @@ pub(super) async fn evolve_schema(
     for (col, def) in client_cols {
         ensure_column(connection, &tables.clients, col, &def).await?;
     }
+    let logout_cols = [
+        (
+            "lease_owner",
+            format!(
+                "VARCHAR(128) NULL{}",
+                cc(mysql, "当前认领投递任务的实例标识")
+            ),
+        ),
+        (
+            "lease_until",
+            format!("{ts} NULL{}", cc(mysql, "投递租约到期时刻 UTC")),
+        ),
+    ];
+    for (col, def) in logout_cols {
+        ensure_column(connection, &tables.logout_deliveries, col, &def).await?;
+    }
     let indexes = [
         (
             &tables.tokens,
@@ -71,6 +87,11 @@ pub(super) async fn evolve_schema(
             &tables.consents,
             format!("idx_{}_cid", tables.consents),
             "client_id",
+        ),
+        (
+            &tables.logout_deliveries,
+            format!("idx_{}_lease", tables.logout_deliveries),
+            "status, lease_until",
         ),
     ];
     for (table, idx_name, cols) in indexes {

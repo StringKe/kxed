@@ -4,6 +4,7 @@ mod memory;
     all(feature = "auth-oauth-provider", feature = "redis")
 ))]
 mod redis;
+mod results;
 #[cfg(any(
     feature = "auth-sql",
     all(feature = "auth-oauth-provider", feature = "seaorm")
@@ -24,6 +25,7 @@ pub use memory::MemoryOAuthProviderStore;
     )))
 )]
 pub use redis::RedisOAuthProviderStore;
+pub use results::{AuthCodeConsumeResult, DevicePollResult, RefreshConsumeResult};
 #[cfg(any(
     feature = "auth-sql",
     all(feature = "auth-oauth-provider", feature = "seaorm")
@@ -78,44 +80,6 @@ use std::pin::Pin;
 
 pub type ProviderStoreFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, OAuthProviderError>> + Send + 'a>>;
-
-/// 原子消费授权码结果：区分正常单次消费、不存在/已过期与**重放攻击**。
-#[derive(Clone, Debug)]
-pub enum AuthCodeConsumeResult {
-    Consumed(Box<StoredAuthCode>),
-    Replayed {
-        grant_id: String,
-        client_id: String,
-        subject: String,
-    },
-    Expired,
-    NotFound,
-}
-
-/// 原子轮换 Refresh Token 结果：区分正常单次轮换、已撤销/过期与**旧令牌重放**。
-#[derive(Clone, Debug)]
-pub enum RefreshConsumeResult {
-    Consumed(Box<StoredToken>),
-    Replayed {
-        family_id: String,
-        client_id: String,
-        subject: Option<String>,
-    },
-    Revoked,
-    Expired,
-    NotFound,
-}
-
-/// RFC 8628 设备码轮询状态转换结果。
-#[derive(Clone, Debug)]
-pub enum DevicePollResult {
-    Approved(Box<StoredDeviceCode>),
-    Pending,
-    SlowDown { next_interval_secs: u64 },
-    Denied,
-    Expired,
-    NotFound,
-}
 
 /// OAuth 2.1 / OIDC / Device Code 服务端持久化抽象 trait。
 pub trait OAuthProviderStore: Send + Sync + 'static {
@@ -332,7 +296,19 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         limit: usize,
     ) -> ProviderStoreFuture<'a, Vec<LogoutDeliveryJob>>;
 
-    /// 更新 Back-Channel Logout 任务状态与下次重试时间。
+    /// 原子认领一批到期且无有效租约的 Back-Channel Logout 任务，写入 `lease_owner` 与 `lease_until` 防止多实例重复投递。
+    fn claim_due_logout_deliveries<'a>(
+        &'a self,
+        lease_owner: &'a str,
+        now: i64,
+        lease_until: i64,
+        limit: usize,
+    ) -> ProviderStoreFuture<'a, Vec<LogoutDeliveryJob>> {
+        let _ = (lease_owner, lease_until);
+        self.due_logout_deliveries(now, limit)
+    }
+
+    /// 更新 Back-Channel Logout 任务状态与下次重试时间，并释放当前租约。
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
@@ -344,4 +320,14 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
 
     /// 清理已过期的授权码、令牌与设备码记录（供后台 janitor 周期调用）。
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64>;
+
+    /// 单批清理已过期的授权码、令牌与设备码记录（每张表至多删除 `batch_limit` 条），防止大表长事务锁表。
+    fn purge_expired_batch<'a>(
+        &'a self,
+        before: i64,
+        batch_limit: usize,
+    ) -> ProviderStoreFuture<'a, u64> {
+        let _ = batch_limit;
+        self.purge_expired(before)
+    }
 }

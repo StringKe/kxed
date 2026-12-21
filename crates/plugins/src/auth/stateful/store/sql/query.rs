@@ -45,25 +45,56 @@ pub(super) fn live(now: i64) -> Cond {
     )
 }
 
-/// `expires_at` 列保存绝对到期与闲置到期中较早者，清理沿 `(namespace, expires_at)` 索引范围扫描；绝对到期以 body 为准。
+/// `expires_at` 列保存绝对到期与闲置到期中较早者，清理沿 `(namespace, expires_at)` 索引范围扫描；绝对到期以 `absolute_expires_at` 与 body 较早者为准。
 pub(super) fn inactive_at(info: &AuthSessionInfo, last_seen_at: i64) -> i64 {
+    inactive_at_capped(info, last_seen_at, info.expires_at)
+}
+
+/// 计算滑动续期后的下次有效过期时刻（Unix 秒），严格不超过 `absolute_expires_at`。
+pub(super) fn inactive_at_capped(
+    info: &AuthSessionInfo,
+    last_seen_at: i64,
+    absolute_expires_at: i64,
+) -> i64 {
+    let hard_cap = Ord::min(info.expires_at, absolute_expires_at);
     if info.idle_secs == 0 {
-        info.expires_at
+        hard_cap
     } else {
-        Ord::min(
-            info.expires_at,
-            last_seen_at.saturating_add(info.idle_secs as i64),
-        )
+        Ord::min(hard_cap, last_seen_at.saturating_add(info.idle_secs as i64))
     }
 }
 
-pub(super) fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
+/// 将 Unix 秒时间戳编码为 UTC `OffsetDateTime`（适配 MySQL/TiDB `DATETIME(6)`、PostgreSQL `TIMESTAMPTZ(6)` 与 SQLite `TEXT`）。
+pub(super) fn ts_val(unix_secs: i64) -> sea_orm::Value {
+    let dt = time::OffsetDateTime::from_unix_timestamp(unix_secs)
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    sea_orm::Value::from(dt)
+}
+
+/// 生成跨命名空间隔离的单设备互斥活跃占位键（纯 ASCII，适配 `ascii_bin` 唯一索引）。
+pub(super) fn single_device_key(namespace: &str, subject: &str) -> String {
+    format!(
+        "{namespace}:{}",
+        crate::auth::stateful::token::digest(subject)
+    )
+}
+
+/// 解码会话记录行，同时返回可选的数据库列 `absolute_expires_at`（存量未回填旧行为 `None`）。
+pub(super) fn decode_with_absolute_expiry(
+    row: QueryResult,
+) -> Result<(StoredAuthSession, Option<i64>), AuthError> {
     let body: String = row.try_get("", "body").map_err(unavailable)?;
     let id: String = row.try_get("", "id").map_err(unavailable)?;
     let mut record = StoredAuthSession::decode_body(&body, &id)?;
     record.info.last_seen_at = row.try_get("", "last_seen_at").map_err(unavailable)?;
     record.cookie_id = row.try_get("", "cookie_id").map_err(unavailable)?;
-    Ok(record)
+    let abs_exp: Option<time::OffsetDateTime> =
+        row.try_get("", "absolute_expires_at").ok().flatten();
+    let abs_unix = abs_exp.map(|dt| dt.unix_timestamp());
+    if let Some(abs) = abs_unix {
+        record.info.expires_at = Ord::min(record.info.expires_at, abs);
+    }
+    Ok((record, abs_unix))
 }
 
 pub(super) fn unavailable(error: sea_orm::DbErr) -> AuthError {

@@ -229,6 +229,52 @@ impl<'de> Visitor<'de> for UniqueValueVisitor<'_> {
     }
 }
 
+pub(crate) fn parse_body(
+    state: &super::plugin::JsonRpcState,
+    bytes: &[u8],
+) -> Result<
+    serde_json::Value,
+    (
+        super::strict::JsonRpcProtocolErrorKind,
+        super::types::JsonRpcError,
+    ),
+> {
+    let reject_duplicates = state
+        .strict_single
+        .as_ref()
+        .is_some_and(super::strict::JsonRpcStrictSingleOptions::should_reject_duplicate_fields);
+    if reject_duplicates {
+        parse_json_rejecting_duplicates(bytes).map_err(|error| match error {
+            StrictJsonError::DuplicateKey(key) => (
+                super::strict::JsonRpcProtocolErrorKind::InvalidRequest,
+                super::error::invalid_request(&format!("Invalid Request: duplicate field `{key}`")),
+            ),
+            StrictJsonError::Syntax => (
+                super::strict::JsonRpcProtocolErrorKind::ParseError,
+                super::error::parse_error("Parse error: invalid JSON"),
+            ),
+        })
+    } else {
+        serde_json::from_slice::<serde_json::Value>(bytes).map_err(|_| {
+            (
+                super::strict::JsonRpcProtocolErrorKind::ParseError,
+                super::error::parse_error("Parse error: invalid JSON"),
+            )
+        })
+    }
+}
+
+pub(crate) fn is_length_limit_error(error: &axum::Error) -> bool {
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(err) = current {
+        if err.to_string().contains("length limit exceeded") {
+            return true;
+        }
+        current = err.source();
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_call_object;

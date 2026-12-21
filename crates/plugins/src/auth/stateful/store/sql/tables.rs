@@ -9,6 +9,7 @@ pub const DEFAULT_RECORDS_TABLE: &str = "kxed_auth_records";
 
 const DEFAULT_RECORD_ACCOUNT_INDEX: &str = "kxed_auth_record_account";
 const DEFAULT_RECORD_EXPIRY_INDEX: &str = "kxed_auth_record_expiry";
+const DEFAULT_RECORD_SINGLE_DEVICE_INDEX: &str = "uk_kxed_auth_records_single_device";
 
 /// [`AuthTables`] 校验错误。
 #[non_exhaustive]
@@ -107,17 +108,38 @@ impl AuthTables {
             bounded_index_name(&self.records, "expiry")
         }
     }
+
+    pub(super) fn single_device_index(&self) -> String {
+        if self.records == DEFAULT_RECORDS_TABLE {
+            DEFAULT_RECORD_SINGLE_DEVICE_INDEX.to_owned()
+        } else {
+            bounded_unique_index_name(&self.records, "single_dev")
+        }
+    }
 }
 
 fn bounded_index_name(table: &str, suffix: &str) -> String {
-    let full = format!("idx_{table}_{suffix}");
+    bounded_named_index("idx", table, suffix)
+}
+
+fn bounded_unique_index_name(table: &str, suffix: &str) -> String {
+    bounded_named_index("uk", table, suffix)
+}
+
+fn bounded_named_index(prefix: &str, table: &str, suffix: &str) -> String {
+    let full = format!("{prefix}_{table}_{suffix}");
     if full.len() <= MAX_SQL_IDENTIFIER_LEN {
         return full;
     }
     let tag = fnv1a_hex(full.as_bytes());
-    let overhead = "idx_".len() + 1 + tag.len() + 1 + suffix.len();
+    let overhead = prefix.len() + 1 + 1 + tag.len() + 1 + suffix.len();
     let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-    format!("idx_{}_{}_{}", &table[..keep.min(table.len())], tag, suffix)
+    format!(
+        "{prefix}_{}_{}_{}",
+        &table[..keep.min(table.len())],
+        tag,
+        suffix
+    )
 }
 
 fn fnv1a_hex(bytes: &[u8]) -> String {

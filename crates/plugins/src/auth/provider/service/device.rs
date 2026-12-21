@@ -7,11 +7,12 @@ use crate::auth::provider::crypto::{
     parse_scopes, sign_csrf_payload, verify_csrf_payload,
 };
 use crate::auth::provider::{
-    AuthenticatedSubject, DeviceAuthorizationResponse, DeviceCodeStatus, DevicePollResult,
-    OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredDeviceCode, TokenIssueResponse,
-    GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    AuthenticatedSubject, ClientAccessDecision, DeviceAuthorizationResponse, DeviceCodeStatus,
+    DevicePollResult, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredDeviceCode,
+    TokenIssueResponse, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 const DEVICE_CSRF_TTL_SECS: i64 = 300;
@@ -158,6 +159,28 @@ impl OAuthProviderService {
             .map(|c| c.client_name)
             .unwrap_or_else(|| device.client_id.clone());
         if decision == "approve" {
+            let scopes = parse_scopes(&device.scope);
+            if let ClientAccessDecision::Deny { description, .. } = self
+                .subjects
+                .check_client_access(subject, &device.client_id, &scopes)
+                .await?
+            {
+                let _ = self.store.deny_device_code(&user_code_hash, now).await;
+                let mut event = self
+                    .audit_event(OAuthAuditKind::DeviceDenied, now)
+                    .with_client_id(device.client_id)
+                    .with_subject(subject.subject.clone())
+                    .with_detail(description.clone())
+                    .with_metadata("reason", Value::String("client_access_denied".to_owned()));
+                if let Some(sid) = &subject.sid {
+                    event = event.with_sid(sid.clone());
+                }
+                self.emit_audit(event);
+                return Err(OAuthProviderError::protocol(
+                    OAuthErrorCode::AccessDenied,
+                    description,
+                ));
+            }
             let ok = self
                 .store
                 .approve_device_code(

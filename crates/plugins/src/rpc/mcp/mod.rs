@@ -1,5 +1,6 @@
 //! procedure 的 MCP server：默认平铺模式导出全部对外值调用 procedure，可选后台治理模式经 `search_tools` + `execute_tools` 两步发现与执行。
 
+mod events;
 mod governance;
 mod protocol;
 #[cfg(test)]
@@ -7,7 +8,11 @@ mod protocol_tests;
 mod restricted;
 mod schema;
 
-pub use governance::{EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
+pub use events::{McpAuditOutcome, McpEvent, McpEventHook};
+pub use governance::{
+    McpGovernanceConfig, DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT,
+    EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+};
 pub use kxed_runtime::procedure::{ProcedureGovernance, ProcedureRisk};
 pub use restricted::{
     RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity,
@@ -17,9 +22,10 @@ pub use restricted::{
 use axum::http::Method;
 use axum::routing::post;
 use axum::Router;
+use events::{validate_resource_metadata_url, SharedMcpEventHook};
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 use kxed_core::ConfigRepository;
 use kxed_runtime::procedure::{Procedure, ProcedureTransportEndpoint};
@@ -27,90 +33,6 @@ use restricted::{RestrictedMcpBuilder, RestrictedMcpRuntime};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
-
-/// `search_tools` 默认返回条数。
-pub const DEFAULT_SEARCH_LIMIT: usize = 10;
-/// `search_tools` 允许请求的最大返回条数。
-pub const DEFAULT_MAX_SEARCH_LIMIT: usize = 50;
-/// `execute_tools` 单次批量调用允许的最大条目数。
-pub const DEFAULT_MAX_EXECUTE_CALLS: usize = 16;
-
-/// MCP 后台治理模式配置：控制搜索返回上限、批量执行上限与高危演练提示策略。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct McpGovernanceConfig {
-    default_search_limit: usize,
-    max_search_limit: usize,
-    max_execute_calls: usize,
-    advise_dry_run_on_high_risk: bool,
-}
-
-impl Default for McpGovernanceConfig {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl McpGovernanceConfig {
-    /// 创建默认治理配置（默认搜索 10 条、上限 50 条、批量最多 16 条、高危变更建议先 `dry_run`）。
-    pub fn new() -> Self {
-        Self {
-            default_search_limit: DEFAULT_SEARCH_LIMIT,
-            max_search_limit: DEFAULT_MAX_SEARCH_LIMIT,
-            max_execute_calls: DEFAULT_MAX_EXECUTE_CALLS,
-            advise_dry_run_on_high_risk: true,
-        }
-    }
-
-    value_builders! {
-        /// 设置 `search_tools` 未传 `limit` 时的默认返回条数。
-        #[must_use]
-        with_default_search_limit(limit: usize) => default_search_limit = limit;
-        /// 设置 `search_tools` 允许返回的最大条数上限。
-        #[must_use]
-        with_max_search_limit(limit: usize) => max_search_limit = limit;
-        /// 设置 `execute_tools` 单次允许执行的最大批量调用数。
-        #[must_use]
-        with_max_execute_calls(limit: usize) => max_execute_calls = limit;
-        /// 设置是否对 `risk = "high"` 且支持演练的工具在检索结果中输出 `dry_run_recommended` 提示。
-        #[must_use]
-        with_advise_dry_run_on_high_risk(advise: bool) => advise_dry_run_on_high_risk = advise;
-    }
-
-    pub fn default_search_limit(&self) -> usize {
-        self.default_search_limit
-    }
-
-    pub fn max_search_limit(&self) -> usize {
-        self.max_search_limit
-    }
-
-    pub fn max_execute_calls(&self) -> usize {
-        self.max_execute_calls
-    }
-
-    pub fn should_advise_dry_run_on_high_risk(&self) -> bool {
-        self.advise_dry_run_on_high_risk
-    }
-
-    fn validate(&self) -> PluginResult {
-        if self.default_search_limit == 0 {
-            return Err(PluginError::config(
-                "mcp governance default_search_limit must be greater than 0",
-            ));
-        }
-        if self.max_search_limit < self.default_search_limit {
-            return Err(PluginError::config(
-                "mcp governance max_search_limit must be >= default_search_limit",
-            ));
-        }
-        if self.max_execute_calls == 0 {
-            return Err(PluginError::config(
-                "mcp governance max_execute_calls must be greater than 0",
-            ));
-        }
-        Ok(())
-    }
-}
 
 pub(crate) enum McpModeState {
     Flat,
@@ -120,6 +42,8 @@ pub(crate) enum McpModeState {
 
 pub(crate) struct McpState {
     pub(crate) mode: McpModeState,
+    pub(crate) resource_metadata_url: Option<String>,
+    pub(crate) event_hook: Option<SharedMcpEventHook>,
 }
 
 enum McpPluginMode {
@@ -133,6 +57,8 @@ enum McpPluginMode {
 pub struct McpPlugin {
     path: String,
     mode: McpPluginMode,
+    resource_metadata_url: Option<String>,
+    event_hook: Option<SharedMcpEventHook>,
     config_error: Option<String>,
 }
 
@@ -148,6 +74,8 @@ impl McpPlugin {
         Self {
             path: "/mcp".to_owned(),
             mode: McpPluginMode::Flat,
+            resource_metadata_url: None,
+            event_hook: None,
             config_error: None,
         }
     }
@@ -168,6 +96,8 @@ impl McpPlugin {
                 Arc::new(authenticator),
                 config,
             )),
+            resource_metadata_url: None,
+            event_hook: None,
             config_error: None,
         }
     }
@@ -176,6 +106,27 @@ impl McpPlugin {
     #[must_use]
     pub fn with_path(mut self, path: impl Into<String>) -> Self {
         self.path = path.into();
+        self
+    }
+
+    /// 配置可选 RFC 9728 受保护资源元数据 URL；MCP 返回 HTTP 401 时自动写入 `WWW-Authenticate` 响应头。
+    #[must_use]
+    pub fn with_resource_metadata_url(mut self, url: impl Into<String>) -> Self {
+        self.resource_metadata_url = Some(url.into());
+        self
+    }
+
+    /// 注册统一脱敏调用/拒绝事件钩子（可用于桥接 `EventEmitter`、审计或指标采集）。
+    #[must_use]
+    pub fn with_event_hook(mut self, hook: impl McpEventHook) -> Self {
+        self.event_hook = Some(Arc::new(hook));
+        self
+    }
+
+    /// 注册共享引用形式的统一脱敏调用/拒绝事件钩子。
+    #[must_use]
+    pub fn with_shared_event_hook(mut self, hook: Arc<dyn McpEventHook>) -> Self {
+        self.event_hook = Some(hook);
         self
     }
 
@@ -252,6 +203,9 @@ impl McpPlugin {
 
     fn validate_all(&self) -> PluginResult {
         check_path(&self.path)?;
+        if let Some(url) = &self.resource_metadata_url {
+            validate_resource_metadata_url(url)?;
+        }
         if let Some(message) = &self.config_error {
             return Err(PluginError::config(message.clone()));
         }
@@ -265,7 +219,32 @@ impl McpPlugin {
 
 impl Plugin for McpPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.publish(ProcedureTransportEndpoint::exact_post(self.path.clone()));
+        if matches!(self.mode, McpPluginMode::Restricted(_)) {
+            // 受限模式自带独立 PAT 验签，必须作为 Passthrough 路径注册以跳过外层 AuthLayer 的 Bearer 预检，
+            // 不能发布为 Anonymous 的 ProcedureTransportEndpoint；合入 core 后可切换为 after_capability::<AuthCapability>()。
+            #[cfg(feature = "auth")]
+            {
+                declaration.after::<crate::auth::AuthPlugin>();
+                #[cfg(feature = "livecell-fly-seaorm")]
+                declaration.after::<crate::livecell::FlyDatabaseAccountPlugin>();
+                #[cfg(feature = "livecell-fly")]
+                declaration.after::<crate::livecell::FlyStatelessSpokePlugin>();
+            }
+        } else {
+            declaration.publish(ProcedureTransportEndpoint::exact_post(self.path.clone()));
+        }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        if matches!(self.mode, McpPluginMode::Restricted(_)) {
+            #[cfg(feature = "auth")]
+            if let Some(paths) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
+                paths.register_passthrough_exact(&self.path)?;
+            }
+            #[cfg(not(feature = "auth"))]
+            let _ = ctx;
+        }
+        Ok(())
     }
 
     fn check_config(&self, _probe: &kxed_core::plugin::ProcessLocalProbe) -> PluginResult {
@@ -286,7 +265,11 @@ impl Plugin for McpPlugin {
                 McpModeState::Restricted(builder.build_runtime()?)
             }
         };
-        let state = Arc::new(McpState { mode });
+        let state = Arc::new(McpState {
+            mode,
+            resource_metadata_url: self.resource_metadata_url.clone(),
+            event_hook: self.event_hook.clone(),
+        });
         let mounted = Router::new()
             .route(&path, post(protocol::handle))
             .with_state(state);

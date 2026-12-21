@@ -1,3 +1,4 @@
+use super::query::{single_device_key, ts_val};
 use super::{
     active, begin_detached, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope,
     SqlAuthStore, StoredAuthSession,
@@ -5,15 +6,11 @@ use super::{
 use crate::auth::stateful::store::evict_oldest_ids;
 use crate::auth::{AuthAudit, UnavailableCause};
 use kxed_core::audit::SqlDialect;
-use kxed_core::command::MAX_RUN_ROWS;
-use sea_orm::sea_query::{
-    Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
-};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, SqliteTransactionMode, TransactionOptions};
-use std::collections::BTreeSet;
 
 impl SqlAuthStore {
-    async fn begin(&self) -> Result<DatabaseTransaction, AuthError> {
+    pub(super) async fn begin(&self) -> Result<DatabaseTransaction, AuthError> {
         begin_detached(&self.database, write_transaction_options(self.dialect)).await
     }
 
@@ -60,7 +57,9 @@ impl SqlAuthStore {
         let subject = session.principal.subject.clone();
         // MySQL 排序规则可能忽略尾部空格，摘要保持设备标签的逐字节匹配。
         let device = crate::auth::stateful::token::digest(&session.info.device);
-        let row = self.row(session, audit)?;
+        let single_dev_key = matches!(policy, LoginPolicy::ReplaceAll)
+            .then(|| single_device_key(&self.namespace, &subject));
+        let row = self.row(session, single_dev_key, audit)?;
         let transaction = self.lock_account(&subject, audit).await?;
         let Some(targets) = self.login_targets(&transaction, &subject).await? else {
             transaction.execute(&row).await.map_err(unavailable)?;
@@ -142,15 +141,31 @@ impl SqlAuthStore {
         audit: &AuthAudit,
     ) -> Result<bool, AuthError> {
         let subject = session.principal.subject.clone();
-        let row = self.row(session, audit)?;
         let transaction = self.lock_account(&subject, audit).await?;
         let condition = self
             .account(&subject)
             .add(Expr::col("id").eq(current))
             .add(active(audit.now));
+        let existing_key: Option<String> = {
+            let query = Query::select()
+                .from(self.tables.records_iden())
+                .column("active_single_device_key")
+                .cond_where(condition.clone())
+                .to_owned();
+            transaction
+                .query_one(&query)
+                .await
+                .map_err(unavailable)?
+                .and_then(|row| {
+                    row.try_get::<Option<String>>("", "active_single_device_key")
+                        .ok()
+                        .flatten()
+                })
+        };
         if self.retire(&transaction, condition, audit).await? != 1 {
             return Ok(false);
         }
+        let row = self.row(session, existing_key, audit)?;
         transaction.execute(&row).await.map_err(unavailable)?;
         transaction.commit().await.map_err(unavailable)?;
         Ok(true)
@@ -178,6 +193,7 @@ impl SqlAuthStore {
     fn row(
         &self,
         session: StoredAuthSession,
+        active_single_device_key: Option<String>,
         audit: &AuthAudit,
     ) -> Result<InsertStatement, AuthError> {
         if !session.is_active(audit.now) {
@@ -188,6 +204,10 @@ impl SqlAuthStore {
             return Err(AuthError::Invalid);
         }
         let inactive_at = inactive_at(&session.info, session.info.last_seen_at);
+        let abs_expires_at = session.info.expires_at;
+        let last_seen_at = session.info.last_seen_at;
+        let device_id = sanitize_ascii_device_id(&session.info.device);
+        let amr_json = serde_json::to_string(&session.info.amr).map_err(|_| AuthError::Invalid)?;
         let (columns, values): (Vec<_>, Vec<_>) = self.created(&audit.by).into_iter().unzip();
         Ok(Query::insert()
             .into_table(self.tables.records_iden())
@@ -202,6 +222,12 @@ impl SqlAuthStore {
                     "last_seen_at",
                     "cookie_id",
                     "body",
+                    "expires_at_utc",
+                    "last_seen_at_utc",
+                    "absolute_expires_at",
+                    "device_id",
+                    "amr_json",
+                    "active_single_device_key",
                 ]
                 .into_iter()
                 .chain(columns),
@@ -214,9 +240,15 @@ impl SqlAuthStore {
                     crate::auth::stateful::token::digest(&session.info.device).into(),
                     inactive_at.into(),
                     (session.info.idle_secs as i64).into(),
-                    session.info.last_seen_at.into(),
+                    last_seen_at.into(),
                     session.cookie_id.into(),
                     body.into(),
+                    ts_val(inactive_at).into(),
+                    ts_val(last_seen_at).into(),
+                    ts_val(abs_expires_at).into(),
+                    device_id.into(),
+                    Some(amr_json).into(),
+                    active_single_device_key.into(),
                 ]
                 .into_iter()
                 .chain(values),
@@ -249,51 +281,18 @@ impl SqlAuthStore {
         transaction.commit().await.map_err(unavailable)?;
         Ok(revoked)
     }
+}
 
-    pub(super) async fn prune_records(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
-        let query = Query::select()
-            .from(self.tables.records_iden())
-            .columns(["id", "account"])
-            .cond_where(self.scope())
-            .and_where(Expr::col("expires_at").lte(now))
-            .order_by("expires_at", Order::Asc)
-            .limit(limit.min(MAX_RUN_ROWS) as u64)
-            .to_owned();
-        let rows = self.database.query_all(&query).await.map_err(unavailable)?;
-        let mut ids = Vec::with_capacity(rows.len());
-        let mut accounts = BTreeSet::new();
-        for row in rows {
-            ids.push(row.try_get::<String>("", "id").map_err(unavailable)?);
-            accounts.insert(row.try_get::<String>("", "account").map_err(unavailable)?);
-        }
-        if ids.is_empty() {
-            return Ok(0);
-        }
-        let transaction = self.begin().await?;
-        // 登录与撤销先锁账户行再经账户索引改会话；清理按账户排序先锁同一批账户行，按主键删除才不会与之形成相反的加锁顺序。
-        let query = Query::select()
-            .from(self.tables.subjects_iden())
-            .column("account")
-            .cond_where(self.scope())
-            .and_where(Expr::col("account").is_in(accounts))
-            .order_by("account", Order::Asc)
-            .lock(LockType::Update)
-            .to_owned();
-        transaction.query_all(&query).await.map_err(unavailable)?;
-        let query = Query::delete()
-            .from_table(self.tables.records_iden())
-            .cond_where(self.scope())
-            .cond_where(active(now).not())
-            .and_where(Expr::col("expires_at").lte(now))
-            .and_where(Expr::col("id").is_in(ids))
-            .to_owned();
-        let deleted = transaction
-            .execute(&query)
-            .await
-            .map_err(unavailable)?
-            .rows_affected();
-        transaction.commit().await.map_err(unavailable)?;
-        Ok(deleted)
+/// 仅当 `device` 为可见 ASCII 字符且不超过 128 字节时原样写入 `device_id`（兼容 `ascii_bin` 列）；
+/// 含非 ASCII 字符或超长时写入其 SHA-256 十六进制摘要，避免 MySQL/TiDB `ascii` 字符集报错。
+fn sanitize_ascii_device_id(device: &str) -> Option<String> {
+    if device.is_empty() {
+        return None;
+    }
+    if device.len() <= 128 && device.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
+        Some(device.to_owned())
+    } else {
+        Some(crate::auth::stateful::token::digest(device))
     }
 }
 

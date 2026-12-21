@@ -26,8 +26,11 @@ pub struct AuthorizationServerMetadata {
     pub backchannel_logout_session_supported: bool,
 }
 
+/// RFC 9728 受保护资源元数据文档的标准发现路径。
+pub const PROTECTED_RESOURCE_METADATA_PATH: &str = "/.well-known/oauth-protected-resource";
+
 /// RFC 9728 受保护资源元数据文档（`/.well-known/oauth-protected-resource`）。
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProtectedResourceMetadata {
     pub resource: String,
     pub authorization_servers: Vec<String>,
@@ -36,6 +39,88 @@ pub struct ProtectedResourceMetadata {
     pub scopes_supported: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_documentation: Option<String>,
+}
+
+impl ProtectedResourceMetadata {
+    /// 构造标准 RFC 9728 受保护资源元数据（默认仅允许 `Authorization: Bearer` 头部传票）。
+    pub fn new(
+        resource: impl Into<String>,
+        authorization_servers: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            resource: resource.into(),
+            authorization_servers: authorization_servers
+                .into_iter()
+                .map(|server| server.into().trim_end_matches('/').to_owned())
+                .filter(|server| !server.is_empty())
+                .collect(),
+            bearer_methods_supported: vec!["header".to_owned()],
+            scopes_supported: Vec::new(),
+            resource_documentation: None,
+        }
+    }
+
+    /// 设置资源服务器声明支持的 OAuth scope 列表。
+    #[must_use]
+    pub fn with_scopes_supported(
+        mut self,
+        scopes: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.scopes_supported = scopes.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// 覆写支持的 Bearer 令牌传递方式（RFC 9728 默认 `["header"]`）。
+    #[must_use]
+    pub fn with_bearer_methods_supported(
+        mut self,
+        methods: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.bearer_methods_supported = methods.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// 设置受保护资源的说明文档 URL。
+    #[must_use]
+    pub fn with_resource_documentation(mut self, url: impl Into<String>) -> Self {
+        self.resource_documentation = Some(url.into());
+        self
+    }
+
+    /// 基于资源服务器基础地址（如 `https://api.example.com`）拼出标准 RFC 9728 发现地址。
+    pub fn well_known_uri(base_origin: &str) -> String {
+        format!(
+            "{}{}",
+            base_origin.trim_end_matches('/'),
+            PROTECTED_RESOURCE_METADATA_PATH
+        )
+    }
+
+    /// 渲染为带公共缓存头的 RFC 9728 JSON HTTP 响应。
+    pub fn to_http_response(&self) -> axum::response::Response {
+        use axum::http::header::CACHE_CONTROL;
+        use axum::http::{HeaderValue, StatusCode};
+        use axum::response::IntoResponse;
+
+        let mut resp = (StatusCode::OK, axum::Json(self)).into_response();
+        resp.headers_mut().insert(
+            CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=300"),
+        );
+        resp
+    }
+}
+
+/// 为独立资源服务器（如独立 MCP / API 服务）生成 RFC 9728 `GET /.well-known/oauth-protected-resource` 路由。
+pub fn protected_resource_metadata_router(metadata: ProtectedResourceMetadata) -> axum::Router {
+    let shared = std::sync::Arc::new(metadata);
+    axum::Router::new().route(
+        PROTECTED_RESOURCE_METADATA_PATH,
+        axum::routing::get(move || {
+            let meta = std::sync::Arc::clone(&shared);
+            async move { meta.to_http_response() }
+        }),
+    )
 }
 
 /// `/oauth2/token` 成功响应载荷。

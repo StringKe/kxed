@@ -26,8 +26,8 @@ pub(super) async fn protected_resource(
     State(service): State<Arc<OAuthProviderService>>,
 ) -> Response {
     match service.protected_resource_metadata() {
-        Some(meta) => json_public_cache(&meta),
-        None => StatusCode::NOT_FOUND.into_response(),
+        Some(meta) => meta.to_http_response(),
+        None => kxed_core::AppErr::not_found().into_response(),
     }
 }
 

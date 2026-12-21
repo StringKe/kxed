@@ -273,6 +273,19 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         Box::pin(async move { logout::due_logouts(&self.db, &self.tables, now, limit).await })
     }
 
+    fn claim_due_logout_deliveries<'a>(
+        &'a self,
+        lease_owner: &'a str,
+        now: i64,
+        lease_until: i64,
+        limit: usize,
+    ) -> ProviderStoreFuture<'a, Vec<LogoutDeliveryJob>> {
+        Box::pin(async move {
+            logout::claim_due_logouts(&self.db, &self.tables, lease_owner, now, lease_until, limit)
+                .await
+        })
+    }
+
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
@@ -297,5 +310,15 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
 
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { logout::purge_expired(&self.db, &self.tables, before).await })
+    }
+
+    fn purge_expired_batch<'a>(
+        &'a self,
+        before: i64,
+        batch_limit: usize,
+    ) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move {
+            logout::purge_expired_batch(&self.db, &self.tables, before, batch_limit).await
+        })
     }
 }

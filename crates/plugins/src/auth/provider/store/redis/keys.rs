@@ -110,6 +110,14 @@ pub(super) fn logout_key(prefix: &str, jti: &str) -> String {
     )
 }
 
+pub(super) fn logout_lease_key(prefix: &str, jti: &str) -> String {
+    format!(
+        "{}:logout:{{logout:{}}}:lease",
+        escape_hash_tag(prefix),
+        escape_hash_tag(jti),
+    )
+}
+
 pub(super) fn logout_pending_index_key(prefix: &str) -> String {
     format!("{}:logout_pending:all", escape_hash_tag(prefix))
 }
@@ -169,6 +177,10 @@ impl super::RedisOAuthProviderStore {
 
     pub(super) fn logout_key(&self, jti: &str) -> String {
         logout_key(&self.key_prefix, jti)
+    }
+
+    pub(super) fn logout_lease_key(&self, jti: &str) -> String {
+        logout_lease_key(&self.key_prefix, jti)
     }
 
     pub(super) fn logout_pending_index_key(&self) -> String {

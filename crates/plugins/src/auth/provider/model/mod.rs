@@ -3,9 +3,9 @@ mod wire;
 
 pub use client::{OAuthClientType, StoredClient, StoredClientSecret};
 pub use wire::{
-    AuthorizationServerMetadata, DeviceAuthorizationResponse, DynamicClientRegistrationRequest,
-    DynamicClientRegistrationResponse, IntrospectionResponse, ProtectedResourceMetadata,
-    TokenIssueResponse,
+    protected_resource_metadata_router, AuthorizationServerMetadata, DeviceAuthorizationResponse,
+    DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, IntrospectionResponse,
+    ProtectedResourceMetadata, TokenIssueResponse, PROTECTED_RESOURCE_METADATA_PATH,
 };
 
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,6 @@
 //! `JsonRpcPlugin` 插件配置、方法别名与前缀映射，以及主路由或独立监听挂载。
 
+use super::events::JsonRpcEventHook;
 use super::flexible::{JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher};
 use super::router::JsonRpcRouter;
 pub(crate) use super::state::JsonRpcState;
@@ -61,42 +62,36 @@ impl JsonRpcPlugin {
         self.router = self.router.with_path(path);
         self
     }
-
     /// 设置批量请求允许的最大条目数，默认 32；必须大于 0。
     #[must_use]
     pub fn with_max_batch_size(mut self, max_batch_size: usize) -> Self {
         self.router = self.router.with_max_batch_size(max_batch_size);
         self
     }
-
     /// 设置单次 HTTP 请求体字节上限，默认 1 MiB；必须大于 0。
     #[must_use]
     pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
         self.router = self.router.with_max_body_bytes(max_body_bytes);
         self
     }
-
     /// 开关批量数组请求支持（默认 `true`）；设为 `false` 时数组请求直接返回 `-32600 Invalid Request`。
     #[must_use]
     pub fn with_batch_enabled(mut self, enabled: bool) -> Self {
         self.router = self.router.with_batch_enabled(enabled);
         self
     }
-
     /// 开关无 `id` 的 Notification 请求支持（默认 `true`）；设为 `false` 时拒绝无 `id` 请求并返回 `-32600`。
     #[must_use]
     pub fn with_notifications_enabled(mut self, enabled: bool) -> Self {
         self.router = self.router.with_notifications_enabled(enabled);
         self
     }
-
     /// 是否强制要求请求对象显式包含 `params` 字段（默认 `false`）；开启后省略 `params` 字段返回 `-32600 Invalid Request`，显式 `params: null`、对象或数组可继续通过。
     #[must_use]
     pub fn with_require_params_field(mut self, required: bool) -> Self {
         self.router = self.router.with_require_params_field(required);
         self
     }
-
     /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
     #[must_use]
     pub fn with_require_object_params(mut self, required: bool) -> Self {
@@ -139,6 +134,27 @@ impl JsonRpcPlugin {
     #[must_use]
     pub fn with_authenticator(mut self, authenticator: Arc<dyn JsonRpcAuthenticator>) -> Self {
         self.router = self.router.with_authenticator(authenticator);
+        self
+    }
+
+    /// 配置可选 RFC 9728 受保护资源元数据 URL；返回 HTTP 401 时自动附加 `WWW-Authenticate` 响应头。
+    #[must_use]
+    pub fn with_resource_metadata_url(mut self, url: impl Into<String>) -> Self {
+        self.router = self.router.with_resource_metadata_url(url);
+        self
+    }
+
+    /// 注册统一脱敏事件发射钩子（预留给宿主桥接 `EventEmitter` 或审计管线）。
+    #[must_use]
+    pub fn with_event_hook(mut self, hook: impl JsonRpcEventHook) -> Self {
+        self.router = self.router.with_event_hook(hook);
+        self
+    }
+
+    /// 注册共享引用形式的统一脱敏事件发射钩子。
+    #[must_use]
+    pub fn with_shared_event_hook(mut self, hook: Arc<dyn JsonRpcEventHook>) -> Self {
+        self.router = self.router.with_shared_event_hook(hook);
         self
     }
 

@@ -127,6 +127,7 @@ impl OAuthSubjectSource for RichRevocationSource {
                         sso_revoked_before: watermarks.get(sub).copied(),
                         app_roles: include_roles
                             .then(|| roles.get(sub).cloned().unwrap_or_default()),
+                        extra: BTreeMap::new(),
                     },
                 );
             }

@@ -1,4 +1,4 @@
-use super::protocol::tool_app_error_with;
+use super::events::tool_app_error_with;
 use kxed_core::{
     AppErr, ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId,
     SharedErrorFormatter, StatusCode,

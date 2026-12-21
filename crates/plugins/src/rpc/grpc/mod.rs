@@ -3,12 +3,16 @@
 
 #[cfg(feature = "rpc-grpc")]
 mod descriptor;
+#[cfg(feature = "rpc-grpc")]
+mod events;
 #[cfg(feature = "grpc")]
 mod routes;
 #[cfg(feature = "rpc-grpc")]
 mod service;
 pub mod status;
 
+#[cfg(feature = "rpc-grpc")]
+pub use events::{GrpcEvent, GrpcEventHook, GrpcEventOutcome};
 #[cfg(feature = "grpc")]
 pub use routes::GrpcRoutes;
 pub use status::grpc_code_of;
@@ -46,12 +50,13 @@ pub(crate) struct Method {
     pub wrap_output: bool,
 }
 
-/// 插件挂载后 handler 读的只读状态：method 表、生成的 `.proto` 文本与可省略 repeated 字段表。
+/// 插件挂载后 handler 读的只读状态：method 表、生成的 `.proto` 文本、可省略 repeated 字段表与事件钩子。
 #[cfg(feature = "rpc-grpc")]
 pub(crate) struct GrpcState {
     pub methods: BTreeMap<String, Method>,
     pub proto: String,
     pub omittable_repeated: BTreeMap<String, BTreeSet<String>>,
+    pub event_hook: Option<events::SharedGrpcEventHook>,
 }
 
 /// `GrpcProceduresPlugin::new()` 注册 `POST /kxed.rpc.Kxed/{method}`。
@@ -59,6 +64,7 @@ pub(crate) struct GrpcState {
 #[cfg(feature = "rpc-grpc")]
 pub struct GrpcProceduresPlugin {
     state: Option<Arc<GrpcState>>,
+    event_hook: Option<events::SharedGrpcEventHook>,
 }
 
 #[cfg(feature = "rpc-grpc")]
@@ -72,7 +78,24 @@ impl Default for GrpcProceduresPlugin {
 impl GrpcProceduresPlugin {
     /// 创建默认 gRPC procedure 服务插件实例。
     pub fn new() -> Self {
-        Self { state: None }
+        Self {
+            state: None,
+            event_hook: None,
+        }
+    }
+
+    /// 注册统一脱敏调用/拒绝事件发射钩子（预留给宿主桥接 `EventEmitter` 或审计管线）。
+    #[must_use]
+    pub fn with_event_hook(mut self, hook: impl GrpcEventHook) -> Self {
+        self.event_hook = Some(Arc::new(hook));
+        self
+    }
+
+    /// 注册共享引用形式的统一脱敏调用/拒绝事件发射钩子。
+    #[must_use]
+    pub fn with_shared_event_hook(mut self, hook: Arc<dyn GrpcEventHook>) -> Self {
+        self.event_hook = Some(hook);
+        self
     }
 
     /// 生成的 `.proto` 文本，供 `protoc` 或 `grpcurl -proto` 生成客户端。
@@ -81,7 +104,7 @@ impl GrpcProceduresPlugin {
     }
 
     /// 生成 descriptor 与 method 表；同一进程内只生成一次。
-    fn generate() -> PluginResult<Arc<GrpcState>> {
+    fn generate(event_hook: Option<events::SharedGrpcEventHook>) -> PluginResult<Arc<GrpcState>> {
         let Generated {
             file,
             wrapped,
@@ -121,6 +144,7 @@ impl GrpcProceduresPlugin {
             methods: table,
             proto: proto_text(&file),
             omittable_repeated,
+            event_hook,
         }))
     }
 }
@@ -134,11 +158,11 @@ impl Plugin for GrpcProceduresPlugin {
     }
 
     fn check_config(&self, _probe: &kxed_core::plugin::ProcessLocalProbe) -> PluginResult {
-        Self::generate().map(drop)
+        Self::generate(None).map(drop)
     }
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
-        self.state = Some(Self::generate()?);
+        self.state = Some(Self::generate(self.event_hook.clone())?);
         Ok(())
     }
 

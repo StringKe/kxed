@@ -310,6 +310,19 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         Box::pin(async move { self.due_logouts_inner(now, limit).await })
     }
 
+    fn claim_due_logout_deliveries<'a>(
+        &'a self,
+        lease_owner: &'a str,
+        now: i64,
+        lease_until: i64,
+        limit: usize,
+    ) -> ProviderStoreFuture<'a, Vec<LogoutDeliveryJob>> {
+        Box::pin(async move {
+            self.claim_due_logouts_inner(lease_owner, now, lease_until, limit)
+                .await
+        })
+    }
+
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,

@@ -18,6 +18,8 @@ use std::time::Duration;
 
 const LOGOUT_WORKER_INTERVAL: Duration = Duration::from_secs(2);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(300);
+const CLEANUP_BATCH_LIMIT: usize = 500;
+const CLEANUP_MAX_BATCHES_PER_TICK: usize = 20;
 
 /// 声明 OAuth 2.1 / OIDC 服务端能力已就绪的插件标记。
 #[derive(Clone, Copy, Debug, Default)]
@@ -146,24 +148,54 @@ impl OAuthProviderPlugin {
 impl Plugin for OAuthProviderPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<OAuthProviderCapability>();
+        // 面向 AuthCapability 提供方排序（合入 core 的 after_capability::<AuthCapability>() 后可直接替换以下显式列表），
+        // 避免与组合认证插件注册顺序不同导致 build() 拿不到 AnonymousPaths。
         dependencies.after::<crate::auth::AuthPlugin>();
+        #[cfg(feature = "livecell-fly-seaorm")]
+        dependencies.after::<crate::livecell::FlyDatabaseAccountPlugin>();
+        #[cfg(feature = "livecell-fly")]
+        dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
         dependencies.after::<crate::security::SecurityPlugin>();
         dependencies.after::<crate::http_client::HttpClientPlugin>();
         #[cfg(any(feature = "auth-sql", feature = "seaorm"))]
         dependencies.after::<crate::seaorm::SeaOrmPlugin>();
         #[cfg(any(feature = "auth-redis", feature = "redis"))]
         dependencies.after::<crate::redis::RedisPlugin>();
+        #[cfg(all(
+            any(feature = "auth-sql", feature = "seaorm"),
+            feature = "seaorm-migration"
+        ))]
+        if self.store.is_none() && self.tables.validate().is_ok() {
+            let tables = self.tables.clone();
+            dependencies.publish(crate::seaorm::PluginMigrations::new(
+                "oauth_provider",
+                crate::seaorm::PRIORITY_PLUGIN,
+                move || {
+                    super::oauth_provider_migrations_with_tables(
+                        tables.clone(),
+                        kxed_core::audit::ActorIdKind::BigInt,
+                    )
+                },
+            ));
+        }
         let _ = core::any::TypeId::of::<AuthCapability>();
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        probe.config::<OAuthProviderConfig>().map(drop)
+        let config = probe.config::<OAuthProviderConfig>()?;
+        if !config.enabled {
+            return Ok(());
+        }
+        plugin_store::check_backend_dependencies(&config, probe)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<OAuthProviderConfig>()?;
         if !config.enabled {
             return Ok(());
+        }
+        if self.store.is_none() {
+            plugin_store::check_backend_dependencies(&config, probe)?;
         }
         self.tables
             .validate()
@@ -297,10 +329,20 @@ impl Plugin for OAuthProviderPlugin {
                     _ = tokio::time::sleep(CLEANUP_INTERVAL) => {}
                 }
                 if let Ok(now) = super::crypto::now_unix_secs() {
-                    let _ = service
-                        .store()
-                        .purge_expired(now.saturating_sub(3600))
-                        .await;
+                    let cutoff = now.saturating_sub(3600);
+                    for _ in 0..CLEANUP_MAX_BATCHES_PER_TICK {
+                        if stop.is_cancelled() {
+                            return Ok(());
+                        }
+                        match service
+                            .store()
+                            .purge_expired_batch(cutoff, CLEANUP_BATCH_LIMIT)
+                            .await
+                        {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => tokio::task::yield_now().await,
+                        }
+                    }
                 }
             }
         })

@@ -3,9 +3,11 @@ use crate::auth::provider::crypto::{
     now_unix_secs, parse_scopes, sign_csrf_payload, validate_pkce_challenge,
 };
 use crate::auth::provider::{
-    AuthenticatedSubject, OAuthErrorCode, OAuthProviderError, StoredClient,
+    AuthenticatedSubject, ClientAccessDecision, OAuthAuditKind, OAuthErrorCode, OAuthProviderError,
+    StoredClient,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 const CONSENT_CHALLENGE_TTL_SECS: i64 = 300;
@@ -173,6 +175,37 @@ impl OAuthProviderService {
             return Ok(AuthorizeDecision::Redirect(login_url));
         }
         let subject = subject.expect("checked Some above");
+        if let ClientAccessDecision::Deny {
+            description,
+            direct_error,
+        } = self
+            .subjects
+            .check_client_access(&subject, &client.client_id, &scopes)
+            .await?
+        {
+            let mut event = self
+                .audit_event(OAuthAuditKind::AuthorizeDenied, now)
+                .with_client_id(client.client_id.clone())
+                .with_subject(subject.subject.clone())
+                .with_detail(description.clone())
+                .with_metadata("reason", Value::String("client_access_denied".to_owned()));
+            if let Some(sid) = &subject.sid {
+                event = event.with_sid(sid.clone());
+            }
+            self.emit_audit(event);
+            if direct_error {
+                return Ok(AuthorizeDecision::DirectError {
+                    code: OAuthErrorCode::AccessDenied,
+                    description,
+                });
+            }
+            return Ok(AuthorizeDecision::Redirect(build_error_redirect(
+                &req.redirect_uri,
+                OAuthErrorCode::AccessDenied,
+                &description,
+                req.state.as_deref(),
+            )));
+        }
         let already_consented = if client.skip_consent && !has_consent {
             true
         } else if !has_consent {

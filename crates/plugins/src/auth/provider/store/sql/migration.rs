@@ -1,4 +1,3 @@
-// migrations-manual: [oauth_provider].enabled 默认为 false（零开销按需启用），启用 database 后端时 start() 自动幂等建表，显式迁移应用可并入 oauth_provider_migrations()。
 use super::schema::ensure_schema;
 use crate::auth::provider::OAuthProviderTables;
 use crate::seaorm::dialect;

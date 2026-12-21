@@ -1,8 +1,14 @@
 //! gRPC 线协议：请求是 5 字节头加 protobuf，响应同格式并以 trailers 结束；消息按 descriptor 动态编解码。
 
+mod codec;
 mod frame;
 
-use self::frame::{envelope, error_trailers, ok_trailers, unframe, write_error_headers};
+use self::codec::{decode_input, encode};
+use self::frame::{error_trailers, ok_trailers, unframe, write_error_headers};
+use crate::rpc::grpc::events::{
+    emit_grpc_event, outcome_from_app_err, GrpcEvent, GrpcEventOutcome,
+};
+use crate::rpc::grpc::status::grpc_code_of;
 use crate::rpc::grpc::{GrpcState, Method};
 use axum::body::Body;
 use axum::extract::{Path, State};
@@ -20,10 +26,7 @@ use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session, WireItem,
     WireOutput, CONFIRMATION_HEADER,
 };
-use prost::Message;
-use prost_reflect::{DynamicMessage, Kind, MessageDescriptor, SerializeOptions};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -46,27 +49,52 @@ pub(crate) async fn handle(
         .with_code("unsupported_media_type")
         .into_response();
     }
+    let req_id = ctx.request_context().map(|req| req.request_id().to_owned());
+    let fail = |procedure: Option<&str>,
+                subject: Option<String>,
+                tenant: Option<String>,
+                error: AppErr| {
+        emit_err(
+            &state,
+            &method,
+            procedure,
+            subject,
+            tenant,
+            req_id.clone(),
+            &error,
+        );
+        error_response(error)
+    };
     let trusted_host = trusted_host.as_ref().map(|axum::Extension(host)| host);
     if let Err(error) = check_cookie_origin(&ctx, &headers, &uri, scheme, trusted_host) {
-        return error_response(error);
+        return fail(None, None, None, error);
     }
     let api_version = CallMeta::api_version_from_headers(&headers);
-    let Some(method) = state.methods.get(&method) else {
+    let Some(method_desc) = state.methods.get(&method) else {
         let error = Session::check_api_version(&ctx, api_version)
             .err()
             .unwrap_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "no such gRPC method"));
-        return error_response(error);
+        return fail(None, None, None, error);
     };
+    let procedure_name = method_desc.procedure;
     if let Err(error) = Session::check_api_version(&ctx, api_version) {
-        return error_response(error);
+        return fail(Some(procedure_name), None, None, error);
     }
     let credential = match credential(&ctx, &headers).await {
         Ok(credential) => credential,
-        Err(error) => return error_response(error),
+        Err(error) => return fail(Some(procedure_name), None, None, error),
     };
+    let subject = credential
+        .as_ref()
+        .map(|c| c.subject.to_string())
+        .or_else(|| ctx.identity().map(|id| id.subject().to_owned()));
+    let tenant = credential
+        .as_ref()
+        .and_then(|c| c.tenant.as_deref().map(str::to_owned))
+        .or_else(|| ctx.identity().and_then(|id| id.tenant().map(str::to_owned)));
     let payload = match unframe(&body) {
         Ok(payload) => payload,
-        Err(error) => return error_response(error),
+        Err(error) => return fail(Some(procedure_name), subject, tenant, error),
     };
     let client_ip = ctx.client_ip();
     let session = match Session::open(
@@ -76,11 +104,11 @@ pub(crate) async fn handle(
         Capabilities::GRPC,
     ) {
         Ok(session) => session,
-        Err(error) => return error_response(error),
+        Err(error) => return fail(Some(procedure_name), subject, tenant, error),
     };
     let idempotency_key = match IdempotencyKeyHeader::client_key(&headers) {
         Ok(key) => key.map(Into::into),
-        Err(error) => return error_response(error),
+        Err(error) => return fail(Some(procedure_name), subject, tenant, error),
     };
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
@@ -89,87 +117,61 @@ pub(crate) async fn handle(
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: "grpc",
     };
-    let input = match decode_input(method, &payload, &state.omittable_repeated) {
+    let input = match decode_input(method_desc, &payload, &state.omittable_repeated) {
         Ok(input) => input,
         Err(decode_error) => {
-            let request =
-                CallRequest::new(method.procedure.to_owned(), Value::Null).with_meta(meta);
+            let request = CallRequest::new(procedure_name.to_owned(), Value::Null).with_meta(meta);
             let error = session.reject_decode_error(request, decode_error).await;
-            return error_response(error);
+            return fail(Some(procedure_name), subject, tenant, error);
         }
     };
-    let request = CallRequest::new(method.procedure.to_owned(), input).with_meta(meta);
+    let request = CallRequest::new(procedure_name.to_owned(), input).with_meta(meta);
     match session.call(request).await {
-        Ok(WireOutput::Value(value)) => unary(method, value),
-        Ok(WireOutput::Stream(stream)) => streaming(method, stream),
-        Err(error) => error_response(error),
+        Ok(output) => {
+            emit_grpc_event(
+                state.event_hook.as_ref(),
+                GrpcEvent {
+                    method,
+                    procedure: Some(procedure_name.to_owned()),
+                    subject,
+                    tenant,
+                    request_id: req_id,
+                    outcome: GrpcEventOutcome::Allowed,
+                    grpc_code: 0,
+                    error_code: None,
+                },
+            );
+            match output {
+                WireOutput::Value(value) => unary(method_desc, value),
+                WireOutput::Stream(stream) => streaming(method_desc, stream),
+            }
+        }
+        Err(error) => fail(Some(procedure_name), subject, tenant, error),
     }
 }
 
-fn decode_input(
-    method: &Method,
-    payload: &Bytes,
-    omittable_repeated: &BTreeMap<String, BTreeSet<String>>,
-) -> Result<Value, AppErr> {
-    let message = DynamicMessage::decode(method.input.clone(), payload.as_ref()).map_err(|e| {
-        AppErr::bad_request(format!(
-            "the gRPC payload does not match `{}`: {e}",
-            method.input.full_name()
-        ))
-    })?;
-    let options = SerializeOptions::new()
-        .skip_default_fields(false)
-        .stringify_64_bit_integers(false)
-        .use_proto_field_name(true);
-    let mut input = message
-        .serialize_with_options(serde_json::value::Serializer, &options)
-        .map_err(|e| {
-            AppErr::bad_request(format!("the gRPC payload cannot be read as JSON: {e}"))
-        })?;
-    strip_omittable_empty_repeated(&method.input, &mut input, omittable_repeated);
-    if method.wrap_input {
-        input = input.get("value").cloned().unwrap_or(Value::Null);
-    }
-    Ok(input)
-}
-
-/// 原生 proto3 `repeated` 在线缆上无法区分缺席与显式 `[]`：仅对非 `required`（如 `Option<Vec<T>>`）的空数组按缺席剥离。
-fn strip_omittable_empty_repeated(
-    desc: &MessageDescriptor,
-    value: &mut Value,
-    omittable_repeated: &BTreeMap<String, BTreeSet<String>>,
+fn emit_err(
+    state: &GrpcState,
+    method: &str,
+    procedure: Option<&str>,
+    subject: Option<String>,
+    tenant: Option<String>,
+    request_id: Option<String>,
+    error: &AppErr,
 ) {
-    let Some(map) = value.as_object_mut() else {
-        return;
-    };
-    if let Some(fields) = omittable_repeated.get(desc.full_name()) {
-        for name in fields {
-            if map
-                .get(name)
-                .and_then(Value::as_array)
-                .is_some_and(Vec::is_empty)
-            {
-                map.remove(name);
-            }
-        }
-    }
-    for field in desc.fields() {
-        let Kind::Message(nested) = field.kind() else {
-            continue;
-        };
-        let Some(entry) = map.get_mut(field.name()) else {
-            continue;
-        };
-        if field.is_list() {
-            if let Some(items) = entry.as_array_mut() {
-                for item in items {
-                    strip_omittable_empty_repeated(&nested, item, omittable_repeated);
-                }
-            }
-        } else {
-            strip_omittable_empty_repeated(&nested, entry, omittable_repeated);
-        }
-    }
+    emit_grpc_event(
+        state.event_hook.as_ref(),
+        GrpcEvent {
+            method: method.to_owned(),
+            procedure: procedure.map(str::to_owned),
+            subject,
+            tenant,
+            request_id,
+            outcome: outcome_from_app_err(error),
+            grpc_code: grpc_code_of(error),
+            error_code: error.code().map(str::to_owned),
+        },
+    );
 }
 
 /// `authorization: Bearer <token>` 经 `BearerResolution` 换成会话凭据；没有头时按匿名调用。
@@ -248,24 +250,6 @@ fn streaming(method: &Method, stream: BoxStream<'static, Result<WireItem, AppErr
         },
     ));
     response(Body::new(body), "application/grpc+proto")
-}
-
-fn encode(descriptor: &MessageDescriptor, value: &Value, wrap: bool) -> Result<Bytes, AppErr> {
-    let value = if wrap {
-        serde_json::json!({ "value": value.clone() })
-    } else {
-        value.clone()
-    };
-    let message = DynamicMessage::deserialize(descriptor.clone(), value).map_err(|error| {
-        AppErr::internal(format!(
-            "the procedure value is not a valid message: {error}"
-        ))
-    })?;
-    let mut payload = Vec::new();
-    message
-        .encode(&mut payload)
-        .map_err(|error| AppErr::internal(format!("the message cannot be encoded: {error}")))?;
-    Ok(envelope(&payload))
 }
 
 fn response(body: Body, content_type: &'static str) -> Response {

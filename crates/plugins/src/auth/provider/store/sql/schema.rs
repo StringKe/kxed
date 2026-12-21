@@ -1,7 +1,7 @@
-use super::ddl::{audit_cols_sql, cc, push_table};
+use super::ddl::{cc, push_table};
 use crate::auth::provider::OAuthProviderTables;
 use crate::seaorm::SqlDialect;
-use kxed_core::audit::{timestamp_type, ActorIdKind};
+use kxed_core::audit::{audit_column_definitions, timestamp_type, ActorIdKind};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) async fn ensure_schema(
@@ -29,7 +29,7 @@ pub(crate) fn create_statements(
     let ts = timestamp_type(sql_dialect);
     let mysql = sql_dialect.is_mysql_family();
     let (pk, opts) = crate::seaorm::sql::snowflake_pk(sql_dialect);
-    let audit = audit_cols_sql(sql_dialect, actor_id);
+    let audit = audit_column_definitions(sql_dialect, actor_id);
     push_table(
         &mut stmts,
         mysql,
@@ -284,6 +284,7 @@ pub(crate) fn create_statements(
              backchannel_logout_uri VARCHAR(512) NOT NULL{}, subject VARCHAR(128) NOT NULL{}, \
              sid VARCHAR(128) NULL{}, extra_claims_json TEXT NOT NULL{}, status VARCHAR(16) NOT NULL{}, \
              attempts INTEGER NOT NULL DEFAULT 0{}, next_attempt_at {ts} NOT NULL{}, \
+             lease_owner VARCHAR(128) NULL{}, lease_until {ts} NULL{}, \
              last_error VARCHAR(512) NULL{}, {audit}",
             cc(mysql, "雪花主键"),
             cc(mysql, "logout_token 唯一 jti"),
@@ -295,6 +296,8 @@ pub(crate) fn create_statements(
             cc(mysql, "投递状态 pending/delivered/failed"),
             cc(mysql, "已重试次数"),
             cc(mysql, "下次投递时刻 UTC"),
+            cc(mysql, "当前认领投递任务的实例标识"),
+            cc(mysql, "投递租约到期时刻 UTC"),
             cc(mysql, "最近错误摘要"),
         ),
         &[
@@ -309,6 +312,12 @@ pub(crate) fn create_statements(
                 format!("idx_{}_due", tables.logout_deliveries),
                 "status, next_attempt_at",
                 "按状态与下次尝试时刻领取到期投递",
+            ),
+            (
+                false,
+                format!("idx_{}_lease", tables.logout_deliveries),
+                "status, lease_until",
+                "按状态与租约到期时刻抢占未锁定或租约过期的投递任务",
             ),
         ],
     );

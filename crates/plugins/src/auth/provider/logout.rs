@@ -10,6 +10,8 @@ use serde_json::{json, Map, Value};
 const RETRY_BACKOFF_SECS: &[i64] = &[5, 30, 120, 600];
 const MAX_ATTEMPTS: u32 = 5;
 const LOGOUT_USER_AGENT: &str = "kxed-oauth-provider/1.0";
+/// 单次认领 Back-Channel Logout 投递任务的租约时长（秒），防止多实例并发重复投递。
+const LOGOUT_LEASE_SECS: i64 = 60;
 
 /// Back-Channel Logout 重试耗尽标记 `Failed` 时的结构化告警载荷（不含任何令牌原文）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,7 +228,11 @@ impl OAuthProviderService {
             return Ok(0);
         };
         let now = now_unix_secs()?;
-        let jobs = self.store.due_logout_deliveries(now, limit).await?;
+        let lease_until = now.saturating_add(LOGOUT_LEASE_SECS);
+        let jobs = self
+            .store
+            .claim_due_logout_deliveries(&self.instance_id, now, lease_until, limit)
+            .await?;
         let mut delivered = 0_usize;
         for job in jobs {
             let token = self.sign_logout_token(&job, now)?;
