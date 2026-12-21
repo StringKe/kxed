@@ -48,7 +48,6 @@ pub use cookie::{
     SsrCookiePolicy, SsrSetCookie,
 };
 #[cfg(feature = "security")]
-pub(crate) use cors_exempt::WebSsrCorsExemptPaths;
 pub use error::WebSsrError;
 pub use escape_exports::{escape_html, escape_json_str, escape_script_json};
 pub use hook::{

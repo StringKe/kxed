@@ -2,6 +2,7 @@ use crate::web_ssr::config::{
     normalize_unrendered_routes, LimitOverrides, WebSsrConfig, MAX_BUDGET_SECS,
 };
 use crate::web_ssr::cookie::SsrCookiePolicy;
+#[cfg(feature = "security")]
 use crate::web_ssr::cors_exempt::collect_cors_exempt_paths;
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook, UnrenderedDocumentHook};
@@ -209,6 +210,8 @@ impl WebSsrPlugin {
 impl Plugin for WebSsrPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<WebSsrCapability>();
+        #[cfg(feature = "security")]
+        dependencies.after_capability::<crate::security::SecurityCapability>();
         #[cfg(feature = "auth")]
         dependencies.after_capability::<crate::auth::AuthCapability>();
         #[cfg(feature = "settings")]
@@ -244,13 +247,22 @@ impl Plugin for WebSsrPlugin {
         check_anonymous_conflicts(probe, effective_public(self.public, &config), &mount, dir)
     }
 
-    /// 在 `build` 阶段发布 CORS 豁免清单与公开 `AnonymousPaths`，供 `SecurityPlugin` 与 `AuthPlugin` 在 `start` 阶段自动合并。
+    /// 在 `build` 阶段向通用 `CorsExemptPaths` 与 `AnonymousPaths` 注册豁免路径，供 `SecurityPlugin` 与 `AuthPlugin` 在 `start` 阶段自动合并。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         ctx.register_trace_contributor(Arc::new(crate::web_ssr::trace::WebSsrTraceContributor))?;
         let config = ctx.config::<WebSsrConfig>()?;
         let mount = self.effective_mount(&config);
         let dir = self.dir.as_deref().or(config.dir.as_deref());
-        ctx.provide(collect_cors_exempt_paths(&mount, dir))?;
+        #[cfg(feature = "security")]
+        if let Some(cors) = ctx.app_state().get::<crate::security::CorsExemptPaths>() {
+            let exempt = collect_cors_exempt_paths(&mount, dir);
+            for prefix in &exempt.prefixes {
+                cors.register_prefix(prefix)?;
+            }
+            for path in &exempt.exact_paths {
+                cors.register_exact(path)?;
+            }
+        }
         register_anonymous(ctx, effective_public(self.public, &config), &mount, dir)?;
         Ok(())
     }

@@ -131,6 +131,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
 #[cfg(feature = "session")]
 fn session_plugin_registered(probe: &ProcessLocalProbe) -> bool {
     probe.is_registered::<crate::session::SessionPlugin>()
+        || probe.has_capability::<crate::session::SessionCapability>()
         || probe
             .published::<crate::session::SessionCapability>()
             .next()
@@ -227,16 +228,10 @@ impl Plugin for SecurityPlugin {
 /// 封存并收集全部插件在 `build` 阶段登记的 CORS、WebSocket Origin 与 CSRF 豁免路径。
 fn collect_path_exemptions(ctx: &PluginRun) -> PluginResult<PluginPathExemptions> {
     let state = ctx.app_state();
-    #[cfg_attr(not(feature = "web-ssr"), allow(unused_mut))]
-    let (mut cors_prefixes, mut cors_paths) = match state.get::<CorsExemptPaths>() {
+    let (cors_prefixes, cors_paths) = match state.get::<CorsExemptPaths>() {
         Some(registry) => registry.seal()?,
         None => (Vec::new(), Vec::new()),
     };
-    #[cfg(feature = "web-ssr")]
-    if let Some(legacy) = state.get::<crate::web_ssr::WebSsrCorsExemptPaths>() {
-        cors_prefixes.extend(legacy.prefixes.iter().cloned());
-        cors_paths.extend(legacy.exact_paths.iter().cloned());
-    }
     let ws_paths = match state.get::<WsOriginExemptPaths>() {
         Some(registry) => registry.seal()?,
         None => Vec::new(),
