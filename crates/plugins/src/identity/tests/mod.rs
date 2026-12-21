@@ -6,6 +6,10 @@ pub mod cases_09_12;
 pub mod cases_13_14;
 pub mod cases_15_16;
 pub mod cli_and_utils;
+#[cfg(feature = "seaorm-mysql")]
+pub mod legacy_tidb;
+#[cfg(any(feature = "seaorm-sqlite", feature = "seaorm-mysql"))]
+pub mod sql_and_tidb;
 
 use crate::identity::compat::{AuditActorStamp, BlindIndexRing};
 use crate::identity::config::{
