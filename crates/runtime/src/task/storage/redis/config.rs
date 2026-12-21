@@ -154,6 +154,11 @@ impl RedisTaskStoreConfig {
         if unix && rest.find('/').is_none_or(|idx| rest.len() <= idx + 1) {
             return Err(invalid_url);
         }
+        if plain_scheme.ends_with("-cluster") && has_nonzero_cluster_db(rest) {
+            return Err(TaskStoreError::InvalidConfig(
+                "redis cluster URLs do not support selecting a non-zero database",
+            ));
+        }
         let plain = format!("{plain_scheme}://{rest}");
         let config = Config::from_url(&plain).map_err(|error| {
             if unix && error.details().contains("unix-socket") {
@@ -189,6 +194,15 @@ async fn root_certificates(
 
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(15);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
+
+fn has_nonzero_cluster_db(rest: &str) -> bool {
+    let without_query = rest.split(['?', '#']).next().unwrap_or("");
+    let Some((_, path)) = without_query.split_once('/') else {
+        return false;
+    };
+    let trimmed = path.trim_matches('/');
+    !trimmed.is_empty() && trimmed != "0"
+}
 
 fn unresponsive(command_timeout: Duration) -> UnresponsiveConfig {
     UnresponsiveConfig {

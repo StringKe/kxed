@@ -21,7 +21,9 @@ fn plain_schemes_preserve_standalone_cluster_and_sentinel_topology() {
 
     for url in [
         "redis-cluster://127.0.0.1:7001?node=127.0.0.1:7002&node=127.0.0.1:7003",
-        "valkey-cluster://127.0.0.1:7001?node=127.0.0.1:7002&node=127.0.0.1:7003",
+        "redis-cluster://127.0.0.1:7001/?node=127.0.0.1:7002&node=127.0.0.1:7003",
+        "redis-cluster://127.0.0.1:7001/0?node=127.0.0.1:7002&node=127.0.0.1:7003",
+        "valkey-cluster://127.0.0.1:7001/0?node=127.0.0.1:7002&node=127.0.0.1:7003",
         "VALKEY-CLUSTER://127.0.0.1:7001?node=127.0.0.1:7002&node=127.0.0.1:7003",
     ] {
         let config = RedisTaskStoreConfig::default().with_url(url);
@@ -57,7 +59,44 @@ fn plain_schemes_preserve_standalone_cluster_and_sentinel_topology() {
         assert_eq!(username.as_deref(), Some("suser"));
         assert_eq!(password.as_deref(), Some("spass"));
         assert!(hosts.contains(&Server::new("127.0.0.1", 26379)));
-        assert!(hosts.contains(&Server::new("127.0.0.1", 26380)));
+    assert!(hosts.contains(&Server::new("127.0.0.1", 26380)));
+    }
+}
+
+#[test]
+fn cluster_schemes_reject_nonzero_database_without_echoing_credentials() {
+    for url in [
+        "redis-cluster://user:cluster-secret@127.0.0.1:7001/1?node=127.0.0.1:7002",
+        "valkey-cluster://user:cluster-secret@127.0.0.1:7001/2",
+        "redis-cluster://user:cluster-secret@127.0.0.1:7001/0/1",
+        "redis-cluster://user:cluster-secret@127.0.0.1:7001/abc",
+    ] {
+        let config = RedisTaskStoreConfig::default().with_url(url);
+        let err = config.validate().unwrap_err();
+        assert_eq!(
+            err,
+            TaskStoreError::InvalidConfig(
+                "redis cluster URLs do not support selecting a non-zero database"
+            ),
+            "{url}"
+        );
+        let message = err.to_string();
+        assert!(!message.contains("cluster-secret"), "{message}");
+        assert!(!message.contains("user:"), "{message}");
+    }
+    #[cfg(feature = "task-redis-tls")]
+    for url in [
+        "rediss-cluster://user:cluster-secret@127.0.0.1:7001/1",
+        "valkeys-cluster://user:cluster-secret@127.0.0.1:7001/3?node=127.0.0.1:7002",
+    ] {
+        let config = RedisTaskStoreConfig::default().with_url(url);
+        assert_eq!(
+            config.validate().unwrap_err(),
+            TaskStoreError::InvalidConfig(
+                "redis cluster URLs do not support selecting a non-zero database"
+            ),
+            "{url}"
+        );
     }
 }
 

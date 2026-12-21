@@ -12,6 +12,7 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
         "postgres://user:sentinel-password@localhost/tasks",
         "redis-sentinel://user:sentinel-password@localhost:26379",
         "redis-cluster://user:sentinel-password@localhost:7001?node=invalid-node",
+        "redis-cluster://user:sentinel-password@localhost:7001/1?node=localhost:7002",
     ] {
         let config = RedisTaskStoreConfig::default().with_url(url);
         let error = config.validate().unwrap_err().to_string();
