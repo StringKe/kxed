@@ -77,7 +77,7 @@ pub(super) fn router(
         async move {
             if request.method().as_str() != "QUERY" {
                 return AppErr::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed")
-                    .with_code("method_not_allowed")
+                    .with_code("livecell_method_unsupported")
                     .into_response();
             }
             command(target, forward, ctx, request, true).await

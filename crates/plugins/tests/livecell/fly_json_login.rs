@@ -123,7 +123,7 @@ async fn json_login_runs_on_an_application_account_service() {
         .config_override("audit.actor_id_type", "varchar")
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(FlyAccountPlugin::database(Arc::new(accounts)))
+        .bundle(FlyAccountPlugin::database(Arc::new(accounts)))
         .boot()
         .await
         .unwrap();

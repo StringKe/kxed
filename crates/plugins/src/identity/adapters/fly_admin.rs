@@ -79,7 +79,7 @@ impl AccountAdmin for FlyIdentityAdapter {
         };
         let (user, _) = self
             .handle
-            .register(req)
+            .register_by_admin(req)
             .await
             .map_err(map_identity_to_account_err)?;
         Ok(user.id)

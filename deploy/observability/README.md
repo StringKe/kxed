@@ -153,7 +153,6 @@ receivers:
 | `KxedSessionEvictionSustained` | 进程内已登录会话池连续 15m 触发容量淘汰（匿名池 `kxed_session_anonymous_evict_total` 不报警）。调高 `session.memory.max_entries`、缩短过期时间或迁至共享 Redis。 |
 | `KxedSessionRecordRejected` | `kxed_session_record_reject_total` 增长（`write` 回 500，`load` 删除超限旧会话导致掉线）。将大体积数据移出 session 改存服务端数据库，或核对滚动期间 `session.max_record_bytes` 是否被调小。 |
 | `KxedSessionStoreProcessLocal` / `KxedCacheProcessLocal` | 运行期入网节点 `kxed_session_store_degraded` 或 `kxed_cache_degraded` 为 `1`。改配共享 `redis`（或数据库 session），确属预期时列入 `fabric.allow_process_local`。 |
-| `KxedFlyLoginLimitSaturated` | `kxed_fly_login_limit_saturation_total` 捕获账户或 2FA 尝试撞满限额。查询 `fly_login_limits` 与 `fly_users.challenge_failures`，在边缘网关按网段限流并要求高频撞库账户重置密码。 |
 | `KxedAuthLoginLimitSaturated` | `kxed_auth_login_limit_saturation_total` 捕获 `AuthPlugin` 登录或 2FA 额度打满。按 warn 日志中的 `user` 运行 `auth user show --id <id>` 核查，在网关侧按 IPv4 段或 IPv6 `/48` 封禁异常源。 |
 
 ### 数据库与搜索

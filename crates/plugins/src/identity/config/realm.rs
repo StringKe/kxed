@@ -44,6 +44,17 @@ pub struct PasskeyRealmConfig {
     pub allowed_origins: Vec<String>,
 }
 
+impl PasskeyRealmConfig {
+    pub fn new(rp_id: impl Into<String>, rp_origin: impl Into<String>) -> Self {
+        Self {
+            rp_id: rp_id.into(),
+            rp_origin: rp_origin.into(),
+            rp_name: None,
+            allowed_origins: Vec::new(),
+        }
+    }
+}
+
 /// 单个用户体系（Realm）的独立覆写配置。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

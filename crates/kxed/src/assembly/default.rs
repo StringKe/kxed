@@ -297,9 +297,7 @@ fn procedure_after_plugins(framework_plugins: &[PluginId]) -> Vec<PluginId> {
     >());
     #[cfg(feature = "livecell-fly")]
     {
-        after.push(PluginId::of::<
-            crate::plugins::livecell::FlyDatabaseAccountPlugin,
-        >());
+        after.push(PluginId::of::<crate::plugins::livecell::FlyAccountPlugin>());
         after.push(PluginId::of::<
             crate::plugins::livecell::FlyStatelessSpokePlugin,
         >());

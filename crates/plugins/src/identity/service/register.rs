@@ -22,29 +22,47 @@ impl IdentityService {
         &self,
         req: RegisterRequest,
     ) -> Result<(User, UserIdentity), IdentityError> {
-        let overrides = self.runtime_overrides();
-        let self_reg_enabled = overrides
-            .self_registration_enabled
-            .unwrap_or(self.config.policy.self_registration_enabled);
-        if !self_reg_enabled {
-            return Err(IdentityError::FeatureDisabled(
-                "self_registration".to_owned(),
-            ));
-        }
-        if overrides
-            .registration_blocked_realms
-            .contains(&req.realm_id)
-        {
-            return Err(IdentityError::FeatureDisabled(format!(
-                "registration_realm_{}",
-                req.realm_id
-            )));
-        }
-        if overrides
-            .invite_only
-            .unwrap_or(self.config.policy.invite_only)
-        {
-            return Err(IdentityError::FeatureDisabled("invite_only".to_owned()));
+        self.register_inner(req, true).await
+    }
+
+    /// 管理员/运维后台开户：绕过公开自助注册与邀请码开关，其余密码强度、标识唯一锁与 3 档删号策略严格保持一致。
+    pub async fn register_by_admin(
+        &self,
+        req: RegisterRequest,
+    ) -> Result<(User, UserIdentity), IdentityError> {
+        self.register_inner(req, false).await
+    }
+
+    async fn register_inner(
+        &self,
+        req: RegisterRequest,
+        enforce_public_signup: bool,
+    ) -> Result<(User, UserIdentity), IdentityError> {
+        if enforce_public_signup {
+            let overrides = self.runtime_overrides();
+            let self_reg_enabled = overrides
+                .self_registration_enabled
+                .unwrap_or(self.config.policy.self_registration_enabled);
+            if !self_reg_enabled {
+                return Err(IdentityError::FeatureDisabled(
+                    "self_registration".to_owned(),
+                ));
+            }
+            if overrides
+                .registration_blocked_realms
+                .contains(&req.realm_id)
+            {
+                return Err(IdentityError::FeatureDisabled(format!(
+                    "registration_realm_{}",
+                    req.realm_id
+                )));
+            }
+            if overrides
+                .invite_only
+                .unwrap_or(self.config.policy.invite_only)
+            {
+                return Err(IdentityError::FeatureDisabled("invite_only".to_owned()));
+            }
         }
         let rule = self
             .config

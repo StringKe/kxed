@@ -107,3 +107,9 @@
 | 503 | `event_rejected` | 事件总线队列满、载荷超限或处于禁止发射来源 |
 | 503 | `event_unavailable` | 事件总线或持久化任务存储暂时不可用 |
 | 503 | `http_invalid_forwarded_header` | 受信任代理未提供合法转发头 |
+| 400 | `invalid_locale`、`invalid_upload` | 语言标签格式非法或上传请求缺少有效文件体 |
+| 403 | `csrf_rejected` | 表单或 Passkey 操作缺少合法 CSRF 令牌 |
+| 404 | `livecell_asset_not_found` | 请求的 Livecell 静态资源不存在 |
+| 405 | `livecell_method_unsupported` | Livecell 页面或上传端点不接受该 HTTP 方法 |
+| 411 | `livecell_length_required` | Livecell 上传端点要求携带合法 `Content-Length` |
+| 422 | `livecell_locale_unsupported` | 请求切换的语言未在当前站点允许列表中 |

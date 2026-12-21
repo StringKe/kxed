@@ -2,7 +2,7 @@
 
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
-use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Viewer};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
@@ -21,7 +21,7 @@ struct Accounts;
 #[async_trait]
 impl MigratorTrait for Accounts {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SeaOrmAccountService::migrations(account_tables())
+        FlyAccountPlugin::migrations(account_tables())
     }
 }
 
@@ -86,7 +86,7 @@ when { context has tenant && context.tenant == "ops" };
             SeaOrmPlugin::new()
                 .migrate::<Accounts>(MigrationLock::new("fly_queue_admin.migrations")),
         )
-        .plugin(plugin)
+        .bundle(plugin)
         .plugin(livecell)
         .start()
         .await

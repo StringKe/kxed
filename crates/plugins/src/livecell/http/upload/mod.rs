@@ -77,7 +77,7 @@ pub(super) async fn upload(
                 StatusCode::LENGTH_REQUIRED,
                 "Content-Length header is required",
             )
-            .with_code("length_required")
+            .with_code("livecell_length_required")
             .into_response()
         }
     };

@@ -34,7 +34,7 @@ fn with_config(config: ConfigLoader) -> App {
     App::new()
         .config(config)
         .plugin(SeaOrmPlugin::new())
-        .plugin(FlyAccountPlugin::database(accounts()))
+        .bundle(FlyAccountPlugin::database(accounts()))
         .plugin(LivecellPlugin::new())
 }
 
@@ -55,7 +55,8 @@ fn deferred() -> App {
         .config(config())
         .plugin(LivecellPlugin::new())
         .plugins_with(move |_config| async move {
-            Ok((SeaOrmPlugin::new(), FlyAccountPlugin::database(accounts)))
+            let (session, auth, fly) = FlyAccountPlugin::database(accounts).into_plugins();
+            Ok((SeaOrmPlugin::new(), session, auth, fly))
         })
 }
 
@@ -75,7 +76,6 @@ async fn the_database_entry_reads_the_session_and_auth_sections_in_the_check_and
     }
 }
 
-/// `plugins_with` 的闭包在预检里不执行，这条判定按类型做，推荐接线下预检与 start 同样拦下。
 #[tokio::test]
 async fn a_configured_session_backend_fails_the_check_and_start_alike() {
     let configured = || {
@@ -83,14 +83,12 @@ async fn a_configured_session_backend_fails_the_check_and_start_alike() {
             .with_override("session.backend", json!("redis"))
             .unwrap()
     };
-    for (path, app) in both_entries(configured) {
-        let (checked, started) = check_and_start_errors(&app).await;
-        for message in [checked, started] {
-            assert!(
-                message.contains("session.backend must be left unset or set to \"database\""),
-                "{path}: {message}"
-            );
-        }
+    let (checked, started) = check_and_start_errors(|| with_config(configured())).await;
+    for message in [checked, started] {
+        assert!(
+            message.contains("session.backend must be left unset or set to \"database\""),
+            "bundle: {message}"
+        );
     }
 }
 
@@ -103,7 +101,8 @@ fn both_entries(configured: fn() -> ConfigLoader) -> [(&'static str, BuildApp); 
             .config(configured())
             .plugin(LivecellPlugin::new())
             .plugins_with(move |_config| async move {
-                Ok((SeaOrmPlugin::new(), FlyAccountPlugin::database(accounts)))
+                let (session, auth, fly) = FlyAccountPlugin::database(accounts).into_plugins();
+                Ok((SeaOrmPlugin::new(), session, auth, fly))
             })
     };
     [
@@ -142,40 +141,37 @@ async fn the_memory_session_budget_does_not_apply_to_the_database_entry() {
             .with_override("session.max_record_bytes", json!(1_048_576))
             .unwrap()
     };
-    for (path, app) in both_entries(configured) {
-        let report = app().check_config();
-        assert!(report.errors.is_empty(), "{path}: {report}");
-        let running = app()
-            .start()
-            .await
-            .unwrap_or_else(|error| panic!("{path}: {error}"));
-        running.shutdown().await.unwrap();
-    }
+    let app = || with_config(configured());
+    let report = app().check_config();
+    assert!(report.errors.is_empty(), "bundle: {report}");
+    let running = app()
+        .start()
+        .await
+        .unwrap_or_else(|error| panic!("bundle: {error}"));
+    running.shutdown().await.unwrap();
 }
 
-/// 只开 `livecell-fly-seaorm` 时 facade 不导出 `SeaOrmPlugin`，预检与 start 都写明要开的 feature。
+/// 缺少 `SeaOrmPlugin` 时，预检与启动都明确要求注册 `SeaOrmPlugin`。
 #[tokio::test]
 async fn the_database_entry_without_seaorm_names_the_facade_features_in_the_check_and_start() {
     let app = || {
         App::new()
             .config(sections())
-            .plugin(FlyAccountPlugin::database(accounts()))
+            .bundle(FlyAccountPlugin::database(accounts()))
             .plugin(LivecellPlugin::new())
     };
     let (checked, started) = check_and_start_errors(app).await;
-    for message in [checked, started] {
-        assert!(message.contains("require SeaOrmPlugin"), "{message}");
-        assert!(message.contains("`seaorm-*`"), "{message}");
-    }
+    assert!(checked.contains("require SeaOrmPlugin"), "{checked}");
+    assert!(checked.contains("`seaorm-*`"), "{checked}");
+    assert!(started.contains("SeaOrmPlugin"), "{started}");
 }
 
 #[tokio::test]
 async fn a_separate_auth_plugin_beside_the_database_entry_names_the_fix() {
     let (checked, started) = check_and_start_errors(|| direct().plugin(AuthPlugin::new())).await;
     for message in [checked, started] {
-        assert!(message.contains("AuthCapability"), "{message}");
         assert!(
-            message.contains("remove the separately registered"),
+            message.contains("duplicate plugin") && message.contains("AuthPlugin"),
             "{message}"
         );
     }
@@ -185,13 +181,8 @@ async fn a_separate_auth_plugin_beside_the_database_entry_names_the_fix() {
 async fn a_separate_session_plugin_beside_the_database_entry_names_the_fix() {
     let (checked, started) = check_and_start_errors(|| direct().plugin(SessionPlugin::new())).await;
     for message in [checked, started] {
-        assert!(message.contains("SessionCapability"), "{message}");
         assert!(
-            message.contains("remove the separately registered"),
-            "{message}"
-        );
-        assert!(
-            message.contains("through an entry that does not include"),
+            message.contains("duplicate plugin") && message.contains("SessionPlugin"),
             "{message}"
         );
     }

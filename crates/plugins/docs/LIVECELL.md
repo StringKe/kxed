@@ -145,7 +145,7 @@ Livecell 命令默认走 HTTP（`livecell.command_transport = "http"`），切�
 
 ## Fly 账户接线
 
-启用 `livecell-fly-seaorm` 后，`FlyAccountPlugin::seaorm(base, home, tables)` 返回组合插件 `FlyDatabaseAccountPlugin`，接好 `SessionPlugin`、`AuthPlugin` 与 `SeaOrmAccountService`。自定义 `AccountService` 用 `FlyAccountPlugin::database`，自定义认证存储用 `FlyAccountPlugin::new`。
+启用 `livecell-fly-seaorm` 后，`FlyAccountPlugin::seaorm(base, home, tables)` 返回 `PluginBundle` 组合体 `FlyDatabaseAccountPlugin`，通过 `App::bundle(...)` 展开为标准顶层 `SessionPlugin`、`AuthPlugin` 与 `FlyAccountPlugin` 并接入统一四表身份内核（`FlyIdentityService`）；也可直接用 `FlyAccountPlugin::with_identity` / `with_identity_realm` 挂载到已有 `IdentityPlugin` 的指定 Realm。自定义 `AccountService` 用 `FlyAccountPlugin::database`，自定义认证存储用 `FlyAccountPlugin::new`。
 
 当不同租户需要不同的登录首页时，可在账户插件或数据库组合插件上调用 `.with_tenant_login_home("ops", "/t/ops/users")?`。若原 `home` 为 `/t/{tenant}/orders`，`ops` 租户登录、切换到该租户或从账户页返回时，默认进入用户页。有效的站内返回地址优先。指定的固定路径须在站内，并在 `{tenant}` 对应位置写明同一租户。其他租户仍用原模板。登录首页配置不授予页面权限。
 

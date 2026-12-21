@@ -1,3 +1,4 @@
+#[allow(unused_imports)]
 pub use kxed_core::database::MAX_TABLE_NAME_LEN as MAX_SQL_IDENTIFIER_LEN;
 
 /// 仅接受 1 至 63 个 ASCII 字节，首位为字母或下划线，后续也可用数字；直接复用 `kxed_core::database::validate_table_name`。

@@ -110,7 +110,11 @@ impl AccountAdmin for FlyIdentityService {
             risk: RiskCtx::default(),
             actor: AuditActorStamp::system(),
         };
-        let (user, _) = self.handle.register(req).await.map_err(map_identity_err)?;
+        let (user, _) = self
+            .handle
+            .register_by_admin(req)
+            .await
+            .map_err(map_identity_err)?;
         Ok(user.id)
     }
 

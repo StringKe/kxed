@@ -528,8 +528,8 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 单独依赖 `kxed-livecell` 时用 `fly-seaorm` 及[数据库驱动](#可选-seaorm-数据服务)。主包用 `livecell-fly-seaorm`。
 
 1. 通过 `AccountTables::with_prefix("app_account")?` 或 `AccountTables::new(...)` 指定表名。
-2. 在应用迁移列表前加入 `SeaOrmAccountService::migrations(tables.clone())`。用 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 串行建表。
-3. 注册 `FlyAccountPlugin::seaorm(base, home, tables)`。内置 `TotpVault` 实现 `TotpSealer`。验证器默认显示 `kxed`，可改 `fly.accounts.totp_issuer`。
+2. 在应用迁移列表前加入 `FlyAccountPlugin::migrations(tables.clone())`。用 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 串行建表。
+3. 通过 `App::bundle(FlyAccountPlugin::seaorm(base, home, tables)?)` 展开注册为标准顶层 `SessionPlugin`、`AuthPlugin` 与 `FlyAccountPlugin`（底层默认由 `FlyIdentityService` 接入统一四表身份内核）。内置 `TotpVault` 实现 `TotpSealer`。验证器默认显示 `kxed`，可改 `fly.accounts.totp_issuer`。
 
 #### 数据表与密码安全参数
 
@@ -546,8 +546,8 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | 机制 | 默认规则与可调入口 |
 | --- | --- |
 | 密码哈希 | argon2id（默认 `PasswordParams::default()`，可用 `with_password_params` 替换并在下次登录自动无感升级哈希）。阻塞线程并发上限默认取核数 `1..=8`（`with_password_concurrency` 可调，满额返回 `AccountError::Unavailable`） |
-| 登录限流 | 300 秒窗口内：同来源同用户名 5 次、同来源全账户 20 次（含自助注册）、全来源同账户 50 次。来源按 IPv4 单地址或 IPv6 `/64` 计。账户桶满额仅拦截出错来源并计入 `kxed_fly_login_limit_saturation_total{limit="account"}` |
-| 两步验证与复核 | 挑战码、确认码与停用码共享每账户 300 秒 5 次额度（满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`）。改密与启停 TOTP 的密码复核使用独立的 5 次桶 |
+| 登录限流 | 300 秒窗口内：同来源同用户名 5 次、同来源全账户 20 次（含自助注册）、全来源同账户 50 次。来源按 IPv4 单地址或 IPv6 `/64` 计。账户桶满额仅拦截出错来源 |
+| 两步验证与复核 | 挑战码、确认码与停用码共享每账户 300 秒 5 次额度。改密与启停 TOTP 的密码复核使用独立的 5 次桶 |
 | TOTP 与密钥存储 | RFC 6238（HMAC-SHA1、30 秒步长、6 位、前后容忍 1 步、单调防重放）。待启用密钥 600 秒有效。由 `TotpSealer`（AES-256-GCM 绑定用户 ID）加密落库 |
 | 恢复码与安全戳 | 每次生成 8 个 80-bit 恢复码（`xxxxx-xxxxx-xxxxx-xxxxx`），单次消费即删。改密、`set_password`、启停/`import_totp`/`reset_totp` 及 `set_disabled(user, true)` 均原子更换安全戳 |
 
@@ -575,7 +575,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
   - 若业务表有外键引用该账户，返回 `Referenced`（409 `account_referenced`）。
 - **同事务连带删号（`delete_user_within`）**
   - 需在同一数据库事务中先删业务数据再删账户时，开启 `livecell-fly-seaorm` 后调用 `admin_of(&viewer).await?.delete_user_within(&txn, user).await?`（或 `admin()?.delete_user_within(..)`）。
-  - 若底层非 `SeaOrmAccountService` 返回 500 `fly_account_service_mismatch`。
+  - 若底层不支持事务内连带删号，返回 500 `fly_account_service_mismatch`。
   - 若事务连错数据库返回 `WrongDatabase`（500 `account_transaction_database_mismatch`。PostgreSQL 缺少 `pg_control_system()` 权限时返回 `Unavailable`，排查见 [排查表](../../../docs/guide/troubleshooting.md)）。
 
 ### 账户运维命令

@@ -3,7 +3,6 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::account::NewAccount;
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::fly::{
     ExportAction, ImportAction, Panel, ResourceAccess, ResourceAction, ResourceContract,
     ResourceError, ResourceOperation,
@@ -31,7 +30,7 @@ pub struct Migrator;
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = kxed_plugins::seaorm::audit::history_migrations();
-        migrations.extend(SeaOrmAccountService::migrations(account_tables()));
+        migrations.extend(FlyAccountPlugin::migrations(account_tables()));
         migrations
     }
 }
@@ -264,7 +263,7 @@ pub async fn boot_signed_in(items: &Items) -> (RunningPluginHarness, Browser) {
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.xlsx")))
         .plugin(SpreadsheetPlugin::new())
         .plugin(livecell)
-        .plugin(accounts)
+        .bundle(accounts)
         .boot_http(Router::new(), None)
         .await
         .unwrap();

@@ -235,7 +235,7 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
         .unwrap();
     let method_json: serde_json::Value =
         serde_json::from_slice(&method_body).expect("405 AppErr JSON");
-    assert_eq!(method_json["error"], "method_not_allowed");
+    assert_eq!(method_json["error"], "livecell_method_unsupported");
 
     // 缺少 Content-Length 的上传请求走 AppErr JSON 411，不返回裸 StatusCode。
     let upload_resp = router
@@ -259,7 +259,7 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
         .unwrap();
     let upload_json: serde_json::Value =
         serde_json::from_slice(&upload_body).expect("411 AppErr JSON");
-    assert_eq!(upload_json["error"], "length_required");
+    assert_eq!(upload_json["error"], "livecell_length_required");
 
     // 无 LivecellRuntime 时 not_found_page 返回结构化 404 AppErr JSON。
     let nf_resp = crate::livecell::not_found_page(

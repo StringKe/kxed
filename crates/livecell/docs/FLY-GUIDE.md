@@ -669,7 +669,8 @@ key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhO
 
 ```rust
 use crate::store::entity as article;
-use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
+use kxed::plugins::livecell::FlyAccountPlugin;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
@@ -695,7 +696,7 @@ pub(crate) struct Migrator;
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        let mut migrations = SeaOrmAccountService::migrations(account_tables());
+        let mut migrations = FlyAccountPlugin::migrations(account_tables());
         migrations.push(Box::new(CreateArticles));
         migrations
     }
@@ -917,7 +918,7 @@ async fn main() -> kxed::Result<()> {
                 .migrate::<db::Migrator>(MigrationLock::new("newsroom.migrations"))
                 .seed::<db::DemoSeeder>(),
         )
-        .plugin(accounts)
+        .bundle(accounts)
         .run()
         .await
 }

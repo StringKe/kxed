@@ -159,7 +159,7 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     };
     if !state.runtime.supported_locales().contains(&locale) {
         return AppErr::unprocessable("unsupported locale")
-            .with_code("unsupported_locale")
+            .with_code("livecell_locale_unsupported")
             .into_response();
     }
     let Ok(cookie) = HeaderValue::from_str(&locale_set_cookie_named(
@@ -327,7 +327,10 @@ mod tests {
             .expect("install i18n");
         let app = switch_route(Router::new(), "/_livecell", runtime, false);
 
-        for (tag, expected_code) in [("", "invalid_locale"), ("fr", "unsupported_locale")] {
+        for (tag, expected_code) in [
+            ("", "invalid_locale"),
+            ("fr", "livecell_locale_unsupported"),
+        ] {
             let request = Request::post("/_livecell/locale")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(format!(r#"{{"locale":"{tag}"}}"#)))
