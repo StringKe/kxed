@@ -202,3 +202,131 @@ async fn embedded_templates_prefer_embedded_when_autoreload_is_off_or_dir_is_abs
         fallback.shutdown().await.expect("shutdown fallback");
     }
 }
+
+#[tokio::test]
+async fn templates_registers_trace_contributor_and_records_renders() {
+    use crate::templates::AppCtxTemplates;
+    use kxed_core::debug_trace::{
+        scope, DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceThresholds,
+    };
+    use std::sync::Arc;
+
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(TemplatesPlugin::new().with_embedded(&[("hello.html", "<p>hello</p>")]))
+        .boot()
+        .await
+        .expect("boot");
+
+    let registry = TraceRegistry::for_state(&running.app_state()).unwrap();
+    assert!(registry.panels().iter().any(|p| p.id == "templates"));
+
+    let session = Arc::new(DebugTraceSession::new(
+        "t-tpl".to_owned(),
+        "tester".to_owned(),
+        "/_debug".to_owned(),
+        "en".to_owned(),
+        "GET".to_owned(),
+        "/".to_owned(),
+        "req-tpl".to_owned(),
+        DebugTraceLimits::default(),
+        TraceThresholds::default(),
+    ));
+    let app = running.app();
+    scope(Arc::clone(&session), async move {
+        let out = app.render_template("hello.html", ()).unwrap();
+        assert_eq!(out.body(), "<p>hello</p>");
+    })
+    .await;
+
+    let snap = session.snapshot();
+    let entries = snap
+        .panels
+        .get("templates")
+        .expect("templates panel entries");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].summary, "hello.html");
+    running.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "i18n")]
+#[tokio::test]
+async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
+    use crate::i18n::I18nPlugin;
+    use axum::body::Body;
+    use axum::extract::Request as AxumRequest;
+    use axum::http::header::{ACCEPT, ACCEPT_LANGUAGE};
+    use axum::http::{Request, StatusCode};
+    use axum::middleware::{from_fn, Next};
+    use axum::response::IntoResponse;
+    use axum::routing::get;
+    use http_body_util::BodyExt as _;
+    use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
+    use kxed_core::AppErr;
+    use tower::ServiceExt as _;
+
+    struct OuterAuthReject;
+
+    impl Plugin for OuterAuthReject {
+        async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+            ctx.http_transform(HttpStage::Authentication, |graphs| {
+                graphs.map_main(|router| {
+                    router.layer(from_fn(|_req: AxumRequest, _next: Next| async {
+                        AppErr::unauthorized().into_response()
+                    }))
+                })
+            })
+        }
+    }
+
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(
+            I18nPlugin::with_locales("en", ["en", "ar"])
+                .with_bundle("en", "err-unauth = Sign in required\n")
+                .with_bundle("ar", "err-unauth = يرجى تسجيل الدخول\n"),
+        )
+        .plugin(OuterAuthReject)
+        .plugin(
+            TemplatesPlugin::new()
+                .with_embedded(&[(
+                    "errors/401.html",
+                    "<html lang=\"{{ kxed.locale }}\" dir=\"{{ kxed.dir }}\"><body>{{ status }}|{{ kxed.path }}|{{ t('err-unauth') }}</body></html>",
+                )])
+                .with_error_pages("errors"),
+        )
+        .boot_http(
+            axum::Router::new().route("/secret/orders", get(|| async { "ok" })),
+            None,
+        )
+        .await
+        .expect("boot");
+
+    let response = running
+        .http()
+        .unwrap()
+        .oneshot(
+            Request::get("/secret/orders")
+                .header(ACCEPT, "text/html")
+                .header(ACCEPT_LANGUAGE, "ar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(body.contains("lang=\"ar\" dir=\"rtl\""), "{body}");
+    assert!(
+        body.contains("401|&#x2f;secret&#x2f;orders|يرجى تسجيل الدخول"),
+        "{body}"
+    );
+    running.shutdown().await.unwrap();
+}

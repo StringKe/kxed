@@ -158,7 +158,6 @@ pub async fn assemble_default_context(
     headers: &HeaderMap,
     cookies: &BTreeMap<String, String>,
     csrf_token: Option<String>,
-    declared_features: &[String],
     build_id: &str,
     api_version: u32,
 ) -> Result<KxedSsrContext, String> {
@@ -199,13 +198,7 @@ pub async fn assemble_default_context(
         None => KxedSsrViewer::default(),
     };
 
-    let flags = resolve_feature_flags(
-        ctx,
-        identity.as_deref(),
-        tenant.as_deref(),
-        declared_features,
-    )
-    .await;
+    let flags = resolve_feature_flags(ctx, identity.as_deref(), tenant.as_deref()).await;
 
     let effective_api = ctx
         .state::<std::sync::Arc<kxed_runtime::procedure::RpcState>>()
@@ -237,8 +230,12 @@ fn resolve_locales(
     #[cfg(feature = "i18n")]
     if let Some(setup) = ctx.state::<crate::i18n::LanguageSetup>() {
         let policy = ctx.request_attachment::<kxed_web_site::SitePolicy>();
+        let viewer = ctx
+            .request_context()
+            .and_then(crate::i18n::PreferredLocale::from_request_context);
         let lang =
-            crate::i18n::RequestLanguage::negotiate_with_policy(setup, headers, policy.as_deref());
+            crate::i18n::RequestLanguage::negotiate_with_policy(setup, headers, policy.as_deref())
+                .prefer(viewer.as_deref());
         return (
             lang.locale().as_str().to_owned(),
             lang.effective_default_locale().as_str().to_owned(),
@@ -267,7 +264,6 @@ async fn resolve_feature_flags(
     ctx: &AppCtx,
     identity: Option<&kxed_core::Identity>,
     tenant: Option<&str>,
-    declared_features: &[String],
 ) -> BTreeMap<String, bool> {
     let flags = BTreeMap::new();
     #[cfg(feature = "settings")]
@@ -277,18 +273,20 @@ async fn resolve_feature_flags(
         let scope = identity
             .map(|id| format!("{}:{}", id.guard().as_str(), id.subject()))
             .or_else(|| tenant.map(|t| format!("tenant:{t}")));
-        for name in declared_features {
-            let active = match &scope {
-                Some(s) => features
-                    .is_active(name, s)
-                    .await
-                    .unwrap_or_else(|_| features.is_enabled_sync(name)),
-                None => features.is_enabled_sync(name),
-            };
-            flags.insert(name.clone(), active);
+        if let Ok(entries) = features.list().await {
+            for entry in entries {
+                let active = match &scope {
+                    Some(s) => features
+                        .is_active(&entry.name, s)
+                        .await
+                        .unwrap_or_else(|_| features.is_enabled_sync(&entry.name)),
+                    None => features.is_enabled_sync(&entry.name),
+                };
+                flags.insert(entry.name, active);
+            }
         }
         return flags;
     }
-    let _ = (ctx, identity, tenant, declared_features);
+    let _ = (ctx, identity, tenant);
     flags
 }

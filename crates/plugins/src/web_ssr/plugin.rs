@@ -1,25 +1,27 @@
 use crate::web_ssr::config::{
-    normalize_unrendered_routes, parse_anonymous_cache_control, validate_origin, LimitOverrides,
-    WebSsrConfig, MAX_BUDGET_SECS,
+    normalize_unrendered_routes, LimitOverrides, WebSsrConfig, MAX_BUDGET_SECS,
 };
 use crate::web_ssr::cookie::SsrCookiePolicy;
 use crate::web_ssr::cors_exempt::collect_cors_exempt_paths;
-use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook, UnrenderedDocumentHook};
-use crate::web_ssr::http::router;
+use crate::web_ssr::http::{router, WebSsrState};
+use crate::web_ssr::public_paths::{
+    check_anonymous_conflicts, effective_public, register_anonymous, validate_effective_config,
+};
 use crate::web_ssr::runtime::SsrRuntime;
 use crate::web_ssr::startup::{build_runtime_and_state, StartupInputs};
 use crate::web_ssr::watcher::{start_hot_reload_watcher, DevWatcherHandle};
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
-    PluginRun, PluginStop, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{is_path_rule, ConfigRepository};
+use kxed_core::ConfigRepository;
 use parking_lot::Mutex;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -35,6 +37,7 @@ pub struct WebSsrPlugin {
     dir: Option<PathBuf>,
     origin: Option<String>,
     mount_path: Option<String>,
+    public: Option<bool>,
     limits: LimitOverrides,
     cookie_policy: SsrCookiePolicy,
     unrendered_routes: Vec<String>,
@@ -47,6 +50,7 @@ pub struct WebSsrPlugin {
     anonymous_cache_control: Option<String>,
     watcher: Mutex<Option<DevWatcherHandle>>,
     runtime: Mutex<Option<Arc<dyn SsrRuntime>>>,
+    state: Mutex<Option<Arc<WebSsrState>>>,
 }
 
 impl WebSsrPlugin {
@@ -61,6 +65,13 @@ impl WebSsrPlugin {
         with_origin(origin: impl Into<String>) => origin = Some(origin.into());
         #[must_use]
         with_mount_path(mount_path: impl Into<String>) => mount_path = Some(mount_path.into());
+    }
+
+    /// 显式控制是否向 `AnonymousPaths` 登记公开前端入口与静态资产（覆写 `web_ssr.public`）。
+    #[must_use]
+    pub fn with_public(mut self, public: bool) -> Self {
+        self.public = Some(public);
+        self
     }
 
     #[must_use]
@@ -198,43 +209,49 @@ impl WebSsrPlugin {
 impl Plugin for WebSsrPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<WebSsrCapability>();
+        #[cfg(feature = "auth")]
+        dependencies.after::<crate::auth::AuthPlugin>();
+        #[cfg(feature = "settings")]
+        dependencies.after::<crate::settings::SettingsPlugin>();
+        #[cfg(feature = "i18n")]
+        dependencies.after::<crate::i18n::I18nPlugin>();
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        probe.config::<WebSsrConfig>().map(drop)
+        let config = probe.config::<WebSsrConfig>()?;
+        validate_effective_config(
+            &config.mount_path,
+            config.origin.as_deref(),
+            config.csp_policy.as_deref(),
+            config.anonymous_cache_control.as_deref(),
+            config.dir.as_deref(),
+        )
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<WebSsrConfig>()?;
         let mount = self.effective_mount(&config);
-        if !is_path_rule(&mount) {
-            return Err(PluginError::config(format!(
-                "WebSsrPlugin mount_path {mount:?} is not a valid path rule"
-            )));
-        }
-        if let Some(origin) = self.origin.as_deref().or(config.origin.as_deref()) {
-            validate_origin(origin).map_err(|err| PluginError::config(err.to_string()))?;
-        }
-        if let Some(policy) = self.csp_policy.as_deref().or(config.csp_policy.as_deref()) {
-            validate_csp_policy(policy).map_err(PluginError::config)?;
-        }
-        if let Some(cache_control) = self
-            .anonymous_cache_control
-            .as_deref()
-            .or(config.anonymous_cache_control.as_deref())
-        {
-            parse_anonymous_cache_control(cache_control).map_err(PluginError::config)?;
-        }
-        Ok(())
+        let dir = self.dir.as_deref().or(config.dir.as_deref());
+        validate_effective_config(
+            &mount,
+            self.origin.as_deref().or(config.origin.as_deref()),
+            self.csp_policy.as_deref().or(config.csp_policy.as_deref()),
+            self.anonymous_cache_control
+                .as_deref()
+                .or(config.anonymous_cache_control.as_deref()),
+            dir,
+        )?;
+        check_anonymous_conflicts(probe, effective_public(self.public, &config), &mount, dir)
     }
 
-    /// 在 `build` 阶段发布静态资产与 PWA 根文件 CORS 豁免清单，供 `SecurityPlugin` 在 `start` 阶段自动合并。
+    /// 在 `build` 阶段发布 CORS 豁免清单与公开 `AnonymousPaths`，供 `SecurityPlugin` 与 `AuthPlugin` 在 `start` 阶段自动合并。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         ctx.register_trace_contributor(Arc::new(crate::web_ssr::trace::WebSsrTraceContributor))?;
         let config = ctx.config::<WebSsrConfig>()?;
         let mount = self.effective_mount(&config);
         let dir = self.dir.as_deref().or(config.dir.as_deref());
         ctx.provide(collect_cors_exempt_paths(&mount, dir))?;
+        register_anonymous(ctx, effective_public(self.public, &config), &mount, dir)?;
         Ok(())
     }
 
@@ -276,6 +293,7 @@ impl Plugin for WebSsrPlugin {
         .await?;
 
         *self.runtime.lock() = Some(runtime);
+        *self.state.lock() = Some(Arc::clone(&state));
 
         if self.dev_vite_enabled || config.dev_vite_client.is_some() {
             let handle = start_hot_reload_watcher(&dir, &state)?;
@@ -289,10 +307,25 @@ impl Plugin for WebSsrPlugin {
         })
     }
 
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        if let Some(state) = self.state.lock().as_ref() {
+            if let Some(rpc) = ctx
+                .app_state()
+                .get::<Arc<kxed_runtime::procedure::RpcState>>()
+            {
+                state
+                    .api_version
+                    .store(rpc.api_version(), Ordering::Release);
+            }
+        }
+        Ok(())
+    }
+
     async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         if let Some(handle) = self.watcher.lock().take() {
             let _ = handle.stop_tx.send(());
         }
+        self.state.lock().take();
         let runtime = self.runtime.lock().take();
         if let Some(runtime) = runtime {
             runtime.shutdown().await;

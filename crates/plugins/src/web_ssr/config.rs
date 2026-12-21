@@ -2,7 +2,7 @@ use crate::web_ssr::admission::DEFAULT_QUEUE_PER_SLOT;
 use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
 use axum::http::HeaderValue;
-use kxed_core::{config_section, ConfigError, ConfigSection};
+use kxed_core::{config_section, is_path_rule, ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -52,6 +52,8 @@ pub struct WebSsrConfig {
     pub csp_policy: Option<String>,
     /// 匿名 SSR 页面（未登录、未写 Cookie 且页面未显式设置 `Cache-Control`）默认写入的 `Cache-Control` 响应头值。
     pub anonymous_cache_control: Option<String>,
+    /// 是否将前端入口与静态资产登记到 `AnonymousPaths`（默认 `true`；设为 `false` 时由外层 `AuthLayer` 统一拦截）。
+    pub public: bool,
 }
 
 impl Default for WebSsrConfig {
@@ -71,6 +73,7 @@ impl Default for WebSsrConfig {
             csp_nonce_header: false,
             csp_policy: None,
             anonymous_cache_control: None,
+            public: true,
         }
     }
 }
@@ -194,69 +197,55 @@ impl ConfigSection for WebSsrConfig {
             "max_stack_bytes": DEFAULT_STACK_LIMIT_BYTES,
             "max_calls_per_render": DEFAULT_MAX_SSR_CALLS,
             "csp_nonce_header": false,
+            "public": true,
         })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        if self.max_concurrency == 0 || self.max_concurrency > tokio::sync::Semaphore::MAX_PERMITS {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_concurrency must be between 1 and Semaphore::MAX_PERMITS".to_owned(),
-            });
+        let err = |message: String| ConfigError::Section {
+            namespace: Self::NAMESPACE,
+            message,
+        };
+        if !is_path_rule(&self.mount_path) {
+            return Err(err(format!(
+                "mount_path {:?} is not a valid path rule",
+                self.mount_path
+            )));
+        }
+        if self.max_concurrency == 0 || self.max_concurrency > Semaphore::MAX_PERMITS {
+            return Err(err(
+                "max_concurrency must be between 1 and Semaphore::MAX_PERMITS".to_owned(),
+            ));
         }
         if self
             .max_queued
-            .is_some_and(|queued| queued > tokio::sync::Semaphore::MAX_PERMITS)
+            .is_some_and(|queued| queued > Semaphore::MAX_PERMITS)
         {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_queued must not exceed Semaphore::MAX_PERMITS".to_owned(),
-            });
+            return Err(err(
+                "max_queued must not exceed Semaphore::MAX_PERMITS".to_owned()
+            ));
         }
         let budget = self.render_budget()?;
         if budget.is_zero() || budget > Duration::from_secs(MAX_BUDGET_SECS) {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "render_timeout must be > 0s and <= 60s".to_owned(),
-            });
+            return Err(err("render_timeout must be > 0s and <= 60s".to_owned()));
         }
         if self.max_memory_bytes < 1024 * 1024 {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_memory_bytes must be at least 1 MiB".to_owned(),
-            });
+            return Err(err("max_memory_bytes must be at least 1 MiB".to_owned()));
         }
         if self.max_stack_bytes < 64 * 1024 {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_stack_bytes must be at least 64 KiB".to_owned(),
-            });
+            return Err(err("max_stack_bytes must be at least 64 KiB".to_owned()));
         }
         if self.max_calls_per_render == 0 {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_calls_per_render must be at least 1".to_owned(),
-            });
+            return Err(err("max_calls_per_render must be at least 1".to_owned()));
         }
         if let Some(origin) = &self.origin {
-            validate_origin(origin).map_err(|err| ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: err.to_string(),
-            })?;
+            validate_origin(origin).map_err(|e| err(e.to_string()))?;
         }
         if let Some(policy) = &self.csp_policy {
-            validate_csp_policy(policy).map_err(|message| ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message,
-            })?;
+            validate_csp_policy(policy).map_err(err)?;
         }
         if let Some(cache_control) = &self.anonymous_cache_control {
-            parse_anonymous_cache_control(cache_control).map_err(|message| {
-                ConfigError::Section {
-                    namespace: Self::NAMESPACE,
-                    message,
-                }
-            })?;
+            parse_anonymous_cache_control(cache_control).map_err(err)?;
         }
         Ok(())
     }

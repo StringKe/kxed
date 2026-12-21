@@ -123,11 +123,12 @@ impl TraceContributor for I18nTraceContributor {
     }
 }
 
-pub(crate) fn record_negotiate(locale: &str, origin: &str, catalog: Option<&str>) {
+pub(crate) fn record_negotiate(locale: &str, dir: &str, origin: &str, catalog: Option<&str>) {
     record_with(|| {
         let mut entry = TraceEntry::new(I18N_PANEL_ID, "i18n.negotiate", origin.to_owned())
             .with_field("op", "negotiate")
             .with_field("locale", locale)
+            .with_field("dir", dir)
             .with_field("status", "ok");
         if let Some(cat) = catalog {
             entry = entry.with_field("catalog", cat);

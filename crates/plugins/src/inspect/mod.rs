@@ -4,6 +4,7 @@ mod config;
 mod http;
 mod layer;
 mod mcp;
+mod panels;
 mod plugin;
 mod shape;
 mod store;
@@ -11,5 +12,6 @@ pub(crate) use crate::sync;
 
 pub use config::{InspectConfig, MAX_ENTRIES};
 pub use layer::layer;
+pub use panels::{InspectedPanelPayload, InspectedPanelTrace, InspectedPanels};
 pub use plugin::InspectPlugin;
 pub use store::{InspectedLog, InspectedRequest, InspectedRequests, InspectedStatement};

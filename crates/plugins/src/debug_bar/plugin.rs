@@ -12,9 +12,10 @@ use kxed_core::auth::Authorizer;
 use kxed_core::command::RouteInfo;
 use kxed_core::debug_trace::TraceRegistry;
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginError, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
+    Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
-use kxed_core::ConfigRepository;
+use kxed_core::{ConfigRepository, ProcessLocalSurface, ProcessLocalUse};
 use std::sync::Arc;
 
 /// 嵌入式页面调试条与全框架 trace 聚合插件。
@@ -47,12 +48,72 @@ fn is_dev_env(env: &str) -> bool {
 }
 
 impl Plugin for DebugBarPlugin {
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        #[cfg(feature = "auth")]
+        declaration.after::<crate::auth::AuthPlugin>();
+        #[cfg(feature = "i18n")]
+        declaration.after::<crate::i18n::I18nPlugin>();
+        let _ = declaration;
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let config = probe.config::<DebugBarConfig>()?;
+        if !config.enabled {
+            return Ok(Vec::new());
+        }
+        Ok(vec![ProcessLocalUse::new(
+            ProcessLocalSurface::Cache,
+            "debug_bar stores captured request traces in process-local memory ring buffer; in a cluster each instance only sees its own requests",
+        )])
+    }
+
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<DebugBarConfig>()?;
         if config.enabled && config.allow_anonymous_in_dev && !is_dev_env(probe.environment()) {
             return Err(PluginError::config(
                 "debug_bar.allow_anonymous_in_dev cannot be true outside local/dev environment",
             ));
+        }
+        Ok(())
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let config = probe.config::<DebugBarConfig>()?;
+        if !config.enabled {
+            return Ok(());
+        }
+        let is_dev = is_dev_env(probe.environment());
+        if config.allow_anonymous_in_dev && !is_dev {
+            return Err(PluginError::config(
+                "debug_bar.allow_anonymous_in_dev cannot be true outside local/dev environment",
+            ));
+        }
+        if !is_dev && self.custom_check.is_none() {
+            #[cfg(feature = "auth")]
+            let has_auth_plugin = probe.is_registered::<crate::auth::AuthPlugin>();
+            #[cfg(not(feature = "auth"))]
+            let has_auth_plugin = false;
+            if !has_auth_plugin {
+                return Err(PluginError::config(
+                    "debug_bar.enabled = true outside local/dev requires an Authorizer (AuthPlugin) or DebugBarPlugin::with_access_check",
+                ));
+            }
+        }
+        #[cfg(feature = "auth")]
+        if is_dev
+            && config.allow_anonymous_in_dev
+            && probe.is_registered::<crate::auth::AuthPlugin>()
+        {
+            let auth = probe.config::<crate::auth::AuthConfig>()?;
+            if auth.required_paths.contains(&config.endpoint) {
+                return Err(PluginError::config(format!(
+                    "path {} is registered as anonymous/passthrough by a plugin and also listed in auth.required_paths: remove it from auth.required_paths",
+                    config.endpoint
+                )));
+            }
         }
         Ok(())
     }
@@ -86,6 +147,12 @@ impl Plugin for DebugBarPlugin {
             return Err(PluginError::config(
                 "debug_bar.allow_anonymous_in_dev is forbidden outside local/dev",
             ));
+        }
+        #[cfg(feature = "auth")]
+        if is_dev && config.allow_anonymous_in_dev {
+            if let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
+                registry.register(&config.endpoint)?;
+            }
         }
         ctx.register_trace_contributor(Arc::new(CorePanelsContributor))?;
         let store = ctx.provide(DebugStore::new(config.max_traces, config.ttl))?;

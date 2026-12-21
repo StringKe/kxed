@@ -1,6 +1,6 @@
 //! 运维端口上的 `POST /inspect/mcp`：无会话 Streamable HTTP JSON-RPC 2.0 MCP 服务，供本地编码 AI 代理直接查询最近业务请求、4xx/5xx 报错日志与疑似 N+1 / 慢 SQL 语句形状。
 
-use crate::inspect::http::{entry, milliseconds};
+use crate::inspect::http::{entry, entry_with_panels, milliseconds, InspectHttpState};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
@@ -8,7 +8,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
-use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) const MCP_PATH: &str = "/inspect/mcp";
@@ -19,10 +18,7 @@ const MAX_LIMIT: usize = 200;
 const DEFAULT_MIN_REPEATS: u64 = 3;
 const DEFAULT_SLOW_SQL_MS: u64 = 50;
 
-pub(crate) async fn handle(
-    State(requests): State<Arc<InspectedRequests>>,
-    request: Request,
-) -> Response {
+pub(crate) async fn handle(State(state): State<InspectHttpState>, request: Request) -> Response {
     let Ok(bytes) = to_bytes(request.into_body(), MAX_BODY_BYTES).await else {
         return reply(Value::Null, Err((-32700, "request body is unreadable")));
     };
@@ -38,7 +34,7 @@ pub(crate) async fn handle(
         "initialize" => Ok(initialize()),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(tools()),
-        "tools/call" => call(&requests, message.get("params")),
+        "tools/call" => call(&state, message.get("params")),
         _ if id.is_none() => return StatusCode::ACCEPTED.into_response(),
         _ => Err((-32601, "method not found")),
     };
@@ -113,10 +109,7 @@ fn tools() -> Value {
     })
 }
 
-fn call(
-    requests: &InspectedRequests,
-    params: Option<&Value>,
-) -> Result<Value, (i64, &'static str)> {
+fn call(state: &InspectHttpState, params: Option<&Value>) -> Result<Value, (i64, &'static str)> {
     let Some(params) = params else {
         return Err((-32602, "tools/call needs params"));
     };
@@ -125,15 +118,27 @@ fn call(
     };
     let args = params.get("arguments").unwrap_or(&Value::Null);
     let result = match name {
-        "inspect_requests" => query_requests(requests, args),
-        "inspect_errors" => query_errors(requests, args),
-        "inspect_slow_sql" => query_slow_sql(requests, args),
+        "inspect_requests" => query_requests(state, args),
+        "inspect_errors" => query_errors(&state.requests, args),
+        "inspect_slow_sql" => query_slow_sql(&state.requests, args),
+        "inspect_panels" => query_panels(state, args),
         _ => Err(format!("unknown inspect tool {name:?}")),
     };
     Ok(match result {
         Ok(value) => tool_success(value),
         Err(message) => tool_failure(&message),
     })
+}
+
+fn query_panels(state: &InspectHttpState, args: &Value) -> Result<Value, String> {
+    let limit = parse_limit(args)?;
+    let request_id = args.get("request_id").and_then(Value::as_str);
+    let traces = state.panels.list(request_id, limit);
+    let traces: Vec<_> = traces.iter().map(std::sync::Arc::as_ref).collect();
+    Ok(json!({
+        "descriptors": state.trace_registry.panels(),
+        "traces": traces,
+    }))
 }
 
 fn parse_limit(args: &Value) -> Result<usize, String> {
@@ -148,7 +153,8 @@ fn parse_limit(args: &Value) -> Result<usize, String> {
     Ok(limit)
 }
 
-fn query_requests(requests: &InspectedRequests, args: &Value) -> Result<Value, String> {
+fn query_requests(state: &InspectHttpState, args: &Value) -> Result<Value, String> {
+    let requests = &state.requests;
     let limit = parse_limit(args)?;
     let route = args.get("route").and_then(Value::as_str);
     let request_id = args.get("request_id").and_then(Value::as_str);
@@ -173,7 +179,13 @@ fn query_requests(requests: &InspectedRequests, args: &Value) -> Result<Value, S
     Ok(json!({
         "capacity": requests.capacity(),
         "recorded": requests.len(),
-        "requests": selected.iter().map(|req| entry(req)).collect::<Vec<_>>(),
+        "requests": selected
+            .iter()
+            .map(|req| {
+                let panels = state.panels.find_by_request_id(&req.request_id);
+                entry_with_panels(req, panels.as_deref())
+            })
+            .collect::<Vec<_>>(),
     }))
 }
 

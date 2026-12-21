@@ -312,14 +312,3 @@ pub(crate) fn collect_framework_auth_cookies(ctx: &kxed_core::plugin::PluginRun)
     let _ = ctx;
     Vec::new()
 }
-
-pub(crate) async fn collect_declared_features(ctx: &kxed_core::plugin::PluginRun) -> Vec<String> {
-    #[cfg(feature = "settings")]
-    if let Some(features) = ctx.app_state().get::<crate::settings::Features>() {
-        if let Ok(list) = features.list().await {
-            return list.into_iter().map(|entry| entry.name).collect();
-        }
-    }
-    let _ = ctx;
-    Vec::new()
-}

@@ -6,12 +6,13 @@ use crate::web_ssr::cookie::SsrCookiePolicy;
 use crate::web_ssr::csp::{resolve_csp_nonce_template, validate_csp_policy};
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook};
 use crate::web_ssr::http::WebSsrState;
-use crate::web_ssr::http_assets::{collect_declared_features, collect_framework_auth_cookies};
+use crate::web_ssr::http_assets::collect_framework_auth_cookies;
 use crate::web_ssr::runtime::{QuickJsSsrPool, SsrRuntime};
 use crate::web_ssr::smoke::verify_dist_artifacts;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use parking_lot::RwLock;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 pub(crate) struct StartupInputs<'a> {
@@ -79,7 +80,6 @@ pub(crate) async fn build_runtime_and_state(
     );
 
     let extra_auth_cookies = collect_framework_auth_cookies(ctx);
-    let declared_features = collect_declared_features(ctx).await;
 
     let mut contributors = inputs.contributors.to_vec();
     contributors.sort_by_key(|c| c.priority());
@@ -104,13 +104,12 @@ pub(crate) async fn build_runtime_and_state(
         admission: RenderAdmission::new(resolved.max_concurrency, resolved.max_queued),
         budget: resolved.budget,
         max_calls: resolved.max_calls,
-        api_version,
+        api_version: AtomicU32::new(api_version),
         cookie_policy: inputs.cookie_policy.clone(),
         extra_auth_cookies,
         unrendered_routes: inputs.unrendered_routes.to_vec(),
         contributors,
         document_hooks,
-        declared_features,
         dev_vite_client,
         csp_nonce_template,
         anonymous_cache_control,

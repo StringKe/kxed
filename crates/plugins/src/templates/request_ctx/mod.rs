@@ -124,6 +124,44 @@ pub(crate) fn current_request_data() -> Option<Arc<RequestTemplateData>> {
     CURRENT_REQUEST.with(|slot| slot.borrow().clone())
 }
 
+/// 在同步渲染期间绑定请求级模板数据快照（供位于 `request_ctx` 外侧的 `ErrorPages` 复用），离开作用域时自动恢复。
+pub(crate) fn with_request_data_sync<R>(
+    data: Arc<RequestTemplateData>,
+    f: impl FnOnce() -> R,
+) -> R {
+    let _guard = RequestDataGuard::enter(data);
+    f()
+}
+
+/// 同步从 HTTP 请求提取路径、站点命名空间与协商语言快照，供 `ErrorPages` 在外层 4xx/5xx 渲染时保留语言与路径上下文。
+pub(crate) fn extract_request_data_sync(request: &Request) -> RequestTemplateData {
+    let path = request.uri().path().to_owned();
+    let template_namespace = kxed_web_site::SitePolicy::from_extensions(request.extensions())
+        .and_then(|policy| policy.template.namespace.clone());
+    #[cfg(feature = "i18n")]
+    let i18n_fields = extract_i18n_fields(request);
+    #[cfg(any(feature = "i18n", feature = "auth", feature = "session"))]
+    let mut data = RequestTemplateData {
+        path: Some(path),
+        template_namespace,
+        ..RequestTemplateData::default()
+    };
+    #[cfg(not(any(feature = "i18n", feature = "auth", feature = "session")))]
+    let data = RequestTemplateData {
+        path: Some(path),
+        template_namespace,
+    };
+    #[cfg(feature = "i18n")]
+    if let Some(i18n) = i18n_fields {
+        data.locale = Some(i18n.locale);
+        data.fallback_locale = Some(i18n.fallback_locale);
+        data.locales = i18n.locales;
+        data.catalog = i18n.catalog;
+        data.site_catalog = i18n.site_catalog;
+    }
+    data
+}
+
 pub(crate) fn with_current_render<R>(f: impl FnOnce(Option<&RenderRuntime>) -> R) -> R {
     CURRENT_RENDER.with(|slot| {
         let borrowed = slot.borrow();
@@ -192,9 +230,13 @@ struct ExtractedI18n {
 fn extract_i18n_fields(request: &Request) -> Option<ExtractedI18n> {
     let ctx = AppCtx::from_extensions(request.extensions()).ok()?;
     let setup = ctx.state::<crate::i18n::LanguageSetup>()?;
-    let policy = kxed_web_site::SitePolicy::from_extensions(request.extensions()).map(Arc::as_ref);
-    let language =
-        crate::i18n::RequestLanguage::negotiate_with_policy(setup, request.headers(), policy);
+    let language = crate::i18n::RequestLanguage::negotiate_for_http(
+        setup,
+        request.headers(),
+        Some(request.uri().path()),
+        request.uri().query(),
+        request.extensions(),
+    );
     let locales = language
         .effective_supported()
         .iter()

@@ -20,6 +20,8 @@ mod config;
 mod document;
 mod page;
 mod plugin;
+#[cfg(test)]
+mod plugin_tests;
 mod procedures;
 
 pub use config::OpenApiConfig;

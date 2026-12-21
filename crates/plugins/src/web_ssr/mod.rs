@@ -17,6 +17,7 @@ mod http;
 mod http_assets;
 mod http_shell;
 mod plugin;
+mod public_paths;
 mod rejections;
 mod render;
 mod runtime;

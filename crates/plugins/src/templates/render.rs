@@ -169,7 +169,10 @@ impl Templates {
         name: &str,
         context: S,
     ) -> Result<Rendered, AppErr> {
-        match self.render_body_for_site(namespace, name, context) {
+        let result = trace_render("render", name, namespace, || {
+            self.render_body_for_site(namespace, name, context)
+        });
+        match result {
             Ok(body) => Ok(Rendered {
                 body,
                 format: Format::of(name),
@@ -199,7 +202,10 @@ impl Templates {
         block: &str,
         context: S,
     ) -> Result<Rendered, AppErr> {
-        match self.render_block_body_for_site(namespace, name, block, context) {
+        let result = trace_render("render_block", name, namespace, || {
+            self.render_block_body_for_site(namespace, name, block, context)
+        });
+        match result {
             Ok(body) => Ok(Rendered {
                 body,
                 format: Format::of(name),
@@ -261,6 +267,24 @@ impl Templates {
             format!("template {name:?} not found in site {ns:?}"),
         ))
     }
+}
+
+fn trace_render(
+    op: &'static str,
+    name: &str,
+    namespace: Option<&str>,
+    run: impl FnOnce() -> Result<String, minijinja::Error>,
+) -> Result<String, minijinja::Error> {
+    let started = kxed_core::debug_trace::is_recording().then(std::time::Instant::now);
+    let result = run();
+    if let Some(started) = started {
+        let (bytes, ok) = match &result {
+            Ok(body) => (body.len(), true),
+            Err(_) => (0, false),
+        };
+        crate::templates::trace::record_render(op, name, namespace, bytes, ok, started);
+    }
+    result
 }
 
 fn render_in<S: Serialize>(

@@ -104,7 +104,13 @@ where
                 .map(|m| m.as_str().to_owned())
                 .unwrap_or_else(|| path.clone());
             let method = request.method().as_str().to_owned();
-            let locale = detect_locale(request.headers());
+            let locale = crate::debug_bar::i18n::resolve_debug_locale(
+                &req_ctx.app_state(),
+                request.headers(),
+                Some(&path),
+                request.uri().query(),
+                request.extensions(),
+            );
             let thresholds = state.config.thresholds(state.is_dev);
             let session = Arc::new(DebugTraceSession::new(
                 trace_id.clone(),
@@ -251,45 +257,4 @@ fn is_debug_endpoint(path: &str, endpoint: &str) -> bool {
         || path
             .strip_prefix(endpoint)
             .is_some_and(|rest| rest.starts_with('/'))
-}
-
-fn detect_locale(headers: &axum::http::HeaderMap) -> String {
-    if let Some(cookie) = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()) {
-        for part in cookie.split(';') {
-            if let Some((name, val)) = part.trim().split_once('=') {
-                if matches!(name.trim(), "kxed_locale" | "locale" | "lang") {
-                    let normalized = normalize_locale(val.trim());
-                    if !normalized.is_empty() {
-                        return normalized;
-                    }
-                }
-            }
-        }
-    }
-    if let Some(accept) = headers
-        .get(header::ACCEPT_LANGUAGE)
-        .and_then(|v| v.to_str().ok())
-    {
-        for tag in accept.split(',') {
-            let lang = tag.split(';').next().unwrap_or_default().trim();
-            let normalized = normalize_locale(lang);
-            if !normalized.is_empty() {
-                return normalized;
-            }
-        }
-    }
-    "en".to_owned()
-}
-
-fn normalize_locale(raw: &str) -> String {
-    let lower = raw.to_ascii_lowercase();
-    if lower.starts_with("zh") {
-        "zh-CN".to_owned()
-    } else if lower.starts_with("hi") {
-        "hi".to_owned()
-    } else if lower.starts_with("en") {
-        "en".to_owned()
-    } else {
-        String::new()
-    }
 }

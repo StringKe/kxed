@@ -1,6 +1,6 @@
-use crate::i18n::{I18nConfig, LanguageSetup};
+use crate::i18n::{I18nConfig, LanguageSetup, NotificationLocale, RenderedNotification};
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_i18n::{load_dir, Catalog, I18n, Locale, MessageArg};
+use kxed_i18n::{load_dir, Catalog, I18n, Locale, MessageArg, TextDirection};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -92,6 +92,47 @@ impl SiteI18n {
             key,
             args,
         )
+    }
+
+    /// 返回指定语言的排版方向（LTR/RTL），便于向异步通知或模板透传。
+    pub fn direction(&self, locale: &Locale) -> TextDirection {
+        locale.direction()
+    }
+
+    /// 为异步通知（短信/邮件/推送）解析目标语言与排版方向：优先用户 `preferred_locale`，其次请求兜底与默认语言。
+    pub fn resolve_notification_locale(
+        &self,
+        preferred_locale: Option<&str>,
+        request_fallback: Option<&Locale>,
+    ) -> NotificationLocale {
+        NotificationLocale::from_site_i18n(self, preferred_locale, request_fallback)
+    }
+
+    /// 渲染多语言异步通知主题与正文，并随结果透传目标语言与 RTL/LTR `TextDirection`。
+    pub fn render_notification(
+        &self,
+        target: &NotificationLocale,
+        subject_key: &str,
+        body_key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> RenderedNotification {
+        let locale = target.locale();
+        RenderedNotification {
+            locale: locale.clone(),
+            direction: target.direction(),
+            subject: self.t_with(locale, subject_key, args),
+            body: self.t_with(locale, body_key, args),
+        }
+    }
+
+    /// 仅渲染多语言异步通知正文（适用于短信或纯文本推送）。
+    pub fn render_notification_body(
+        &self,
+        target: &NotificationLocale,
+        body_key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> String {
+        self.t_with(target.locale(), body_key, args)
     }
 }
 

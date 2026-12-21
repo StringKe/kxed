@@ -353,3 +353,115 @@ async fn dev_allow_anonymous_keeps_authenticated_subject_when_authorizer_denies(
             .is_none()
     );
 }
+
+#[test]
+fn check_config_and_process_local_surfaces_validate_production_auth_and_cluster_state() {
+    use kxed_core::plugin::ProcessLocalProbe;
+
+    // 生产环境开启 debug_bar 且无 AuthPlugin / custom_check 时在 check_config 即被拒绝。
+    let prod_enabled = ConfigLoader::new()
+        .environment("prod")
+        .unwrap()
+        .with_override("debug_bar.enabled", true)
+        .unwrap()
+        .load()
+        .unwrap();
+    let plugin = DebugBarPlugin::new();
+    let err = plugin
+        .check_config(&ProcessLocalProbe::new(prod_enabled.clone(), Vec::new()))
+        .expect_err("prod debug_bar without authorizer fails check_config");
+    assert!(err.is_configuration(), "{err}");
+
+    // 提供 custom_check 后通过生产预检。
+    let with_check = DebugBarPlugin::new().with_access_check(|_| Some("ops:1".to_owned()));
+    with_check
+        .check_config(&ProcessLocalProbe::new(prod_enabled.clone(), Vec::new()))
+        .expect("custom_check passes check_config");
+
+    // 启用态上报进程内表面；关闭态不上报。
+    let surfaces = plugin
+        .process_local_surfaces(&ProcessLocalProbe::new(prod_enabled, Vec::new()))
+        .unwrap();
+    assert_eq!(surfaces.len(), 1);
+    assert_eq!(surfaces[0].surface, kxed_core::ProcessLocalSurface::Cache);
+
+    let prod_disabled = ConfigLoader::new()
+        .environment("prod")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(plugin
+        .process_local_surfaces(&ProcessLocalProbe::new(prod_disabled, Vec::new()))
+        .unwrap()
+        .is_empty());
+}
+
+#[cfg(feature = "auth")]
+#[tokio::test]
+async fn allow_anonymous_in_dev_registers_anonymous_paths_and_bypasses_auth_401() {
+    use crate::auth::AuthPlugin;
+    use kxed_core::testing::PluginHarness;
+
+    let mut running = PluginHarness::new()
+        .config_override("auth.default_policy", "required")
+        .config_override("debug_bar.enabled", true)
+        .config_override("debug_bar.allow_anonymous_in_dev", true)
+        .config_override("debug_bar.activation", "always")
+        .plugin(AuthPlugin::new())
+        .plugin(DebugBarPlugin::new())
+        .boot_http(Router::new(), None)
+        .await
+        .expect("boot debug_bar with auth");
+    let http = running.http().unwrap();
+
+    let traces = http
+        .clone()
+        .oneshot(Request::get("/_debug/traces").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(traces.status(), StatusCode::OK);
+
+    let i18n_resp = http
+        .oneshot(Request::get("/_debug/i18n").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(i18n_resp.status(), StatusCode::OK);
+    running.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "i18n")]
+#[test]
+fn debug_bar_reuses_i18n_plugin_setup_instead_of_manual_accept_language() {
+    use crate::i18n::{LanguageSetup, LocaleNegotiation};
+    use kxed_i18n::Locale;
+
+    let zh = Locale::parse("zh-CN").unwrap();
+    let en = Locale::en();
+    // 配置 DefaultFirst 且自定义 cookie 名，即使浏览器发送 Accept-Language: en-US 也必须遵循 I18nPlugin。
+    let setup = LanguageSetup::new(zh.clone(), vec![zh, en], None)
+        .with_cookie_name("custom_app_locale")
+        .with_negotiation(LocaleNegotiation::DefaultFirst);
+    let state = AppState::with_framework_state(setup).unwrap();
+
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9".parse().unwrap());
+    let resolved = crate::debug_bar::i18n::resolve_debug_locale(
+        &state,
+        &headers,
+        Some("/admin"),
+        None,
+        &axum::http::Extensions::new(),
+    );
+    assert_eq!(resolved, "zh-CN");
+
+    // 携带自定义应用语言 cookie 切换到英文。
+    headers.insert(header::COOKIE, "custom_app_locale=en".parse().unwrap());
+    let switched = crate::debug_bar::i18n::resolve_debug_locale(
+        &state,
+        &headers,
+        Some("/admin"),
+        None,
+        &axum::http::Extensions::new(),
+    );
+    assert_eq!(switched, "en");
+}

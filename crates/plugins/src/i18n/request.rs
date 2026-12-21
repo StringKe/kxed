@@ -1,24 +1,24 @@
 use crate::i18n::config::LocaleNegotiation;
+pub use crate::i18n::preferred::LocaleCookie;
+pub(crate) use crate::i18n::preferred::{
+    detect_https, negotiation_inputs, query_locale, PreferredLocale,
+};
 use crate::i18n::route_policy::{extract_path_locale, merge_route_and_site_locale};
 use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
 use axum::extract::FromRequestParts;
-use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
 use axum::http::request::Parts;
-use axum::http::uri::Scheme;
-use axum::http::{HeaderMap, HeaderValue};
-use axum::response::{IntoResponseParts, ResponseParts};
-use kxed_core::{AppCtx, AppErr, RequestScheme};
+use axum::http::{Extensions, HeaderMap, HeaderValue};
+use kxed_core::{AppCtx, AppErr};
 use kxed_i18n::{
     locale_set_cookie_named, negotiate, Catalog, Language, Locale, LocaleInputs, MessageArg,
     PageLanguage, TextDirection,
 };
 use kxed_web_site::SitePolicy;
-use std::convert::Infallible;
 use std::sync::Arc;
 
-/// handler 参数：按路径语言前缀（`SitePolicy::locale`）、`kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商出的语言，带应用目录。
-/// 取文案写 `language.t(key)`，交给收 `&impl PageLanguage` 的方法时传 `&language`；账户里存了语言偏好时用 [`RequestLanguage::prefer`] 重新协商。
+/// handler 参数：按路径语言前缀（`SitePolicy::locale`）、请求上下文注入的用户 `PreferredLocale`、`kxed_locale` cookie 与 `Accept-Language` 协商语言，带应用目录。
+/// 取文案写 `language.t(key)`，交给收 `&impl PageLanguage` 的方法时传 `&language`；如需显式覆写用户偏好可继续调用 [`RequestLanguage::prefer`]。
 #[derive(Clone)]
 pub struct RequestLanguage {
     language: Language,
@@ -30,6 +30,7 @@ pub struct RequestLanguage {
     catalog_name: Option<String>,
     cookie_name: Option<String>,
     negotiation: Option<LocaleNegotiation>,
+    viewer: Option<String>,
     cookie: Option<String>,
     accept_language: Option<String>,
     is_https: bool,
@@ -44,12 +45,25 @@ impl RequestLanguage {
         self.language.direction()
     }
 
+    pub fn is_rtl(&self) -> bool {
+        self.direction().is_rtl()
+    }
+
+    pub fn dir_attr(&self) -> &'static str {
+        self.direction().as_str()
+    }
+
     pub fn language(&self) -> &Language {
         &self.language
     }
 
     pub fn into_language(self) -> Language {
         self.language
+    }
+
+    /// 当前请求上下文自动感知或显式指定的用户语言偏好。
+    pub fn viewer_locale(&self) -> Option<&str> {
+        self.viewer.as_deref()
     }
 
     /// 当前请求生效的站点词库域名称（来自 `SitePolicy.locale.catalog`）；未指定时为 `None`。
@@ -101,9 +115,13 @@ impl RequestLanguage {
         out
     }
 
-    /// 偏好排在路径语言与 cookie 之后、请求头之前；按生效协商策略裁剪 `viewer` 与 `Accept-Language`。
+    /// 按生效协商策略以给定 `viewer` 重新协商语言；策略为 `UserPreferenceBeforeCookie` 时 `viewer` 优先于游客 Cookie。
     #[must_use]
     pub fn prefer(mut self, viewer: Option<&str>) -> Self {
+        self.viewer = viewer
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned);
         let supported = self
             .site_supported
             .as_deref()
@@ -116,7 +134,7 @@ impl RequestLanguage {
         let inputs = negotiation.filter_inputs(LocaleInputs {
             path: self.path.as_deref(),
             cookie: self.cookie.as_deref(),
-            viewer,
+            viewer: self.viewer.as_deref(),
             accept_language: self.accept_language.as_deref(),
         });
         let locale = negotiate(inputs, supported, default);
@@ -125,7 +143,6 @@ impl RequestLanguage {
     }
 
     /// 用户显式切换语言：`tag` 在当前生效的支持语言列表内时返回写语言 cookie 的响应头，否则 `None`。
-    /// 之后的请求按这个 cookie 协商；`secure` 在 HTTPS 下传 `true`。
     pub fn switch_cookie(&self, tag: &str, secure: bool) -> Option<LocaleCookie> {
         let locale = Locale::parse(tag).ok()?;
         let supported = self
@@ -159,7 +176,33 @@ impl RequestLanguage {
         headers: &HeaderMap,
         policy: Option<&SitePolicy>,
     ) -> Self {
-        Self::negotiate_with_request(setup, headers, None, None, policy, false)
+        Self::negotiate_with_request(setup, headers, None, None, policy, None, false)
+    }
+
+    #[cfg(any(
+        test,
+        feature = "templates",
+        feature = "web-ssr",
+        feature = "debug-bar"
+    ))]
+    pub(crate) fn negotiate_for_http(
+        setup: Arc<LanguageSetup>,
+        headers: &HeaderMap,
+        request_path: Option<&str>,
+        query: Option<&str>,
+        extensions: &Extensions,
+    ) -> Self {
+        let policy = SitePolicy::from_extensions(extensions).map(Arc::as_ref);
+        let viewer = PreferredLocale::from_extensions(extensions);
+        Self::negotiate_with_request(
+            setup,
+            headers,
+            request_path,
+            query,
+            policy,
+            viewer.as_deref(),
+            false,
+        )
     }
 
     fn negotiate_with_request(
@@ -168,6 +211,7 @@ impl RequestLanguage {
         request_path: Option<&str>,
         query: Option<&str>,
         policy: Option<&SitePolicy>,
+        viewer: Option<&str>,
         is_https: bool,
     ) -> Self {
         let route_rule = request_path.and_then(|p| setup.match_route_locale(p));
@@ -209,51 +253,37 @@ impl RequestLanguage {
             catalog_name,
             cookie_name,
             negotiation,
+            viewer: None,
             cookie,
             accept_language,
             is_https,
         }
-        .prefer(None)
+        .prefer(viewer)
     }
-}
 
-fn query_locale(query: Option<&str>) -> Option<String> {
-    query?.split('&').find_map(|pair| {
-        let (key, val) = pair.split_once('=')?;
-        let trimmed = val.trim();
-        (key == "locale" && !trimmed.is_empty()).then(|| trimmed.to_owned())
-    })
-}
-
-/// 请求头里的语言 cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
-/// 只读取当前生效的 `cookie_name`（如 `<slug>_locale`），避免同域多应用 cookie 串味。
-pub(crate) fn negotiation_inputs(
-    headers: &HeaderMap,
-    cookie_name: &str,
-) -> (Option<String>, Option<String>) {
-    let cookie = super::configured_cookie(headers, cookie_name).map(str::to_owned);
-    let accept_language = headers
-        .get(ACCEPT_LANGUAGE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    (cookie, accept_language)
-}
-
-fn detect_https(parts: &Parts) -> bool {
-    if let Some(scheme) = parts.extensions.get::<RequestScheme>() {
-        return scheme.is_https();
+    fn trace_origin(&self) -> &'static str {
+        if self.path.is_some() {
+            return "path_or_query";
+        }
+        let policy = self.negotiation.unwrap_or_else(|| self.setup.negotiation());
+        match policy {
+            LocaleNegotiation::UserPreferenceBeforeCookie if self.viewer.is_some() => {
+                "user_preference"
+            }
+            _ if self.cookie.is_some() => "cookie",
+            LocaleNegotiation::AcceptLanguage | LocaleNegotiation::DefaultFirst
+                if self.viewer.is_some() =>
+            {
+                "user_preference"
+            }
+            LocaleNegotiation::AcceptLanguage | LocaleNegotiation::UserPreferenceBeforeCookie
+                if self.accept_language.is_some() =>
+            {
+                "accept_language"
+            }
+            _ => "default",
+        }
     }
-    if RequestScheme::from_extensions(&parts.extensions).is_https()
-        || parts.uri.scheme() == Some(&Scheme::HTTPS)
-    {
-        return true;
-    }
-    parts
-        .headers
-        .get("x-forwarded-proto")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
 }
 
 impl PageLanguage for RequestLanguage {
@@ -275,33 +305,6 @@ impl std::fmt::Debug for RequestLanguage {
     }
 }
 
-/// [`RequestLanguage::switch_cookie`] 的结果，放进响应元组即追加一条 `Set-Cookie`。
-#[derive(Clone, Debug)]
-pub struct LocaleCookie {
-    locale: Locale,
-    value: HeaderValue,
-}
-
-impl LocaleCookie {
-    pub fn locale(&self) -> &Locale {
-        &self.locale
-    }
-
-    #[cfg(test)]
-    pub(crate) fn header_value(&self) -> &HeaderValue {
-        &self.value
-    }
-}
-
-impl IntoResponseParts for LocaleCookie {
-    type Error = Infallible;
-
-    fn into_response_parts(self, mut parts: ResponseParts) -> Result<ResponseParts, Self::Error> {
-        parts.headers_mut().append(SET_COOKIE, self.value);
-        Ok(parts)
-    }
-}
-
 /// `I18nPlugin` 与 `LivecellPlugin` 都没有注册是装配错误：返回 500、code `state_not_registered`，与 `AppCtx::require_state` 一致。
 impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
     type Rejection = AppErr;
@@ -311,6 +314,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
             .await?
             .require_state::<LanguageSetup>()?;
         let policy = SitePolicy::from_extensions(&parts.extensions).map(Arc::as_ref);
+        let viewer = PreferredLocale::from_extensions(&parts.extensions);
         let is_https = detect_https(parts);
         let lang = Self::negotiate_with_request(
             setup,
@@ -318,21 +322,14 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
             Some(parts.uri.path()),
             parts.uri.query(),
             policy,
+            viewer.as_deref(),
             is_https,
         );
         if kxed_core::debug_trace::is_recording() {
-            let origin = if lang.path.is_some() {
-                "path_or_query"
-            } else if lang.cookie.is_some() {
-                "cookie"
-            } else if lang.accept_language.is_some() {
-                "accept_language"
-            } else {
-                "default"
-            };
             crate::i18n::trace::record_negotiate(
                 lang.locale().as_str(),
-                origin,
+                lang.dir_attr(),
+                lang.trace_origin(),
                 lang.catalog_name(),
             );
         }

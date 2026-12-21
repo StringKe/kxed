@@ -1,4 +1,4 @@
-use crate::i18n::{I18nPlugin, LanguageSetup, LocaleNegotiation, RequestLanguage};
+use crate::i18n::{I18nPlugin, LanguageSetup, LocaleNegotiation, PreferredLocale, RequestLanguage};
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{HeaderMap, Request};
@@ -336,4 +336,112 @@ fn locale_selection_ignores_other_apps_across_cookie_headers() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn user_preference_before_cookie_prioritizes_request_context_preferred_locale_and_rtl() {
+    let en = Locale::en();
+    let zh = Locale::parse("zh-CN").unwrap();
+    let ar = Locale::parse("ar").unwrap();
+    let setup = LanguageSetup::new(en.clone(), vec![en, zh, ar], None)
+        .with_negotiation(LocaleNegotiation::UserPreferenceBeforeCookie);
+    let state = AppState::with_framework_state(setup).expect("state");
+
+    // 1. 请求上下文注入 PreferredLocale 时自动生效，且优先于游客 Cookie 与 Accept-Language。
+    let mut with_pref = Request::builder()
+        .uri("/dashboard")
+        .header(COOKIE, "kxed_locale=zh-CN")
+        .header(ACCEPT_LANGUAGE, "en")
+        .body(())
+        .unwrap();
+    let req_ctx = RequestContext::new("req-upbc-1", state.clone());
+    PreferredLocale::attach(&req_ctx, "ar");
+    with_pref.extensions_mut().insert(req_ctx);
+    let lang = extract_language(with_pref).await;
+    assert_eq!(lang.locale().as_str(), "ar");
+    assert_eq!(lang.direction(), TextDirection::Rtl);
+    assert!(lang.is_rtl());
+    assert_eq!(lang.dir_attr(), "rtl");
+    assert_eq!(lang.viewer_locale(), Some("ar"));
+
+    // 2. 路径/Query 显式参数仍然高于用户 preferred_locale。
+    let mut with_query = Request::builder()
+        .uri("/dashboard?locale=zh-CN")
+        .header(COOKIE, "kxed_locale=en")
+        .body(())
+        .unwrap();
+    let req_ctx = RequestContext::new("req-upbc-2", state.clone());
+    PreferredLocale::attach(&req_ctx, "ar");
+    with_query.extensions_mut().insert(req_ctx);
+    let lang = extract_language(with_query).await;
+    assert_eq!(lang.locale().as_str(), "zh-CN");
+    assert!(!lang.is_rtl());
+
+    // 3. 无用户偏好时回退到游客 Cookie，再回退到 Accept-Language 与默认语言。
+    let mut guest_cookie = Request::builder()
+        .uri("/dashboard")
+        .header(COOKIE, "kxed_locale=zh-CN")
+        .header(ACCEPT_LANGUAGE, "ar")
+        .body(())
+        .unwrap();
+    guest_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("req-upbc-3", state.clone()));
+    assert_eq!(
+        extract_language(guest_cookie).await.locale().as_str(),
+        "zh-CN"
+    );
+
+    let mut guest_header = Request::builder()
+        .uri("/dashboard")
+        .header(ACCEPT_LANGUAGE, "ar")
+        .body(())
+        .unwrap();
+    guest_header
+        .extensions_mut()
+        .insert(RequestContext::new("req-upbc-4", state.clone()));
+    assert_eq!(extract_language(guest_header).await.locale().as_str(), "ar");
+
+    // 4. Identity metadata 里的 preferred_locale 也能被自动感知，无需 handler 手工调 .prefer(...)。
+    let mut from_identity = Request::builder()
+        .uri("/dashboard")
+        .header(COOKIE, "kxed_locale=en")
+        .body(())
+        .unwrap();
+    let req_ctx = RequestContext::new("req-upbc-5", state);
+    let guard = kxed_core::request::GuardName::new("web").unwrap();
+    let identity = kxed_core::request::Identity::new(guard, "u-1", "session")
+        .unwrap()
+        .with_metadata([("preferred_locale", "zh-CN")])
+        .unwrap();
+    req_ctx.set_identity(Arc::new(identity)).unwrap();
+    from_identity.extensions_mut().insert(req_ctx);
+    assert_eq!(
+        extract_language(from_identity).await.locale().as_str(),
+        "zh-CN"
+    );
+}
+
+#[tokio::test]
+async fn i18n_plugin_loads_user_preference_before_cookie_from_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for tag in ["en", "zh-CN", "ar"] {
+        let sub = dir.path().join(tag);
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("common.ftl"), "hello = hi\n").unwrap();
+    }
+    let mut app = PluginHarness::new()
+        .config_override("i18n.dir", dir.path().display().to_string())
+        .config_override("i18n.default_locale", "en")
+        .config_override("i18n.supported", "en,zh-CN,ar")
+        .config_override("i18n.negotiation", "user_preference_before_cookie")
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .expect("boot with user_preference_before_cookie");
+    assert_eq!(
+        app.require_state::<LanguageSetup>().unwrap().negotiation(),
+        LocaleNegotiation::UserPreferenceBeforeCookie
+    );
+    app.shutdown().await.unwrap();
 }

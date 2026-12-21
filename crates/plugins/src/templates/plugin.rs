@@ -10,8 +10,8 @@ use axum::middleware::{from_fn, Next};
 #[cfg(feature = "templates-autoreload")]
 use kxed_core::plugin::PluginStop;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
+    PluginRun, ProcessLocalProbe,
 };
 use kxed_core::AppCtx;
 use minijinja::Environment;
@@ -149,6 +149,12 @@ impl TemplatesPlugin {
 impl Plugin for TemplatesPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<TemplatesCapability>();
+        #[cfg(feature = "i18n")]
+        declaration.after::<crate::i18n::I18nPlugin>();
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::templates::trace::TemplatesTraceContributor))
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {

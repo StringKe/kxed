@@ -5,6 +5,7 @@ use axum::body::Bytes;
 use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::routing::get;
 use axum::Router;
+use std::sync::{Arc, PoisonError, RwLock};
 
 /// 与 `assets/vendor/README.md` 记录的版本一致，写进脚本地址的查询串，升级后浏览器缓存随之失效。
 const SCALAR_VERSION: &str = "1.74.0";
@@ -20,10 +21,13 @@ pub(crate) fn scalar_script_path(docs: &str) -> String {
     format!("{docs}/scalar.js")
 }
 
-/// 文档在 start 时序列化一次，之后每次请求返回同一份字节。
-pub(crate) fn router(config: &OpenApiConfig, document: Bytes) -> Router {
+/// 文档在 `ready` 阶段最终序列化一次并写入共享槽位，之后每次请求克隆同一份只读字节。
+pub(crate) fn router(config: &OpenApiConfig, document: Arc<RwLock<Bytes>>) -> Router {
     let json = move || {
-        let body = document.clone();
+        let body = document
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         async move { ([(CONTENT_TYPE, "application/json")], body) }
     };
     let router = Router::new().route(&config.path, get(json));
@@ -128,11 +132,13 @@ mod tests {
     fn scalar_page_renders_title_lang_and_optional_favicon() {
         let mut config = OpenApiConfig {
             path: "/openapi.json".to_owned(),
+            asyncapi_path: Some("/asyncapi.json".to_owned()),
             docs_path: Some("/docs".to_owned()),
             title: "Acme Billing".to_owned(),
             version: "1.0.0".to_owned(),
             lang: Some("zh-CN".to_owned()),
             favicon: Some("/brand/icon.svg".to_owned()),
+            public: false,
         };
         let html = page(&config, "/docs/scalar.js", "/docs/init.js");
         assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
@@ -161,11 +167,13 @@ mod tests {
     fn scalar_page_escapes_title_lang_and_non_svg_favicon() {
         let config = OpenApiConfig {
             path: "/openapi.json".to_owned(),
+            asyncapi_path: Some("/asyncapi.json".to_owned()),
             docs_path: Some("/docs".to_owned()),
             title: "Acme <script>alert(1)</script> & Co".to_owned(),
             version: "1.0.0".to_owned(),
             lang: Some("zh\" onclick=\"x".to_owned()),
             favicon: Some("/brand/icon.ico?a=1&b=\"2\"".to_owned()),
+            public: false,
         };
         let html = page(&config, "/docs/scalar.js", "/docs/init.js");
         assert!(html.starts_with("<!DOCTYPE html>"), "{html}");

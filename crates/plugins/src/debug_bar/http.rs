@@ -4,9 +4,9 @@ use crate::debug_bar::access::{
     build_cookie_header, evaluate_access, is_same_origin_mutation, AuthorizedViewer,
 };
 use crate::debug_bar::gate::DebugGateState;
-use crate::debug_bar::i18n::export_dictionary;
+use crate::debug_bar::i18n::{export_dictionary, resolve_debug_locale};
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -146,11 +146,20 @@ async fn get_i18n(
     State(state): State<Arc<DebugGateState>>,
     ctx: RequestContext,
     headers: HeaderMap,
+    extensions: Extensions,
     Query(query): Query<I18nQuery>,
 ) -> Result<Response, StatusCode> {
     let _viewer = authorize_viewer(&state, &ctx, &headers).await?;
-    let locale = query.locale.as_deref().unwrap_or("en");
-    Ok(Json(export_dictionary(locale)).into_response())
+    let locale = match query
+        .locale
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        Some(explicit) => explicit.to_owned(),
+        None => resolve_debug_locale(&ctx.app_state(), &headers, None, None, &extensions),
+    };
+    Ok(Json(export_dictionary(&locale)).into_response())
 }
 
 async fn serve_debug_js(

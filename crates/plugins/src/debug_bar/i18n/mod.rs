@@ -1,6 +1,9 @@
-//! 调试条三语（`en`、`hi`、`zh-CN`）内建 Fluent 文案目录。
+//! 调试条三语（`en`、`hi`、`zh-CN`）内建 Fluent 文案目录与基于 `I18nPlugin` / `kxed-i18n` 的语言协商。
 
-use kxed_i18n::{Catalog, I18n, Locale};
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use axum::http::{Extensions, HeaderMap};
+use kxed_core::plugin::AppState;
+use kxed_i18n::{cookie_locale, negotiate, Catalog, I18n, Locale, LocaleInputs};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -92,7 +95,14 @@ fn i18n_engine() -> &'static I18n {
 
 /// 导出指定 locale 的完整调试条 UI 文案键值表，供前端渲染使用。
 pub(crate) fn export_dictionary(raw_locale: &str) -> BTreeMap<String, String> {
-    let locale = Locale::parse(raw_locale).unwrap_or_else(|_| Locale::en());
+    let locale = negotiate(
+        LocaleInputs {
+            path: Some(raw_locale),
+            ..LocaleInputs::default()
+        },
+        i18n_engine().supported(),
+        i18n_engine().default_locale(),
+    );
     let engine = i18n_engine();
     let mut dict = BTreeMap::new();
     for &key in KEYS {
@@ -100,6 +110,58 @@ pub(crate) fn export_dictionary(raw_locale: &str) -> BTreeMap<String, String> {
         dict.insert(key.to_owned(), value);
     }
     dict
+}
+
+/// 复用 `I18nPlugin`（存在时）或标准 `kxed_i18n::negotiate` 协商调试条语言，再映射到内建三语词典支持集。
+pub(crate) fn resolve_debug_locale(
+    app_state: &AppState,
+    headers: &HeaderMap,
+    request_path: Option<&str>,
+    query: Option<&str>,
+    extensions: &Extensions,
+) -> String {
+    let engine = i18n_engine();
+    #[cfg(feature = "i18n")]
+    if let Some(setup) = app_state.get::<crate::i18n::LanguageSetup>() {
+        let negotiated = crate::i18n::RequestLanguage::negotiate_for_http(
+            setup,
+            headers,
+            request_path,
+            query,
+            extensions,
+        );
+        return negotiate(
+            LocaleInputs {
+                path: Some(negotiated.locale().as_str()),
+                ..LocaleInputs::default()
+            },
+            engine.supported(),
+            engine.default_locale(),
+        )
+        .as_str()
+        .to_owned();
+    }
+    #[cfg(not(feature = "i18n"))]
+    let _ = (app_state, request_path, query, extensions);
+
+    let cookie = headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(cookie_locale);
+    let accept_language = headers.get(ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+    negotiate(
+        LocaleInputs {
+            path: None,
+            cookie,
+            viewer: None,
+            accept_language,
+        },
+        engine.supported(),
+        engine.default_locale(),
+    )
+    .as_str()
+    .to_owned()
 }
 
 #[cfg(test)]

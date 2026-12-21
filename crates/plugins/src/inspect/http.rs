@@ -1,26 +1,36 @@
-//! 运维端口上的 `GET /inspect/requests`：最近的请求摘要，新的在前，可按路由、状态码、`x-request-id` 与耗时筛选。
+//! 运维端口上的 `GET /inspect/requests` 与 `GET /inspect/panels`：最近的请求摘要与 `TraceRegistry` 诊断面板数据。
 
 use crate::inspect::mcp::{handle as mcp_handle, MCP_PATH};
+use crate::inspect::panels::{InspectedPanelTrace, InspectedPanels};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
 use axum::extract::{RawQuery, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use kxed_core::debug_trace::TraceRegistry;
+use kxed_core::AppErr;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 pub(crate) const REQUESTS_PATH: &str = "/inspect/requests";
+pub(crate) const PANELS_PATH: &str = "/inspect/panels";
 const DEFAULT_LIMIT: usize = 50;
 /// 每条记录至多约 40 KiB，一次响应至多约 8 MiB，与 `inspect.max_entries` 无关。
 const MAX_LIMIT: usize = 200;
 
-pub(crate) fn router(requests: Arc<InspectedRequests>) -> Router {
+#[derive(Clone)]
+pub(crate) struct InspectHttpState {
+    pub(crate) requests: Arc<InspectedRequests>,
+    pub(crate) trace_registry: Arc<TraceRegistry>,
+    pub(crate) panels: Arc<InspectedPanels>,
+}
+
+pub(crate) fn router(state: InspectHttpState) -> Router {
     Router::new()
         .route(REQUESTS_PATH, get(list))
+        .route(PANELS_PATH, get(list_panels))
         .route(MCP_PATH, post(mcp_handle))
-        .with_state(requests)
+        .with_state(state)
 }
 
 #[derive(Default)]
@@ -47,24 +57,63 @@ impl StatusMatch {
 }
 
 async fn list(
-    State(requests): State<Arc<InspectedRequests>>,
+    State(state): State<InspectHttpState>,
     RawQuery(query): RawQuery,
-) -> Response {
-    let selection = match parse(query.as_deref().unwrap_or_default()) {
-        Ok(selection) => selection,
-        Err(message) => {
-            let body = json!({ "error": "invalid_query", "message": message });
-            return (StatusCode::BAD_REQUEST, Json(body)).into_response();
-        }
-    };
+) -> Result<Json<Value>, AppErr> {
+    let selection = parse(query.as_deref().unwrap_or_default())
+        .map_err(|message| AppErr::bad_request(message).with_code("invalid_query"))?;
     let limit = selection.limit.unwrap_or(DEFAULT_LIMIT);
-    let selected = requests.select(limit, |request| selection.keeps(request));
-    let body = json!({
-        "capacity": requests.capacity(),
-        "recorded": requests.len(),
-        "requests": selected.iter().map(|request| entry(request)).collect::<Vec<_>>(),
-    });
-    Json(body).into_response()
+    let selected = state
+        .requests
+        .select(limit, |request| selection.keeps(request));
+    let items: Vec<Value> = selected
+        .iter()
+        .map(|request| {
+            let panels = state.panels.find_by_request_id(&request.request_id);
+            entry_with_panels(request, panels.as_deref())
+        })
+        .collect();
+    Ok(Json(json!({
+        "capacity": state.requests.capacity(),
+        "recorded": state.requests.len(),
+        "requests": items,
+    })))
+}
+
+async fn list_panels(
+    State(state): State<InspectHttpState>,
+    RawQuery(query): RawQuery,
+) -> Result<Json<Value>, AppErr> {
+    let mut request_id = None;
+    let mut limit = DEFAULT_LIMIT;
+    for (key, value) in form_urlencoded::parse(query.as_deref().unwrap_or_default().as_bytes()) {
+        match key.as_ref() {
+            "request_id" => request_id = Some(value.into_owned()),
+            "limit" => {
+                limit = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=MAX_LIMIT).contains(n))
+                    .ok_or_else(|| {
+                        AppErr::bad_request(format!("limit must be between 1 and {MAX_LIMIT}"))
+                            .with_code("invalid_query")
+                    })?;
+            }
+            other => {
+                return Err(AppErr::bad_request(format!(
+                    "unknown parameter {other:?}; use request_id or limit"
+                ))
+                .with_code("invalid_query"));
+            }
+        }
+    }
+    let descriptors = state.trace_registry.panels();
+    let traces = state.panels.list(request_id.as_deref(), limit);
+    let traces: Vec<&InspectedPanelTrace> = traces.iter().map(Arc::as_ref).collect();
+    Ok(Json(json!({
+        "descriptors": descriptors,
+        "traces": traces,
+    })))
 }
 
 fn parse(query: &str) -> Result<Selection, String> {
@@ -75,14 +124,25 @@ fn parse(query: &str) -> Result<Selection, String> {
             "request_id" => selection.request_id = Some(value.into_owned()),
             "status" => selection.status = Some(parse_status(&value)?),
             "min_elapsed_ms" => {
-                let ms = value.parse::<u64>().map_err(|_| "min_elapsed_ms must be a whole number of milliseconds")?;
+                let ms = value.parse::<u64>().map_err(|_| {
+                    "min_elapsed_ms must be a whole number of milliseconds"
+                })?;
                 selection.min_elapsed = Duration::from_millis(ms);
             }
             "limit" => {
-                let limit = value.parse::<usize>().ok().filter(|limit| (1..=MAX_LIMIT).contains(limit));
-                selection.limit = Some(limit.ok_or_else(|| format!("limit must be between 1 and {MAX_LIMIT}"))?);
+                let limit = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|limit| (1..=MAX_LIMIT).contains(limit));
+                selection.limit = Some(
+                    limit.ok_or_else(|| format!("limit must be between 1 and {MAX_LIMIT}"))?,
+                );
             }
-            other => return Err(format!("unknown parameter {other:?}; use route, status, request_id, min_elapsed_ms or limit")),
+            other => {
+                return Err(format!(
+                    "unknown parameter {other:?}; use route, status, request_id, min_elapsed_ms or limit"
+                ))
+            }
         }
     }
     Ok(selection)
@@ -124,6 +184,13 @@ impl Selection {
 }
 
 pub(crate) fn entry(request: &InspectedRequest) -> Value {
+    entry_with_panels(request, None)
+}
+
+pub(crate) fn entry_with_panels(
+    request: &InspectedRequest,
+    panel_trace: Option<&InspectedPanelTrace>,
+) -> Value {
     let started = request
         .started_at
         .duration_since(UNIX_EPOCH)
@@ -145,7 +212,7 @@ pub(crate) fn entry(request: &InspectedRequest) -> Value {
         .iter()
         .map(|log| json!({ "level": log.level, "target": log.target, "message": log.message }))
         .collect();
-    json!({
+    let mut payload = json!({
         "id": request.id,
         "request_id": request.request_id,
         "method": request.method,
@@ -158,7 +225,11 @@ pub(crate) fn entry(request: &InspectedRequest) -> Value {
         "statements": statements,
         "logs": logs,
         "logs_omitted": request.logs_omitted,
-    })
+    });
+    if let (Some(trace), Some(obj)) = (panel_trace, payload.as_object_mut()) {
+        obj.insert("panels".to_owned(), json!(trace.panels));
+    }
+    payload
 }
 
 /// 精确到微秒的毫秒数：亚毫秒的语句也有读数。

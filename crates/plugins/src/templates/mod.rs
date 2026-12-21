@@ -30,6 +30,7 @@ mod rendered;
 mod request_ctx;
 mod sites;
 pub(crate) use crate::sync;
+mod trace;
 mod watch;
 
 pub use config::{SiteTemplatesConfig, TemplatesConfig};

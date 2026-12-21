@@ -19,7 +19,9 @@ mod ctx;
 mod db;
 mod loader;
 mod metrics;
+mod notification;
 mod plugin;
+mod preferred;
 mod reload;
 mod request;
 #[cfg(test)]
@@ -53,9 +55,11 @@ pub use kxed_i18n::{
     MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
+pub use notification::{NotificationLocale, RenderedNotification};
 #[cfg(feature = "livecell")]
 pub(crate) use plugin::resolve_cookie_name;
 pub use plugin::{I18nCapability, I18nPlugin};
+pub use preferred::PreferredLocale;
 pub use request::{LocaleCookie, RequestLanguage};
 pub use route_policy::{build_locale_prefix_redirect, extract_path_locale, RouteLocaleRule};
 pub use setup::LanguageSetup;

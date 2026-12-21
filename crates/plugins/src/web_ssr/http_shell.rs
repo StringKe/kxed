@@ -10,6 +10,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, RequestOrigin};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use url::Url;
 
@@ -64,9 +65,8 @@ pub(crate) async fn serve_index(state: &WebSsrState, parts: &Parts) -> Result<Re
         &parts.headers,
         &exposed_cookies,
         csrf_token,
-        &state.declared_features,
         &build_id,
-        state.api_version,
+        state.api_version.load(Ordering::Acquire),
     )
     .await
     .map_err(AppErr::internal)?;

@@ -2,6 +2,10 @@
 
 mod batch;
 pub(crate) mod history;
+mod pipeline;
+#[cfg(test)]
+mod pipeline_tests;
+mod pipeline_types;
 mod registry;
 mod schema;
 #[cfg(test)]
@@ -26,6 +30,11 @@ pub use history::{
     AuditTablesError, SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
 };
 pub use kxed_core::audit::*;
+pub use pipeline::AuditPipeline;
+pub use pipeline_types::{
+    AuditPipelineConfig, AuditPipelineError, AuditRecord, DEFAULT_AUDIT_PIPELINE_BATCH_SIZE,
+    DEFAULT_AUDIT_PIPELINE_CAPACITY, DEFAULT_AUDIT_PIPELINE_FLUSH_INTERVAL,
+};
 pub(crate) use registry::check_entities;
 pub use schema::{
     add_columns, columns, columns_with_comments, columns_with_comments_and_options,

@@ -28,6 +28,7 @@ use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr};
 use parking_lot::RwLock;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
@@ -41,13 +42,12 @@ pub(crate) struct WebSsrState {
     pub admission: RenderAdmission,
     pub budget: Duration,
     pub max_calls: usize,
-    pub api_version: u32,
+    pub api_version: AtomicU32,
     pub cookie_policy: SsrCookiePolicy,
     pub extra_auth_cookies: Vec<String>,
     pub unrendered_routes: Vec<String>,
     pub contributors: Vec<Arc<dyn SsrContributor>>,
     pub document_hooks: Vec<Arc<dyn SsrDocumentHook>>,
-    pub declared_features: Vec<String>,
     pub dev_vite_client: Option<String>,
     pub csp_nonce_template: Option<String>,
     pub anonymous_cache_control: Option<HeaderValue>,
@@ -163,9 +163,8 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Re
         &raw_headers,
         &exposed_cookies,
         csrf_token,
-        &state.declared_features,
         &build_id,
-        state.api_version,
+        state.api_version.load(Ordering::Acquire),
     )
     .await
     .map_err(AppErr::internal)?;

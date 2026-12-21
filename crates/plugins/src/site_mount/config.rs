@@ -1,13 +1,13 @@
 use crate::site_mount::host::normalize_binding_host;
 use crate::site_mount::SiteMountError;
-use kxed_core::{config_section, ConfigError, ConfigSection};
+use kxed_core::{config_section, is_path_rule, ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const DEFAULT_CACHE_DIR: &str = "storage/site-cache";
 
-/// `site_mount.*`：本机产物缓存目录与未登记主机名使用的兜底主机。
+/// `site_mount.*`：本机产物缓存目录、未登记主机名兜底主机与匿名路径暴露策略。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -16,6 +16,10 @@ pub struct SiteMountConfig {
     pub cache_dir: PathBuf,
     /// 未登记主机名转发的兜底主机（默认空，直接返回 404）；该主机也须在注册表中已登记。
     pub fallback_host: String,
+    /// 是否将整站（`"/"` 前缀）登记到 `AnonymousPaths` 允许匿名访问（默认 `false`；混合 API 进程建议改用 `public_paths` 或 `SitePolicy::Anonymous`）。
+    pub public: bool,
+    /// 显式登记为匿名访问的路径前缀列表（如 `["/assets", "/docs"]`），避免整站放行洞穿同进程 `/api/*`。
+    pub public_paths: Vec<String>,
 }
 
 impl Default for SiteMountConfig {
@@ -23,6 +27,8 @@ impl Default for SiteMountConfig {
         Self {
             cache_dir: PathBuf::from(DEFAULT_CACHE_DIR),
             fallback_host: String::new(),
+            public: false,
+            public_paths: Vec::new(),
         }
     }
 }
@@ -39,12 +45,15 @@ impl ConfigSection for SiteMountConfig {
         json!({
             "cache_dir": "storage/site-cache",
             "fallback_host": "",
+            "public": false,
+            "public_paths": [],
         })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
         validate_cache_dir(&self.cache_dir).map_err(config_error)?;
-        validate_fallback_host(&self.fallback_host).map_err(config_error)
+        validate_fallback_host(&self.fallback_host).map_err(config_error)?;
+        validate_public_paths(&self.public_paths).map_err(config_error)
     }
 }
 
@@ -53,6 +62,12 @@ pub(crate) fn validate_cache_dir(path: &std::path::Path) -> Result<(), SiteMount
         return Err(SiteMountError::Config(
             "cache_dir must not be empty".to_owned(),
         ));
+    }
+    if path.exists() && !path.is_dir() {
+        return Err(SiteMountError::Config(format!(
+            "cache_dir {} exists and is not a directory",
+            path.display()
+        )));
     }
     Ok(())
 }
@@ -63,6 +78,17 @@ pub(crate) fn validate_fallback_host(host: &str) -> Result<(), SiteMountError> {
         return Ok(());
     }
     normalize_binding_host(trimmed).map(|_| ())
+}
+
+pub(crate) fn validate_public_paths(paths: &[String]) -> Result<(), SiteMountError> {
+    for path in paths {
+        if !is_path_rule(path) {
+            return Err(SiteMountError::Config(format!(
+                "public_paths entry {path:?} is not a valid path rule"
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn config_error(error: SiteMountError) -> ConfigError {

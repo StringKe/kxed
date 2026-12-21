@@ -1,3 +1,7 @@
+use crate::templates::request_ctx::{
+    extract_request_data_sync, merge_kxed_context, with_render_runtime, with_request_data_sync,
+    RequestTemplateData,
+};
 use crate::templates::Templates;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -6,19 +10,26 @@ use axum::response::Response;
 use kxed_core::request::{
     append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error,
 };
-use kxed_core::RequestContext;
+use kxed_core::{AppCtx, RequestContext};
 use kxed_web_site::SitePolicy;
 use minijinja::ErrorKind;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 /// `TemplatesPlugin::with_error_pages` 的渲染器：浏览器请求的 4xx、5xx 换成 `<dir>/<status>.html`，没有时取 `<dir>/4xx.html` 或 `<dir>/5xx.html`。
-/// 多站点场景下优先按 `SitePolicy.template.error_pages`、站点配置 `error_pages` 与站点命名空间渲染品牌错误页，未命中时回退默认错误页。
+/// 挂在 `HttpStage::ErrorPages`（`request_ctx` 中间件外侧），因此在请求进入前独立捕获路径与语言上下文，确保外层 4xx 错误页不丢语言、RTL 方向与 `t()`。
 pub(crate) struct ErrorPages {
     default_dir: Option<String>,
     templates: Arc<Templates>,
     /// 每个状态码的缺模板或渲染失败只 warn 一次，扫描器打出的大量 404 不刷屏。
     warned: Mutex<HashSet<u16>>,
+}
+
+struct CapturedErrorRequest {
+    request_id: Option<String>,
+    app_ctx: Option<AppCtx>,
+    request_data: Arc<RequestTemplateData>,
 }
 
 impl ErrorPages {
@@ -32,11 +43,13 @@ impl ErrorPages {
 
     pub(crate) async fn layer(pages: Arc<Self>, request: Request, next: Next) -> Response {
         let policy = SitePolicy::from_extensions(request.extensions()).cloned();
-        let request_id = prefers_html(request.headers()).then(|| {
-            request
+        let captured = prefers_html(request.headers()).then(|| CapturedErrorRequest {
+            request_id: request
                 .extensions()
                 .get::<RequestContext>()
-                .map(|context| context.request_id().to_owned())
+                .map(|context| context.request_id().to_owned()),
+            app_ctx: AppCtx::from_extensions(request.extensions()).ok(),
+            request_data: Arc::new(extract_request_data_sync(&request)),
         });
         let mut response = next.run(request).await;
         if !is_replaceable_error(&response) {
@@ -48,31 +61,42 @@ impl ErrorPages {
         }
         // 同一个错误按 Accept 给出 HTML 或原响应，两种表示都要告诉缓存按 Accept 区分。
         append_vary_accept(&mut response);
-        match request_id {
-            Some(request_id) => pages.replace(response, request_id, &targets),
+        match captured {
+            Some(captured) => pages.replace(response, captured, &targets),
             None => response,
         }
     }
 
-    /// 模板只拿到状态码、`AppErr` 的 code 与 request id，`AppErr` 的 message 不进页面。
+    /// 模板只拿到状态码、`AppErr` 的 code、request id 与 `kxed` 请求路径/语言上下文，`AppErr` 的 message 不进页面。
     fn replace(
         &self,
         response: Response,
-        request_id: Option<String>,
+        captured: CapturedErrorRequest,
         targets: &[(Option<&str>, &str)],
     ) -> Response {
-        replace_with_html_error(response, request_id.as_deref(), false, |meta| {
+        replace_with_html_error(response, captured.request_id.as_deref(), false, |meta| {
             // 没有的值不放进上下文：未定义变量打印为空、`{% if code %}` 为假，null 会被打印成 `None`。
-            let mut context = serde_json::Map::new();
-            context.insert("status".to_owned(), meta.status.as_u16().into());
+            let mut base = serde_json::Map::new();
+            base.insert("status".to_owned(), meta.status.as_u16().into());
             if let Some(code) = meta.code {
-                context.insert("code".to_owned(), code.into());
+                base.insert("code".to_owned(), code.into());
             }
             if let Some(request_id) = meta.request_id {
-                context.insert("request_id".to_owned(), request_id.into());
+                base.insert("request_id".to_owned(), request_id.into());
             }
-            let context = serde_json::Value::Object(context);
-            match self.render(meta.status, &context, targets) {
+            let base = serde_json::Value::Object(base);
+            let render_result = with_request_data_sync(Arc::clone(&captured.request_data), || {
+                if let Some(app_ctx) = &captured.app_ctx {
+                    let context =
+                        merge_kxed_context(app_ctx, self.templates.context_extenders(), base)
+                            .unwrap_or(serde_json::Value::Null);
+                    with_render_runtime(app_ctx, || self.render(meta.status, &context, targets))
+                } else {
+                    let context = attach_minimal_kxed(base, &captured.request_data);
+                    self.render(meta.status, &context, targets)
+                }
+            });
+            match render_result {
                 Ok(page) => Some(page),
                 Err(reason) => {
                     self.warn_once(meta.status, &reason);
@@ -135,16 +159,41 @@ impl ErrorPages {
                 prefix => format!("{prefix}/{stem}.html"),
             });
             for name in &names {
+                let started = kxed_core::debug_trace::is_recording().then(Instant::now);
                 let rendered = match namespace {
                     Some(ns) => self.templates.render_body_for_site(Some(ns), name, context),
                     None => self.templates.render_body_base(name, context),
                 };
                 match rendered {
-                    Ok(page) => return Ok(page),
+                    Ok(page) => {
+                        if let Some(started) = started {
+                            crate::templates::trace::record_render(
+                                "error_page",
+                                name,
+                                namespace,
+                                page.len(),
+                                true,
+                                started,
+                            );
+                        }
+                        return Ok(page);
+                    }
                     Err(error) if error.kind() == ErrorKind::TemplateNotFound => {
                         tried.push(name.clone());
                     }
-                    Err(error) => return Err(format!("template {name:?}: {error:#}")),
+                    Err(error) => {
+                        if let Some(started) = started {
+                            crate::templates::trace::record_render(
+                                "error_page",
+                                name,
+                                namespace,
+                                0,
+                                false,
+                                started,
+                            );
+                        }
+                        return Err(format!("template {name:?}: {error:#}"));
+                    }
                 }
             }
         }
@@ -165,4 +214,32 @@ impl ErrorPages {
             );
         }
     }
+}
+
+fn attach_minimal_kxed(
+    mut value: serde_json::Value,
+    request: &RequestTemplateData,
+) -> serde_json::Value {
+    let mut kxed = serde_json::Map::new();
+    if let Some(path) = &request.path {
+        kxed.insert("path".to_owned(), serde_json::Value::String(path.clone()));
+    }
+    #[cfg(feature = "i18n")]
+    if let Some(locale) = &request.locale {
+        let dir = locale.direction();
+        kxed.insert(
+            "locale".to_owned(),
+            serde_json::Value::String(locale.as_str().to_owned()),
+        );
+        kxed.insert(
+            "dir".to_owned(),
+            serde_json::Value::String(dir.as_str().to_owned()),
+        );
+        kxed.insert("is_rtl".to_owned(), serde_json::Value::Bool(dir.is_rtl()));
+    }
+    if let serde_json::Value::Object(root) = &mut value {
+        root.entry("kxed")
+            .or_insert_with(|| serde_json::Value::Object(kxed));
+    }
+    value
 }

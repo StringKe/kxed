@@ -7,13 +7,15 @@ use std::path::PathBuf;
 #[cfg(feature = "i18n-db")]
 use std::time::Duration;
 
-/// 请求语言协商策略：控制未显式指定语言时是否采信浏览器 `Accept-Language` 请求头。
+/// 请求语言协商策略：控制各语言来源的优先级及是否采信浏览器 `Accept-Language` 请求头。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LocaleNegotiation {
     /// 默认（向后兼容）：路径/Query > 显式 Cookie > 用户偏好 > `Accept-Language` > `default_locale`。
     #[default]
     AcceptLanguage,
+    /// 用户偏好优先于游客 Cookie：路径/Query > 请求上下文注入的用户 `preferred_locale` > 游客 Cookie > `Accept-Language` > `default_locale`。
+    UserPreferenceBeforeCookie,
     /// 默认语言优先：路径/Query > 显式 Cookie > 用户偏好 > `default_locale`，忽略 `Accept-Language`。
     DefaultFirst,
     /// 仅显式覆写：仅认路径/Query 与显式 Cookie，忽略用户偏好与 `Accept-Language`，未命中时严格使用 `default_locale`。
@@ -21,10 +23,16 @@ pub enum LocaleNegotiation {
 }
 
 impl LocaleNegotiation {
-    /// 按当前协商策略裁剪请求输入。
+    /// 按当前协商策略裁剪并重排请求输入，使下游 `kxed_i18n::negotiate` 按声明优先级匹配。
     pub const fn filter_inputs<'a>(self, inputs: LocaleInputs<'a>) -> LocaleInputs<'a> {
         match self {
             Self::AcceptLanguage => inputs,
+            Self::UserPreferenceBeforeCookie => LocaleInputs {
+                path: inputs.path,
+                cookie: inputs.viewer,
+                viewer: inputs.cookie,
+                accept_language: inputs.accept_language,
+            },
             Self::DefaultFirst => LocaleInputs {
                 accept_language: None,
                 ..inputs
