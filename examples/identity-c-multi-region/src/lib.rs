@@ -84,10 +84,7 @@ pub fn multi_region_identity_config() -> IdentityConfig {
     cfg.policy.erasure.default_re_registration =
         ReRegistrationPolicy::ReopenOriginalAfterCooldown { cooldown_days: 0 };
 
-    // 按市场隔离邮箱与手机号，并演示三档删号策略：
-    // - username: Forbid（永久禁用）
-    // - email: ReopenOriginalAfterCooldown（恢复原 user_id）
-    // - phone: AllowNewAccount（允许多轮删号重注新号）
+    // 按市场隔离邮箱与手机号，并演示三档删号策略（username=Forbid，email=Reopen，phone=AllowNewAccount）。
     let mut email_rule = IdentityRule::email_default();
     email_rule.scope = ScopeRule::ByRealm;
     email_rule.re_registration =

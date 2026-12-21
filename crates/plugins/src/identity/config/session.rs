@@ -247,7 +247,7 @@ impl AppSessionConfig {
 pub struct GuestSessionConfig {
     #[serde(default)]
     pub enabled: bool,
-    #[serde(default = "default_guest_idle_secs")]
+    #[serde(default = "default_app_idle_secs")]
     pub idle_ttl_secs: u64,
     #[serde(default = "default_guest_abs_secs")]
     pub absolute_ttl_secs: u64,
@@ -257,20 +257,17 @@ pub struct GuestSessionConfig {
     #[serde(default = "default_guest_ip_rpm")]
     pub max_creations_per_ip_per_min: u32,
     /// 未转正过期游客在超过该天数后由后台定时任务分批清理。
-    #[serde(default = "default_guest_cleanup_days")]
+    #[serde(default = "default_thirty")]
     pub expire_cleanup_days: u64,
 }
 
-fn default_guest_idle_secs() -> u64 {
-    30 * 86_400
-}
 fn default_guest_abs_secs() -> u64 {
     365 * 86_400
 }
 fn default_guest_ip_rpm() -> u32 {
     20
 }
-fn default_guest_cleanup_days() -> u64 {
+fn default_thirty() -> u64 {
     30
 }
 
@@ -278,11 +275,11 @@ impl Default for GuestSessionConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            idle_ttl_secs: default_guest_idle_secs(),
+            idle_ttl_secs: default_app_idle_secs(),
             absolute_ttl_secs: default_guest_abs_secs(),
             allow_upgrade_in_place: true,
             max_creations_per_ip_per_min: default_guest_ip_rpm(),
-            expire_cleanup_days: default_guest_cleanup_days(),
+            expire_cleanup_days: default_thirty(),
         }
     }
 }
@@ -309,19 +306,16 @@ pub struct SessionPolicy {
     pub guest: GuestSessionConfig,
     #[serde(default = "default_revoked_retention")]
     pub revoked_retention_days: u64,
-    #[serde(default = "default_ticket_ttl")]
+    #[serde(default = "default_thirty")]
     pub session_ticket_ttl_secs: u64,
     #[serde(default = "default_recent_auth_ttl")]
     pub recent_auth_ttl_secs: u64,
 }
 
-fn default_revoked_retention() -> u64 {
+const fn default_revoked_retention() -> u64 {
     7
 }
-fn default_ticket_ttl() -> u64 {
-    30
-}
-fn default_recent_auth_ttl() -> u64 {
+const fn default_recent_auth_ttl() -> u64 {
     600
 }
 
@@ -332,7 +326,7 @@ impl Default for SessionPolicy {
             app_device: AppSessionConfig::default(),
             guest: GuestSessionConfig::default(),
             revoked_retention_days: default_revoked_retention(),
-            session_ticket_ttl_secs: default_ticket_ttl(),
+            session_ticket_ttl_secs: default_thirty(),
             recent_auth_ttl_secs: default_recent_auth_ttl(),
         }
     }
