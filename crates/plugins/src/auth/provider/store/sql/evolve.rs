@@ -77,25 +77,29 @@ pub(super) async fn evolve_schema(
             &tables.tokens,
             format!("idx_{}_cid", tables.tokens),
             "client_id",
+            "按客户端查询令牌",
         ),
         (
             &tables.tokens,
             format!("idx_{}_cid_sub", tables.tokens),
             "client_id, subject",
+            "按客户端与主体查询令牌",
         ),
         (
             &tables.consents,
             format!("idx_{}_cid", tables.consents),
             "client_id",
+            "按客户端查询同意记录",
         ),
         (
             &tables.logout_deliveries,
             format!("idx_{}_lease", tables.logout_deliveries),
             "status, lease_until",
+            "按状态与租约到期时刻抢占未锁定或租约过期的投递任务",
         ),
     ];
-    for (table, idx_name, cols) in indexes {
-        ensure_index(connection, sql_dialect, table, &idx_name, cols).await?;
+    for (table, idx_name, cols, comment) in indexes {
+        ensure_index(connection, sql_dialect, table, &idx_name, cols, comment).await?;
     }
     Ok(())
 }
@@ -126,6 +130,7 @@ async fn ensure_index(
     table: &str,
     index_name: &str,
     columns: &str,
+    comment: &str,
 ) -> Result<(), DbErr> {
     let backend = connection.get_database_backend();
     if sql_dialect.is_mysql_family() {
@@ -140,9 +145,10 @@ async fn ensure_index(
         if matches!(connection.query_one_raw(probe).await, Ok(Some(_))) {
             return Ok(());
         }
+        let escaped = comment.replace('\'', "''");
         let stmt = Statement::from_string(
             backend,
-            format!("CREATE INDEX {index_name} ON {table} ({columns})"),
+            format!("CREATE INDEX {index_name} ON {table} ({columns}) COMMENT '{escaped}'"),
         );
         if let Err(err) = connection.execute_raw(stmt).await {
             let msg = err.to_string();
