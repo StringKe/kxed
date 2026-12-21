@@ -7,13 +7,24 @@ use crate::session::SessionCapability;
 use kxed_core::auth::Authorizer;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    PluginStop, ProcessLocalProbe,
+    CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration,
+    PluginError, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
 use std::sync::Arc;
 
+/// Fly 账户体系向插件依赖图提供的能力标记，供 `LivecellPlugin` 等下游面向能力排序。
+pub struct FlyAccountCapability;
+
+impl PluginCapability for FlyAccountCapability {
+    const HINT: Option<CapabilityHint> = Some(CapabilityHint::new(
+        "FlyAccountPlugin::new(...)",
+        "livecell-fly",
+    ));
+}
+
 impl Plugin for FlyAccountPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.provide_capability::<FlyAccountCapability>();
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
         dependencies.publish(public_paths::login_page(&self.accounts));

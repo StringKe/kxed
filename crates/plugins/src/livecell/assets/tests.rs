@@ -283,6 +283,11 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
     let stale = format!("{:016x}/codeeditor.css", 1);
     let response = super::layout(Layout::new(), runtime, stale).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("asset 404 body");
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("asset 404 AppErr JSON");
+    assert_eq!(json["error"], "livecell_asset_not_found");
 }
 
 #[tokio::test]

@@ -41,9 +41,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestViewer {
             Some(OriginalUri(uri)) => uri.path(),
             None => parts.uri.path(),
         };
-        let guard = page_guard(&ctx.app_state(), path).map_err(|status| {
-            AppErr::new(status, "ambiguous request path").with_code("invalid_request_path")
-        })?;
+        let guard = page_guard(&ctx.app_state(), path)?;
         ctx_viewer_async(&ctx, guard.as_deref()).await.map(Self)
     }
 }

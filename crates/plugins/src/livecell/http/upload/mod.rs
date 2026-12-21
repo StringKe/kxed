@@ -23,7 +23,7 @@ pub(super) use cleanup::UploadTasks;
 use cleanup::{Ticket, UploadCleanup};
 use handler::{receive, run_handler, HandlerRun};
 use headers::{declared_length, upload_credentials};
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
 
@@ -72,7 +72,14 @@ pub(super) async fn upload(
                 limit,
             })
         }
-        None => return (StatusCode::LENGTH_REQUIRED).into_response(),
+        None => {
+            return AppErr::new(
+                StatusCode::LENGTH_REQUIRED,
+                "Content-Length header is required",
+            )
+            .with_code("length_required")
+            .into_response()
+        }
     };
     let body = Body {
         credentials,

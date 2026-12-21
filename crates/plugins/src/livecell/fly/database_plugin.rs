@@ -22,6 +22,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
         #[cfg(feature = "auth-sync")]
         declaration.after::<crate::mesh::MeshPlugin>();
         declaration.provide_capability::<AuthCapability>();
+        declaration.provide_capability::<super::FlyAccountCapability>();
         declaration.publish(crate::livecell::fly::public_paths::login_page(
             self.accounts(),
         ));

@@ -188,8 +188,8 @@ async fn admit(mount: &FrontendMount, incoming: &Incoming) -> Result<Admitted, B
         extensions,
         raw,
     } = incoming;
-    let guard = page_guard(&ctx.app_state(), uri.path())
-        .map_err(|status| refused(status.into_response()))?;
+    let guard =
+        page_guard(&ctx.app_state(), uri.path()).map_err(|error| refused(error.into_response()))?;
     let viewer = ctx_enriched_viewer(ctx, guard.as_deref(), headers)
         .await
         .map_err(|error| refused(error.into_response()))?;

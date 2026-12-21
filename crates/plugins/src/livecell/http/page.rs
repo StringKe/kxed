@@ -16,7 +16,7 @@ use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{Layout, LivecellRuntime, MountError, Viewer};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -68,7 +68,7 @@ pub(super) fn page_route(
                 async move {
                     let guard = match page_guard(&ctx.app_state(), uri.path()) {
                         Ok(guard) => guard,
-                        Err(status) => return status.into_response(),
+                        Err(error) => return error.into_response(),
                     };
                     let viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(
                         &ctx,
@@ -131,12 +131,12 @@ pub async fn not_found_page(
     headers: HeaderMap,
 ) -> Response {
     let Some(runtime) = ctx.app_state().get::<LivecellRuntime>() else {
-        return StatusCode::NOT_FOUND.into_response();
+        return AppErr::not_found().into_response();
     };
     let guard = page_guard(&ctx.app_state(), uri.path()).ok().flatten();
     let Ok(viewer) = crate::livecell::viewer_grants::ctx_viewer_async(&ctx, guard.as_deref()).await
     else {
-        return StatusCode::NOT_FOUND.into_response();
+        return AppErr::not_found().into_response();
     };
     let exits = exits(&ctx, &viewer, uri.path(), uri.query());
     let static_layout = ctx

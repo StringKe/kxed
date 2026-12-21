@@ -1,5 +1,4 @@
 use crate::session::Session;
-use axum::http::StatusCode;
 use kxed_core::{AppErr, FileRule, FormPart, Multipart};
 use kxed_livecell::fly::resource::transfer::sheet::MAX_IMPORT_BYTES;
 
@@ -13,10 +12,7 @@ pub(super) enum Upload {
 }
 
 /// 读到文件之前先核对表单里排在前面的 session CSRF 令牌。文件最多读到上限多一个字节就停，超限由 Fly 按同一个上限判定并给出结果页，剩下的请求体不再读。
-pub(super) async fn read_upload(
-    mut form: Multipart,
-    session: &Session,
-) -> Result<Upload, StatusCode> {
+pub(super) async fn read_upload(mut form: Multipart, session: &Session) -> Result<Upload, AppErr> {
     let rule = FileRule::new()
         .max_fields(4)
         .field("csrf", FileRule::new().max_bytes(256));
@@ -25,7 +21,7 @@ pub(super) async fn read_upload(
     // 中途断连同样是 `invalid_body`（客户端已收不到响应）；准入层只在确实超限时保留 handler 的 413，超时与预算耗尽改写成自己的状态码。
     let read_failed = |error: AppErr| match error.code() {
         Some("invalid_body") => Ok(Upload::TooLarge),
-        _ => Err(error.status()),
+        _ => Err(error),
     };
     loop {
         let part = match form.next_part(&rule).await {
@@ -37,10 +33,12 @@ pub(super) async fn read_upload(
             FormPart::Text { name, value } if name == "csrf" => {
                 crate::session::verify_csrf(session, &value)
                     .await
-                    .map_err(|_| StatusCode::FORBIDDEN)?;
+                    .map_err(AppErr::from)?;
                 verified = true;
             }
-            FormPart::File(_) if !verified => return Err(StatusCode::FORBIDDEN),
+            FormPart::File(_) if !verified => {
+                return Err(AppErr::forbidden().with_code("csrf_rejected"))
+            }
             FormPart::File(mut file) if file.name() == "file" => {
                 let filename = {
                     let raw = file.file_name().trim();
@@ -63,5 +61,5 @@ pub(super) async fn read_upload(
             _ => {}
         }
     }
-    Err(StatusCode::BAD_REQUEST)
+    Err(AppErr::bad_request("missing upload file").with_code("invalid_upload"))
 }

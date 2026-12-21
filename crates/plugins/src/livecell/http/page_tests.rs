@@ -211,3 +211,69 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
 
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn livecell_http_error_paths_return_structured_app_err_json() {
+    let livecell = LivecellPlugin::new().page("/admin", || AdminPage).unwrap();
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+
+    // 不支持的 HTTP 方法走 AppErr JSON 405，不返回裸 StatusCode。
+    let method_resp = router
+        .clone()
+        .oneshot(Request::put("/_livecell").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(method_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+    let method_body = axum::body::to_bytes(method_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let method_json: serde_json::Value =
+        serde_json::from_slice(&method_body).expect("405 AppErr JSON");
+    assert_eq!(method_json["error"], "method_not_allowed");
+
+    // 缺少 Content-Length 的上传请求走 AppErr JSON 411，不返回裸 StatusCode。
+    let upload_resp = router
+        .clone()
+        .oneshot(
+            Request::post("/_livecell/upload")
+                .header("x-kxed-page", "p1")
+                .header("x-kxed-connection", "c1")
+                .header("x-kxed-csrf", "t1")
+                .header("x-kxed-revision", "1")
+                .header("x-kxed-upload-field", "file")
+                .header("x-kxed-upload-name", "a.txt")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upload_resp.status(), StatusCode::LENGTH_REQUIRED);
+    let upload_body = axum::body::to_bytes(upload_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let upload_json: serde_json::Value =
+        serde_json::from_slice(&upload_body).expect("411 AppErr JSON");
+    assert_eq!(upload_json["error"], "length_required");
+
+    // 无 LivecellRuntime 时 not_found_page 返回结构化 404 AppErr JSON。
+    let nf_resp = crate::livecell::not_found_page(
+        kxed_core::AppCtx::new(kxed_core::plugin::AppState::default()),
+        axum::extract::OriginalUri("/missing".parse().unwrap()),
+        axum::http::HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(nf_resp.status(), StatusCode::NOT_FOUND);
+    let nf_body = axum::body::to_bytes(nf_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let nf_json: serde_json::Value = serde_json::from_slice(&nf_body).expect("404 AppErr JSON");
+    assert!(nf_json["message"].as_str().is_some_and(|m| !m.is_empty()));
+
+    running.shutdown().await.unwrap();
+}

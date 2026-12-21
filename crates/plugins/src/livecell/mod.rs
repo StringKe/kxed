@@ -79,14 +79,14 @@ pub use fly::{
     register_submit_rejection_hook, render_app_launcher_html, AccountHook, AccountIdentifier,
     AccountPageCtx, AccountPageKind, AccountPageOutcome, AppLauncherCard, AppLauncherConfig,
     AsyncAccountHookRegistry, AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter,
-    FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
-    FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig, FlySsoRevocationConfig,
-    FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig, OverrideHookMode, PasswordHasher,
-    PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp, SsoRevocationCheck,
-    SsoRevocationMode, SsoStrictOriginCheck, SsoUnavailablePolicy, StatelessSsoClaims,
-    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure,
-    SwitcherPublishReport, Tenancy, TotpEngine, TotpSealer, FLY_APP_ACCESS_ACTION,
-    FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
+    FlyAccountCapability, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
+    FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
+    FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
+    OverrideHookMode, PasswordHasher, PasswordParams, RecoveryCodeEntry, RequireTotpPolicy,
+    SecurityStamp, SsoRevocationCheck, SsoRevocationMode, SsoStrictOriginCheck,
+    SsoUnavailablePolicy, StatelessSsoClaims, SwitcherAppEntry, SwitcherAppsRequest,
+    SwitcherAppsSnapshot, SwitcherPublishFailure, SwitcherPublishReport, Tenancy, TotpEngine,
+    TotpSealer, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
@@ -153,6 +153,7 @@ pub use error_response::runtime_error_of;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use head::page_head_tags;
 pub use http::not_found_page;
+pub use lifecycle::LivecellCapability;
 pub use live_error::into_live_error;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use procedures::LiveProcedures;

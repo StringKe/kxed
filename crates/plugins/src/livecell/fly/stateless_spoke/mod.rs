@@ -220,6 +220,7 @@ impl Plugin for FlyStatelessSpokePlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         self.session.declare(declaration);
         declaration.provide_capability::<AuthCapability>();
+        declaration.provide_capability::<super::FlyAccountCapability>();
         declaration.publish(super::public_paths::login_page(self.accounts()));
         self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);

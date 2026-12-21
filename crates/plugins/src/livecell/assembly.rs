@@ -213,15 +213,12 @@ pub(crate) fn identity_unavailable() -> AppErr {
 }
 
 /// 首屏路径所属的 guard：由 AuthPlugin 的 `auth.guard_paths` 决定；没有 AuthPlugin 时为空，viewer 取请求 primary 身份；路径无法唯一解码时与 auth layer 一样回 400。
-pub(crate) fn page_guard(
-    state: &AppState,
-    path: &str,
-) -> Result<Option<String>, axum::http::StatusCode> {
+pub(crate) fn page_guard(state: &AppState, path: &str) -> Result<Option<String>, AppErr> {
     #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
     if let Some(guards) = state.get::<crate::auth::AuthGuards>() {
-        let guard = guards
-            .guard_for_path(path)
-            .ok_or(axum::http::StatusCode::BAD_REQUEST)?;
+        let guard = guards.guard_for_path(path).ok_or_else(|| {
+            AppErr::bad_request("ambiguous request path").with_code("invalid_request_path")
+        })?;
         return Ok(Some(guard.to_string()));
     }
     let _ = (state, path);

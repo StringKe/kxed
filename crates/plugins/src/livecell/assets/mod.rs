@@ -3,6 +3,7 @@ use super::{Layout, LivecellRuntime, STYLE_CSS};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
 use kxed_core::plugin::{PluginBuild, PluginResult};
+use kxed_core::AppErr;
 use std::sync::OnceLock;
 
 /// 资产交付的三层解析，优先级是 local path > binary：先用本地目录覆盖，再按覆盖后的内容导出，最后把引用前缀交给 Layout。
@@ -71,7 +72,9 @@ pub(super) async fn layout(
     asset: String,
 ) -> axum::response::Response {
     let Some(content) = layout.file(&asset).or_else(|| runtime.asset(&asset)) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return AppErr::not_found()
+            .with_code("livecell_asset_not_found")
+            .into_response();
     };
     let content_type = if asset.ends_with(".css") {
         "text/css; charset=utf-8"

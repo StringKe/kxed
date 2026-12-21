@@ -2,7 +2,7 @@
 
 use axum::extract::Request;
 use axum::http::header::HOST;
-use axum::http::{Method, StatusCode};
+use axum::http::Method;
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use futures_util::future::BoxFuture;
@@ -176,7 +176,7 @@ impl Service<Request> for HostLivecellService {
             Ok(_) => {
                 if request.uri().path() == self.endpoint.as_ref() {
                     return HostLivecellFuture::Immediate(Some(
-                        StatusCode::NOT_FOUND.into_response(),
+                        AppErr::not_found().into_response(),
                     ));
                 }
                 let mut fallback = self.fallback.clone();

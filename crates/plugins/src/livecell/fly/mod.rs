@@ -69,6 +69,7 @@ pub use kxed_livecell::fly::account::{
 pub use kxed_livecell::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use kxed_livecell::fly::seaorm::{AccountTables, AccountTablesError};
+pub use plugin::FlyAccountCapability;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;

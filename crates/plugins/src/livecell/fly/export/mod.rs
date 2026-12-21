@@ -9,13 +9,13 @@ use crate::livecell::page_guard;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::Session;
 use axum::extract::{Form, OriginalUri, Path};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
-use kxed_core::{AppCtx, Multipart};
+use kxed_core::{AppCtx, AppErr, Multipart};
 use kxed_livecell::fly::resource::transfer::{TransferFormats, TransferRequest, TransferRoute};
 use kxed_livecell::LivecellRuntime;
 use response::{download_response, failed, page, scoped, ExportRecord};
@@ -192,7 +192,7 @@ fn mount_import(
                         .within_procedures(&viewer, route.import_too_large(request))
                         .await,
                 ),
-                Err(status) => status.into_response(),
+                Err(error) => error.into_response(),
             }
         }
     };
@@ -240,11 +240,8 @@ fn mount_import(
                             Ok(request) => request,
                             Err(response) => return *response,
                         };
-                    if crate::session::verify_csrf(&session, &form.csrf)
-                        .await
-                        .is_err()
-                    {
-                        return StatusCode::FORBIDDEN.into_response();
+                    if let Err(error) = crate::session::verify_csrf(&session, &form.csrf).await {
+                        return AppErr::from(error).into_response();
                     }
                     let viewer = request.viewer.clone();
                     match runtime
@@ -274,15 +271,15 @@ async fn request(
     params: Params,
 ) -> Result<TransferRequest, Box<Response>> {
     let refused = |response: Response| Box::new(response);
-    let guard = page_guard(&ctx.app_state(), uri.path())
-        .map_err(|status| refused(status.into_response()))?;
+    let guard =
+        page_guard(&ctx.app_state(), uri.path()).map_err(|error| refused(error.into_response()))?;
     let viewer = crate::livecell::viewer_grants::ctx_viewer_async(ctx, guard.as_deref())
         .await
         .map_err(|error| refused(error.into_response()))?;
     let csrf = match session {
         Some(session) => crate::session::csrf_token(session)
             .await
-            .map_err(|_| refused(StatusCode::SERVICE_UNAVAILABLE.into_response()))?,
+            .map_err(|error| refused(AppErr::from(error).into_response()))?,
         None => String::new(),
     };
     Ok(TransferRequest {

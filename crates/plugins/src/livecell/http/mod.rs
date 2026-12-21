@@ -7,7 +7,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::Router;
 use kxed_core::plugin::PluginTasks;
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
 
@@ -76,7 +76,9 @@ pub(super) fn router(
         let forward = query_slot.get();
         async move {
             if request.method().as_str() != "QUERY" {
-                return StatusCode::METHOD_NOT_ALLOWED.into_response();
+                return AppErr::new(StatusCode::METHOD_NOT_ALLOWED, "method not allowed")
+                    .with_code("method_not_allowed")
+                    .into_response();
             }
             command(target, forward, ctx, request, true).await
         }

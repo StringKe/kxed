@@ -6,13 +6,13 @@ use crate::i18n::{
 };
 use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
-use kxed_core::Json;
+use kxed_core::{AppErr, Json};
 use kxed_livecell::i18n::{locale_set_cookie_named, LOCALE_COOKIE};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::collections::HashMap;
@@ -150,17 +150,23 @@ pub(crate) fn switch_route(
 
 async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequest>) -> Response {
     let Ok(locale) = Locale::parse(&request.locale) else {
-        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+        return AppErr::unprocessable("invalid locale tag")
+            .with_code("invalid_locale")
+            .into_response();
     };
     if !state.runtime.supported_locales().contains(&locale) {
-        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+        return AppErr::unprocessable("unsupported locale")
+            .with_code("unsupported_locale")
+            .into_response();
     }
     let Ok(cookie) = HeaderValue::from_str(&locale_set_cookie_named(
         state.runtime.locale_cookie_name(),
         locale.as_str(),
         state.secure,
     )) else {
-        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+        return AppErr::unprocessable("invalid locale cookie value")
+            .with_code("invalid_locale")
+            .into_response();
     };
     let body = Switched {
         locale: locale.to_string(),
@@ -304,5 +310,33 @@ mod tests {
         assert_eq!(negotiate(&runtime, &en_browser).as_str(), "zh-CN");
         assert_eq!(negotiate_public(&runtime, &en_browser).as_str(), "zh-CN");
         assert_eq!(negotiate(&runtime, &with_cookie).as_str(), "en");
+    }
+
+    #[tokio::test]
+    async fn switch_locale_rejects_invalid_and_unsupported_locales_with_app_err_json() {
+        let runtime = Arc::new(LivecellRuntime::default());
+        let catalog = Catalog::builder()
+            .add_ftl("en", "hello = Hello")
+            .expect("catalog")
+            .build();
+        runtime
+            .i18n(catalog, Locale::en(), vec![Locale::en()])
+            .expect("install i18n");
+        let app = switch_route(Router::new(), "/_livecell", runtime, false);
+
+        for (tag, expected_code) in [("", "invalid_locale"), ("fr", "unsupported_locale")] {
+            let request = Request::post("/_livecell/locale")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(r#"{{"locale":"{tag}"}}"#)))
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(json["error"], expected_code, "body={json}");
+            assert!(json["message"].as_str().is_some_and(|m| !m.is_empty()));
+        }
     }
 }

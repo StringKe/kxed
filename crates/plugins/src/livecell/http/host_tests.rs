@@ -108,8 +108,10 @@ async fn with_hosts_isolates_livecell_from_public_host_and_falls_back_to_main_ro
     assert_eq!(body, "www-front-root");
     let (status, _) = get_path(&router, "/_livecell/runtime.js", Some("www.example.com")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = get_path(&router, "/_livecell", Some("www.example.com")).await;
+    let (status, body) = get_path(&router, "/_livecell", Some("www.example.com")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let json: serde_json::Value = serde_json::from_str(&body).expect("404 AppErr JSON body");
+    assert!(json["message"].as_str().is_some_and(|m| !m.is_empty()));
 
     // 多个后台域名（含大小写、端口、尾点、本地回环与 IPv6）均命中 Livecell 根路径与资产，
     // 未命中 Livecell 的路径（/admin* 301、/api/*）回退主路由且不被 Livecell CSP 污染。

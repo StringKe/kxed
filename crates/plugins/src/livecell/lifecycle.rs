@@ -13,8 +13,8 @@ use axum::extract::Json;
 use axum::response::IntoResponse;
 use kxed_core::command::StatSections;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    PluginStop, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
+    PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::WsRoutes;
 use std::sync::Arc;
@@ -26,30 +26,24 @@ use crate::livecell::FlyDatabaseAccountPlugin;
 #[cfg(feature = "livecell-fly")]
 use crate::livecell::{FlyAccountPlugin, FlyRecordAudit};
 
+/// [`LivecellPlugin`] 注册后向插件依赖图提供的 Livecell 运行时能力标记。
+pub struct LivecellCapability;
+
+impl PluginCapability for LivecellCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("LivecellPlugin::new()", "livecell"),
+    );
+}
+
 impl Plugin for LivecellPlugin {
     /// Livecell 的 start 读 SecurityPlugin 发布的策略（加固校验与代理声明），必须排在它之后。
     fn declare(&self, dependencies: &mut PluginDeclaration) {
-        #[cfg(any(
-            feature = "livecell-security",
-            all(feature = "livecell", feature = "security")
-        ))]
-        dependencies.after::<crate::security::SecurityPlugin>();
-        #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-        dependencies.after::<crate::auth::AuthPlugin>();
-        // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
-        #[cfg(feature = "livecell-fly")]
-        {
-            dependencies.after::<FlyAccountPlugin>();
-            dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
-        }
-        #[cfg(feature = "livecell-fly-seaorm")]
-        dependencies.after::<FlyDatabaseAccountPlugin>();
+        dependencies.provide_capability::<LivecellCapability>();
+        declare_weak_ordering(dependencies);
         #[cfg(feature = "livecell-object-store")]
         if self.object_store_uploads {
             dependencies.require_capability::<crate::object_store::ObjectStoreCapability>();
         }
-        // 注册了 I18nPlugin 时 handler 参数 RequestLanguage 用它的目录，Livecell 在它之后才判断要不要补一份。
-        dependencies.after::<crate::i18n::I18nPlugin>();
         // 后台按主机挂载时，Fly 登记的登录页只在后台主机上接管未登录跳转，C 端与机器主机保持 401。
         #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
         if let Some(hosts) = self.admin_hosts().ok().filter(|hosts| !hosts.is_global()) {
@@ -297,6 +291,28 @@ impl Plugin for LivecellPlugin {
             .await
             .map_err(|error| error.to_string().into())
     }
+}
+
+/// 弱序依赖集中声明：待 `PluginDeclaration::after_capability` 合入后整体切换为面向 Capability 排序
+///（`SecurityCapability` / `AuthCapability` / `FlyAccountCapability` / `I18nCapability`）。
+fn declare_weak_ordering(dependencies: &mut PluginDeclaration) {
+    #[cfg(any(
+        feature = "livecell-security",
+        all(feature = "livecell", feature = "security")
+    ))]
+    dependencies.after::<crate::security::SecurityPlugin>();
+    #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+    dependencies.after::<crate::auth::AuthPlugin>();
+    // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
+    #[cfg(feature = "livecell-fly")]
+    {
+        dependencies.after::<FlyAccountPlugin>();
+        dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
+    }
+    #[cfg(feature = "livecell-fly-seaorm")]
+    dependencies.after::<FlyDatabaseAccountPlugin>();
+    // 注册了 I18nPlugin 时 handler 参数 RequestLanguage 用它的目录，Livecell 在它之后才判断要不要补一份。
+    dependencies.after::<crate::i18n::I18nPlugin>();
 }
 
 /// management `/stat` 的 `plugins.livecell` 段：page 只在持有它的进程里，各节点分别报告。
