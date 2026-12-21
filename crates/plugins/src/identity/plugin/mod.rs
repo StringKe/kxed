@@ -1,9 +1,10 @@
 //! 统一身份框架插件装配（`IdentityPlugin`）、能力标记、`Settings` 运行时热策略桥接与后台清理任务。
 
+mod sql_wire;
+
 use crate::auth::AnonymousPaths;
 use crate::identity::compat::UtcTimestamp;
-use crate::identity::config::{IdentityBackendKind, IdentityConfig, RuntimePolicyOverrides};
-use crate::identity::error::IdentityError;
+use crate::identity::config::{IdentityBackendKind, IdentityConfig};
 use crate::identity::hooks::SharedIdentityHooks;
 use crate::identity::public_id::PublicIdGenerator;
 use crate::identity::routes::IdentityRoutes;
@@ -11,14 +12,15 @@ use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
 use crate::identity::tenancy::TenancyService;
 use kxed_core::command::CommandProcess;
-use kxed_core::crypto::{AppConfig, AppKey, AppKeyRing};
-#[cfg(feature = "settings")]
-use kxed_core::plugin::AppState;
+use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{
     BatchLoopOptions, CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability,
     PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
+pub use sql_wire::apply_runtime_overrides;
+#[cfg(feature = "settings")]
+pub use sql_wire::sync_runtime_overrides_from_settings;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -36,7 +38,7 @@ impl PluginCapability for IdentityCapability {
 #[derive(Clone)]
 pub enum IdentityBackend {
     Memory,
-    /// SQL 关系型存储（待 `id-sql-store` 合流后自动接 `SqlIdentityStore::new`）。
+    /// SQL 关系型存储（TiDB / MySQL 8 / PostgreSQL / SQLite），自动对接 `SqlIdentityStore` 与 `PluginMigrations`。
     Sql,
     Custom(SharedIdentityStore),
 }
@@ -65,7 +67,6 @@ impl IdentityPlugin {
         Self::from_backend(IdentityBackend::Memory)
     }
 
-    /// 使用 SQL 后端构造插件（合流 `id-sql-store` 后自动装配 `SqlIdentityStore::new`）。
     pub fn with_sql() -> Self {
         Self::from_backend(IdentityBackend::Sql)
     }
@@ -140,6 +141,21 @@ impl Plugin for IdentityPlugin {
         #[cfg(feature = "seaorm")]
         if matches!(self.backend, IdentityBackend::Sql) {
             dependencies.require::<crate::seaorm::SeaOrmPlugin>();
+            #[cfg(feature = "seaorm-migration")]
+            {
+                let (tables, opts) =
+                    sql_wire::migration_plan(self.config_override.as_ref(), self.enable_tenancy);
+                dependencies.publish(crate::seaorm::PluginMigrations::new(
+                    "identity",
+                    crate::seaorm::PRIORITY_ACCOUNTS,
+                    move || {
+                        crate::identity::store::sql::identity_migrations(
+                            tables.clone(),
+                            opts.clone(),
+                        )
+                    },
+                ));
+            }
         }
         #[cfg(feature = "settings")]
         dependencies.after::<crate::settings::SettingsPlugin>();
@@ -228,18 +244,14 @@ impl Plugin for IdentityPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = self.effective_config(&ctx.process_local_probe()?)?;
-        let keyring = resolve_keyring(self.keyring_override.as_ref(), &ctx)?;
+        let keyring = sql_wire::resolve_keyring(self.keyring_override.as_ref(), &ctx)?;
+        let is_readonly_cmd = CommandProcess::is_active(&ctx.app_state());
         let store: SharedIdentityStore = match &self.backend {
             IdentityBackend::Memory => Arc::new(MemoryIdentityStore::new()),
             IdentityBackend::Custom(custom) => Arc::clone(custom),
             IdentityBackend::Sql => {
-                // 待 `id-sql-store` 合流后替换为 `Arc::new(SqlIdentityStore::new(db, tables))`。
-                return Err(PluginError::from(
-                    IdentityError::unavailable(
-                        "SqlIdentityStore is pending merge from id-sql-store; inject via with_store(...) or use with_memory()",
-                    )
-                    .to_string(),
-                ));
+                sql_wire::build_sql_store(&ctx, &config, self.enable_tenancy, is_readonly_cmd)
+                    .await?
             }
         };
         let mut service = IdentityService::new(store, config.clone(), keyring)
@@ -264,7 +276,7 @@ impl Plugin for IdentityPlugin {
             let router = self.build_routes(handle.clone(), tenancy).build();
             ctx.http_transform(HttpStage::ApplicationHooks, move |g| g.merge_main(router))?;
         }
-        if CommandProcess::is_active(&ctx.app_state()) {
+        if is_readonly_cmd {
             return Ok(());
         }
         #[cfg(feature = "settings")]
@@ -298,52 +310,4 @@ impl Plugin for IdentityPlugin {
             },
         )
     }
-}
-
-/// 将运行期热策略覆盖立即应用到 [`IdentityHandle`]。
-pub fn apply_runtime_overrides(handle: &IdentityHandle, overrides: RuntimePolicyOverrides) {
-    handle.apply_runtime_overrides(overrides);
-}
-
-#[cfg(feature = "settings")]
-impl crate::settings::SettingsGroup for RuntimePolicyOverrides {
-    const NAME: &'static str = "identity_runtime_overrides";
-    const LABEL: &'static str = "Identity Runtime Overrides";
-    const FIELDS: &'static [crate::settings::SettingsField] = {
-        use crate::settings::{SettingsField as F, SettingsFieldKind as K};
-        &[
-            F::new("self_registration_enabled", "Self Registration", K::Bool).optional(),
-            F::new("invite_only", "Invite Only", K::Bool).optional(),
-            F::new("api_key_issuance_paused", "Pause API Key", K::Bool).optional(),
-            F::new("require_mfa_all", "Require MFA For All", K::Bool).optional(),
-        ]
-    };
-}
-
-/// 从已挂载的 `SettingsPlugin` 读取 [`RuntimePolicyOverrides`] 并实时热应用到 [`IdentityHandle`]。
-#[cfg(feature = "settings")]
-pub async fn sync_runtime_overrides_from_settings(state: &AppState, handle: &IdentityHandle) {
-    if let Some(groups) = state.get::<crate::settings::groups::handle::Groups>() {
-        if let Ok((overrides, _)) = groups.read::<RuntimePolicyOverrides>().await {
-            apply_runtime_overrides(handle, overrides);
-        }
-    }
-}
-
-fn resolve_keyring(
-    override_ring: Option<&AppKeyRing>,
-    ctx: &PluginRun,
-) -> PluginResult<AppKeyRing> {
-    override_ring
-        .cloned()
-        .or_else(|| ctx.app_state().get::<AppKeyRing>().map(|r| (*r).clone()))
-        .or_else(|| {
-            ctx.app_state()
-                .get::<AppKey>()
-                .map(|k| AppKeyRing::new((*k).clone(), None))
-        })
-        .or_else(|| ctx.config::<AppConfig>().ok().and_then(|c| c.keyring()))
-        .ok_or_else(|| {
-            PluginError::config("IdentityPlugin requires app.key (AppKeyRing) to be configured")
-        })
 }
