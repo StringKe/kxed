@@ -32,6 +32,7 @@ mod retention;
 mod server;
 mod store;
 mod support;
+mod topology;
 
 #[path = "../storage_contract/mod.rs"]
 mod storage_contract;

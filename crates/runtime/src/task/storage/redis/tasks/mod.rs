@@ -140,10 +140,11 @@ impl TaskStore for RedisTaskStore {
 
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         Box::pin(async move {
-            self.backend_health().await?;
+            // 先按 `KEYS[1] = base` 触发脚本探活，Cluster 槽位迁移时会先刷新路由缓存，再核对目标主节点的 INFO 配置。
             self.eval(&scripts::CLOCK, "clock", json!({}), &[])
                 .await
-                .map(drop)
+                .map(drop)?;
+            self.backend_health().await
         })
     }
 

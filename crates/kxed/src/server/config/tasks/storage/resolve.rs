@@ -77,7 +77,7 @@ impl StorageSection {
                 if !is_redis_scheme(url_scheme(explicit).as_deref()) {
                     return Err(super::super::config_error(
                         "tasks",
-                        "storage.backend = \"redis\" requires a redis://, rediss://, valkey://, or valkeys:// storage.url",
+                        "storage.backend = \"redis\" requires a Redis or Valkey storage.url (redis, rediss, valkey, valkeys, their -cluster or -sentinel variants, or redis+unix and valkey+unix)",
                     ));
                 }
                 explicit.clone()
@@ -85,7 +85,7 @@ impl StorageSection {
                 if !is_redis_scheme(url_scheme(&shared).as_deref()) {
                     return Err(super::super::config_error(
                         "tasks",
-                        "storage.backend = \"redis\" requires redis.url to use redis://, rediss://, valkey://, or valkeys://",
+                        "storage.backend = \"redis\" requires redis.url to use a Redis or Valkey scheme (redis, rediss, valkey, valkeys, their -cluster or -sentinel variants, or redis+unix and valkey+unix)",
                     ));
                 }
                 shared

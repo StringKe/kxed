@@ -100,7 +100,7 @@ task-sql = ["task", "dep:sea-orm", "dep:kxed-duration", "dep:url", "kxed-core/se
 task-sqlite = ["task-sql", "sea-orm/sqlx-sqlite"]
 task-postgres = ["task-sql", "sea-orm/sqlx-postgres"]
 task-mysql = ["task-sql", "sea-orm/sqlx-mysql"]
-task-redis = ["task", "redis-script", "dep:fred", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
+task-redis = ["task", "redis-script", "dep:fred", "fred/i-cluster", "fred/sentinel-auth", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
 task-redis-tls = ["task-redis", "tls-client-ring", "fred/enable-rustls-ring"]
 event = [
     "fabric",

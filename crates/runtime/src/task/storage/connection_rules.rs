@@ -65,3 +65,34 @@ pub(super) fn valid_namespace(namespace: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::valid_namespace;
+
+    #[test]
+    fn valid_namespace_allows_ascii_alphanumeric_and_separators_only() {
+        for ok in ["kxed", "a", "prod_app-1.v2", &"a".repeat(128)] {
+            assert!(valid_namespace(ok), "expected valid namespace: {ok}");
+        }
+    }
+
+    #[test]
+    fn valid_namespace_rejects_hash_tag_metacharacters_and_bounds() {
+        let too_long = "a".repeat(129);
+        for bad in [
+            "",
+            &too_long,
+            "{ns}",
+            "a{b",
+            "a}b",
+            "a%20b",
+            "a:b",
+            "space name",
+            "line\nbreak",
+            "中文",
+        ] {
+            assert!(!valid_namespace(bad), "expected invalid namespace: {bad:?}");
+        }
+    }
+}

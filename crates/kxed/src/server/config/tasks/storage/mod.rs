@@ -52,7 +52,25 @@ fn url_scheme(url: &SecretString) -> Option<String> {
 }
 
 fn is_redis_scheme(scheme: Option<&str>) -> bool {
-    matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys"))
+    matches!(
+        scheme,
+        Some(
+            "redis"
+                | "rediss"
+                | "valkey"
+                | "valkeys"
+                | "redis-cluster"
+                | "rediss-cluster"
+                | "valkey-cluster"
+                | "valkeys-cluster"
+                | "redis-sentinel"
+                | "rediss-sentinel"
+                | "valkey-sentinel"
+                | "valkeys-sentinel"
+                | "redis+unix"
+                | "valkey+unix"
+        )
+    )
 }
 
 impl StorageSection {

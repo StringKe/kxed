@@ -1,5 +1,8 @@
 use super::{scripts, Inner, RedisTaskStore, RedisTaskStoreConfig, TaskStoreError};
-use fred::interfaces::{ClientLike, ConfigInterface, KeysInterface, LuaInterface};
+use fred::interfaces::{
+    ClientLike, ClusterInterface, ConfigInterface, KeysInterface, LuaInterface,
+};
+use fred::types::config::Server;
 use fred::types::InfoKind;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::Arc;
@@ -10,13 +13,60 @@ const SCAN_PAGE: &str = "return redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'C
 
 fn persistence_warnings(info: &str, appendfsync: Option<&str>) -> Vec<&'static str> {
     let mut warnings = Vec::new();
-    if info.lines().any(|line| line == "aof_enabled:0") {
+    if info.lines().any(|line| line.trim() == "aof_enabled:0") {
         warnings.push("aof_disabled");
     }
     if appendfsync.is_some_and(|value| value != "always") {
         warnings.push("appendfsync_not_always");
     }
     warnings
+}
+
+fn replica_role(replication: &str) -> bool {
+    replication
+        .lines()
+        .any(|line| matches!(line.trim(), "role:slave" | "role:replica"))
+}
+
+fn validate_backend_info(
+    is_clustered: bool,
+    memory: &str,
+    server: &str,
+    replication: Option<&str>,
+) -> Result<(), TaskStoreError> {
+    if replication.is_some_and(replica_role) {
+        return Err(TaskStoreError::Unavailable);
+    }
+    if !memory
+        .lines()
+        .any(|line| line.trim() == "maxmemory_policy:noeviction")
+    {
+        return Err(TaskStoreError::BackendMisconfigured(
+            "maxmemory-policy must be noeviction",
+        ));
+    }
+    let mode_ok = if is_clustered {
+        server
+            .lines()
+            .any(|line| matches!(line.trim(), "redis_mode:cluster" | "server_mode:cluster"))
+    } else {
+        server.lines().any(|line| {
+            matches!(
+                line.trim(),
+                "redis_mode:standalone" | "server_mode:standalone"
+            )
+        })
+    };
+    if !mode_ok {
+        return Err(TaskStoreError::UnsupportedBackend);
+    }
+    // 只拒绝确认低于下限的版本，认不出来的形态放行并记日志。
+    kxed_core::server_version::Server::Redis
+        .ensure(server)
+        .map_err(|message| {
+            tracing::error!(%message, "task storage server version is below the supported floor");
+            TaskStoreError::BackendMisconfigured("the Redis/Valkey server is older than the supported floor: Redis 6.2 or Valkey 7.2 (the error log names the version)")
+        })
 }
 
 impl RedisTaskStore {
@@ -120,6 +170,25 @@ impl RedisTaskStore {
         result
     }
 
+    /// Cluster 模式下按 `{namespace}` 槽位定位所属主节点；Standalone / Sentinel / Unix 返回 `None`。
+    fn namespace_cluster_node(
+        &self,
+        client: &fred::clients::Client,
+    ) -> Result<Option<Server>, TaskStoreError> {
+        if !client.client_config().server.is_clustered() {
+            return Ok(None);
+        }
+        let slot = fred::util::redis_keyslot(self.inner.base.as_bytes());
+        let routing = client
+            .cached_cluster_state()
+            .ok_or(TaskStoreError::Unavailable)?;
+        let owner = routing
+            .get_server(slot)
+            .ok_or(TaskStoreError::Unavailable)?
+            .clone();
+        Ok(Some(owner))
+    }
+
     /// 格式标记仅在命名空间尚无任何键时写入（逐页 `SCAN` 判定空库以避免大实例长时间阻塞）；已有业务键却缺失标记时按损坏拒绝。
     async fn initialize_format(&self) -> Result<(), TaskStoreError> {
         let client = self.inner.pool.next_connected();
@@ -134,10 +203,11 @@ impl RedisTaskStore {
         }
         let mut cursor = "0".to_owned();
         loop {
+            // 传入 `self.inner.base` 作为 `KEYS[1]`，确保 Cluster 模式下 `SCAN` 定向到 `{namespace}` 所属主节点。
             let (next, keys): (String, Vec<String>) = client
                 .eval(
                     SCAN_PAGE,
-                    Vec::<String>::new(),
+                    vec![self.inner.base.clone()],
                     vec![cursor, pattern.clone()],
                 )
                 .await
@@ -167,13 +237,26 @@ impl RedisTaskStore {
 
     async fn warn_persistence(&self) -> Result<(), TaskStoreError> {
         let client = self.inner.pool.next_connected();
-        let persistence: String = client
-            .info(Some(InfoKind::Persistence))
-            .await
-            .map_err(scripts::error)?;
-        // 托管服务可能禁用 CONFIG，读取失败不能阻止应用选择自己的持久化策略。
-        let settings: Option<std::collections::HashMap<String, String>> =
-            client.config_get("appendfsync").await.ok();
+        let (persistence, settings): (String, Option<std::collections::HashMap<String, String>>) =
+            if let Some(node) = self.namespace_cluster_node(client)? {
+                let target = client.with_cluster_node(node);
+                (
+                    target
+                        .info(Some(InfoKind::Persistence))
+                        .await
+                        .map_err(scripts::error)?,
+                    // 托管服务可能禁用 CONFIG，读取失败不能阻止应用选择自己的持久化策略。
+                    target.config_get("appendfsync").await.ok(),
+                )
+            } else {
+                (
+                    client
+                        .info(Some(InfoKind::Persistence))
+                        .await
+                        .map_err(scripts::error)?,
+                    client.config_get("appendfsync").await.ok(),
+                )
+            };
         let appendfsync = settings
             .as_ref()
             .and_then(|settings| settings.get("appendfsync"))
@@ -189,69 +272,50 @@ impl RedisTaskStore {
 
     pub(super) async fn backend_health(&self) -> Result<(), TaskStoreError> {
         let client = self.inner.pool.next_connected();
-        let memory: String = client
-            .info(Some(InfoKind::Memory))
-            .await
-            .map_err(scripts::error)?;
-        let server: String = client
-            .info(Some(InfoKind::Server))
-            .await
-            .map_err(scripts::error)?;
-        if !memory
-            .lines()
-            .any(|line| line == "maxmemory_policy:noeviction")
-        {
-            return Err(TaskStoreError::BackendMisconfigured(
-                "maxmemory-policy must be noeviction",
+        let is_clustered = client.client_config().server.is_clustered();
+        // `INFO memory` 与 `INFO server` 先验证连通性与核心策略；`INFO replication` 被托管服务禁用时优雅降级放行。
+        let (memory, server, replication): (String, String, Option<String>) =
+            if let Some(node) = self.namespace_cluster_node(client)? {
+                let target = client.with_cluster_node(node);
+                (
+                    target
+                        .info(Some(InfoKind::Memory))
+                        .await
+                        .map_err(scripts::error)?,
+                    target
+                        .info(Some(InfoKind::Server))
+                        .await
+                        .map_err(scripts::error)?,
+                    target.info(Some(InfoKind::Replication)).await.ok(),
+                )
+            } else {
+                (
+                    client
+                        .info(Some(InfoKind::Memory))
+                        .await
+                        .map_err(scripts::error)?,
+                    client
+                        .info(Some(InfoKind::Server))
+                        .await
+                        .map_err(scripts::error)?,
+                    client.info(Some(InfoKind::Replication)).await.ok(),
+                )
+            };
+        if replication.as_deref().is_some_and(replica_role) {
+            // 主从切换后旧主降级为只读副本时不会主动断开存量连接：在超时预算内触发集群刷新或重连以切换至新主节点。
+            if is_clustered {
+                let _ = tokio::time::timeout(self.inner.timeout, client.sync_cluster()).await;
+            } else {
+                let _ = tokio::time::timeout(self.inner.timeout, client.force_reconnection()).await;
+            }
+            return Err(crate::task::storage::backend::unavailable(
+                "redis endpoint is a read-only replica",
             ));
         }
-        if !server
-            .lines()
-            .any(|line| matches!(line, "redis_mode:standalone" | "server_mode:standalone"))
-        {
-            return Err(TaskStoreError::UnsupportedBackend);
-        }
-        // 只拒绝确认低于下限的版本，认不出来的形态放行并记日志。
-        kxed_core::server_version::Server::Redis
-            .ensure(&server)
-            .map_err(|message| {
-                tracing::error!(%message, "task storage server version is below the supported floor");
-                TaskStoreError::BackendMisconfigured("the Redis/Valkey server is older than the supported floor: Redis 6.2 or Valkey 7.2 (the error log names the version)")
-            })
+        validate_backend_info(is_clustered, &memory, &server, replication.as_deref())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::persistence_warnings;
-
-    #[test]
-    fn persistence_warnings_report_disabled_aof_even_when_config_is_unavailable() {
-        assert_eq!(
-            persistence_warnings("# Persistence\r\naof_enabled:0\r\n", None),
-            ["aof_disabled"]
-        );
-    }
-
-    #[test]
-    fn persistence_warnings_report_each_weaker_fsync_policy() {
-        for policy in ["everysec", "no"] {
-            assert_eq!(
-                persistence_warnings("aof_enabled:1\n", Some(policy)),
-                ["appendfsync_not_always"]
-            );
-        }
-        assert_eq!(
-            persistence_warnings("aof_enabled:0\n", Some("everysec")),
-            ["aof_disabled", "appendfsync_not_always"]
-        );
-    }
-
-    #[test]
-    fn persistence_warnings_accept_always_and_do_not_guess_unavailable_settings() {
-        assert!(persistence_warnings("aof_enabled:1\n", Some("always")).is_empty());
-        assert!(persistence_warnings("aof_enabled:1\n", None).is_empty());
-        assert!(persistence_warnings("# Persistence\n", None).is_empty());
-        assert!(persistence_warnings("other_aof_enabled:0\n", None).is_empty());
-    }
-}
+#[path = "connection_tests.rs"]
+mod connection_tests;

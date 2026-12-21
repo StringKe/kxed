@@ -27,9 +27,6 @@ impl Fixture {
             .with_url(url.clone())
             .with_namespace(format!("test-{}", uuid::Uuid::new_v4()));
         let store = RedisTaskStore::connect(config.clone()).await.unwrap();
-        let url = url
-            .replacen("valkey://", "redis://", 1)
-            .replacen("valkeys://", "rediss://", 1);
         let client = Builder::from_config(Config::from_url(&url).unwrap())
             .set_policy(ReconnectPolicy::new_exponential(0, 50, 500, 2))
             .build()
@@ -56,7 +53,7 @@ impl Fixture {
         self.store.close().await.unwrap();
         let mut cursor = "0".to_owned();
         loop {
-            let (next, keys): (String, Vec<String>) = self.client.eval("local page = redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'COUNT', 128); for _, key in ipairs(page[2]) do redis.call('UNLINK', key) end; return page", Vec::<String>::new(), vec![cursor, format!("{}:*", self.base())]).await.unwrap();
+            let (next, keys): (String, Vec<String>) = self.client.eval("local page = redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'COUNT', 128); for _, key in ipairs(page[2]) do redis.call('UNLINK', key) end; return page", vec![self.base()], vec![cursor, format!("{}:*", self.base())]).await.unwrap();
             cursor = next;
             if cursor == "0" {
                 break;

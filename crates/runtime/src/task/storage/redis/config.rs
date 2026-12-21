@@ -122,23 +122,49 @@ impl RedisTaskStoreConfig {
             })
     }
 
-    /// Fred 解析 `rediss` 时会同步读取系统根证书，所以一律按明文 scheme 解析，另返回是否需要 TLS。
+    /// Fred 解析 `rediss*`/`valkeys*` 时会同步读取系统根证书，所以一律按对应明文 scheme 解析并保留拓扑语义，另返回是否需要 TLS。
     fn client_config(&self) -> Result<(Config, bool), TaskStoreError> {
         let invalid_url = TaskStoreError::InvalidConfig(connection_rules::URL_SYNTAX_RULE);
         let url = self.url.expose_secret();
-        let (scheme, rest) = url.split_once("://").ok_or(invalid_url)?;
-        let tls = match scheme {
-            "redis" | "valkey" => false,
-            "rediss" | "valkeys" if cfg!(feature = "task-redis-tls") => true,
-            "rediss" | "valkeys" => {
-                return Err(TaskStoreError::FeatureDisabled {
-                    feature: "task-redis-tls",
-                    facade_feature: "task-redis-tls",
-                })
-            }
+        let (raw_scheme, rest) = url.split_once("://").ok_or(invalid_url)?;
+        let scheme = raw_scheme.to_ascii_lowercase();
+        let (plain_scheme, tls, unix) = match scheme.as_str() {
+            "redis" => ("redis", false, false),
+            "valkey" => ("valkey", false, false),
+            "rediss" => ("redis", true, false),
+            "valkeys" => ("valkey", true, false),
+            "redis-cluster" => ("redis-cluster", false, false),
+            "valkey-cluster" => ("valkey-cluster", false, false),
+            "rediss-cluster" => ("redis-cluster", true, false),
+            "valkeys-cluster" => ("valkey-cluster", true, false),
+            "redis-sentinel" => ("redis-sentinel", false, false),
+            "valkey-sentinel" => ("valkey-sentinel", false, false),
+            "rediss-sentinel" => ("redis-sentinel", true, false),
+            "valkeys-sentinel" => ("valkey-sentinel", true, false),
+            "redis+unix" => ("redis+unix", false, true),
+            "valkey+unix" => ("valkey+unix", false, true),
             _ => return Err(TaskStoreError::UnsupportedBackend),
         };
-        let config = Config::from_url(&format!("redis://{rest}")).map_err(|_| invalid_url)?;
+        if tls && !cfg!(feature = "task-redis-tls") {
+            return Err(TaskStoreError::FeatureDisabled {
+                feature: "task-redis-tls",
+                facade_feature: "task-redis-tls",
+            });
+        }
+        if unix && rest.find('/').is_none_or(|idx| rest.len() <= idx + 1) {
+            return Err(invalid_url);
+        }
+        let plain = format!("{plain_scheme}://{rest}");
+        let config = Config::from_url(&plain).map_err(|error| {
+            if unix && error.details().contains("unix-socket") {
+                TaskStoreError::FeatureDisabled {
+                    feature: "redis-unix-sockets",
+                    facade_feature: "redis-unix-sockets",
+                }
+            } else {
+                invalid_url
+            }
+        })?;
         Ok((config, tls))
     }
 }
@@ -178,63 +204,5 @@ fn tcp_keepalive() -> TcpKeepalive {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use fred::interfaces::ClientLike;
-
-    #[cfg(feature = "task-redis-tls")]
-    #[test]
-    fn tls_urls_parse_without_loading_roots() {
-        for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
-            let config = RedisTaskStoreConfig {
-                url: url.to_owned().into(),
-                ..RedisTaskStoreConfig::default()
-            };
-            let (parsed, tls) = config.client_config().unwrap();
-            assert!(tls, "{url}");
-            assert!(parsed.tls.is_none(), "{url}");
-        }
-    }
-
-    #[cfg(not(feature = "task-redis-tls"))]
-    #[test]
-    fn tls_urls_without_the_tls_feature_name_the_feature() {
-        for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
-            let config = RedisTaskStoreConfig {
-                url: url.to_owned().into(),
-                ..RedisTaskStoreConfig::default()
-            };
-            let error = config.client_config().unwrap_err();
-            assert!(
-                matches!(error, TaskStoreError::FeatureDisabled { .. }),
-                "{url}"
-            );
-            assert!(error.to_string().contains("task-redis-tls"), "{error}");
-        }
-    }
-
-    #[tokio::test]
-    async fn pool_detects_black_holed_connections_within_the_command_timeout() {
-        let config = RedisTaskStoreConfig {
-            connect_timeout: Duration::from_millis(900),
-            ..RedisTaskStoreConfig::default()
-        };
-        let deadline = tokio::time::Instant::now() + config.startup_timeout;
-        let pool = config.pool(deadline).await.unwrap();
-        for client in pool.clients() {
-            let connection = client.connection_config();
-            assert_eq!(
-                connection.unresponsive.max_timeout,
-                Some(Duration::from_millis(900))
-            );
-            assert_eq!(connection.unresponsive.interval, Duration::from_millis(300));
-            assert_eq!(connection.max_command_attempts, 1);
-            assert!(connection.tcp.keepalive.is_some());
-            #[cfg(target_os = "linux")]
-            assert_eq!(
-                connection.tcp.user_timeout,
-                Some(Duration::from_millis(900))
-            );
-        }
-    }
-}
+#[path = "config_tests.rs"]
+mod config_tests;

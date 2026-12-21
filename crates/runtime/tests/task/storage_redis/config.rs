@@ -10,14 +10,23 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
     for url in [
         "redis://user:sentinel-password@/0",
         "postgres://user:sentinel-password@localhost/tasks",
-        "redis-cluster://localhost:6379",
+        "redis-sentinel://user:sentinel-password@localhost:26379",
+        "redis-cluster://user:sentinel-password@localhost:7001?node=invalid-node",
     ] {
         let config = RedisTaskStoreConfig::default().with_url(url);
         let error = config.validate().unwrap_err().to_string();
         assert!(!error.contains("sentinel-password"));
         assert!(!error.contains(url));
     }
-    for namespace in ["", "space name", "{cross-slot}", "\n"] {
+    for namespace in [
+        "",
+        "space name",
+        "{cross-slot}",
+        "ns%20tag",
+        "a{b",
+        "a}b",
+        "\n",
+    ] {
         assert_eq!(
             RedisTaskStoreConfig::default()
                 .with_namespace(namespace)
@@ -35,10 +44,22 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
             "connect_timeout must be greater than 0 and at most 300s"
         ))
     );
-    assert!(RedisTaskStoreConfig::default()
-        .with_url("valkey://127.0.0.1:6379/0")
-        .validate()
-        .is_ok());
+    for valid_url in [
+        "redis://127.0.0.1:6379/0",
+        "valkey://127.0.0.1:6379/0",
+        "redis-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "valkey-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "redis-sentinel://127.0.0.1:26379/0?sentinelServiceName=kxed&node=127.0.0.1:26380",
+        "valkey-sentinel://127.0.0.1:26379/0?sentinelServiceName=kxed&sentinelPassword=secret",
+    ] {
+        assert!(
+            RedisTaskStoreConfig::default()
+                .with_url(valid_url)
+                .validate()
+                .is_ok(),
+            "{valid_url}"
+        );
+    }
 }
 
 #[tokio::test]

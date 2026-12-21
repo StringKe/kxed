@@ -3,12 +3,53 @@ use kxed_core::ConfigLoader;
 
 #[test]
 fn redis_storage_requires_its_feature_and_never_falls_back_to_sqlite() {
-    for scheme in ["redis", "valkey"] {
-        let url = format!("{scheme}://127.0.0.1:6379/0");
+    for url in [
+        "redis://127.0.0.1:6379/0",
+        "valkey://127.0.0.1:6379/0",
+        "redis-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "valkey-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "redis-sentinel://127.0.0.1:26379?sentinelServiceName=kxed",
+        "valkey-sentinel://127.0.0.1:26379?sentinelServiceName=kxed",
+    ] {
         let error = storage_error("tasks.storage.url", url);
-        assert_eq!(error.is_none(), cfg!(feature = "task-redis"));
+        assert_eq!(error.is_none(), cfg!(feature = "task-redis"), "{url}");
         if let Some(error) = error {
-            assert!(error.contains("task-redis"), "{error}");
+            assert!(error.contains("task-redis"), "{url}: {error}");
+        }
+    }
+
+    for url in [
+        "rediss://127.0.0.1:6380/0",
+        "valkeys://127.0.0.1:6380/0",
+        "rediss-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "valkeys-cluster://127.0.0.1:7001?node=127.0.0.1:7002",
+        "rediss-sentinel://127.0.0.1:26379?sentinelServiceName=kxed",
+        "valkeys-sentinel://127.0.0.1:26379?sentinelServiceName=kxed",
+    ] {
+        let error = storage_error("tasks.storage.url", url);
+        assert_eq!(error.is_none(), cfg!(feature = "task-redis-tls"), "{url}");
+        if let Some(error) = error {
+            let expected = if cfg!(feature = "task-redis") {
+                "task-redis-tls"
+            } else {
+                "task-redis"
+            };
+            assert!(error.contains(expected), "{url}: {error}");
+        }
+    }
+
+    for url in [
+        "redis+unix:///tmp/redis.sock",
+        "valkey+unix:///tmp/valkey.sock",
+    ] {
+        let error = storage_error("tasks.storage.url", url);
+        if cfg!(not(feature = "task-redis")) {
+            let error = error.expect("missing task-redis must fail");
+            assert!(error.contains("task-redis"), "{url}: {error}");
+        } else if cfg!(feature = "redis-unix-sockets") {
+            assert!(error.is_none(), "{url}: {error:?}");
+        } else if let Some(error) = error {
+            assert!(error.contains("redis-unix-sockets"), "{url}: {error}");
         }
     }
 }
@@ -191,14 +232,15 @@ fn redis_backend_reuses_redis_url_prefers_explicit_url_and_errors_when_both_miss
             None,
             Some(""),
             Some("redis://127.0.0.1:6379/0"),
-            Some("redis://127.0.0.1:6379/2"),
-            Some("valkey://127.0.0.1:6379/3"),
+            Some("redis-cluster://127.0.0.1:7001?node=127.0.0.1:7002"),
+            Some("valkey-sentinel://127.0.0.1:26379?sentinelServiceName=kxed"),
         ] {
             for explicit in [
                 None,
                 Some(""),
                 Some("redis://127.0.0.1:6380/9"),
-                Some("valkey://127.0.0.1:6380/4"),
+                Some("valkey-cluster://127.0.0.1:7001?node=127.0.0.1:7002"),
+                Some("redis-sentinel://127.0.0.1:26379?sentinelServiceName=kxed"),
             ] {
                 let loader = redis_config(backend, shared, explicit);
                 let result = RuntimeConfig::from_repository(loader.load().unwrap());
@@ -293,7 +335,24 @@ fn proptest_scheme_routing_keeps_redis_percent_passwords_out_of_sql_and_rejects_
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
     };
-    let redis_schemes = ["redis", "rediss", "valkey", "valkeys", "REDIS", "Valkey"];
+    let redis_schemes = [
+        "redis",
+        "rediss",
+        "valkey",
+        "valkeys",
+        "redis-cluster",
+        "rediss-cluster",
+        "valkey-cluster",
+        "valkeys-cluster",
+        "redis-sentinel",
+        "rediss-sentinel",
+        "valkey-sentinel",
+        "valkeys-sentinel",
+        "redis+unix",
+        "valkey+unix",
+        "REDIS",
+        "Valkey-Cluster",
+    ];
     let sql_schemes = ["sqlite", "postgres", "postgresql", "mysql", "SQLITE"];
     let bad_prefixes = ["1redis", "_redis", "!redis", "", "re_dis", "re dis"];
 

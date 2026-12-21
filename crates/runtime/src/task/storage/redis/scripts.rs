@@ -1,5 +1,6 @@
 use super::{RedisTaskStore, TaskStoreError};
 use crate::redis_script::LuaScript as Script;
+use fred::interfaces::{ClientLike, ClusterInterface};
 use fred::types::Value;
 use std::sync::atomic::Ordering;
 
@@ -46,7 +47,23 @@ impl RedisTaskStore {
             Value::from(request.to_string()),
         ];
         args.extend(bytes.iter().cloned().map(Value::from));
-        let reply: Value = script.eval(client, keys, args).await.map_err(error)?;
+        let reply: Value = match script.eval(client, keys, args).await {
+            Ok(reply) => reply,
+            Err(err) => {
+                // Lua 脚本内部触发的 READONLY（形如 `ERR Error running script ... READONLY ...`）不会命中 Fred 的前缀重连规则，需主动触发重连/集群刷新以解析新主节点。
+                if is_readonly_error(&err) {
+                    if client.client_config().server.is_clustered() {
+                        let _ =
+                            tokio::time::timeout(self.inner.timeout, client.sync_cluster()).await;
+                    } else {
+                        let _ =
+                            tokio::time::timeout(self.inner.timeout, client.force_reconnection())
+                                .await;
+                    }
+                }
+                return Err(error(err));
+            }
+        };
         opened(reply, &nonce).ok_or_else(|| {
             tracing::error!(operation, expected_nonce = nonce, "{REPLY_MISMATCH}");
             TaskStoreError::Unavailable
@@ -69,7 +86,12 @@ fn opened(reply: Value, nonce: &str) -> Option<Value> {
     })
 }
 
-/// `BUSY` 与仅拦截首条写命令的 `OOM` 归类为确定未写入的 `Overloaded`；`LOADING` 会中断连接并广播给全部在途命令，按结论未知处理。
+pub(super) fn is_readonly_error(error: &fred::error::Error) -> bool {
+    let details = error.details();
+    details.starts_with("READONLY") || details.contains("READONLY ")
+}
+
+/// `BUSY` 与仅拦截首条写命令的 `OOM` 归类为确定未写入的 `Overloaded`；`LOADING` 会中断连接并广播给全部在途命令，按结论未知处理；`READONLY` 归类为可恢复 `Unavailable`。
 pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
     let details = error.details();
     if ["BUSY ", "OOM "]
@@ -111,5 +133,23 @@ mod tests {
             super::super::commit(loading, id),
             TaskStoreError::CommitUnknown(id)
         );
+    }
+
+    #[test]
+    fn readonly_errors_are_detected_and_classified_as_recoverable_unavailable() {
+        for reply in [
+            "READONLY You can't write against a read only replica.",
+            "ERR Error running script (call to f_0123): @user_script:12: -READONLY You can't write against a read only replica.",
+        ] {
+            let err = Error::new(ErrorKind::Unknown, reply);
+            assert!(super::is_readonly_error(&err), "{reply}");
+            let mapped = error(err);
+            assert_eq!(mapped, TaskStoreError::Unavailable, "{reply}");
+            assert!(mapped.is_transient(), "{reply}");
+        }
+        assert!(!super::is_readonly_error(&Error::new(
+            ErrorKind::Unknown,
+            "WRONGTYPE Operation against a key holding the wrong kind of value"
+        )));
     }
 }
