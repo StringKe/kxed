@@ -149,6 +149,7 @@ impl Dispatcher {
     fn start_prune(&mut self) {
         let shared = &self.shared;
         if self.pruning
+            || !(shared.settings.scheduling_enabled || shared.adapter.allows_local_execution())
             || Instant::now() < self.next_prune
             || !shared.is_activated()
             || !shared.external_open.load(Ordering::Acquire)
@@ -174,7 +175,10 @@ impl Dispatcher {
         self.lanes
             .iter()
             .map(|lane| lane.next_claim)
-            .chain((!self.cron_running).then_some(self.next_cron))
+            .chain(
+                (!self.cron_running && self.shared.settings.scheduling_enabled)
+                    .then_some(self.next_cron),
+            )
             .filter(|at| *at > now)
             .fold(
                 now + self.shared.settings.storage_poll_interval(),

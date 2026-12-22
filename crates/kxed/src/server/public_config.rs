@@ -55,11 +55,16 @@ impl RuntimeConfig {
         repository.config::<crate::telemetry::TelemetryConfig>()?;
         let task_storage = tasks.storage(&repository)?;
         let resident = residents.settings_for_shutdown(server.limits.shutdown.timeout)?;
+        let mut task = tasks.settings()?;
+        // 调度资格以 ProcessCapabilities 为唯一来源，防止 server.role = "web" 保留 scheduling_enabled = true。
+        task.scheduling_enabled = inner
+            .capabilities
+            .contains(kxed_core::ProcessCapabilities::TASK_SCHEDULING);
         Ok(Self {
             inner,
             repository,
             server,
-            task: tasks.settings()?,
+            task,
             task_storage,
             resident,
         })
@@ -165,6 +170,55 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn task_scheduling_enabled_follows_process_capabilities_across_roles() {
+        use kxed_core::ProcessCapabilities;
+
+        for (role, cfg_exec, cfg_sched, expect_exec, expect_sched) in [
+            ("web", true, true, false, false),
+            ("web", false, false, false, false),
+            ("worker", true, true, true, true),
+            ("worker", true, false, true, false),
+            ("worker", false, true, false, true),
+            ("worker", false, false, false, false),
+            ("all", true, true, true, true),
+            ("all", true, false, true, false),
+            ("all", false, true, false, true),
+            ("all", false, false, false, false),
+        ] {
+            let repo = ConfigLoader::testing()
+                .with_override("server.role", role)
+                .unwrap()
+                .with_override("tasks.execution.enabled", cfg_exec)
+                .unwrap()
+                .with_override("tasks.scheduling.enabled", cfg_sched)
+                .unwrap()
+                .load()
+                .unwrap();
+            let parts = RuntimeConfig::from_repository(repo).unwrap().into_parts();
+            assert_eq!(
+                parts
+                    .fabric
+                    .capabilities
+                    .contains(ProcessCapabilities::TASK_EXECUTION),
+                expect_exec,
+                "role={role}, exec={cfg_exec}, sched={cfg_sched}"
+            );
+            assert_eq!(
+                parts
+                    .fabric
+                    .capabilities
+                    .contains(ProcessCapabilities::TASK_SCHEDULING),
+                expect_sched,
+                "role={role}, exec={cfg_exec}, sched={cfg_sched}"
+            );
+            assert_eq!(
+                parts.task.scheduling_enabled, expect_sched,
+                "role={role}, exec={cfg_exec}, sched={cfg_sched}"
+            );
         }
     }
 }

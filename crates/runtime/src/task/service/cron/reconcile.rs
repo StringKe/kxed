@@ -14,6 +14,9 @@ impl TaskService {
         declared: Vec<(&'static str, &'static str)>,
         generation: u64,
     ) {
+        if !self.inner.settings.scheduling_enabled {
+            return;
+        }
         if !self.reconcile_round(&declared, generation).await {
             return;
         }

@@ -53,6 +53,11 @@ pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     } else {
         0
     };
+    let graph = if settings.scheduling_enabled {
+        settings.result_items
+    } else {
+        0
+    };
     let mut lanes = Vec::new();
     if settings.queue(DEFAULT_TASK_QUEUE).is_none() {
         lanes.push(Lane::new(Some(DEFAULT_TASK_QUEUE.to_owned()), normal));
@@ -60,7 +65,7 @@ pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     for (queue, _) in shared.queue_slots.consumed() {
         lanes.push(Lane::new(Some(queue), normal));
     }
-    lanes.push(Lane::new(None, settings.result_items));
+    lanes.push(Lane::new(None, graph));
     lanes
 }
 

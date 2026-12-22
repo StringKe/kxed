@@ -80,6 +80,47 @@ async fn registrar_propagates_label_and_description_to_cron_schedule_page() {
     service.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn apply_to_skips_registration_when_scheduling_disabled_and_keeps_display() {
+    let settings = TaskSettings {
+        scheduling_enabled: false,
+        ..TaskSettings::default()
+    };
+    let service = Arc::new(TaskService::new(settings).unwrap());
+    service.register_normal::<LabelledCronTask>().unwrap();
+
+    let mut registrar = CronRegistrar::default();
+    registrar
+        .every_seconds(1, LabelledCronTask)
+        .named("morning_sync")
+        .label("每日同步")
+        .description("web 角色仅展示不注册");
+
+    let mut declarations = CronDeclarations::default();
+    let errors = declarations.apply_registrar(registrar);
+    assert!(errors.is_empty(), "{errors:?}");
+
+    declarations
+        .apply_to(Some(service.clone()), 1)
+        .await
+        .expect("disabled scheduling must skip registration cleanly without NoScheduler");
+
+    let listed = service
+        .cron_schedules::<LabelledCronTask>(None, 10)
+        .await
+        .unwrap();
+    assert!(listed.is_empty());
+    assert_eq!(
+        service.cron_display(LabelledCronTask::NAME, Some("morning_sync")),
+        (
+            Some("每日同步".to_owned()),
+            Some("web 角色仅展示不注册".to_owned()),
+        )
+    );
+
+    service.shutdown().await.unwrap();
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct HeartbeatCronTask {
     fail: bool,

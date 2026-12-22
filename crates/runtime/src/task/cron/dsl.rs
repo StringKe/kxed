@@ -100,6 +100,9 @@ impl CronDeclarations {
             .push(Box::new(move |service: Arc<TaskService>, generation| {
                 Box::pin(async move {
                     service.register_cron_display(T::NAME, name, label, description);
+                    if !service.settings().scheduling_enabled {
+                        return Ok(());
+                    }
                     let handle = service
                         .declare_app_cron(name, schedule, task, generation)
                         .await
@@ -131,19 +134,21 @@ impl CronDeclarations {
         self.entries.clear();
     }
 
-    /// 排程依赖已激活的 `TaskService`，在全部 plugin ready 后执行；未声明计划时同样执行对账以收敛本代次集合。
+    /// 排程依赖已激活的 `TaskService`，在全部 plugin ready 后执行；调度关闭时仅登记展示元信息，不写存储也不对账。
     pub async fn apply_to(
         self,
         service: Option<Arc<TaskService>>,
         generation: u64,
     ) -> Result<(), String> {
         let Some(service) = service else {
-            if self.entries.is_empty() {
-                return Ok(());
-            }
-            return Err("App::cron requires the TaskService".to_owned());
+            return if self.entries.is_empty() {
+                Ok(())
+            } else {
+                Err("App::cron requires the TaskService".to_owned())
+            };
         };
-        if !self.entries.is_empty() {
+        let scheduling = service.settings().scheduling_enabled;
+        if !self.entries.is_empty() && scheduling {
             tracing::info!(
                 generation,
                 "declaring App::cron schedules; a process of a lower generation neither rewrites nor cancels them"
@@ -152,8 +157,10 @@ impl CronDeclarations {
         for schedule in self.entries {
             schedule(service.clone(), generation).await?;
         }
-        // 对账仅清理未再声明的计划，存储暂不可用时转入后台重试而不阻塞启动。
-        service.reconcile_app_crons(self.names, generation).await;
+        if scheduling {
+            // 对账仅清理未再声明的计划，存储暂不可用时转入后台重试而不阻塞启动。
+            service.reconcile_app_crons(self.names, generation).await;
+        }
         Ok(())
     }
 }
