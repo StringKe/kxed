@@ -112,7 +112,10 @@ impl App {
     }
 
     pub(super) fn loader(&self) -> ConfigLoader {
-        self.config_loader.clone().unwrap_or_default()
+        let loader = self.config_loader.clone().unwrap_or_default();
+        #[cfg(feature = "testing")]
+        let loader = loader.apply_test_overrides(|| self.command_readers());
+        loader
     }
 
     /// 已登记来源之外的 `webhooks.<name>` 多半是来源名拼错；没登记的来源也能在请求时使用，所以只告警。

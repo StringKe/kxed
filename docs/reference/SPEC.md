@@ -187,7 +187,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::auth`<br>[授权契约](../../crates/plugins/docs/AUTHZ.md) | `AuthContext`、`AuthHandle`、`AuthzRequest`、`AuthzDecision`、`FilterPlan`。这些类型随主包提供。接入登录和会话时再查 `kxed::plugins::auth` |
 | `kxed::audit`<br>[审计与历史](AUDIT.md) | `Actor`、`Stamp`、`current_actor`、`within_actor`、`within_request`。开启 SeaORM 驱动后保留这些类型和函数，增加实体审计能力及同名属性宏 |
 | `kxed::tokio`<br>[异步入口](../../crates/kxed/src/tokio.rs) | 重新导出 Tokio。启动应用用 `#[kxed::main]`，单独使用异步运行时可用 `#[kxed::tokio::main]` 或 `#[kxed::tokio::test]` |
-| `kxed::testing`<br>[测试工具](../../crates/kxed/src/testing/README.md)<br>`testing` | `TestClient`、`TestRequest`、`TestResponse`、`TestCluster`、`TestWs`、`TestTcp`、`TestUdp` |
+| `kxed::testing`<br>[测试工具](../../crates/kxed/src/testing/README.md)<br>`testing` | `TestConfigExt`（开启 `domain-events`）、`TestClient`、`TestRequest`、`TestResponse`、`TestCluster`、`TestWs`、`TestTcp`、`TestUdp` |
 | `kxed::prelude`<br>[导出清单](../../crates/kxed/src/prelude.rs) | `use kxed::prelude::*;` 引入常用类型、宏和扩展 trait。实际可用的名字受特性控制，分类见下一张表 |
 | `kxed::plugin`<br>[编写插件](../../crates/core/docs/PLUGIN.md) | `Plugin`、`PluginDeclaration`、`PluginId`、`PluginResult`、`RouteInfo`、`StatSections`、`HttpListenerService` |
 | `kxed::plugins`<br>[插件目录](../../crates/plugins/README.md) | 内置插件按特性导出。下列各行列出子模块，应用从这些子模块导入具体的插件类型 |

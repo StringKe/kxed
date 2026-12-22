@@ -61,6 +61,34 @@ pub fn ephemeral(loader: ConfigLoader) -> ConfigLoader {
     RuntimeConfig::ephemeral_on(loader).expect("the built-in test overrides are valid")
 }
 
+/// `App` 预检和启动时按插件登记覆盖测试配置，插件自身的 `with_config` 仍优先。
+#[cfg(feature = "domain-events")]
+pub trait TestConfigExt: Sized {
+    /// 关闭领域事件后台投递，保留 Outbox 写入及 Mesh 通信。
+    #[must_use]
+    fn without_domain_events(self) -> Self;
+
+    /// 同时关闭 Mesh 和领域事件后台投递，只对已注册的插件生效。
+    #[cfg(feature = "mesh")]
+    #[must_use]
+    fn without_mesh_and_domain_events(self) -> Self;
+}
+
+#[cfg(feature = "domain-events")]
+impl TestConfigExt for ConfigLoader {
+    fn without_domain_events(self) -> Self {
+        self.disable_plugin_for_test::<crate::plugins::domain_events::DomainEventsPlugin>(
+            "domain_events.enabled",
+        )
+    }
+
+    #[cfg(feature = "mesh")]
+    fn without_mesh_and_domain_events(self) -> Self {
+        self.without_domain_events()
+            .disable_plugin_for_test::<crate::plugins::mesh::MeshPlugin>("mesh.enabled")
+    }
+}
+
 /// 把调用方的输入序列化成 procedure 的 JSON input。
 fn request(name: &str, input: &impl serde::Serialize) -> std::result::Result<CallRequest, AppErr> {
     let input = serde_json::to_value(input)

@@ -27,6 +27,37 @@ use std::time::Duration;
 
 type InitialState = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
 
+#[cfg(feature = "testing")]
+impl ConfigLoader {
+    #[doc(hidden)]
+    pub fn disable_plugin_for_test<P: Plugin>(mut self, key: &'static str) -> Self {
+        let entry = (crate::plugin::PluginId::of::<P>(), key);
+        if !self.disabled_in_tests.contains(&entry) {
+            self.disabled_in_tests.push(entry);
+        }
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn apply_test_overrides(
+        mut self,
+        readers: impl FnOnce() -> Vec<crate::plugin::PluginId>,
+    ) -> Self {
+        if self.disabled_in_tests.is_empty() {
+            return self;
+        }
+        let readers = readers();
+        for (plugin, key) in std::mem::take(&mut self.disabled_in_tests) {
+            if readers.contains(&plugin) {
+                self = self
+                    .with_override(key, false)
+                    .expect("the built-in test overrides are valid");
+            }
+        }
+        self
+    }
+}
+
 #[must_use = "a plugin harness does nothing until boot is awaited"]
 pub struct PluginHarness {
     config: Result<ConfigLoader, ConfigError>,

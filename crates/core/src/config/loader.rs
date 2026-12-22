@@ -21,6 +21,8 @@ pub struct ConfigLoader {
     defaults: Config,
     section_defaults: Config,
     overrides: Config,
+    #[cfg(feature = "testing")]
+    pub(crate) disabled_in_tests: Vec<(crate::plugin::PluginId, &'static str)>,
     files: bool,
     dotenv: bool,
     process_environment: bool,
@@ -39,6 +41,8 @@ impl ConfigLoader {
             defaults: Config::default(),
             section_defaults: Config::default(),
             overrides: Config::default(),
+            #[cfg(feature = "testing")]
+            disabled_in_tests: Vec::new(),
             files: true,
             dotenv: true,
             process_environment: true,

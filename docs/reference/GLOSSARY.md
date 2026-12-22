@@ -497,6 +497,7 @@
 
 | 术语与关联类型 | 用途说明 | 主文档 |
 | --- | --- | --- |
+| TestConfigExt | 测试配置预设。根据已登记的插件关闭领域事件后台投递，可同时关闭 Mesh | [测试配置](../../crates/kxed/src/testing/README.md#选择测试配置) |
 | acting_as | 集成测试一键模拟登录：`TestApp::acting_as(principal).await` 直接签发真实凭证并返回带登录态的 `TestClient`，免去每次测试手写登录请求 | [testing README](../../crates/kxed/src/testing/README.md#以用户身份发请求) |
 | AppErr | 全框架统一的业务与 HTTP 错误类型：携带状态码、机器错误码 `AppErrCode`、字段校验详情（见 `Valid`）与 500 源码位置 `AppErrOrigin`，自动实现 `IntoResponse` 与 `CallFailure` 重试分类 | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
 | CallFailure | 所有出站与跨模块错误共用的重试判定 trait：提供 `class()`、`may_have_executed()` 与 `code()`，统一回答「能不能安全重试」（详见下方 [失败分类](#失败分类)） | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |

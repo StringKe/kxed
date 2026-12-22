@@ -24,6 +24,12 @@
 
 测试连接了意料之外的库时，先检查传给 `App::config` 的加载器、编译特性和显式覆盖项。可对照[临时端口与存储默认值测试](../tests/config/task_storage.rs)。需要保留业务库、隔离任务库时，显式覆盖 `tasks.storage.url`，并使用不同的测试文件或命名空间。
 
+需要记录 Outbox、同时停用后台投递时，启用 `domain-events` 并导入 `kxed::testing::TestConfigExt`。测试 Mesh 通信时用 `loader.without_domain_events()` 保留 Mesh。连 Mesh 也要关闭时，启用 `mesh` 并用 `loader.without_mesh_and_domain_events()`。
+
+将返回的加载器传给 `App::config`。应用在预检和启动时只为已注册或声明的插件将 `domain_events.enabled` 或 `mesh.enabled` 设为 `false`。手工写入未注册插件的配置仍会报错。插件自身的 `with_config` 仍优先，见[预设用例](../../tests/domain_events_preset.rs)。
+
+预设只停用当前应用的后台投递。测试应使用独立的 Outbox 和 Redis 命名空间。写入事件仍会发送唤醒通知，共用 Outbox 的其他进程仍可投递；显式调用投递或重放也能外发。
+
 ## HTTP 请求与断言
 
 1. 用 `app.get(path)`、`post`、`put`、`patch`、`delete` 或 `request(method, path)` 创建 `TestRequest`。前五种方法各有 `*_json` 形式。

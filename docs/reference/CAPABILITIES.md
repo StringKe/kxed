@@ -99,7 +99,7 @@
 | --- | --- | --- |
 | 接出遥测、查看慢请求和单页调试信息 | `otel`、`inspect`、`debug-bar` | [指标与追踪](SPEC.md#14-可观测性)、[请求记录](../../crates/plugins/docs/INSPECT.md)、[页面调试条](../../crates/plugins/docs/DEBUG-BAR.md)。限制调试数据的读取权限 |
 | 使用扩展密码工具或抽取算法 | `utils-crypto`、`utils-draw` | [通用工具](../../crates/utils/README.md)和[抽取规则](../../crates/plugins/docs/DRAW.md) |
-| 启动测试应用或构建模糊测试入口 | `testing`、`fuzz` | [TestApp](../../crates/kxed/src/testing/README.md) 可用于应用测试。`fuzz` 供[仓库测试](../../fuzz/README.md)使用 |
+| 启动测试应用或构建模糊测试入口 | `testing`、`fuzz` | [TestApp](../../crates/kxed/src/testing/README.md) 启动测试应用。`TestConfigExt` 可按插件登记关闭事件后台投递。`fuzz` 供[仓库测试](../../fuzz/README.md)使用 |
 
 ## 开启后仍找不到接口
 
