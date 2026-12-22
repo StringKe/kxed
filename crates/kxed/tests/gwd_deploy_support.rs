@@ -45,6 +45,8 @@ async fn web_role_disables_tasks_and_skips_spawn_worker() {
         .with_override("tasks.execution.enabled", true)
         .unwrap()
         .with_override("tasks.scheduling.enabled", true)
+        .unwrap()
+        .with_override("fabric.allow_process_local", vec!["task_storage"])
         .unwrap();
 
     let running = App::new()
@@ -57,12 +59,10 @@ async fn web_role_disables_tasks_and_skips_spawn_worker() {
         .start()
         .await
         .expect("start web role app");
-
     assert_eq!(*seen_role.lock().unwrap(), Some(ProcessRole::Web));
     assert_eq!(*seen_bg.lock().unwrap(), Some(false));
     assert_eq!(started.load(Ordering::SeqCst), 0);
     assert!(running.management_addr().is_some());
-
     running.shutdown().await.expect("shutdown web app");
 }
 
@@ -82,6 +82,8 @@ async fn worker_role_skips_http_bind_serves_management_and_runs_workers() {
         .with_override("server.http.bind", occupied_addr.to_string())
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("fabric.allow_process_local", vec!["task_storage"])
         .unwrap();
 
     let running = App::new()
@@ -94,12 +96,11 @@ async fn worker_role_skips_http_bind_serves_management_and_runs_workers() {
         .start()
         .await
         .expect("worker must start without binding occupied http port");
-
     assert_eq!(*seen_role.lock().unwrap(), Some(ProcessRole::Worker));
     assert_eq!(*seen_bg.lock().unwrap(), Some(true));
     assert!(
         running.management_addr().is_some(),
-        "worker must expose management port for probes & drain"
+        "worker management port"
     );
     tokio::task::yield_now().await;
     assert_eq!(started.load(Ordering::SeqCst), 1);

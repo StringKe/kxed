@@ -106,7 +106,9 @@ async fn worker_role_skips_mesh_bind_while_outbound_dialing_succeeds() {
         .config(
             app_config("worker", None)
                 .with_override("server.role", "worker")
-                .expect("worker role"),
+                .expect("worker role")
+                .with_override("fabric.allow_process_local", vec!["task_storage"])
+                .expect("allow process-local task storage"),
         )
         .plugin(worker_plugin)
         .start()
