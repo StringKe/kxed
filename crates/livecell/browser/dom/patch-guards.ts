@@ -101,6 +101,11 @@ export function isClientOwnedAttr(attrName: string): boolean {
   return CLIENT_OWNED_ATTRS.has(attrName)
 }
 
+// Alpine 初始化后去掉 x-cloak，服务端 HTML 却每次都带着。morph 补回去会让元素整块隐藏到 Alpine 下一个微任务再清掉为止，期间一次强制排版就让文档变矮、滚动位置被收回顶部。不在文档里的节点（template 内容）还没初始化，照常保留。
+export function isClearedCloak(el: Element, attrName: string): boolean {
+  return attrName === 'x-cloak' && el.isConnected && !el.hasAttribute(attrName)
+}
+
 // Alpine 进出场期间挂上的 x-transition class 只在浏览器里；morph 照服务端覆盖 class 会掐断淡出，面板闪回不透明后突然消失。
 export function withLiveTransitionClasses(el: Element, nextClass: string): string {
   const next = new Set(nextClass.split(/\s+/).filter(Boolean))

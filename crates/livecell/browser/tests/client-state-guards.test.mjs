@@ -37,6 +37,33 @@ test('browser-owned picker and cell attributes survive an unrelated morph', asyn
   })
 })
 
+test('a morph does not re-cloak an initialized panel, so the page keeps its height and scroll position', async () => {
+  const panel = (id, index) => `<div id="${id}" x-cloak x-show="active === ${index}" style="height: 3000px">${id}</div>`
+  const html = (extra = '') => `<div id="host"><div x-data="{active:0}">${panel('shown', 0)}${panel('hidden', 1)}${extra}</div></div>`
+  await within(
+    html(),
+    async (page) => {
+      await page.waitForFunction(() => !document.getElementById('shown').hasAttribute('x-cloak'))
+      await page.evaluate(() => window.scrollTo(0, 2000))
+      const seen = await page.evaluate(
+        (next) => {
+          const before = window.scrollY
+          window.Kxed.patchDomTree(document.getElementById('host'), next)
+          // 页签条等扩展会在 morph 后同步量尺寸；这次强制排版若赶在 Alpine 清掉 x-cloak 之前，文档变矮，滚动位置被收回顶部。
+          document.documentElement.getBoundingClientRect()
+          return { before, after: window.scrollY, shown: document.getElementById('shown').hasAttribute('x-cloak'), added: document.getElementById('added').hasAttribute('x-cloak') }
+        },
+        html(panel('added', 0)),
+      )
+      assert.equal(seen.before, 2000)
+      assert.deepEqual({ after: seen.after, shown: seen.shown }, { after: 2000, shown: false })
+      assert.equal(seen.added, true, '新插入的节点还没初始化，要带着 x-cloak 等 Alpine 接手')
+      await page.waitForFunction(() => !document.getElementById('added').hasAttribute('x-cloak'))
+    },
+    { head: '<style>[x-cloak]{display:none!important}</style>' },
+  )
+})
+
 test('patch guards treat object data and svg animation targets as urls', () => {
   const el = (tagName, localName, namespaceURI = 'http://www.w3.org/1999/xhtml') => ({ tagName, localName, namespaceURI })
   assert.equal(isUrlAttr(el('OBJECT', 'object'), 'data'), true)

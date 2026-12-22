@@ -1,5 +1,5 @@
 import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
-import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClientFloatingState, isClientOpenState, isClientOwnedAttr, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE, withLiveTransitionClasses } from './patch-guards'
+import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClearedCloak, isClientFloatingState, isClientOpenState, isClientOwnedAttr, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE, withLiveTransitionClasses } from './patch-guards'
 
 export interface DomPatchOptions {
   key?: (element: Element) => string | null
@@ -43,6 +43,7 @@ function syncAttributes(from: Element, to: Element) {
     if (formProtected && name === 'checked') continue
     if (!isSafeAttrName(name)) continue
     if (isClientOwnedAttr(name) && from.hasAttribute(name)) continue
+    if (isClearedCloak(from, name)) continue
     if (alpineManaged && alpineManaged.has(name)) continue
     const raw = to.getAttribute(name) ?? ''
     const nextVal = name === 'class' ? withLiveTransitionClasses(from, raw) : raw
