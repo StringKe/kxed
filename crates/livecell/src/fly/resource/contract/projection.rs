@@ -37,7 +37,11 @@ pub(super) fn default_record_value<R: ResourceContract + ?Sized>(record: &R::Rec
     let value = serde_json::to_value(record)
         .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
     let mut projected = R::form().project(&value);
-    for name in R::infolist(&value).entry_names() {
+    for name in R::infolist(&value)
+        .entry_names()
+        .into_iter()
+        .chain(R::detail_fields().iter().copied())
+    {
         if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
             crate::sdui::schema::dehydrate::set_path(&mut projected, name, carried.clone());
         }
@@ -88,5 +92,57 @@ pub(super) async fn default_list_deleted<R: ResourceContract + ?Sized>(
     match slot.map(|name| slots::records::<R>(name, true)) {
         Some(source) => Ok(source.load(query).await?),
         None => Err(not_implemented(&R::label(), "list_deleted", None)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fly::resource::{ResourceAccess, ResourceReply};
+    use crate::sdui::{Schema, TextInput, Viewer};
+    use serde_json::json;
+
+    struct Lead;
+
+    impl ResourceContract for Lead {
+        type Record = Value;
+        type Id = String;
+
+        fn label() -> String {
+            "线索".to_string()
+        }
+
+        fn form() -> Schema {
+            Schema::new().component(TextInput::make("name"))
+        }
+
+        fn detail_fields() -> &'static [&'static str] {
+            &["has_contact", "profile.enriched"]
+        }
+
+        fn access(
+            &self,
+            _viewer: &Viewer,
+            _id: Option<&Self::Id>,
+        ) -> impl ResourceReply<ResourceAccess> {
+            async { Ok(ResourceAccess::all()) }
+        }
+    }
+
+    #[test]
+    fn detail_fields_join_the_default_projection_and_other_columns_stay_out() {
+        let record = json!({
+            "id": 7,
+            "name": "Ada",
+            "has_contact": true,
+            "profile": {"enriched": "yes", "secret": "x"},
+            "internal_hash": "h"
+        });
+        let projected = default_record_value::<Lead>(&record);
+        assert_eq!(projected["name"], json!("Ada"));
+        assert_eq!(projected["has_contact"], json!(true));
+        assert_eq!(projected["profile"]["enriched"], json!("yes"));
+        assert!(projected.get("internal_hash").is_none());
+        assert!(projected["profile"].get("secret").is_none());
     }
 }

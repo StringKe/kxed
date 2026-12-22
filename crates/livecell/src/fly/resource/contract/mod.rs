@@ -162,7 +162,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn edit_record_value(&self, record: &Self::Record) -> Value {
         projection::default_edit_record_value(self, record)
     }
-    /// 详情与编辑表单读的记录投影，默认保留 `key_field`、`version_field`、`form()` 的顶层字段以及 `infolist()` 引用的字段，未声明的敏感列不进 store。序列化失败是实现错误。
+    /// 详情页与记录动作读取、又不在 `form()` 与 `infolist()` 里的字段，支持点分路径；默认投影会把它们从记录里带上。漏声明时详情拿到空值或错误值。
+    fn detail_fields() -> &'static [&'static str] {
+        &[]
+    }
+    /// 详情与编辑表单读的记录投影，默认保留 `key_field`、`version_field`、`form()` 的顶层字段、`infolist()` 引用的字段与 `detail_fields()` 声明的字段，未声明的敏感列不进 store。序列化失败是实现错误。
     fn record_value(record: &Self::Record) -> Value {
         projection::default_record_value::<Self>(record)
     }
