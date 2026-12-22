@@ -449,8 +449,8 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 ### 多实例防脑裂与版本保护
 
-- 默认 SQL 存储使用本地互斥锁。启用缓存后还通过缓存后端申请 `rollups:<prefix>write_lock` 并续租，用 `DoneDays` 标记已处理日期。持锁进程崩溃后，其他实例需等待租约失效。
-- 多实例启用自动调度时，注册 [CachePlugin](CACHE.md) 并设 `cache.backend = "redis"`。将 `cache` 加入 `fabric.allow_process_local` 只会放宽检查，进程内缓存无法协调不同实例。
+- 默认 SQL 存储使用本地互斥锁。启用缓存后还通过缓存后端申请 `rollups:<prefix>write_lock` 并续租，用 `DoneDays` 标记已处理日期。持锁进程崩溃后，其他实例需等待租约失效。后台 `rollups-scheduler` 仅在 `worker` / `all` 角色运行并接入 `BackgroundDrain`（响应 `/drain/tasks` 暂停与恢复）。
+- 多实例启用自动调度时，注册 [CachePlugin](CACHE.md) 并设 `cache.backend = "redis"`（`rollups.scheduler_enabled = true` 且未配共享缓存时，在多进程预检中按 `cache` 本地数据面拦截，运行期仅在承载后台工作的角色检查锁后端）。将 `cache` 加入 `fabric.allow_process_local` 只会放宽检查，进程内缓存无法协调不同实例。
 - **滚动升级护栏**：每张汇总表在账本中记录 `version`。若旧版本实例读取到账本 `version` 大于自身 `R::VERSION`，本轮直接跳过且不覆盖新口径结果；新版本上线后自动排期按天重建并逐日追平。
 
 ### 运维命令

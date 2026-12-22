@@ -115,7 +115,9 @@
 | `backend` | 需要的插件 | 注意事项 |
 | --- | --- | --- |
 | `memory` | 无 | 状态仅在本进程，重启后丢失。集群预检按认证数据处理 |
-| `database` 或 `sql` | [SeaOrmPlugin](SEAORM.md) 与对应驱动 | 启动时检查并创建所需表。用 `with_table_prefix` 或 `with_tables` 指定物理表名 |
+| `database` 或 `sql` | [SeaOrmPlugin](SEAORM.md) 与对应驱动 | 启动时检查并创建所需表；使用内存 SQLite 时在多进程预检中按 `auth` 本地存储拦截。用 `with_table_prefix` 或 `with_tables` 指定物理表名 |
 | `redis` 或 `valkey` | [RedisPlugin](REDIS.md) | 统一支持单机、主备、Sentinel 和 Cluster。用 `redis_key_prefix` 指定命名空间（未指定时按应用标识派生），键按客户端 `{client:<id>}`、主体 `{sub:<sub>}` 及各类令牌/授权码/设备码/登出标识细粒度分片，批量查询按 Cluster 槽位分组并发，条件替换走 `LuaScript` |
 
 注入 `with_store` 时使用自定义 `OAuthProviderStore`。无论选择哪种存储，多节点表单还依赖相同的 `app.key` 派生防伪密钥。缺少共享密钥时，同意页在一个实例生成、提交到另一个实例可能失败。审计事件用 `with_audit_sink` 接收。独立挂载 `oauth_provider_router` 时，宿主还要负责静态客户端同步、登出投递和过期记录清理。
+
+`oauth-provider-logout-relay` 与 `oauth-provider-cleanup` 通过 `spawn_batch_worker` 托管，接入 `/drain/tasks` 排空并只在 `worker` 或 `all` 角色运行。若授权服务器仅部署在 `server.role = "web"` 进程上，启动会向 `kxed::oauth_provider` 打印告警并跳过两项后台循环；生产环境拆角色时必须配套至少一个 `worker` 进程，详见[四种进程拓扑组合与切换](../../../docs/how-to/SCALING.md#四种进程拓扑组合与切换)。

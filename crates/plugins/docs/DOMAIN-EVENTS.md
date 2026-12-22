@@ -139,7 +139,7 @@ let report = ctx
 
 ## 重试与重放
 
-多实例按 [Outbox 租约](OUTBOX.md) 分担投递。接收方离线或处理失败时退避重试，租约过期后其他实例可重新领取。用 `DomainEventsPlugin` 的 `with_max_attempts`、`with_backoff`、`with_max_backoff` 或 `with_retry_policy` 调整重试策略，保留配置中的路由。
+多实例按 [Outbox 租约](OUTBOX.md) 分担投递：默认内存存储 `MemoryDomainEventStore` 在多进程拓扑（集群、`server.multi_process = true` 或拆分 `web`/`worker`）下由 `domain_events` 本地数据面守卫拦截，生产请启用 `domain-events-sql`。注册 `RedisPlugin` 且启用 `redis` 特性时，`notify_relay()` 自动通过 `RedisWakeupBus` 唤醒远端 `worker` 的 Relay。接收方离线或处理失败时退避重试，租约过期后其他实例可重新领取。用 `DomainEventsPlugin` 的 `with_max_attempts`、`with_backoff`、`with_max_backoff` 或 `with_retry_policy` 调整重试策略，保留配置中的路由。
 
 | 目的 | 入口 | 对现有记录的影响 |
 | --- | --- | --- |

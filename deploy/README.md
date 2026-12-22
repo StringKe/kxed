@@ -30,7 +30,7 @@
 | `web` | 按公开入口开关 | 两项均关闭 |
 | `worker` | 关闭 | 两项分别按开关 |
 
-Compose、Kubernetes 和 EC2 的 `split` 预设靠分项开关区分 `public` 和 `background`，保留默认角色。若插件明确要求 `worker` 角色，例如仅在 worker 上绑定的 JSON-RPC 监听，还要为对应进程设置 `server.role`。先检查[独立监听](../docs/guide/32-jsonrpc-listener.md)是否在目标进程生效。
+Compose、Kubernetes 和 EC2 的 `split` 预设靠分项开关区分 `public` 和 `background`，保留默认角色。生产按 `1x all`、`Nx all`、`Nx web + 1x worker` 或 `Nx web + Mx worker` 选型与切换时，优先使用 `server.role`、`server.multi_process` 与 `database.auto_migrate`，详见[四种进程拓扑组合与切换](../docs/how-to/SCALING.md#四种进程拓扑组合与切换)。若插件要求 `worker` 角色（如仅在 worker 绑定的 JSON-RPC 监听），先检查[独立监听](../docs/guide/32-jsonrpc-listener.md)是否在目标进程生效。
 
 ## 运维端口
 
@@ -147,15 +147,15 @@ sudo /opt/kxed/bin/kxed-command.sh up
 | 控制故障发现速度 | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL`、`KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE`。过快会把长停顿误判为离线 |
 | 限制旧连接排空时间 | `KXED__FABRIC__SESSION__RETIRE_TIMEOUT` |
 | 控制并行接管探测 | `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`。调用重试仍由应用的 `residents.call_retry.*` 决定 |
-| 允许实例各自保存状态 | `KXED__FABRIC__ALLOW_PROCESS_LOCAL`。未声明的本地状态会阻止带 seeds 或开启发现模式的进程启动 |
+| 允许实例各自保存状态 | `KXED__FABRIC__ALLOW_PROCESS_LOCAL`。未声明的本地状态会阻止集群、开启 `server.multi_process` 或拆分 `web`/`worker` 角色的进程启动 |
 
-可声明 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`。声明后各实例仍然不共享这些数据。见[共享存储](PACKAGING.md#多副本共享状态)。
+可声明 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`。声明后各实例仍然不共享这些数据。见[共享存储](PACKAGING.md#多副本共享状态)。
 
 `tests/deploy/static.sh`、`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 检查参考清单。
 
 ## Livecell 多进程
 
-1. 配置 `fabric.psk` 与 `fabric.discovery.mode` 或 `fabric.seeds`。负载均衡器透传 WebSocket Upgrade，无需会话粘性。
+1. 有跨节点转发或广播诉求时配置 `fabric.psk` 与 `fabric.discovery.mode` 或 `fabric.seeds`；无 Fabric 集群的多 `web` / `multi_process` 拓扑下，`livecell.recovery.enabled = "auto"` 自动生效，确保各节点统一 `app.key` 即可在节点停机后原地恢复表单。负载均衡器透传 WebSocket Upgrade，无需会话粘性。
 2. 将 `session.backend` 设为 `"redis"` 或 `"database"`，并将[认证记录](../crates/plugins/docs/AUTH.md)写入共享存储。
 3. `UploadHandler` 使用共享存储，声明 `UploadLocality::Shared`。各实例 `livecell.assets.local_dir` 内容相同，或通过 `publish_dir` 和 `base_url` 发布到共享位置。
 4. 检查 `SecurityPlugin` 还原的来源地址。Livecell 转发和 Fly 登录都使用该地址限流，未注册插件时只能取连接对端。

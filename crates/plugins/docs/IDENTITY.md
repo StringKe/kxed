@@ -51,7 +51,7 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 - `ReopenOriginalAfterCooldown { cooldown_days }`：满冷静期后按轮换盲索引 `BlindIndexKeyRing` 恢复原 `user_id`（恢复软删自动触发清权钩子）。
 - `AllowNewAccount { cooldown_days }`：满冷静期释放 `erased_lock_hash` 允许注册新账号，支持多轮「注册 -> 删号 -> 再注册」零唯一索引冲突。
 
-启用 `settings` 时可通过 `sync_runtime_overrides_from_settings` 热更新自助注册、邀请码准入、PAT 签发与强制 MFA 开关，无需重启进程。
+启用 `settings` 时，独立只读循环 `identity-settings-sync` 在 `web`、`worker`、`all` 全角色持续拉取 `sync_runtime_overrides_from_settings`（默认跟随 `settings.refresh_interval`，可用 `IdentityPlugin::with_settings_sync_interval` 调整），热更新自助注册、邀请码准入、PAT 签发与强制 MFA 开关，无需重启进程；写库清理过期访客与会话的 `identity-cleanup` 仍只在 `worker` 与 `all` 角色运行并响应 `/drain/tasks` 排空。
 
 ## 标准路由、中间件与跨插件适配器
 

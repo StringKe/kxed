@@ -363,7 +363,7 @@ fn database() -> SeaOrmPlugin {
 
 ### 投递
 
-每个服务进程托管一个 `NotifyRelay`：
+每个承担后台工作的服务进程（`server.role = "all"` 或 `"worker"`）托管一个 `NotifyRelay` 并接入 `BackgroundDrain` 排空；注册 `RedisPlugin` 且启用 `redis` 特性时自动经 [Outbox 唤醒通道](OUTBOX.md#运行唤醒和停机)实现跨进程实时唤醒：
 
 - `push` 遇到离线收件人时记录 `offline` 并结清本次投递。需要用户重新上线后能查阅消息时，同时选择站内信通道。
 - 外部通道通过 [Outbox](OUTBOX.md) 重试，服务商接收后若本地确认失败，可能再次投递。能识别幂等键的服务商应复用同一个投递标识。

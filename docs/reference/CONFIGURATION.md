@@ -36,7 +36,7 @@
 | 单实例，绑定公网地址 | `server.http.bind`、`server.management.bind`、注册 `SecurityPlugin`、设 `security.trusted_proxy.policy` 与 `KXED_ENV`（如 `production`） | 暴露非回环端口时必须隔离运维端口、开启安全插件并声明代理策略；未设 `KXED_ENV` 会误读本地开发配置而被拦截 |
 | 多实例，同机部署 | 各实例不同的 `server.http.bind`，以及同一份 `config/fabric.toml`（设 `fabric.discovery.mode = "multicast"` 或 `"seeds"` 搭配 `fabric.seeds`，并设 `fabric.placement.expected_nodes`）与共享任务存储（`tasks.storage.url` 或共享 SQL `database.url`） | `multicast` 省去逐实例手写 `cluster.bind` 与 `seeds`；必须根据 `expected_nodes` 计算多数派（quorum） |
 | 多实例，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"` 或 `"seeds"` + `fabric.seeds` | 跨机通信强制全程加密；网卡网段推导与共享存储发现消除逐台机器注入 `POD_IP` 与 `SEEDS` 环境变量 |
-| 多实例且启用了内存默认后端的插件 | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`） | 进程内数据面在多实例下互不相通，未切换共享后端或未显式放行时拒绝启动 |
+| 多实例且启用了内存默认后端的插件（含无 Fabric 多副本或拆分 `web`/`worker`） | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`）；无 Fabric 多副本需设 `server.multi_process = true` | 进程内数据面在多实例或分角色下互不相通，未切换共享后端或未显式放行时拒绝启动 |
 
 不使用 Cookie 的服务需要跳过安全插件检查时，先核对[安全边界](../../SECURITY.md#公网暴露检查与运维端口隔离)。生产部署时显式指定环境。启用公开连接的 release 构建如果隐式读取了默认环境的覆盖层，即使绑定回环也会被拒绝。
 
@@ -44,11 +44,12 @@
 
 ## 进程角色与监听
 
-在 `config/server.toml` 的顶层写 `role = "web"`、`role = "worker"` 或 `role = "all"`。放到 `[http]` 以下会变成错误的字段。角色和单项开关的组合见[进程能力表](SPEC.md#103-配置派生能力)。
+在 `config/server.toml` 的顶层写 `role = "web"`、`role = "worker"` 或 `role = "all"`，以及无 Fabric 集群多副本时的 `multi_process = true`。放到 `[http]` 以下会变成错误的字段。角色和单项开关的组合见[进程能力表](SPEC.md#103-配置派生能力)，四种进程拓扑组合与切换步骤见[角色与多进程拓扑](../how-to/SCALING.md#四种进程拓扑组合与切换)。
 
 | 需要的行为 | 配置和验证 |
 | --- | --- |
-| 接收请求，把任务交给其他进程 | 选 `web` 并使用共享任务存储。把同一队列的执行端设为 `worker` 或启用了任务执行的 `all`，确认任务状态发生变化 |
+| 接收请求，把任务交给其他进程 | 选 `web` 并使用共享任务存储。`App::crons` 声明保留展示元信息但不推进调度；把同一队列的执行端设为 `worker` 或启用了任务执行的 `all`，确认任务状态发生变化 |
+| 无 Fabric 集群的 ALB 多副本部署 | 为 `role = "all"` 副本设 `server.multi_process = true`（`web`/`worker` 自动生效），在预检和启动期拦截进程内存储并自动激活 `livecell.recovery.enabled = "auto"` |
 | 关闭业务入口，保留探针 | 选 `worker` 或关闭 `server.public.enabled`。没有专门的管理监听时，HTTP 主地址仍提供探针。配置独立管理监听且未继承 HTTP 套接字时，进程跳过主地址绑定 |
 | 只在 Worker 进程开放内部方法 | 给独立服务调用 `with_worker_only()`，地址选回环。仅将 `all` 的公开开关关闭不会触发这项策略 |
 | 主端口和内部端口接受不同大小的请求 | 对独立服务设置 `with_max_body_bytes` 或写入命名监听配置。代码优先。用[两个边界请求](../guide/32-jsonrpc-listener.md#验证)确认生效值，另查全进程在途预算 |
@@ -128,7 +129,7 @@
 | 插件自身配置校验 | 已注册插件实例的 `Plugin::check_config` 或按类型声明插件的 `Plugin::check_type_config` 返回错误，见 [plugin 配置错误](#plugin-配置错误) |
 | 插件依赖关系 | 同一插件注册两次；插件 `require` 的前置插件或 `require_capability` 缺失、存在多个提供者，或插件依赖成环 |
 | Resident 托管约束 | 开启了 Resident 托管（`residents.hosting.enabled = true`），却关掉了后台任务执行面（`tasks.execution.enabled = false`） |
-| 多实例本地存储拦截 | 配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode` 组网，但 Session、Cache 等仍在使用未经 `fabric.allow_process_local` 显式放行的单机内存实现 |
+| 多实例本地存储拦截 | 配置了 `fabric.seeds`、开启了 `fabric.discovery.mode` 组网、设了 `server.multi_process = true` 或以拆分角色（`server.role = "web"` / `"worker"`）运行时，本地数据面仍在使用未经 `fabric.allow_process_local` 显式放行的单机实现 |
 | 未知顶层配置段 | `config.strict = true`（默认）时出现任何无代码认领的配置段，防止键名拼写错误被静默忽略 |
 | 日志格式与过滤规则 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`，或 `RUST_LOG` / `App::logging` 过滤表达式语法错误（使用 `App::without_logging()` 时跳过） |
 | 错误上报采样率 | `App::report_sample` 传入的采样率不在 `0..=1` 范围内或非有限浮点数 |
@@ -172,11 +173,11 @@
 
 ### 进程内数据面的集群判定
 
-只要配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`），实例启动时就按多实例集群成员做严格检查。单机内存存储各实例互不相通，未在 `fabric.allow_process_local` 中显式放行时，预检与启动都会直接报错拦截：
+满足以下任一条件时，服务进程在预检与启动阶段都会触发多进程本地存储守卫（一次性 CLI 命令进程跳过）：配置了 `fabric.seeds`、开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"`。单机内存或本地目录在多进程间互不相通，未在 `fabric.allow_process_local` 中显式放行时直接报错拦截：
 
-- 受控的 10 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`。
+- 受控的 13 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`（共享替代方案见[进程内数据的判定](../how-to/SCALING.md#进程内数据的判定)）。
 - 判定方式：各插件根据当前配置汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面）。
-- 运行期动态入网例外：启动时未配 `fabric.seeds` 且未开启 `fabric.discovery.mode`、运行中途才被其他实例拉进集群的节点不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
+- 运行期动态入网例外：启动时处于单进程模式、运行中途才被其他实例拉进 Fabric 集群的节点不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
 
 ### section 的归属
 
@@ -460,7 +461,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行与调度，`"worker"` 关闭业务入口。见[进程角色与监听](#进程角色与监听) |
+| `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行、Cron 调度与存储清理，`"worker"` 关闭业务入口；设为 `"web"` 或 `"worker"` 时自动激活多进程本地状态面守卫。见[进程角色与监听](#进程角色与监听) |
+| `server.multi_process` | `KXED__SERVER__MULTI_PROCESS` | `false`；设为 `true` 时声明当前进程运行在无 Fabric 集群的多副本拓扑（如 ALB 后多实例 `role = "all"`），与拆分角色一起触发 `ProcessTopology` 本地数据面拦截，并在 `livecell.recovery.enabled = "auto"` 时自动开启页面恢复 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。关闭后不接收主端口业务请求、WebSocket、业务 TCP 或 UDP。内部监听另按[绑定策略](HTTP.md#独立-http-监听)判断 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
@@ -572,7 +574,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；多实例组网时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
+| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；集群、开启 `server.multi_process` 或拆分 `web`/`worker` 角色时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
 | `fabric.cluster.id` | `KXED__FABRIC__CLUSTER__ID` | `kxed`；集群标识名，名字相同的节点才会互相组网，集群内必须一致 |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：未配 `cluster.bind` 且未配 `seeds` 时取 `127.0.0.1:0` 免冲突，配置了 `seeds` 时默认绑 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 默认按 `bind`、`pod_ip` 或 `advertise_cidr` 推导；监听 `0.0.0.0` 时须由三者之一给出单播地址 |
@@ -677,7 +679,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串（不导出）；指定已存在目录后，启动时自动导出带内容哈希前缀的静态资源供 CDN 托管 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串（默认走 `/_livecell/assets/`）；CDN 或自定义静态前缀 URL |
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；未显式配置且 `app.url` 为 `http://` 时自动省略 `Secure`，也可在本地纯 HTTP 调试时显式设为 `false` |
-| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换或重启后浏览器携带状态快照无缝重挂页面的开关。`auto` 只在集群下开启，单进程部署要在重启后免整页重载需设 `true`，代价是每次渲染附带 store 快照 |
+| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换或重启后浏览器携带状态快照原地重挂页面的开关。`auto` 在 Fabric 集群、`server.role = "web"` 或 `server.multi_process = true` 时自动开启（优先由 `app.key` 派生共享恢复密钥，缺少 `app.key` 时告警）；单进程 `role = "all"` 需重启免重载时设 `true`，设为 `false` 显式关闭 |
 | `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `262144`（256KiB），范围 `4096..=4194304`（4KiB..=4MiB）；单页可恢复状态快照体积上限 |
 | `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`；多实例下将落到非持有节点的请求透明代理到页面持有节点（见 [LIVECELL.md 第 8.2 节](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)） |
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms..=30s` 且须小于前端 8s 超时 |
@@ -1334,6 +1336,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 HSTS（默认遵守 RFC 6797 仅在 HTTPS 响应下发） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.headers.csp_preset` | `null`（等价 `strict`） | 全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`），未显式配置 `content_security_policy` 时生效 | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.headers.content_security_policy` | 见 README | 显式全局默认 CSP 响应头（优先于 `csp_preset` 与插件代码预设；若具体路由如 Livecell 已自带 CSP 头则优先保留路由自带值） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `database.auto_migrate` | `all` | 启动期自动迁移的角色策略（`AutoMigrateMode`）：`all` 全角色执行、`worker_only` 仅 `all`/`worker` 执行（`web` 跳过主库与具名库 DDL）、`off` 服务进程均跳过改由 `migrate up` 独占执行；不影响 CLI 迁移命令 | [SeaORM](../../crates/plugins/docs/SEAORM.md#业务表迁移) |
 | `database.statement_timeout` | `30s` | 单条 SQL 语句服务端执行超时（PostgreSQL 设 `statement_timeout`，MySQL/TiDB 设 `max_execution_time`，`null` 关闭） | [SeaORM](../../crates/plugins/docs/SEAORM.md) |
 | `database.slow_statement_threshold` | `0s` | 慢 SQL 日志阈值（`0s` 关闭，范围 `1ms..=1m`，超过时记录 SQL 形状但不打印绑定参数值） | [SeaORM](../../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |
 | `database.slow_statement_level` | `warn` | 慢 SQL 日志级别（可选 `trace`、`debug`、`info`、`warn`、`error`） | [SeaORM](../../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |

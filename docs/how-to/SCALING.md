@@ -1,8 +1,37 @@
 # 从单实例扩到多实例
 
-先确认[进程内数据](#进程内数据的判定)能否独立保留，再配置节点发现、集群密钥和共享存储。一个集群最多 32 个活进程。
+先确认[进程内数据](#进程内数据的判定)能否独立保留，再按业务规模选择[四种进程拓扑组合](#四种进程拓扑组合与切换)并配置共享存储。启用 Fabric 集群时，一个集群最多 32 个活进程。
 
-[核对代码](#代码要核对的两处) · [执行扩容](#扩容步骤) · [滚动发布](#多实例长任务滚动发布)
+[四种拓扑与切换](#四种进程拓扑组合与切换) · [核对代码](#代码要核对的两处) · [执行扩容](#扩容步骤) · [滚动发布](#多实例长任务滚动发布)
+
+## 四种进程拓扑组合与切换
+
+同一个可执行文件仅靠 `KXED__SERVER__ROLE` 与 `KXED__SERVER__MULTI_PROCESS` 即可在四种形态间切换，不需要改代码或重新编译。
+
+| 组合 | 适用条件 | 关键配置 | 必需共享存储与配套要求 |
+| --- | --- | --- | --- |
+| `1x all` | 单机、开发或中小流量单体部署 | `server.role = "all"`、`server.multi_process = false`（默认） | 本地 SQLite 或单库即可；若需重启免重载 Livecell，可显式设 `livecell.recovery.enabled = true` |
+| `Nx all` | 无独立队列扩缩诉求的多副本部署（ALB 直挂或 Fabric 集群） | `server.role = "all"`，无 Fabric 时必设 `server.multi_process = true`；跨节点转发或 Resident 另配 Fabric | 全实例共用业务库、共享 Task 存储、共享 Session/Auth/Cache/限流/对象存储与同一份 `app.key`；`livecell.recovery.enabled = "auto"` 自动开启 |
+| `Nx web + 1x worker` | 需要入口水平扩容，后台任务、Cron、Outbox 与清理集中到单一工作进程 | 入口设 `server.role = "web"`；后台设 `server.role = "worker"`；推荐 `database.auto_migrate = "worker_only"` 或 `"off"` | 共享业务库与任务库、统一 `app.key` 及所有已启用的共享后端；若启用 `OAuthProviderPlugin`，必须保留至少 1 个 `worker` 承担登出投递与清理 |
+| `Nx web + Mx worker` | 高吞吐异步队列或高可用后台，要求入口与后台各自独立扩缩与滚动发布 | 入口 `server.role = "web"`；多台后台 `server.role = "worker"`；推荐 `database.auto_migrate = "off"`（流水线跑 `migrate up`）或 `"worker_only"` | 在 `Nx web + 1x worker` 基础上接入 Redis/Valkey 供共享锁与跨进程 `RedisWakeupBus` 自动唤醒；`RollupsPlugin` 多 worker 须启用共享 Cache 锁 |
+
+### 角色无缝切换步骤
+
+1. **切换前补齐共享底座**：从 `1x all` 扩向 `Nx all` 或 `web + worker` 前，先按[进程内数据的判定](#进程内数据的判定)把所有在用组件切到共享 SQL、Redis 或 S3，统一 `app.key`，并在目标配置上运行 `./app config check` 确认零拦截。
+2. **切到 `web + worker` 拆分**：先拉起至少 1 个 `KXED__SERVER__ROLE=worker` 进程并确认 `/readyz` 返回 200，再把入口实例切换为 `KXED__SERVER__ROLE=web`；`web` 上声明的 `App::crons` 只保留本地展示元信息，不推进或改写共享存储中的 Cron 游标，不执行普通任务、图 root 与存储清理。
+3. **跨角色共享配置文件**：生产环境可对 `web` 与 `worker` 分发同一份 `config/`，仅覆写 `KXED__SERVER__ROLE`（及管理端口）：
+   - `MeshPlugin` 在 `role = "worker"` 且 `mesh.listen_in_worker = false`（默认）时自动跳过绑定 `mesh.bind`，不会因端口或私网 IP 冲突报错，同时保留出站拨号能力。
+   - `database.auto_migrate = "worker_only"` 时，`web` 自动跳过主库与具名库启动 DDL，仅 `worker` / `all` 串行建表；TiDB Serverless 下自动使用表租约锁 `kxed_migration_locks`（无待跑迁移时零写入直接放行）。
+   - `OAuthProviderPlugin` 在仅部署 `web` 角色时启动输出告警提示跳过登出投递与过期清理，务必确认配套 `worker` 已在线。
+4. **回切 `all` 单体**：先在旧 `worker` 管理端口执行 `./app drain --wait` 排空在途批次并停掉旧 `web` 与 `worker`，再以 `KXED__SERVER__ROLE=all` 拉起新进程，既有持久任务与 Cron 游标会从共享存储无缝延续。
+
+### 跨进程 `RedisWakeupBus` 自动唤醒
+
+启用 `redis` 特性并注册 `RedisPlugin` 后，`DomainEventsPlugin`、`NotifyPlugin` 与 `SearchPlugin` 会按 `app.slug`（缺省 `default`）自动派生隔离的 Pub/Sub 频道 `kxed:pubsub:{slug}:{component}:wakeup`（`component` 分别为 `domain_events`、`notify`、`search_sync`）：
+
+- `web` 或 `all` 进程在业务事务提交并通知 Relay 时，除本地 `Notify` 外会异步触发 `RedisWakeupBus::notify()`。
+- `worker` 或 `all` 进程的后台 Relay 经 `RedisWakeupSubscriber` 收到信号后立即拉取待发 Outbox，避免等待完整 `poll_interval`。
+- Redis 单机、主备、Sentinel 与 Cluster（优先 Sharded Pub/Sub）均自动适配；未配置 Redis 或 Redis 异常时透明退回本地唤醒加轮询，不阻塞业务请求。
 
 ## 扩容前后对照
 
@@ -69,7 +98,7 @@
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds` 或选择 `"multicast"`、`"storage"`、`"seeds"` 发现方式时，启动预检会检查下表中的实现。命中时，切换为共享后端。确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
+配置了 `fabric.seeds`、选择 `"multicast"` / `"storage"` / `"seeds"` 发现方式、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"` 时，启动预检与正式启动都会检查下表中的 13 项本地数据面。命中时切换为共享后端；确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
 
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
@@ -78,13 +107,14 @@
 | `rate_limit` | `SecurityPlugin` 内存令牌桶，以及未装 `SecurityPlugin` 时 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮询 N 个实例可获 N 倍请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
 | `task_storage` | 内存 SQLite 或相对路径 SQLite 文件 | 内存 SQLite 随进程退出丢失。文件按各进程的工作目录解析，重启后可保留，但不同实例可能各有一份队列、结果和 Cron | 先[核对旧队列](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)，再将所有实例切到同一持久库和命名空间 |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本实例可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |
-| `auth` | `MemoryAuthStore` 或连内存 SQLite 的 `SqlAuthStore` | 跨实例不认已签发 Token，吊销仅在本机生效 | 开 `auth-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并用 `AuthPlugin::new().with_redis(validator)`（或 `with_backend(validator)` 配 `auth.backend = "redis"` / `"valkey"`）；或开 `auth` + `seaorm-postgres` / `seaorm-mysql`，用 `AuthPlugin::new().with_database(accounts)`（或 `FlyAccountPlugin::seaorm`）连接共享数据库 |
+| `auth` | `MemoryAuthStore`、内存 `OAuthProviderStore` 或连内存 SQLite 的 SQL 认证存储 | 跨实例不认已签发 Token 与 OAuth 授权，吊销仅在本机生效 | 开 `auth-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `backend = "redis"` / `"valkey"`；或配 `SeaOrmPlugin` 连接共享 SQL 数据库 |
 | `identity` | `IdentityPlugin::with_memory()` 的 `MemoryIdentityStore` | 跨实例不认已注册主体与已签发会话，改密、冻结或撤权仅在本机生效 | 开 `identity-sql` 并配 `seaorm-postgres` / `seaorm-mysql`（或 `identity-postgres` / `identity-mysql`），注册 `SeaOrmPlugin` 并用 `IdentityPlugin::with_sql()` 连接共享业务库（见 [统一身份底座](../../crates/plugins/docs/IDENTITY.md)） |
 | `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他实例读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../../crates/plugins/docs/OBJECT-STORE.md)） |
 | `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲或连内存 SQLite 的 SQL 后端 | 客户端断线重连到另一实例时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `reliable_push.backend = "redis"`（别名 `"valkey"`），或开 `reliable-push-sql` 注册 `SeaOrmPlugin` 连共享数据库并设 `reliable_push.backend = "database"`（别名 `"sql"`）（见 [可靠推送](../../crates/plugins/docs/RELIABLE-PUSH.md)） |
 | `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨实例无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../../crates/ledger/docs/LEDGER.md)） |
 | `state_machine` | `StateMachinePlugin::new()` 的 `memory` 内存适配器 | 各实例状态转移、乐观锁版本与幂等重放记录互不相通 | 开 `state-machine-redis`（或 `cluster-backends`）注册 `RedisPlugin` 并设 `state_machine.backend = "redis"`；或配 `SeaOrmPlugin` 设 `state_machine.backend = "database"`（见 [持久化状态机](../../crates/plugins/docs/STATE-MACHINE.md)） |
 | `batch_ingest` | `BatchIngestPlugin::new()` 的 `memory` 内存攒批缓冲 | 未刷盘批次留在单进程内存，进程被 `kill -9` 时丢失且无法由其他实例接管 | 开 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `batch_ingest.backend = "redis"`（见 [攒批写入](../../crates/plugins/docs/BATCH-INGEST.md)） |
+| `domain_events` | `DomainEventsPlugin` 默认内存 `MemoryDomainEventStore` | Outbox 待发记录、Inbox 去重表与水位留在单机内存，重启即丢且 `web` 与 `worker` 无法互通 | 开 `domain-events-sql` 并注册 `SeaOrmPlugin` 连接共享业务库（见 [跨服务领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)） |
 
 独立进程在运行中加入集群时不会自动切换存储。检查告警和 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded`。作为种子的首个节点还要固定 `fabric.cluster.bind` 端口。
 
@@ -128,6 +158,22 @@
 若发布中断且旧实例还未停机，在旧实例上运行 `./app drain --resume`，再用 `./app drain --status` 确认 `draining` 已变为 `false`。如果恢复请求返回 409，旧实例已经开始停机，需要补充可用实例。
 
 排空时间过长时，先检查任务是否响应信号，再核对参与排空的插件批次。命令等待超时不会自动恢复领取。见[任务排空与恢复](OPERATIONS.md#任务排空与恢复)和[超时、重试和幂等](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)。
+
+### `BackgroundDrain` 排空覆盖清单
+
+向管理端口发送 `POST /drain/tasks` 后，下列全部后台循环均停止领取新批次并将在途工作计入 `GET /drain/tasks` 的 `in_flight`；调用 `DELETE /drain/tasks`（或 `./app drain --resume`）后统一恢复：
+
+| 组件 | 受控后台循环 | 运行角色范围 |
+| --- | --- | --- |
+| Task / Cron | 普通任务、图任务 root、Cron 调度与过期清理 | `all`、`worker` |
+| `DomainEventsPlugin` | 领域事件 Outbox Relay | `all`、`worker` |
+| `WebhookPlugin` | 签名出站 Webhook Outbox Relay | `all`、`worker` |
+| `NotifyPlugin` | `NotifyRelay`（站内信与外部通知 Outbox 投递） | `all`、`worker` |
+| `SearchPlugin` | `SyncRelay`（搜索索引 Outbox 同步） | `all`、`worker` |
+| `RollupsPlugin` | `rollups-scheduler`（增量预聚合刻度与按天调度） | `all`、`worker` |
+| `AuthPlugin` | `auth-session-cleanup`（过期会话与令牌清理） | `all`、`worker` |
+| `IdentityPlugin` | `identity-cleanup`（过期访客与会话清理；只读 `identity-settings-sync` 在全角色持续运行） | `all`、`worker` |
+| `OAuthProviderPlugin` | `oauth-provider-logout-relay` 与 `oauth-provider-cleanup` | `all`、`worker` |
 
 ## 扩容步骤
 

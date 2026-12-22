@@ -504,19 +504,23 @@ flowchart LR
 | `security.trusted_hosts` 非空且请求主机名不匹配、缺 `Host` 或带多个 `Host` 头 | 最先判定并返回 400 `http_host_denied`（配置超 64 项或格式非法在启动期拦截） | `{reason="host"}` |
 | `security.trusted_proxy.origin_secret_header` 与 `origin_secret` 成对配置但入站请求缺失、多值或不匹配 | 返回 403 `http_origin_verification_failed`（常量时间比对，不消耗限流额度，自动标记敏感头） | `{reason="origin_secret"}` |
 
-多节点部署（`N>1`）下，框架通过 `ProcessTopology` 自动拦截误用单机内存存储导致的跨进程状态分裂：
+多进程部署（Fabric 集群、显式 `server.multi_process = true` 或拆分 `web`/`worker` 角色）下，框架通过 `ProcessTopology` 自动拦截误用单机内存存储导致的跨进程状态分裂（完整 13 项本地数据面与共享方案见[进程内数据的判定](../how-to/SCALING.md#进程内数据的判定)）：
 
-| 进程内存储面 | 启动时已在集群中 | 运行期动态加入集群 | `fabric.allow_process_local` 承认名 |
+| 进程内存储面 | 启动时处于多进程拓扑 | 运行期动态加入 Fabric 集群 | `fabric.allow_process_local` 承认名 |
 |---|---|---|---|
 | Cache 内存后端 | 启动失败 | 写 warn，`kxed_cache_degraded = 1` | `cache` |
 | Session 内存后端或内存 SQLite | 启动或构建失败 | 写 warn，`kxed_session_store_degraded = 1` | `session` |
 | 限流器内存后端 | 启动失败 | 写 warn，`kxed_security_rate_limit_process_local_clustered = 1`（承认后仍为 1） | `rate_limit` |
 | Task 存储为内存 SQLite 或相对路径 SQLite 文件 | `build` 阶段拒绝启动 | 写 warn，`kxed_task_storage_degraded = 1`（不摘 `/readyz`） | `task_storage` |
 | Search `engine = memory` | 启动失败 | 写告警日志 | `search` |
-| Auth `MemoryAuthStore` 或内存 SQLite | 启动失败 | 写 warn | `auth` |
+| Auth / OAuthProvider 内存存储或内存 SQLite | 启动失败 | 写 warn | `auth` |
+| Identity 内存存储 | 启动失败 | 写 warn | `identity` |
 | ObjectStore `memory()` 或本地目录 `local.root` | `build` 阶段拒绝启动 | 写 warn | `object_store` |
 | ReliablePush `backend = "memory"` 或内存 SQLite | `build` 阶段拒绝启动 | 写 warn | `reliable_push` |
 | Ledger `backend = "memory"` 或 `"wal"` | `build` 阶段拒绝启动 | 写 warn | `ledger` |
+| StateMachine `backend = "memory"` | 启动失败 | 写 warn | `state_machine` |
+| BatchIngest `backend = "memory"` | 启动失败 | 写 warn | `batch_ingest` |
+| DomainEvents 内存存储 | 启动失败 | 写 warn | `domain_events` |
 | Livecell `UploadHandler` 声明 `ProcessLocal` | 启动失败 | 写日志，`kxed_livecell_upload_store_degraded = 1` | 无承认名，必须改用共享存储 |
 
 解决状态分裂只有两条路径：**切换为 Redis / 共享 SQL / S3 等集群共享后端**（推荐，各节点状态严格一致），或将上表承认名显式写入 `fabric.allow_process_local`（仅消除启动报错与告警，缓存摊薄、会话丢失与限流翻倍的物理后果不变）。
@@ -1186,7 +1190,9 @@ stateDiagram-v2
 | `web` | 按公开入口开关 | 关闭 | 关闭 |
 | `worker` | 关闭 | 按执行开关 | 按调度开关 |
 
-- 当执行或调度至少启用一项，`PluginRun::has_background_workers()` 才为真。`web` 可以向共享队列提交任务，`spawn_worker` 跳过后台循环。已注册的 [Mesh 领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)仍可通过入站方法接收。
+- 当执行或调度至少启用一项，`PluginRun::has_background_workers()` 才为真。`web` 角色的 `TaskSettings::scheduling_enabled` 严格随 `ProcessCapabilities::TASK_SCHEDULING` 置为 `false`：不跑 `start_cron`、`start_prune` 及普通/图 root 任务领取；`App::crons` 声明仅保留本地展示元信息，不读写共享存储，可安全通过 `KXED__SERVER__ROLE` 在三角色间切换。
+- `web` 角色跳过 `spawn_worker` / `spawn_batch_worker` 后台循环（如 `AuthPlugin` 过期会话清理、`IdentityPlugin` 数据清理、`OAuthProviderPlugin` 登出投递与清理、各类 Outbox Relay 与 `RollupsPlugin` 调度），同时保持只读同步与入站处理正常运行：`IdentityPlugin` 的只读 Settings 策略同步（`identity-settings-sync`）在全角色运行，已注册的 [Mesh 领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)仍可入站消费。
+- 启用 `OAuthProviderPlugin` 却运行在无后台工作者的进程（如纯 `web` 角色）时，启动向 `kxed::oauth_provider` 打印 `warn`，提示需配套部署至少 1 个 `worker` 实例。`MeshPlugin` 在 `worker` 角色且 `mesh.listen_in_worker = false`（默认）时跳过绑定 `mesh.bind`，仅保留出站拨号。
 - `residents.hosting.enabled` 还受[任务执行能力约束](CONFIGURATION.md#推导默认值与键间约束)。关闭业务入口时，探针位置取决于[运维端口配置](CONFIGURATION.md#进程角色与监听)。仅在 Worker 角色启用的独立监听检查实际角色，不根据布尔开关推测。
 - **双端资格防御**：跨节点投递在占槽前先做本地资格预检（不符直接回 `Busy`），接收端二次核验能力位，误达帧直接丢弃并计 `kxed_task_remote_reject_total{reason="busy"}`。
 
@@ -1302,7 +1308,7 @@ flowchart LR
 | --- | --- |
 | `GET /stat` | 本节点快照 |
 | `GET /stat?cluster=1` | 2 秒内并发采集活节点。与 `/metrics` 共享并发配额，重复进入返回 429 |
-| `GET /drain/tasks` | 查询 `draining` 和 `in_flight`。`in_flight` 是在途 Task 与持有 `BackgroundBatchGuard` 的后台批次之和。未启用 Task 且没有后台批次时分别为 `false` 和 `0` |
+| `GET /drain/tasks` | 查询 `draining` 和 `in_flight`。`in_flight` 是在途 Task 与持有 `BackgroundBatchGuard` 的后台批次之和（覆盖清单见[扩容指南](../how-to/SCALING.md#backgrounddrain-排空覆盖清单)）。未启用 Task 且没有后台批次时分别为 `false` 和 `0` |
 | `POST /drain/tasks` | 停止领取任务和触发 Cron，取消 `BackgroundDrain::token()` 并让 `try_enter_batch()` 拒绝新批次，通知在途任务排空 |
 | `DELETE /drain/tasks` 或 `POST /drain/tasks/resume` | 解除预排空，后台批次换新令牌后恢复，返回当前状态。成功为 200，进程已开始停机时为 409 |
 

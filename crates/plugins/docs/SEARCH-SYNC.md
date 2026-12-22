@@ -50,7 +50,7 @@ flowchart TD
 
 ## relay
 
-注册 `SearchPlugin::new().with_sync(registry)` 且 `search.sync.enabled = true` 时，后台托管运行 `SyncRelay::run`（测试与 CLI 命令也可调用 `run_once` 或 `drain_for`）：
+注册 `SearchPlugin::new().with_sync(registry)` 且 `search.sync.enabled = true` 时，在 `worker` / `all` 角色下托管运行 `SyncRelay::run` 并接入 `BackgroundDrain` 排空（注册 `RedisPlugin` 且启用 `redis` 特性时自动接入 [Outbox 唤醒通道](OUTBOX.md#运行唤醒和停机)实现跨进程实时唤醒；测试与 CLI 命令也可调用 `run_once` 或 `drain_for`）：
 
 ### 单轮 7 步流水线
 

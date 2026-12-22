@@ -126,8 +126,8 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 
 ## 部署前如何判断能否继续
 
-1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。外部服务连通性另行测试。
-2. **验证旧数据能读写**。在隔离副本打开已有表，核对同一业务键能否读回。对旧任务和事件按标识核对处理结果。事务取消后先查[回滚状态](../guide/33-transaction-timeout.md)，再决定是否重试。
+1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。多副本或拆分 `web`/`worker` 时，先按[四种拓扑与切换](SCALING.md#四种进程拓扑组合与切换)核对 `server.multi_process`、共享存储与 `database.auto_migrate`。外部服务连通性另行测试。
+2. **验证旧数据能读写**。在隔离副本打开已有表，核对同一业务键能否读回。对旧任务和事件按标识核对处理结果。TiDB 节点升级后首次遇到待跑迁移时会自动建 `kxed_migration_locks` 租约锁表，需确认库账号具备建表与写行权限。事务取消后先查[回滚状态](../guide/33-transaction-timeout.md)，再决定是否重试。
 3. **先判断协议能否混跑**。授权快照必须两端都支持流式 `pull_delta`。清单注册兼容旧单帧调用，不能据此推断快照兼容。另按[恢复手册](../../deploy/RECOVERY.md)判断集群是否需要整批替换。
 4. **恢复前检查写入**。尚未发停机信号时可[解除任务预排空](OPERATIONS.md#任务排空与恢复)。已经写过新格式数据时，先在副本验证旧程序能否读回，再选择回退程序或恢复数据。
 

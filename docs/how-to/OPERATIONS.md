@@ -35,7 +35,7 @@
 | 中止发布，恢复原实例 | `./app drain --resume` | 再查状态应为 `draining=false`。已经进入停机时返回 409，需要替补实例 |
 | 清理脚本容许目标已停机中 | `./app drain --resume --allow-shutting-down` | 将正在停机的 409 按成功退出处理。退出成功不代表恢复领取，脚本须另查就绪实例数 |
 
-`--resume` 不能与 `--status` 或 `--wait` 合用。预排空只针对后台任务，HTTP 摘流、长连接重连和进程退出按[生命周期](../reference/SPEC.md#13-生命周期)另行处理。长任务的检查点与接管见[滚动发布](SCALING.md#多实例长任务滚动发布)。
+`--resume` 不能与 `--status` 或 `--wait` 合用。预排空覆盖核心 Task/Cron 以及全部受控插件的后台批次循环（完整清单见 [`BackgroundDrain` 排空覆盖清单](SCALING.md#backgrounddrain-排空覆盖清单)）；HTTP 摘流、长连接重连和进程退出按[生命周期](../reference/SPEC.md#13-生命周期)另行处理。四种角色拓扑选型与切换见[四种进程拓扑组合与切换](SCALING.md#四种进程拓扑组合与切换)，长任务的检查点与接管见[滚动发布](SCALING.md#多实例长任务滚动发布)。
 
 ## 故障判断
 

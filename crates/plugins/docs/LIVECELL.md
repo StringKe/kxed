@@ -102,7 +102,7 @@ async fn main() -> kxed::Result<()> {
 `LivecellPlugin` 在进程各生命周期阶段承担以下职责：
 
 - **生命周期与指标**：`build` 期挂载 WebSocket 路由与能力发现端点并执行配置预检；`start` 期挂载页面 HTTP 路由、过期清扫协程与跨节点转发面；`drain` 期回收远端附着连接；`/metrics` 输出全套 `kxed_livecell_*` 指标（含未激活时的零值 `idle_metrics`）。
-- **多实例转发与重挂（`auto`）**：当 `livecell.forward.enabled` 不为 `false` 且实例开启公网连接时，启动即建好转发器，并在开启了 `fabric.discovery.mode`、配置了 `fabric.seeds` 或运行期首次观测到集群成员时自动激活 Pinned tag 归址、Relay 广播扇出（对入站帧执行严格准入，违规计入 `kxed_livecell_relay_total{outcome="rejected"}`，见 [Livecell 安全合同](../../livecell/docs/LIVECELL.md#9-安全合同)）以及 `livecell.recovery` 快照重挂；重挂成功后向可见节点尽力发送绑定会话的旧页 Retire 摘除消息。
+- **多实例转发与重挂（`auto`）**：`livecell.forward.enabled = "auto"` 仅在实例开启公网连接且配置或观测到 Fabric 集群时激活 Pinned tag 归址与 Relay 广播扇出（对入站帧执行严格准入，违规计入 `kxed_livecell_relay_total{outcome="rejected"}`，见 [Livecell 安全合同](../../livecell/docs/LIVECELL.md#9-安全合同)）。`livecell.recovery.enabled = "auto"` 在 Fabric 集群、`server.role = "web"` 或 `server.multi_process = true` 下均自动启用（不依赖 Fabric 转发），并优先从 `app.key` / `app.previous_keys` 派生跨节点共享恢复密钥（多进程缺少 `app.key` 时启动告警）；重挂成功后向可见节点尽力发送绑定会话的旧页 Retire 摘除消息。
 - 安装 `AuthPlugin` 后，页面跳转、重挂、事件、查询和上传会复查身份。跨节点请求由持有页面的节点核对会话。
 - **页面 CSP 与客户端 IP**：页面响应默认写入 `livecell.content_security_policy`（`REQUIRED_CSP`），`build` 期拦截封死脚本/样式或放行 `'unsafe-inline'`/`'unsafe-eval'` 脚本的危险策略；准入限流与登录限流统一读取 `SecurityPlugin` 按 `security.trusted_proxy` 还原的 `ClientIp`。
 - **多语言协商**：通过 `with_messages(&MESSAGES)` 合并应用与内置文案，或用 `with_catalog` 替换完整目录，与 `I18nPlugin` 共用 `i18n.default_locale`、`i18n.supported` 及 `RequestLanguage` 提取器；首屏按 `kxed_locale` cookie -> `Accept-Language` 协商，并通过 `POST {endpoint}/locale` 切换语言。
