@@ -3,7 +3,7 @@
 
 use super::cleanup::{Ticket, UploadCleanup};
 use super::headers::upload_credentials;
-use super::{decode_ticket, gone_signal, owner_verdict, UploadTasks};
+use super::{decode_ticket, owner_verdict, upload_gone_response, UploadTasks};
 use crate::livecell::forward::{LcOp, LcReply, LcUploadAuth, LcUploadCredentials, LivecellForward};
 use crate::livecell::http::{
     admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller,
@@ -189,11 +189,14 @@ async fn authorized(
             let ticket = runtime
                 .upload_authorize_direct(credentials, &prelude.viewer, None)
                 .await
-                .map_err(runtime_error_response)?;
+                .map_err(|error| match error {
+                    RuntimeError::PageNotFound => upload_gone_response(runtime, credentials),
+                    other => runtime_error_response(other),
+                })?;
             runtime.upload_release(ticket);
             return Ok(());
         }
-        Some(Locality::Gone) => return Err(Box::new(gone_signal(StatusCode::OK))),
+        Some(Locality::Gone) => return Err(Box::new(upload_gone_response(runtime, credentials))),
         Some(Locality::Unsettled) => {
             return Err(Box::new(retry_after(StatusCode::SERVICE_UNAVAILABLE)))
         }
@@ -236,7 +239,7 @@ async fn authorized(
         )) if decode_ticket(&body).is_some() => Ok(()),
         Ok((LcReply::Missing, _)) => {
             cleanup.ticket_consumed();
-            Err(runtime_error_response(RuntimeError::PageNotFound))
+            Err(upload_gone_response(runtime, credentials))
         }
         Ok((LcReply::Inline { http_status, .. }, body)) if http_status != 200 => {
             cleanup.ticket_consumed();

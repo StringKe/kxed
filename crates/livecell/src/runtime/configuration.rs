@@ -46,7 +46,6 @@ impl LivecellRuntime {
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
-                #[cfg(feature = "fly")]
                 recovery_keys: Default::default(),
                 viewer_scope_key: Default::default(),
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
@@ -138,7 +137,7 @@ impl LivecellRuntime {
         self.inner.config.sweep_interval
     }
 
-    /// 打开或关闭恢复能力（store 快照、restore 标记与 Remount）。宿主在启动期依据 `livecell.recovery` 配置与 `is_clustered()` 判定后调用一次。
+    /// 打开或关闭恢复能力（store 快照、restore 标记与 Remount）。宿主在启动期依据 `livecell.recovery` 配置、集群配置与进程角色判定后调用一次。
     pub fn set_recovery_enabled(&self, enabled: bool) {
         self.inner.recovery.store(enabled, Ordering::Release);
     }

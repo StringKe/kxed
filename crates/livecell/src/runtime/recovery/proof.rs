@@ -1,11 +1,14 @@
+#[cfg(feature = "fly")]
 use super::PAYLOAD_KEY;
+#[cfg(feature = "fly")]
 use crate::{ClientMessage, Viewer};
+#[cfg(feature = "fly")]
 use serde_json::Value;
 use std::sync::Arc;
 
 type Key = [u8; blake3::KEY_LEN];
 
-pub(in crate::runtime) struct Keys(Vec<Key>);
+pub(in crate::runtime) struct Keys(#[cfg_attr(not(feature = "fly"), allow(dead_code))] Vec<Key>);
 
 impl super::super::LivecellRuntime {
     /// 首把密钥负责签发，轮换前的密钥只负责验证。宿主在接收页面之前装入各节点一致的派生密钥。
@@ -21,6 +24,7 @@ impl super::super::LivecellRuntime {
     }
 }
 
+#[cfg(feature = "fly")]
 impl super::super::RuntimeInner {
     pub(in crate::runtime) fn recovery_keys(&self) -> Option<Arc<Keys>> {
         self.recovery_keys
@@ -33,6 +37,7 @@ impl super::super::RuntimeInner {
     }
 }
 
+#[cfg(feature = "fly")]
 #[derive(Clone)]
 pub(in crate::runtime) struct Origin {
     page: String,
@@ -40,6 +45,7 @@ pub(in crate::runtime) struct Origin {
     updates: Arc<Vec<crate::ComponentUpdate>>,
 }
 
+#[cfg(feature = "fly")]
 impl Origin {
     pub(in crate::runtime) fn from_message(message: &ClientMessage) -> Self {
         let proof = message.payload[PAYLOAD_KEY]
@@ -53,11 +59,13 @@ impl Origin {
     }
 }
 
+#[cfg(feature = "fly")]
 pub(crate) struct MountRecovery {
     pub(crate) updates: Arc<Vec<crate::ComponentUpdate>>,
     pub(crate) signer: Option<Signer>,
 }
 
+#[cfg(feature = "fly")]
 impl MountRecovery {
     pub(in crate::runtime) fn new(
         keys: Option<Arc<Keys>>,
@@ -96,6 +104,7 @@ impl MountRecovery {
     }
 }
 
+#[cfg(feature = "fly")]
 pub(crate) struct Signer {
     keys: Arc<Keys>,
     page: String,
@@ -103,6 +112,7 @@ pub(crate) struct Signer {
     origin: Option<Origin>,
 }
 
+#[cfg(feature = "fly")]
 impl Signer {
     pub(crate) fn verify(&mut self, field: &str, version: &Value) -> bool {
         let Some(Origin {
@@ -137,6 +147,19 @@ impl Signer {
 }
 
 #[cfg(test)]
+mod key_tests {
+    use crate::LivecellRuntime;
+
+    #[test]
+    fn set_recovery_keys_ignores_empty_and_rejects_second_install() {
+        let runtime = LivecellRuntime::default();
+        runtime.set_recovery_keys(Vec::new()).unwrap();
+        runtime.set_recovery_keys(vec![[1; 32]]).unwrap();
+        assert!(runtime.set_recovery_keys(vec![[2; 32]]).is_err());
+    }
+}
+
+#[cfg(all(test, feature = "fly"))]
 mod property_tests {
     use super::*;
     use serde_json::json;

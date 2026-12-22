@@ -1,13 +1,17 @@
 //! 统计当前线程上输出的 WARN 条数，用来证明告警按窗口合并而不是逐次输出。
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::Interest;
 use tracing::{Event, Metadata, Subscriber};
 
 #[derive(Clone, Default)]
-pub(crate) struct WarnCount(Arc<AtomicUsize>);
+pub(crate) struct WarnCount {
+    count: Arc<AtomicUsize>,
+    messages: Arc<Mutex<Vec<String>>>,
+}
 
 impl WarnCount {
     pub(crate) fn install() -> (Self, tracing::subscriber::DefaultGuard) {
@@ -18,7 +22,23 @@ impl WarnCount {
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.0.load(Ordering::SeqCst)
+        self.count.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn joined(&self) -> String {
+        self.messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .join(" ")
+    }
+}
+
+impl Visit for WarnCount {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(format!("{}={value:?}", field.name()));
     }
 }
 
@@ -39,8 +59,9 @@ impl Subscriber for WarnCount {
 
     fn record_follows_from(&self, _: &Id, _: &Id) {}
 
-    fn event(&self, _: &Event<'_>) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+    fn event(&self, event: &Event<'_>) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        event.record(&mut self.clone());
     }
 
     fn enter(&self, _: &Id) {}

@@ -101,7 +101,6 @@ struct RuntimeInner {
     accepting: AtomicBool,
     /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应不含恢复元数据。
     recovery: AtomicBool,
-    #[cfg(feature = "fly")]
     recovery_keys: std::sync::OnceLock<Option<Arc<recovery::Keys>>>,
     viewer_scope_key: std::sync::OnceLock<[u8; blake3::KEY_LEN]>,
     /// page 与 session token 的归址策略；默认 LocalAddressing，宿主在集群转发开启时注入。

@@ -6,7 +6,7 @@ use serde::de::{self, value::MapAccessDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 
-/// `auto` 在启动配置声明集群时立即开启，否则在运行期首次观察到集群成员时开启；显式 bool 强制开或关，`resolve` 给出启动期的取值。
+/// `auto` 在启动配置声明集群、或进程以 `web` 角色/多进程拓扑运行时立即开启，否则在运行期首次观察到集群成员时开启；显式 bool 强制开或关，`resolve` 给出启动期的取值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LivecellSwitchMode {
     #[default]
@@ -16,9 +16,9 @@ pub enum LivecellSwitchMode {
 }
 
 impl LivecellSwitchMode {
-    pub fn resolve(self, clustered: bool) -> bool {
+    pub fn resolve(self, auto_enabled: bool) -> bool {
         match self {
-            LivecellSwitchMode::Auto => clustered,
+            LivecellSwitchMode::Auto => auto_enabled,
             LivecellSwitchMode::On => true,
             LivecellSwitchMode::Off => false,
         }

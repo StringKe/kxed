@@ -7,10 +7,12 @@ mod handler;
 pub(crate) mod headers;
 
 use super::super::forward::{
-    Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,
+    gone_response_body, Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit,
+    LcUploadCredentials, LivecellForward,
 };
 use super::super::placement::Locality;
 use super::super::{as_viewer, runtime_error_response};
+use super::reply::remount_reply;
 use super::{
     admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
     status_with_cookie, Caller,
@@ -93,7 +95,7 @@ pub(super) async fn upload(
         };
         match forward.locate(&body.credentials.page) {
             Locality::Local => local_upload(runtime, tasks, body, &request_viewer).await,
-            Locality::Gone => gone_signal(StatusCode::OK),
+            Locality::Gone => upload_gone_response(runtime, &body.credentials),
             Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
             Locality::Foreign(node) => {
                 forwarded_upload(runtime, &forward, tasks, (node, body), &request_viewer).await
@@ -157,7 +159,7 @@ async fn forwarded_upload(
         },
         Ok((LcReply::Missing, _)) => {
             cleanup.ticket_consumed();
-            return runtime_error_response(RuntimeError::PageNotFound);
+            return upload_gone_response(runtime, &body.credentials);
         }
         // owner 的 4xx 是对这次上传的终局结论，原样返回，避免转成 503 让浏览器无限重试。
         Ok((LcReply::Inline { http_status, .. }, body)) => {
@@ -279,6 +281,9 @@ async fn local_upload(
         .await
     {
         Ok(ticket) => ticket,
+        Err(RuntimeError::PageNotFound) => {
+            return upload_gone_response(runtime, &body.credentials);
+        }
         Err(error) => return runtime_error_response(error),
     };
     let cleanup = UploadCleanup::new(runtime, tasks, request_viewer, Ticket::Local(ticket));
@@ -298,11 +303,17 @@ async fn local_upload(
     }
 }
 
-fn gone_signal(status: StatusCode) -> axum::response::Response {
-    (
-        status,
-        [("content-type", "application/json; charset=utf-8")],
-        super::super::forward::upload_gone_body(),
-    )
-        .into_response()
+/// 死 page 上传：recovery 开启时返回 200 + `Effect::Remount { reason: Gone }` 引导浏览器原地重挂并重传，关闭时返回 404 `page_gone`。
+#[cfg_attr(not(feature = "livecell-object-store"), allow(dead_code))]
+pub(super) fn upload_gone_response(
+    runtime: &LivecellRuntime,
+    credentials: &UploadCredentials,
+) -> axum::response::Response {
+    if runtime.is_recovery_enabled() {
+        return remount_reply(
+            StatusCode::OK,
+            gone_response_body(&credentials.page, credentials.revision, None),
+        );
+    }
+    runtime_error_response(RuntimeError::PageNotFound)
 }

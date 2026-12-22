@@ -9,9 +9,9 @@ use crate::livecell::mesh::LivecellMesh;
 use crate::livecell::socket::ForwardSlot;
 use crate::livecell::{fanout, notify};
 use kxed_core::command::CommandProcess;
-#[cfg(feature = "livecell-fly")]
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{AppState, PluginResult, PluginRun, PluginTasks};
+use kxed_core::{ProcessRole, ProcessTopology};
 use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
 
@@ -33,6 +33,54 @@ pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> Livece
     }
 }
 
+/// 判定 `livecell.recovery = "auto"` 是否应在启动期立即激活。
+/// Fabric 集群已配置、拓扑已标记集群，或进程为 `web` 角色时立即开启；待 `ProcessTopology::is_multi_process()` 落地后可在此直接并入。
+pub(crate) fn should_enable_auto_recovery(ctx: &PluginRun, cluster_configured: bool) -> bool {
+    let topology_clustered = ctx
+        .app_state()
+        .get::<ProcessTopology>()
+        .is_some_and(|topology| topology.is_clustered());
+    cluster_configured || topology_clustered || ctx.process_role() == ProcessRole::Web
+}
+
+fn install_recovery_keys(
+    ctx: &PluginRun,
+    runtime: &LivecellRuntime,
+    recovery_mode: LivecellSwitchMode,
+    auto_recovery: bool,
+    cluster_configured: bool,
+) -> PluginResult<bool> {
+    if recovery_mode == LivecellSwitchMode::Off {
+        return Ok(false);
+    }
+    let app = ctx.config::<AppConfig>()?;
+    let keys: Vec<[u8; 32]> = app
+        .keys()
+        .map(|key| {
+            let mut secret = [0; 32];
+            key.derive("Livecell form recovery", &mut secret);
+            secret
+        })
+        .collect();
+    if keys.is_empty() {
+        if auto_recovery {
+            warn_missing_recovery_key(ctx.process_role(), cluster_configured);
+        }
+        return Ok(false);
+    }
+    runtime.set_recovery_keys(keys)?;
+    Ok(true)
+}
+
+fn warn_missing_recovery_key(role: ProcessRole, cluster_configured: bool) {
+    tracing::warn!(
+        target: "kxed::livecell",
+        role = %role,
+        cluster_configured,
+        "livecell recovery is active without a shared app.key: each process generates an ephemeral random recovery key so cross-node recovery_proof verification will fail; configure a consistent app.key across all instances"
+    );
+}
+
 pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResult {
     let ClusterInputs {
         runtime,
@@ -45,18 +93,11 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let configured = mesh.is_cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().enabled;
-    #[cfg(feature = "livecell-fly")]
-    if recovery_mode != LivecellSwitchMode::Off {
-        let app = ctx.config::<AppConfig>()?;
-        let keys = app.keys().map(|key| {
-            let mut secret = [0; 32];
-            key.derive("Livecell form recovery", &mut secret);
-            secret
-        });
-        runtime.set_recovery_keys(keys.collect())?;
-    }
-    runtime.set_recovery_enabled(recovery_mode.resolve(configured));
-    let recovery_pending = recovery_mode == LivecellSwitchMode::Auto && !configured;
+    let auto_recovery = should_enable_auto_recovery(ctx, configured);
+    let has_shared_key =
+        install_recovery_keys(ctx, runtime, recovery_mode, auto_recovery, configured)?;
+    runtime.set_recovery_enabled(recovery_mode.resolve(auto_recovery));
+    let recovery_pending = recovery_mode == LivecellSwitchMode::Auto && !auto_recovery;
     let builds = forward_mode
         .should_build_forward(mesh.accepts_public_connections())
         .map_err(|error| error.to_string())?;
@@ -65,7 +106,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         if mesh.accepts_public_connections() {
             fanout::spawn_cluster_guard(ctx, mesh.clone())?;
         }
-        return spawn_recovery(ctx, runtime, mesh, recovery_pending);
+        return spawn_recovery(ctx, runtime, mesh, recovery_pending, has_shared_key);
     }
     let settings = section.forward();
     if configured && crate::livecell::hardening::proxy_undeclared(&ctx.app_state()) {
@@ -107,12 +148,14 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         slot,
         mesh: mesh.clone(),
         recovery: recovery_pending && !immediate,
+        has_shared_key,
+        role: ctx.process_role(),
     };
     if !immediate {
         return spawn_activation(ctx, mesh, move || activation.run());
     }
     activation.run();
-    spawn_recovery(ctx, runtime, mesh, recovery_pending)
+    spawn_recovery(ctx, runtime, mesh, recovery_pending, has_shared_key)
 }
 
 /// forward 不随 membership 激活时，`auto` 的 recovery 单独等首次观察到集群成员。
@@ -121,12 +164,19 @@ fn spawn_recovery(
     runtime: &Arc<LivecellRuntime>,
     mesh: Arc<dyn LivecellMesh>,
     pending: bool,
+    has_shared_key: bool,
 ) -> PluginResult {
     if !pending {
         return Ok(());
     }
     let runtime = runtime.clone();
-    spawn_activation(ctx, mesh, move || runtime.set_recovery_enabled(true))
+    let role = ctx.process_role();
+    spawn_activation(ctx, mesh, move || {
+        if !has_shared_key {
+            warn_missing_recovery_key(role, false);
+        }
+        runtime.set_recovery_enabled(true);
+    })
 }
 
 struct Activation {
@@ -136,6 +186,8 @@ struct Activation {
     mesh: Arc<dyn LivecellMesh>,
     /// `auto` 的 recovery 随这次激活一起打开。
     recovery: bool,
+    has_shared_key: bool,
+    role: ProcessRole,
 }
 
 impl Activation {
@@ -164,6 +216,9 @@ impl Activation {
             .with_sessions(notify::ForwardedSessions::new(forwarder.clone()));
         self.runtime.set_cluster_relay(relay);
         if self.recovery {
+            if !self.has_shared_key {
+                warn_missing_recovery_key(self.role, false);
+            }
             self.runtime.set_recovery_enabled(true);
         }
         self.slot.set(self.forwarder.clone());
@@ -201,4 +256,51 @@ fn spawn_activation(
         stop.cancelled().await;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::livecell::warn_count::WarnCount;
+    use crate::livecell::LivecellPlugin;
+    use kxed_core::crypto::AppKey;
+    use kxed_core::testing::PluginHarness;
+    use kxed_core::ProcessRole;
+    use kxed_livecell::LivecellRuntime;
+
+    /// 不依赖 `livecell-fly` 特性时，`role = web` 同样自动启用 recovery 并装入从 `app.key` 派生的共享恢复密钥；缺 `app.key` 时输出告警。
+    #[tokio::test]
+    async fn web_role_auto_recovery_and_shared_key_work_without_fly_feature() {
+        let key = AppKey::generate_base64().unwrap();
+        let mut running = PluginHarness::new()
+            .state(ProcessRole::Web)
+            .config_override("app.key", key.as_str())
+            .plugin(LivecellPlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        let runtime = running.state::<LivecellRuntime>().unwrap();
+        assert!(runtime.is_recovery_enabled());
+        // 已从 app.key 装入恢复密钥，重复装入必须被 OnceLock 拒绝。
+        assert!(runtime.set_recovery_keys(vec![[0; 32]]).is_err());
+        running.shutdown().await.unwrap();
+
+        let (warnings, guard) = WarnCount::install();
+        let mut without_key = PluginHarness::new()
+            .state(ProcessRole::Web)
+            .plugin(LivecellPlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        drop(guard);
+        assert!(without_key
+            .state::<LivecellRuntime>()
+            .unwrap()
+            .is_recovery_enabled());
+        assert!(
+            warnings.joined().contains("app.key"),
+            "{}",
+            warnings.joined()
+        );
+        without_key.shutdown().await.unwrap();
+    }
 }

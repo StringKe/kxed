@@ -262,6 +262,7 @@ async fn connected_loop(
                     return Ok(());
                 }
                 event_id.clone_from(&message.event_id);
+                let (msg_page, msg_revision) = (message.page.clone(), message.revision);
                 let echo = Echo::new(&page, revision, &event_id);
                 let kind = message.kind;
                 let handled = with_turn_auth_caches(turn::scoped_frame(std::pin::pin!(Some(async {
@@ -278,6 +279,9 @@ async fn connected_loop(
                 };
                 let encoded = match handled {
                     Ok(encoded) => encoded,
+                    Err(kxed_livecell::RuntimeError::PageNotFound) => {
+                        return rebind::send_page_gone(&socket, runtime.as_ref(), &msg_page, msg_revision, &event_id).await;
+                    }
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {
                             if chunks::send_body(&socket, runtime.as_ref(), &body).await?.is_break() {

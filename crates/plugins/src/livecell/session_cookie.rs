@@ -222,9 +222,11 @@ pub(super) async fn local_remount_command(
     headers: &HeaderMap,
     extensions: &axum::http::Extensions,
 ) -> Response {
+    // 跨节点切换携带的原 session 在本机不存在：先过滤避免 mount 执行两次再按 SessionUnavailable 回退，并触发 Set-Cookie 刷新会话。
+    let session = requested_session(headers).filter(|session| runtime.has_session(session));
     let request = RemountRequest {
         body,
-        session: requested_session(headers),
+        session,
         headers,
         extensions,
     };

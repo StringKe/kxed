@@ -1,8 +1,8 @@
-#[cfg(feature = "fly")]
 mod proof;
 
+pub(super) use proof::Keys;
 #[cfg(feature = "fly")]
-pub(super) use proof::{Keys, Origin};
+pub(super) use proof::Origin;
 #[cfg(feature = "fly")]
 pub(crate) use proof::{MountRecovery, Signer};
 

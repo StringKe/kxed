@@ -2,7 +2,7 @@ use super::access::Access;
 use super::chunks;
 use super::frames::send;
 use super::{Echo, ForwardSlot};
-use crate::livecell::forward::expired_response_body;
+use crate::livecell::forward::{expired_response_body, gone_response_body};
 use crate::livecell::placement::Locality;
 use crate::livecell::{runtime_app_error, with_turn_auth_caches};
 use kxed_core::{AppErr, Ws};
@@ -23,6 +23,22 @@ impl Drop for ConnectionLease {
     fn drop(&mut self) {
         self.runtime.disconnect(&self.session, &self.page);
     }
+}
+
+/// 已连接 WS 上遇到死 page：recovery 开启时下发 Remount 信号并正常关闭，关闭时下发 `page_gone` 停止浏览器重连。
+pub(super) async fn send_page_gone(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    page: &str,
+    revision: u64,
+    event_id: &str,
+) -> Result<(), AppErr> {
+    let body = if runtime.is_recovery_enabled() {
+        gone_response_body(page, revision, Some(event_id))
+    } else {
+        expired_response_body(page, revision, event_id)
+    };
+    chunks::send_body(socket, runtime, &body).await.map(drop)
 }
 
 pub(super) async fn send_connect_error(

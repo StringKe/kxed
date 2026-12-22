@@ -78,15 +78,6 @@ pub(crate) fn lagged_push_body(page: &str, revision: u64, event_id: &str) -> Byt
     )
 }
 
-pub(crate) fn upload_gone_body() -> Bytes {
-    Bytes::from(crate::livecell::error_response::error_body(
-        axum::http::StatusCode::NOT_FOUND,
-        "Livecell page is gone".to_owned(),
-        Some(crate::livecell::error_response::PAGE_GONE_CODE),
-        None,
-    ))
-}
-
 pub(crate) fn entropy_epoch() -> [u8; 8] {
     // 进程 epoch 只要求每次启动不同：复用 engine 熵源铸造随机 token 并取随机半段前 8 字节；熵源不可用时退回全零，调用方按同一进程处理。
     let token = LocalAddressing.mint().unwrap_or_default();
