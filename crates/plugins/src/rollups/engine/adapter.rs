@@ -112,6 +112,14 @@ impl<R: RollupSpec> RecomputedPayload for TypedRecomputed<R> {
     }
 }
 
+pub(crate) struct TickRecomputeInput<'a> {
+    pub(crate) window_start: DateTimeUtc,
+    pub(crate) window_end: DateTimeUtc,
+    pub(crate) mark_lookback: Duration,
+    pub(crate) ledger_row: Option<&'a WindowRow>,
+    pub(crate) max_recompute_bytes: usize,
+}
+
 #[async_trait]
 pub(crate) trait RegisteredRollup: Send + Sync {
     fn name(&self) -> &'static str;
@@ -123,11 +131,7 @@ pub(crate) trait RegisteredRollup: Send + Sync {
         &self,
         snapshot: &SnapshotCtx<'_>,
         store: &dyn RollupLedgerStore,
-        window_start: DateTimeUtc,
-        window_end: DateTimeUtc,
-        mark_lookback: Duration,
-        ledger_row: Option<&WindowRow>,
-        max_recompute_bytes: usize,
+        input: TickRecomputeInput<'_>,
     ) -> Result<Box<dyn RecomputedPayload>, RollupError>;
 
     async fn recompute_day_in_snapshot(
@@ -185,17 +189,13 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
         &self,
         snapshot: &SnapshotCtx<'_>,
         store: &dyn RollupLedgerStore,
-        window_start: DateTimeUtc,
-        window_end: DateTimeUtc,
-        mark_lookback: Duration,
-        ledger_row: Option<&WindowRow>,
-        max_recompute_bytes: usize,
+        input: TickRecomputeInput<'_>,
     ) -> Result<Box<dyn RecomputedPayload>, RollupError> {
         let mut unique_slices = HashSet::new();
         let mut slices = Vec::new();
         for source in self.spec.sources() {
             for slice in source
-                .scan_slices(snapshot, window_start, window_end)
+                .scan_slices(snapshot, input.window_start, input.window_end)
                 .await?
             {
                 if unique_slices.insert(slice.clone()) {
@@ -203,9 +203,9 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
                 }
             }
         }
-        let mark_since = Some(sub_duration(window_start, mark_lookback));
+        let mark_since = Some(sub_duration(input.window_start, input.mark_lookback));
         let marks = store
-            .load_marks_within_tx(snapshot.txn(), R::NAME, mark_since, window_end)
+            .load_marks_within_tx(snapshot.txn(), R::NAME, mark_since, input.window_end)
             .await?;
         for mark in marks {
             match serde_json::from_str::<R::Slice>(&mark.slice_json) {
@@ -224,9 +224,10 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
                 }
             }
         }
-        let filtered = filter_rebuilding_slices::<R>(slices, ledger_row, store).await;
+        let filtered = filter_rebuilding_slices::<R>(slices, input.ledger_row, store).await;
         let outcome =
-            recompute_slices_bounded(&*self.spec, snapshot, &filtered, max_recompute_bytes).await?;
+            recompute_slices_bounded(&*self.spec, snapshot, &filtered, input.max_recompute_bytes)
+                .await?;
         Ok(Box::new(TypedRecomputed::<R> {
             rows: outcome.rows,
             succeeded_slices: outcome.succeeded_slices,

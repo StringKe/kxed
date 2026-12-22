@@ -291,21 +291,20 @@ mod tests {
         let tables = DeliveryTables::default();
         for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
             let stmts = create_statements(dialect, &tables);
-            for index in 0..3 {
+            for (index, stmt) in stmts.iter().enumerate().take(3) {
                 assert!(
-                    stmts[index].contains(
+                    stmt.contains(
                         "id BIGINT NOT NULL PRIMARY KEY COMMENT '发布记录 ID（雪花编号）'"
                     ),
-                    "{dialect:?} stmt[{index}]: {}",
-                    stmts[index]
+                    "{dialect:?} stmt[{index}]: {stmt}"
                 );
             }
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let stmts = create_statements(dialect, &tables);
-            for index in 0..3 {
-                assert!(stmts[index].contains("id BIGINT NOT NULL PRIMARY KEY,"));
-                assert!(!stmts[index].contains("COMMENT '"));
+            for stmt in stmts.iter().take(3) {
+                assert!(stmt.contains("id BIGINT NOT NULL PRIMARY KEY,"));
+                assert!(!stmt.contains("COMMENT '"));
             }
         }
     }

@@ -419,10 +419,8 @@ fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
         Err(MeshError::PeerDraining { ref peer }) if peer == "oracle"
     ));
 
-    // 3. 部分排水 + 同实例多连接：
-    // - inst-a: 1 健康 + 1 排水 -> 选健康，不计入 skipped_draining
-    // - inst-b: 2 排水 -> 计入 skipped_draining = 1
-    // - inst-c: 4 健康 -> 按 (in_flight, ewma_rtt_us, session_id) 选 id=32
+    // 3. 部分排水 + 同实例多连接：inst-a 选健康且不计入跳过，
+    // inst-b 全排水计入 skipped_draining = 1，inst-c 按 (in_flight, ewma_rtt_us, session_id) 选 id=32。
     registry.register(make_test_session(
         &registry, 10, "oracle", "inst-a", 1, 20_000, false,
     ));

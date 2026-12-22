@@ -48,8 +48,10 @@ pub(super) fn test_keyring() -> AppKeyRing {
 }
 
 pub(super) fn staff_config(enable_employee_no: bool) -> IdentityConfig {
-    let mut cfg = IdentityConfig::default();
-    cfg.default_realm = "staff".to_owned();
+    let mut cfg = IdentityConfig {
+        default_realm: "staff".to_owned(),
+        ..IdentityConfig::default()
+    };
     cfg.policy.self_registration_enabled = false;
     cfg.policy.credentials.totp.enabled = true;
     let mut realm = RealmConfig::new("staff");

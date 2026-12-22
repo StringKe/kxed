@@ -55,8 +55,10 @@ async fn gap3_fly_login_resolves_enabled_employee_no_and_prevents_enumeration() 
 
 #[tokio::test]
 async fn gap3_realm_scoped_rules_deterministic_order_and_anti_enumeration() {
-    let mut cfg = IdentityConfig::default();
-    cfg.default_realm = "staff".to_owned();
+    let mut cfg = IdentityConfig {
+        default_realm: "staff".to_owned(),
+        ..IdentityConfig::default()
+    };
     let mut staff_realm = RealmConfig::new("staff");
     staff_realm.identity_rules.insert(
         "employee_no".to_owned(),

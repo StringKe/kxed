@@ -26,8 +26,10 @@ fn test_keyring() -> AppKeyRing {
 
 #[tokio::test]
 async fn with_identity_mounts_fly_on_dedicated_realm_isolated_from_other_realms() {
-    let mut cfg = IdentityConfig::default();
-    cfg.enable_tenancy_tables = true;
+    let mut cfg = IdentityConfig {
+        enable_tenancy_tables: true,
+        ..IdentityConfig::default()
+    };
     cfg.policy.self_registration_enabled = true;
     cfg.policy.protected_manager_roles = Vec::new();
     let store = Arc::new(MemoryIdentityStore::new());
@@ -98,8 +100,10 @@ async fn with_identity_mounts_fly_on_dedicated_realm_isolated_from_other_realms(
 
 #[tokio::test]
 async fn with_identity_realm_attaches_to_identity_plugin_handle_from_app_state() {
-    let mut cfg = IdentityConfig::default();
-    cfg.enable_tenancy_tables = true;
+    let mut cfg = IdentityConfig {
+        enable_tenancy_tables: true,
+        ..IdentityConfig::default()
+    };
     cfg.policy.self_registration_enabled = true;
     cfg.policy.protected_manager_roles = Vec::new();
     let identity = IdentityPlugin::with_memory()

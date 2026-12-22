@@ -334,8 +334,10 @@ async fn plugin_process_local_surfaces_and_runtime_overrides_work() {
         .unwrap();
     let probe = ProcessLocalProbe::new(cfg_repo, vec![]);
 
-    let mut cached_cfg = IdentityConfig::default();
-    cached_cfg.session_read_cache_ttl_secs = Some(30);
+    let cached_cfg = IdentityConfig {
+        session_read_cache_ttl_secs: Some(30),
+        ..IdentityConfig::default()
+    };
     let plugin = IdentityPlugin::with_memory().with_config(cached_cfg);
     assert_eq!(plugin.name(), "identity");
     let surfaces = plugin.process_local_surfaces(&probe).unwrap();
@@ -354,8 +356,10 @@ async fn plugin_process_local_surfaces_and_runtime_overrides_work() {
         .is_empty());
 
     let (handle, _) = mk_handle();
-    let mut ov = RuntimePolicyOverrides::default();
-    ov.self_registration_enabled = Some(false);
+    let ov = RuntimePolicyOverrides {
+        self_registration_enabled: Some(false),
+        ..RuntimePolicyOverrides::default()
+    };
     apply_runtime_overrides(&handle, ov);
     let reg_err = handle
         .register(RegisterRequest {

@@ -254,11 +254,13 @@ async fn broadcast_all_shares_single_deadline_across_all_instances() {
     let app_ctx = AppCtx::new(AppState::default());
     let client = MeshClient::new(Some(runtime), &app_ctx);
 
+    const SHARED_DEADLINE: Duration = Duration::from_millis(120);
+    const SHARED_DEADLINE_BOUND: Duration = Duration::from_millis(260);
     let started = Instant::now();
     let report = client
         .peer("oracle")
         .concurrency(1)
-        .timeout(Duration::from_millis(120))
+        .timeout(SHARED_DEADLINE)
         .broadcast_all("events.slow", &"v2")
         .await
         .expect("broadcast_all returns report");
@@ -269,8 +271,8 @@ async fn broadcast_all_shares_single_deadline_across_all_instances() {
     }
 
     assert!(
-        elapsed < Duration::from_millis(260),
-        "shared deadline must cap total duration near 120ms, got {elapsed:?}"
+        elapsed < SHARED_DEADLINE_BOUND,
+        "shared deadline must cap total duration near {SHARED_DEADLINE:?}, got {elapsed:?}"
     );
     assert_eq!(report.total, 4);
     assert_eq!(report.delivered, 1);

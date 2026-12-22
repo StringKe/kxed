@@ -107,11 +107,13 @@ impl RollupEngine {
                 .recompute_tick_in_snapshot(
                     &snapshot.ctx(),
                     self.store.as_ref(),
-                    window_start,
-                    cutoff,
-                    self.config.mark_lookback,
-                    ledger_row,
-                    self.config.max_recompute_bytes,
+                    super::adapter::TickRecomputeInput {
+                        window_start,
+                        window_end: cutoff,
+                        mark_lookback: self.config.mark_lookback,
+                        ledger_row,
+                        max_recompute_bytes: self.config.max_recompute_bytes,
+                    },
                 )
                 .await
             {

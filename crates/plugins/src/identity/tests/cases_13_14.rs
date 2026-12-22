@@ -30,9 +30,11 @@ pub async fn case_13_settings_runtime_policy_overrides(store: SharedIdentityStor
         .await
         .expect("register before override");
 
-    let mut ov = RuntimePolicyOverrides::default();
-    ov.self_registration_enabled = Some(false);
-    ov.api_key_issuance_paused = Some(true);
+    let ov = RuntimePolicyOverrides {
+        self_registration_enabled: Some(false),
+        api_key_issuance_paused: Some(true),
+        ..RuntimePolicyOverrides::default()
+    };
     h.service.apply_runtime_overrides(ov);
 
     let blocked_reg = h

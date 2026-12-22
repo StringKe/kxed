@@ -277,10 +277,12 @@ fn oauth_identity_rule() -> IdentityRule {
 
 /// 构造覆盖全认证因子、3 个独立 Realm 与多租户的通用测试配置（绝无应用/品牌硬编码）。
 pub fn default_test_config() -> IdentityConfig {
-    let mut cfg = IdentityConfig::default();
-    cfg.enable_auth_events_table = true;
-    cfg.enable_merges_table = true;
-    cfg.enable_tenancy_tables = true;
+    let mut cfg = IdentityConfig {
+        enable_auth_events_table: true,
+        enable_merges_table: true,
+        enable_tenancy_tables: true,
+        ..IdentityConfig::default()
+    };
     cfg.policy.credentials.password.enabled = true;
     cfg.policy.credentials.totp.enabled = true;
     cfg.policy.credentials.passkey.enabled = true;
@@ -326,23 +328,25 @@ pub fn default_test_config() -> IdentityConfig {
         rp_name: Some("Member Realm".to_owned()),
         allowed_origins: vec!["https://member.example.test".to_owned()],
     });
-    let mut member_sess = SessionPolicy::default();
-    member_sess.web = WebSessionConfig {
-        transport: SessionTransport::CookieOrBearer,
-        idle_ttl_secs: 7 * 86_400,
-        absolute_ttl_secs: 30 * 86_400,
-        cookie: CookiePolicy {
-            name: "kxed_member_sid".to_owned(),
-            ..CookiePolicy::default()
+    let mut member_sess = SessionPolicy {
+        web: WebSessionConfig {
+            transport: SessionTransport::CookieOrBearer,
+            idle_ttl_secs: 7 * 86_400,
+            absolute_ttl_secs: 30 * 86_400,
+            cookie: CookiePolicy {
+                name: "kxed_member_sid".to_owned(),
+                ..CookiePolicy::default()
+            },
+            ..WebSessionConfig::default()
         },
-        ..WebSessionConfig::default()
-    };
-    member_sess.app_device = AppSessionConfig {
-        idle_ttl_secs: 30 * 86_400,
-        absolute_ttl_secs: 90 * 86_400,
-        bind_device_id: true,
-        single_device_exclusive: false,
-        ..AppSessionConfig::default()
+        app_device: AppSessionConfig {
+            idle_ttl_secs: 30 * 86_400,
+            absolute_ttl_secs: 90 * 86_400,
+            bind_device_id: true,
+            single_device_exclusive: false,
+            ..AppSessionConfig::default()
+        },
+        ..SessionPolicy::default()
     };
     member_sess.guest.enabled = true;
     member_sess.guest.idle_ttl_secs = 3600;
