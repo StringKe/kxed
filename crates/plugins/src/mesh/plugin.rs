@@ -41,6 +41,10 @@ impl PluginCapability for MeshCapability {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshBoundAddr(pub SocketAddr);
 
+/// `MeshPlugin::with_config(...)` 显式覆写配置时发布的启用标记，供 `check_config` 阶段同源判定 Mesh 是否启用。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MeshEnabledOverride(pub(crate) bool);
+
 /// 多 kxed 实例内网双向对等互联插件，支持独立私网监听、同步 RPC、异步通知、双向实时流与反向调用。
 pub struct MeshPlugin {
     config_override: Option<MeshConfig>,
@@ -150,6 +154,9 @@ impl MeshPlugin {
 impl Plugin for MeshPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<MeshCapability>();
+        if let Some(cfg) = &self.config_override {
+            declaration.publish(MeshEnabledOverride(cfg.enabled));
+        }
     }
 
     fn embedded_plugins() -> Vec<PluginId> {

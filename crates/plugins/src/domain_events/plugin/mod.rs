@@ -291,9 +291,9 @@ impl Plugin for DomainEventsPlugin {
         let command = CommandProcess::is_active(&ctx.app_state());
         let store = self.resolve_store(&ctx, command, &tables).await?;
         #[cfg(feature = "domain-events-mesh")]
-        let (transport, mesh_client) = self.resolve_transport(&ctx, &config)?;
+        let (transport, mesh_client) = self.resolve_transport(&ctx, &config, command)?;
         #[cfg(not(feature = "domain-events-mesh"))]
-        let transport = self.resolve_transport(&ctx, &config)?;
+        let transport = self.resolve_transport(&ctx, &config, command)?;
 
         let instance_id = config
             .instance_id

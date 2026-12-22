@@ -15,6 +15,7 @@ pub struct ProcessLocalProbe {
     published: Published,
     http_body_limit: Option<HttpBodyLimit>,
     http_handler_timeout: Option<HttpHandlerTimeout>,
+    command_process: bool,
 }
 
 /// 各注册实例在 `declare` 里发布的值，按注册顺序排列。
@@ -37,6 +38,7 @@ impl ProcessLocalProbe {
             published: Published::default(),
             http_body_limit: None,
             http_handler_timeout: None,
+            command_process: false,
         }
     }
 
@@ -87,6 +89,7 @@ impl ProcessLocalProbe {
             .unwrap_or_default();
         let http_body_limit = state.get::<HttpBodyLimit>().map(|limit| *limit);
         let http_handler_timeout = state.get::<HttpHandlerTimeout>().map(|timeout| *timeout);
+        let command_process = crate::command::CommandProcess::is_active(state);
         Ok(Self {
             config,
             plugins,
@@ -94,7 +97,13 @@ impl ProcessLocalProbe {
             published,
             http_body_limit,
             http_handler_timeout,
+            command_process,
         })
+    }
+
+    /// 本次运行是否为一次性命令进程（`migrate up` 等 `CommandProcess`）；`config check` 校验服务配置，固定返回 `false`。
+    pub fn is_command_process(&self) -> bool {
+        self.command_process
     }
 
     /// 其他 plugin 在 `declare` 里发布的 `T`，按注册顺序；预检与 start 读到同一组，没有实例发布时为空。

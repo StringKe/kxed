@@ -36,6 +36,9 @@ pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> Livece
 /// 判定 `livecell.recovery = "auto"` 是否应在启动期立即激活。
 /// Fabric 集群已配置、拓扑已标记多进程（`server.multi_process = true` 或集群），或进程为 `web` 角色时立即开启。
 pub(crate) fn should_enable_auto_recovery(ctx: &PluginRun, configured: bool) -> bool {
+    if CommandProcess::is_active(&ctx.app_state()) {
+        return false;
+    }
     let topology_multi_process = ctx
         .app_state()
         .get::<ProcessTopology>()

@@ -313,6 +313,9 @@ impl Plugin for OAuthProviderPlugin {
     }
 
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        if kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
+            return Ok(());
+        }
         let config = ctx.config::<OAuthProviderConfig>()?;
         if !config.enabled {
             return Ok(());

@@ -42,7 +42,8 @@ impl DomainEventsPlugin {
         probe: &ProcessLocalProbe,
         config: &DomainEventsConfig,
     ) -> PluginResult {
-        if !config.enabled
+        if probe.is_command_process()
+            || !config.enabled
             || config.routes.is_empty()
             || self.transport_override.is_some()
             || !self.webhook_bridges.is_empty()
@@ -51,7 +52,16 @@ impl DomainEventsPlugin {
         }
         #[cfg(feature = "domain-events-mesh")]
         if probe.is_registered::<MeshPlugin>() {
-            return Ok(());
+            let mesh_enabled = match probe
+                .published::<crate::mesh::plugin::MeshEnabledOverride>()
+                .last()
+            {
+                Some(flag) => flag.0,
+                None => probe.config::<crate::mesh::MeshConfig>()?.enabled,
+            };
+            if mesh_enabled {
+                return Ok(());
+            }
         }
         let _ = probe;
         Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT))
@@ -111,6 +121,7 @@ impl DomainEventsPlugin {
         &self,
         ctx: &PluginRun,
         config: &DomainEventsConfig,
+        command: bool,
     ) -> PluginResult<(
         Arc<dyn DomainEventTransport>,
         Option<crate::mesh::MeshClient>,
@@ -126,7 +137,11 @@ impl DomainEventsPlugin {
                 config.routes.clone(),
             ))
         } else {
-            if config.enabled && !config.routes.is_empty() && self.webhook_bridges.is_empty() {
+            if !command
+                && config.enabled
+                && !config.routes.is_empty()
+                && self.webhook_bridges.is_empty()
+            {
                 return Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT));
             }
             Arc::new(NoopTransport)
@@ -140,11 +155,16 @@ impl DomainEventsPlugin {
         &self,
         _ctx: &PluginRun,
         config: &DomainEventsConfig,
+        command: bool,
     ) -> PluginResult<Arc<dyn DomainEventTransport>> {
         let base: Arc<dyn DomainEventTransport> = if let Some(custom) = &self.transport_override {
             Arc::clone(custom)
         } else {
-            if config.enabled && !config.routes.is_empty() && self.webhook_bridges.is_empty() {
+            if !command
+                && config.enabled
+                && !config.routes.is_empty()
+                && self.webhook_bridges.is_empty()
+            {
                 return Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT));
             }
             Arc::new(NoopTransport)
