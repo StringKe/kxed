@@ -228,7 +228,14 @@ origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
 
 开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 时，启用 `security-redis` 或 `cluster-backends`，注册 `RedisPlugin`，配置 `redis.url`，再设置 `security.rate_limit.backend = "redis"`。若接受各节点独立计数，在 `fabric.allow_process_local` 中列出 `rate_limit`，否则使用内存后端会导致启动失败。
 
-Redis 限流统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。服务端使用 `TIME` 和 GCRA 算法，一次 `EVALSHA` 同时检查全局档和路由档。键前缀与来源键均经 `escape_hash_tag` 转义，将同一来源的计数绑定到同一 Cluster 槽位。任一档超限均不扣减，返回等待秒数。超过 `backend_timeout` 时返回 503 和 `Retry-After: 1`。
+Redis 限流统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。服务端使用 `TIME` 和 GCRA 算法，一次 `EVALSHA` 同时检查全局档和路由档。键前缀与来源键均经 `escape_hash_tag` 转义，将同一来源的计数绑定到同一 Cluster 槽位。任一档超限均不扣减，返回等待秒数。
+
+Redis 报错或超过 `backend_timeout` 时按 `security.rate_limit.on_backend_failure`（及单条路由 `routes[].on_backend_failure` 覆写）处理：
+
+- `local`（默认）：退回本进程内同额度的 GCRA 限流器继续处理请求，累计 `kxed_security_rate_backend_fallback_total` 并在 60s 抑制窗口内记录带原因的 `warn`；
+- `reject`：故障关闭，返回 503 `rate_limit_unavailable` 与 `Retry-After: 1`，累计 `kxed_security_reject_total{reason="rate_backend"}`。
+
+连续 3 次 Redis 失败或超时后自动打开短路冷却窗口（5s），窗口内所有请求直接走本地/拒绝策略不再逐个叠加 `backend_timeout`，到期由单个请求试探恢复；恢复后在 60s 抑制窗口内记录恢复 `warn` 并重新共享计数。登录、验证码、二步验证等防爆破限流经业务 `RateLimiter` / `IdentityRateLimiter` / OTP 独立路径执行，**保持严格 fail-closed，不随 `on_backend_failure` 放宽**。
 
 用 `config check` 核对 `backend`、`requests_per_second`、`burst` 和 `routes` 的[集群一致性](../../../docs/reference/CONFIGURATION.md#集群一致键)。
 
@@ -239,9 +246,10 @@ Redis 限流统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。�
 | `security.max_body_bytes` | `2097152` | 请求体上限 `1..=1073741824`（与 `server.http.max_body_bytes` 取较小值生效，调大超 2 MiB 需两边同调） |
 | `security.rate_limit.requests_per_second` | `100` | 单来源全局每秒请求数，范围 `1..=1000000` |
 | `security.rate_limit.burst` | `200` | 全局突发容量，范围 `1..=1000000` |
-| `security.rate_limit.routes` | `[]` | 最多 32 档路径前缀限流，每档写唯一 `path_prefix`、`burst` 及秒/分/时三选一速率 |
+| `security.rate_limit.routes` | `[]` | 最多 32 档路径前缀限流，每档写唯一 `path_prefix`、`burst`、秒/分/时三选一速率及可选 `on_backend_failure` |
 | `security.rate_limit.backend` | `memory` | `memory` 或 `redis`（选 `redis` 需注册 `RedisPlugin` 并配 `redis.url`） |
 | `security.rate_limit.backend_timeout` | `"100ms"` | Redis 限流单次等待上限，范围 `1ms..=5s` |
+| `security.rate_limit.on_backend_failure` | `"local"` | Redis 故障/超时策略：`local`（退回本进程同额度限流）或 `reject`（503）；可按路由覆写 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个不同的 HTTP(S) 来源。用小写，省略默认端口，不带路径或尾斜杠。`"*"` 只能单独使用 |
 | `security.cors.allow_credentials` | `false` | 是否允许跨域携带凭据（禁止与 `"*"` Origin 同时开启） |
 | `security.cors.enforce_websocket_origin` | `true` | 是否校验 WebSocket 升级请求的 `Origin` |

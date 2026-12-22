@@ -50,6 +50,7 @@ async fn process(url: &str, limits: Limits) -> RunningPluginHarness {
         .config_override("redis.reconnect_initial_backoff", "10ms")
         .config_override("redis.reconnect_max_backoff", "50ms")
         .config_override("security.rate_limit.backend", "redis")
+        .config_override("security.rate_limit.on_backend_failure", "reject")
         .config_override(
             "security.rate_limit.requests_per_second",
             requests_per_second,

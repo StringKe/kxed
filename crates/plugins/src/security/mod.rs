@@ -20,8 +20,8 @@ pub(crate) use crate::sync;
 
 pub use config::{
     CorsConfig, CspPreset, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind, RateLimitConfig,
-    RouteRateLimitConfig, SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig,
-    TrustedProxyPolicy,
+    RateLimitFailurePolicy, RouteRateLimitConfig, SecurityConfig, SecurityHeadersConfig,
+    TrustedProxyConfig, TrustedProxyPolicy,
 };
 pub use ctx::AppCtxRateLimiter;
 pub use exempt::{CorsExemptPaths, CsrfExemptPaths, SecurityPipelineHooks, WsOriginExemptPaths};

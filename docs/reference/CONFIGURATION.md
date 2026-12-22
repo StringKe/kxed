@@ -1324,9 +1324,10 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.csrf.enabled` | `true` | 基于现代浏览器 `Sec-Fetch-Site` 与 `Origin` 头自动拦截跨站写请求（无需表单隐藏 token，反向代理须保留原始 `Host` 头） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst }`（最多 32 档），集群内必须一致 | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst, on_backend_failure? }`（最多 32 档），集群内必须一致 | [Security](../../crates/plugins/docs/SECURITY.md) |
 | 限流识别键来源 | 客户端 IP | 如需按 API Key 或请求头限流，可在代码调 `SecurityPlugin::with_rate_limit_key` 自定义提取闭包 | [Security](../../crates/plugins/docs/SECURITY.md#来源-key-与限流) |
-| `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时回 503 | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
+| `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时按 `on_backend_failure` 处置 | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
+| `security.rate_limit.on_backend_failure` | `"local"` | Redis 共享 HTTP 限流故障/超时时的降级策略：`local`（退回本机同额度限流，连续失败自动短路并定时试探恢复）或 `reject`（503）；防爆破 `RateLimiter` 仍严格 fail-closed | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `unset` | 客户端真实 IP 采信策略：`peer` 只看直连 IP，`forwarded_headers` 从代理转发头还原真实 IP（公网绑定时必填其一） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（最多 1024 项，仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../../SECURITY.md) |
 | `security.trusted_proxy.trust_forwarded_host` | `false` | 是否在命中可信代理时采信经校验的 `X-Forwarded-Host` 作为对外权威主机（默认关闭、严格 fail-closed，仅 `policy = "forwarded_headers"` 可开启） | [CDN 契约](../../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |

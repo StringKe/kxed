@@ -9,7 +9,7 @@ const MAX_ROUTES: usize = 32;
 const MAX_PATH_PREFIX_BYTES: usize = 256;
 const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// `security.rate_limit` 配置：管理全局速率、突发容量、路径前缀分档与计数后端。
+/// `security.rate_limit` 配置：管理全局速率、突发容量、路径前缀分档、计数后端与后端故障降级策略。
 #[derive(Clone, Deserialize)]
 #[non_exhaustive]
 pub struct RateLimitConfig {
@@ -22,9 +22,23 @@ pub struct RateLimitConfig {
     /// 按最长路径前缀匹配的分档限流规则列表（最多 32 项）。
     #[serde(default)]
     pub routes: Vec<RouteRateLimitConfig>,
-    /// Redis 限流后端单次判定的超时上限（`1ms..=5s`，默认 `100ms`；超时返回 503）。
+    /// Redis 限流后端单次判定的超时上限（`1ms..=5s`，默认 `100ms`；超时按 `on_backend_failure` 处理）。
     #[serde(with = "kxed_duration")]
     pub backend_timeout: Duration,
+    /// Redis 限流后端故障或超时时的默认失败策略（`local` 退回本机同额度限流，`reject` 返回 503；默认 `local`）。
+    #[serde(default)]
+    pub on_backend_failure: RateLimitFailurePolicy,
+}
+
+/// `security.rate_limit.on_backend_failure` 可选的 Redis 故障降级策略。
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RateLimitFailurePolicy {
+    /// 退回本进程内同样额度的限流计数器继续处理请求（默认）。
+    #[default]
+    Local,
+    /// 故障关闭，返回 503 `rate_limit_unavailable`。
+    Reject,
 }
 
 /// `security.rate_limit.backend` 可选的限流计数后端。
@@ -53,6 +67,9 @@ pub struct RouteRateLimitConfig {
     pub requests_per_hour: Option<u32>,
     /// 当前分档允许瞬时突发的请求上限（`1..=1000000`）。
     pub burst: u32,
+    /// 覆写该路径前缀在 Redis 故障时的失败策略（未设时继承 `security.rate_limit.on_backend_failure`）。
+    #[serde(default)]
+    pub on_backend_failure: Option<RateLimitFailurePolicy>,
 }
 
 impl RateLimitConfig {

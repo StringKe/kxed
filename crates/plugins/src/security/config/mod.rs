@@ -6,7 +6,9 @@ mod trusted_proxy;
 pub use cors::CorsConfig;
 pub use headers::{CspPreset, SecurityHeadersConfig};
 pub(crate) use rate::emission;
-pub use rate::{RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig};
+pub use rate::{
+    RateLimitBackendKind, RateLimitConfig, RateLimitFailurePolicy, RouteRateLimitConfig,
+};
 pub use trusted_proxy::{TrustedProxyConfig, TrustedProxyPolicy};
 
 use axum::http::HeaderValue;
@@ -81,7 +83,8 @@ impl ConfigSection for SecurityConfig {
                 "requests_per_second": 100,
                 "burst": 200,
                 "routes": [],
-                "backend_timeout": "100ms"
+                "backend_timeout": "100ms",
+                "on_backend_failure": "local"
             },
             "cors": {
                 "allow_origins": [],

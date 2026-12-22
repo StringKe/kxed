@@ -31,11 +31,20 @@ fn unique(name: &str) -> String {
 }
 
 async fn process(url: &str, backend_timeout: &str) -> RunningPluginHarness {
+    process_with_policy(url, backend_timeout, "reject").await
+}
+
+async fn process_with_policy(
+    url: &str,
+    backend_timeout: &str,
+    policy: &str,
+) -> RunningPluginHarness {
     PluginHarness::new()
         .config_override("redis.url", url)
         .config_override("redis.reconnect_initial_backoff", "10ms")
         .config_override("redis.reconnect_max_backoff", "50ms")
         .config_override("security.rate_limit.backend", "redis")
+        .config_override("security.rate_limit.on_backend_failure", policy)
         .config_override("security.rate_limit.requests_per_second", 1_000)
         .config_override("security.rate_limit.burst", 1_000)
         .config_override("security.rate_limit.backend_timeout", backend_timeout)
@@ -161,5 +170,96 @@ async fn shared_redis_backend_outage_fails_closed_and_recovers_without_restart()
             .remaining(),
         3
     );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn shared_redis_default_local_fallback_keeps_traffic_up_and_preserves_reject_route() {
+    use crate::security::tests::support::from_peer;
+    use axum::body::Body;
+    use axum::http::Request;
+    use axum::routing::get;
+    use serde_json::json;
+    use std::time::Instant;
+    use tower::ServiceExt;
+
+    let url = redis_url();
+    let upstream = authority(&url);
+    let (proxy, address) = Proxy::start(upstream.clone()).await;
+    let proxied = url.replacen(&upstream, &address, 1);
+
+    let routes = || {
+        Router::new()
+            .route("/", get(|| async { "ok" }))
+            .route("/strict", get(|| async { "strict" }))
+    };
+    let mut running = PluginHarness::new()
+        .config_override("redis.url", proxied.as_str())
+        .config_override("redis.reconnect_initial_backoff", "10ms")
+        .config_override("redis.reconnect_max_backoff", "50ms")
+        .config_override("security.rate_limit.backend", "redis")
+        .config_override("security.rate_limit.requests_per_second", 1)
+        .config_override("security.rate_limit.burst", 2)
+        .config_override(
+            "security.rate_limit.routes",
+            json!([{
+                "path_prefix": "/strict",
+                "requests_per_second": 1,
+                "burst": 5,
+                "on_backend_failure": "reject"
+            }]),
+        )
+        .config_override("security.rate_limit.backend_timeout", "80ms")
+        .plugin(RedisPlugin::new())
+        .plugin(SecurityPlugin::new())
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+
+    let metrics = running.require_state::<SecurityMetrics>().unwrap();
+    let limiter = running.require_state::<RateLimiter>().unwrap();
+    let send = |path: &'static str, ip: [u8; 4]| {
+        let app = running.http().unwrap();
+        async move {
+            let req = from_peer(Request::get(path).body(Body::empty()).unwrap(), ip);
+            app.oneshot(req).await.unwrap().status()
+        }
+    };
+
+    proxy.freeze(true);
+    // 默认 local 策略：普通路由在 Redis 卡死时仍返回 200，且达到本机 burst=2 后触发 429 限流。
+    assert_eq!(send("/", [10, 44, 1, 1]).await, StatusCode::OK);
+    assert_eq!(send("/", [10, 44, 1, 1]).await, StatusCode::OK);
+    assert_eq!(
+        send("/", [10, 44, 1, 1]).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // 显式 reject 的路由直接返回 503；防爆破业务 RateLimiter 同样保持 fail-closed Unavailable。
+    assert_eq!(
+        send("/strict", [10, 44, 1, 2]).await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        limiter.hit(&super::LOGIN, &unique("bf"), 1).await,
+        Err(RateLimitError::Unavailable)
+    );
+    assert!(metrics.rate_backend_fallback_total() >= 3);
+    assert!(metrics.reject_total(SecurityRejectReason::RateLimit) >= 1);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 1);
+
+    // 连续 3 次失败已打开熔断：接下来 10 次普通请求直接走本地，总耗时远低于 10 * 80ms。
+    const SHORT_CIRCUIT_BURST_BOUND: Duration = Duration::from_millis(200);
+    let started = Instant::now();
+    for i in 10..20_u8 {
+        assert_eq!(send("/", [10, 44, 2, i]).await, StatusCode::OK);
+    }
+    assert!(
+        started.elapsed() < SHORT_CIRCUIT_BURST_BOUND,
+        "short-circuited requests must not stack backend_timeout: {:?}",
+        started.elapsed()
+    );
+
+    proxy.freeze(false);
     running.shutdown().await.unwrap();
 }

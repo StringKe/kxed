@@ -19,6 +19,9 @@ const CLUSTERED_HELP: &str =
     "1 when the security plugin counts rate limits per process in a clustered process.";
 const FORWARDED_HEADER_IGNORE_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
 const FORWARDED_HEADER_IGNORE_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
+const RATE_BACKEND_FALLBACK_METRIC: &str = "kxed_security_rate_backend_fallback_total";
+const RATE_BACKEND_FALLBACK_HELP: &str =
+    "Requests whose Redis rate-limit check failed or timed out and fell back to the process-local limiter.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 8;
 
@@ -80,6 +83,7 @@ struct Counters {
     rejects: [AtomicU64; REASONS],
     process_local_clustered: AtomicBool,
     forwarded_header_ignores: AtomicU64,
+    rate_backend_fallbacks: AtomicU64,
 }
 
 impl SecurityMetrics {
@@ -96,6 +100,18 @@ impl SecurityMetrics {
     /// 携带代理转发头但因策略为 `unset`/`peer` 或连接对端不在 `trusted_proxy.cidrs` 内而按对端计数的请求总数。
     pub fn forwarded_header_ignore_total(&self) -> u64 {
         self.0.forwarded_header_ignores.load(Ordering::Relaxed)
+    }
+
+    #[cfg(feature = "security-redis")]
+    pub(crate) fn record_rate_backend_fallback(&self) {
+        self.0
+            .rate_backend_fallbacks
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Redis 共享限流不可用时按 `local` 策略退回本进程限流的累计请求数。
+    pub fn rate_backend_fallback_total(&self) -> u64 {
+        self.0.rate_backend_fallbacks.load(Ordering::Relaxed)
     }
 
     pub(crate) fn mark_process_local_clustered(&self) {
@@ -120,12 +136,13 @@ impl SecurityMetrics {
             |reason| self.reject_total(reason),
             self.is_process_local_clustered(),
             self.forwarded_header_ignore_total(),
+            self.rate_backend_fallback_total(),
         )
     }
 
     /// 渲染零值基线的 Prometheus 文本格式指标。
     pub fn idle_metrics() -> String {
-        render(|_| 0, false, 0)
+        render(|_| 0, false, 0, 0)
     }
 
     pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
@@ -212,6 +229,7 @@ fn render(
     value: impl Fn(SecurityRejectReason) -> u64,
     process_local_clustered: bool,
     forwarded_header_ignores: u64,
+    rate_backend_fallbacks: u64,
 ) -> String {
     let mut output =
         format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
@@ -231,6 +249,10 @@ fn render(
     let _ = writeln!(
         output,
         "# HELP {FORWARDED_HEADER_IGNORE_METRIC} {FORWARDED_HEADER_IGNORE_HELP}\n# TYPE {FORWARDED_HEADER_IGNORE_METRIC} counter\n{FORWARDED_HEADER_IGNORE_METRIC} {forwarded_header_ignores}"
+    );
+    let _ = writeln!(
+        output,
+        "# HELP {RATE_BACKEND_FALLBACK_METRIC} {RATE_BACKEND_FALLBACK_HELP}\n# TYPE {RATE_BACKEND_FALLBACK_METRIC} counter\n{RATE_BACKEND_FALLBACK_METRIC} {rate_backend_fallbacks}"
     );
     output
 }
