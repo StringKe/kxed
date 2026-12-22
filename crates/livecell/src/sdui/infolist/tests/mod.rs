@@ -3,6 +3,7 @@
 mod collection;
 mod date;
 mod decoration;
+mod derived;
 mod descriptions;
 mod entries;
 mod hooks;

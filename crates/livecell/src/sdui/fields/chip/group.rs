@@ -68,6 +68,9 @@ impl ChipGroup {
     }
 
     pub fn options(mut self, options: impl IntoIterator<Item = ChipOption>) -> Self {
+        let options: Vec<_> = options.into_iter().collect();
+        self.field
+            .label_options(options.iter().map(|option| (&option.value, &option.label)));
         self.options.extend(options);
         self
     }

@@ -27,6 +27,9 @@
 - **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](crates/kxed/src/testing/README.md) 支持保留 Mesh 通信或一并关闭 Mesh。
 - **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。
+- **详情页直接取表单字段（`kxed-livecell`：`sdui::infolist`）**。
+  - 新增 `Infolist::form_fields(schema, names)`：按名字从表单取字段作条目，与手写 `entry` 混排并保持声明顺序，详情页自己分组时用；敏感字段与此刻不可见的字段不出条目，敏感字段名在声明时即从记录投影剔除。
+  - 选项类字段（`Select`、`Radio`、`ToggleButtons`、`SegmentedControl`、`CheckboxList`、`ChipGroup` 等）在声明选项时登记选项文字，`from_schema` 与 `form_fields` 显示的条目据此把取值换成选项文字；不在选项里的存量取值原样显示。`from_schema` 的布尔与日期字段改用对应条目，默认 `columns_md(2)`。用法见[表单投影](crates/livecell/docs/SDUI-CHARTS.md#从表单生成详情和列)。
 - **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
   - 新增 `Section::heading_suffix(component)`：控件排在标题和问号之后，与标题垂直居中，例如启用开关。控件与正文字段一样进绑定、校验与提交面。折叠分节里控件改排在正文最前面。
   - 新增 `Section::body_visible_when(Condition)`：条件为假时正文整块收起，只剩标题，浏览器当帧切换。它只管显示，正文字段的校验与提交面仍由各字段的 `visible_when` 与 `saved` 决定。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。

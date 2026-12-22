@@ -75,6 +75,7 @@ impl CheckboxList {
 
     pub fn options(mut self, options: impl IntoIterator<Item = CheckboxOption>) -> Self {
         self.options.extend(options);
+        self.sync_option_labels();
         self
     }
 
@@ -83,11 +84,13 @@ impl CheckboxList {
         options: impl Fn(&ClosureCtx<'_>) -> Vec<CheckboxOption> + Send + Sync + 'static,
     ) -> Self {
         self.options_resolver = Closure::new(options);
+        self.sync_option_labels();
         self
     }
 
     pub fn groups(mut self, groups: impl IntoIterator<Item = CheckboxGroup>) -> Self {
         self.groups.extend(groups);
+        self.sync_option_labels();
         self
     }
 
@@ -96,7 +99,25 @@ impl CheckboxList {
         groups: impl Fn(&ClosureCtx<'_>) -> Vec<CheckboxGroup> + Send + Sync + 'static,
     ) -> Self {
         self.groups_resolver = Closure::new(groups);
+        self.sync_option_labels();
         self
+    }
+
+    /// 选项来源变化的 builder 都调用它，派生详情据此把取值换成选项文字。
+    fn sync_option_labels(&mut self) {
+        let (options, resolver) = (self.options.clone(), self.options_resolver.clone());
+        let (groups, groups_resolver) = (self.groups.clone(), self.groups_resolver.clone());
+        self.field.option_labels = Some(Closure::new(move |ctx| {
+            let resolved_groups = groups_resolver.get(ctx);
+            let resolved = resolver.get(ctx);
+            options
+                .iter()
+                .chain(&resolved)
+                .chain(groups.iter().flat_map(|group| &group.options))
+                .chain(resolved_groups.iter().flat_map(|group| &group.options))
+                .map(|option| (option.value.get(ctx), option.label.get(ctx)))
+                .collect()
+        }));
     }
 
     pub fn searchable(self) -> Self {

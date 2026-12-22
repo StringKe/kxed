@@ -78,6 +78,9 @@ impl SegmentedControl {
     }
 
     pub fn options(mut self, options: impl IntoIterator<Item = SegmentedOption>) -> Self {
+        let options: Vec<_> = options.into_iter().collect();
+        self.field
+            .label_options(options.iter().map(|option| (&option.value, &option.label)));
         self.options.extend(options);
         self
     }

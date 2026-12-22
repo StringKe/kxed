@@ -109,6 +109,8 @@ pub struct Field {
     pub after_state_hydrated: Option<Closure<String>>,
     /// 选项类字段当前可选的取值。设置后渲染、校验与提交面只认其中的取值，其余按未选处理。
     pub(crate) option_values: Option<Closure<Vec<String>>>,
+    /// 选项类字段的取值与选项文字，派生详情据此显示文字而不是取值。不影响渲染、校验与提交面。
+    pub(crate) option_labels: Option<Closure<Vec<(String, String)>>>,
     /// 取值是对象的字段由它认出「没有内容」：校验与提交面把这样的取值当作没有值，`required` 与 `null` 因此照常生效。
     pub(crate) blank_value: Option<fn(&serde_json::Value) -> bool>,
     pub slots: FieldSlots,
@@ -187,6 +189,7 @@ impl Field {
             format_state: None,
             after_state_hydrated: None,
             option_values: None,
+            option_labels: None,
             blank_value: None,
             slots: FieldSlots::default(),
             after_label_component: None,
@@ -198,6 +201,30 @@ impl Field {
             template_nested: None,
             derived_entry,
         }
+    }
+
+    /// 追加一批固定选项的取值与文字，多次声明选项时累加。
+    pub(crate) fn label_options<'o>(
+        &mut self,
+        options: impl IntoIterator<Item = (&'o Closure<String>, &'o Closure<String>)>,
+    ) {
+        let declared = self.option_labels.take();
+        let added: Vec<_> = options
+            .into_iter()
+            .map(|(value, label)| (value.clone(), label.clone()))
+            .collect();
+        self.option_labels = Some(Closure::new(move |ctx| {
+            let mut labels = declared
+                .as_ref()
+                .map(|labels| labels.get(ctx))
+                .unwrap_or_default();
+            labels.extend(
+                added
+                    .iter()
+                    .map(|(value, label)| (value.get(ctx), label.get(ctx))),
+            );
+            labels
+        }));
     }
 
     /// 校验与错误文案里字段的称呼：`validation_attribute` 优先，其次 label，最后字段名。

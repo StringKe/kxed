@@ -22,8 +22,16 @@ impl Select {
         }
     }
 
-    /// 选项来源变化的 builder 都调用它，保证 Field 上的过滤闭包看到最终声明的选项。
+    /// 选项来源变化的 builder 都调用它，保证 Field 上的过滤闭包与选项文字看到最终声明的选项。
     pub(super) fn sync_option_values(&mut self) {
+        let labels = self.option_source();
+        self.field.option_labels = Some(Closure::new(move |ctx| {
+            labels
+                .collect(ctx.name(), ctx)
+                .iter()
+                .map(|option| (option.value.get(ctx), option.label.get(ctx)))
+                .collect()
+        }));
         if !self.clear_when_not_in_options || self.field.options_procedure.is_some() {
             self.field.option_values = None;
             return;

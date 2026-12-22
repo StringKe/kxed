@@ -72,7 +72,8 @@ fn dashboard(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 方法 | 说明 |
 | --- | --- |
-| `Infolist::from_schema(record, form)` | 将表单顶层非敏感、当前可见字段自动转为同名同标签的 `TextEntry` |
+| `Infolist::from_schema(record, form)` | 将表单顶层非敏感、当前可见字段按声明顺序转为同名同标签的条目：选项类字段显示选项文字，布尔、日期字段用对应条目，默认两列 |
+| `Infolist::form_fields(form, names)` | 从表单按名字取几个字段作条目，与 `entry` 混排并保持声明顺序；敏感与此刻不可见的字段不出条目，`options_async` 与 `remote` 的选项不在这里加载 |
 | `Table::from_schema(state, form)` | 将表单顶层非敏感字段自动转为同名同标签的 `TextColumn` |
 | `Schema::field_names()` | 按声明顺序返回全部顶层非敏感字段名（含隐藏页签/步骤，不含 `Repeater`/`Builder` 子字段） |
 | `Schema::field_label(name, page)` | 按页面语言返回字段标签（未声明时如 `unit_price` 推导为 `Unit price`，未知字段返 `None`） |
