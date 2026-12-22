@@ -36,6 +36,7 @@ pub struct IdentityRoutes {
     overrides: HashMap<RouteSlot, MethodRouter>,
     custom_routers: Vec<Router>,
     tenancy: Option<TenancyService>,
+    allow_self_service_identities: bool,
 }
 
 impl IdentityRoutes {
@@ -48,7 +49,15 @@ impl IdentityRoutes {
             overrides: HashMap::new(),
             custom_routers: Vec::new(),
             tenancy: None,
+            allow_self_service_identities: false,
         }
+    }
+
+    /// 显式开启 `/identities/{bind,unbind,primary}` 自助路由（默认关闭，防止绕过应用自定义标识规则与审计）。
+    #[must_use]
+    pub fn allow_self_service_identities(mut self) -> Self {
+        self.allow_self_service_identities = true;
+        self
     }
 
     #[must_use]
@@ -166,12 +175,12 @@ impl IdentityRoutes {
             (
                 S::SessionTicket,
                 "/session/ticket",
-                post(auth::issue_session_ticket),
+                post(account::issue_session_ticket),
             ),
             (
                 S::SessionExchange,
                 "/session/exchange",
-                post(auth::exchange_session_ticket),
+                post(account::exchange_session_ticket),
             ),
             (
                 S::SessionCurrent,
@@ -189,21 +198,6 @@ impl IdentityRoutes {
                 S::PasswordReset,
                 "/password/reset",
                 post(account::reset_password),
-            ),
-            (
-                S::IdentitiesBind,
-                "/identities/bind",
-                post(account::bind_identity),
-            ),
-            (
-                S::IdentitiesUnbind,
-                "/identities/unbind",
-                post(account::unbind_identity),
-            ),
-            (
-                S::IdentitiesPrimary,
-                "/identities/primary",
-                post(account::set_primary_identity),
             ),
             (S::SessionsList, "/sessions", get(account::list_sessions)),
             (
@@ -227,6 +221,25 @@ impl IdentityRoutes {
                 post(credentials::confirm_recent_auth),
             ),
         ];
+        if self.allow_self_service_identities {
+            r.extend([
+                (
+                    S::IdentitiesBind,
+                    "/identities/bind",
+                    post(account::bind_identity),
+                ),
+                (
+                    S::IdentitiesUnbind,
+                    "/identities/unbind",
+                    post(account::unbind_identity),
+                ),
+                (
+                    S::IdentitiesPrimary,
+                    "/identities/primary",
+                    post(account::set_primary_identity),
+                ),
+            ]);
+        }
         if sess.guest.enabled {
             r.extend([
                 (S::Guest, "/guest", post(auth::create_guest)),

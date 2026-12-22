@@ -72,7 +72,7 @@ pub async fn case_05_guest_lazy_ratelimit_upgrade_purge_forgery(store: SharedIde
             "upgraded@example.com",
             None,
             Some(SecretString::from("UpgradePass#2026".to_owned())),
-            "email_code",
+            Some("email_code"),
             &AuditActorStamp::system(),
         )
         .await
@@ -106,15 +106,22 @@ pub async fn case_06_unverified_email_oauth_anti_takeover(store: SharedIdentityS
         .register_email("member", "target@example.com", "AttackerPass#1", false)
         .await
         .expect("unverified pre-register");
-    let attacker_sess = h
-        .login_email(
+    assert!(
+        h.login_email(
             "member",
             "target@example.com",
             "AttackerPass#1",
             IssueSessionOptions::default(),
         )
         .await
-        .expect("attacker login");
+        .is_err(),
+        "unverified email must not be accepted for password login"
+    );
+    let attacker_sess = h
+        .service
+        .issue_session(&victim_holder, IssueSessionOptions::default())
+        .await
+        .expect("pre-existing attacker session");
 
     let start = h
         .service

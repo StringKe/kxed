@@ -1,12 +1,13 @@
 //! 从框架已认证请求主体（`RequestContext` + `AuthPlugin` / `SessionPlugin`）解析 OIDC 会话与本地登出。
 
 use super::IdentityOidcSubjects;
-use crate::auth::provider::{AuthenticatedSubject, OAuthProviderError};
+use crate::auth::provider::{AuthenticatedSubject, OAuthProviderError, SubjectClaims};
 use crate::auth::{
     AuthError, AuthGuards, AuthKind, AuthSessionInfo, RevokeScope, StoredAuthSession,
 };
 use crate::identity::compat::{is_constant_time_str_eq, UtcTimestamp};
 use crate::identity::error::IdentityError;
+use crate::identity::model::{IdentityType, UserIdentity};
 use crate::identity::store::is_tenant_active;
 use axum::http::Extensions;
 use kxed_core::RequestContext;
@@ -265,6 +266,31 @@ async fn consume_fly_reauth(req_ctx: &RequestContext, extensions: &Extensions, s
     }
     let _ = (req_ctx, extensions, sid);
     false
+}
+
+pub(super) fn populate_identity_claims(claims: &mut SubjectClaims, identities: &[UserIdentity]) {
+    for row in identities {
+        let verified = row.verified_at.is_some();
+        match row.identity_type {
+            IdentityType::Username if claims.preferred_username.is_none() => {
+                claims.preferred_username = row.identifier_raw.clone();
+            }
+            IdentityType::Email
+                if claims.email.is_none() || (claims.email_verified == Some(false) && verified) =>
+            {
+                claims.email = row.identifier_raw.clone();
+                claims.email_verified = Some(verified);
+            }
+            IdentityType::Phone
+                if claims.phone_number.is_none()
+                    || (claims.phone_number_verified == Some(false) && verified) =>
+            {
+                claims.phone_number = row.identifier_raw.clone();
+                claims.phone_number_verified = Some(verified);
+            }
+            _ => {}
+        }
+    }
 }
 
 pub(super) fn user_revocation_extra(u: &crate::identity::model::User) -> BTreeMap<String, Value> {

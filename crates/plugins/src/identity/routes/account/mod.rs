@@ -1,8 +1,12 @@
-//! 自助账户中心标准路由：档案与偏好、改密/重置密码、身份绑解绑与设主、会话管理、注销与隐私导出。
+mod identities;
+
+pub(super) use identities::{
+    bind_identity, set_primary_identity, unbind_identity, verify_bind_otp,
+};
 
 use super::dto::{
-    no_store_json, BindIdentityDto, ChangePasswordDto, DeleteAccountDto, MeResponse,
-    ResetPasswordDto, SetPrimaryIdentityDto, UnbindIdentityDto, UpdateProfileDto,
+    issued_session_response, no_store_json, ChangePasswordDto, DeleteAccountDto, ExchangeTicketDto,
+    IssueTicketDto, IssuedTicketResponse, MeResponse, ResetPasswordDto, UpdateProfileDto,
 };
 use super::IdentityRoutesState;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
@@ -11,16 +15,56 @@ use crate::identity::factors::OtpPurpose;
 use crate::identity::middleware::{
     format_clear_session_cookie, identity_error_response, CurrentIdentity,
 };
-use crate::identity::model::IdentityStatus;
+use crate::identity::model::{IdentityStatus, SessionKind};
 use crate::identity::normalize::normalize_identifier;
-use crate::identity::types::{BindIdentityRequest, DeleteAccountRequest};
+use crate::identity::types::{DeleteAccountRequest, IssueSessionOptions};
 use axum::extract::Path;
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::{Extension, Json};
-use kxed_core::SecretString;
+use kxed_core::{ExposeSecret, SecretString};
 use serde_json::json;
+
+pub(super) async fn issue_session_ticket(
+    Extension(state): Extension<IdentityRoutesState>,
+    current: CurrentIdentity,
+    Json(req): Json<IssueTicketDto>,
+) -> Response {
+    match state
+        .handle
+        .issue_session_ticket(&current.session, &req.audience)
+    {
+        Ok((raw, expires_at)) => no_store_json(
+            StatusCode::CREATED,
+            IssuedTicketResponse {
+                ticket: raw.expose_secret().to_owned(),
+                expires_at,
+            },
+        ),
+        Err(err) => identity_error_response(err),
+    }
+}
+
+pub(super) async fn exchange_session_ticket(
+    Extension(state): Extension<IdentityRoutesState>,
+    Json(req): Json<ExchangeTicketDto>,
+) -> Response {
+    let opts = IssueSessionOptions {
+        session_kind: Some(req.session_kind.unwrap_or(SessionKind::Web)),
+        device_id: req.device_id,
+        device_name: req.device_name,
+        ..IssueSessionOptions::default()
+    };
+    match state
+        .handle
+        .exchange_session_ticket(&req.ticket, &req.audience, opts)
+        .await
+    {
+        Ok(issued) => issued_session_response(&state.handle, &issued, StatusCode::OK),
+        Err(err) => identity_error_response(err),
+    }
+}
 
 pub(super) async fn me(
     Extension(state): Extension<IdentityRoutesState>,
@@ -141,105 +185,6 @@ pub(super) async fn reset_password(
     }
 }
 
-pub(super) async fn bind_identity(
-    Extension(state): Extension<IdentityRoutesState>,
-    current: CurrentIdentity,
-    Json(req): Json<BindIdentityDto>,
-) -> Response {
-    let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
-    let result = state
-        .handle
-        .bind_identity(BindIdentityRequest {
-            user_id: current.user.id,
-            identity_type: req.identity_type,
-            identifier: req.identifier,
-            scope_override: req.scope_override,
-            verified: true,
-            verified_source: req.verified_source.or_else(|| Some("api".to_owned())),
-            set_primary: req.set_primary,
-            actor,
-        })
-        .await;
-    match result {
-        Ok(row) => no_store_json(
-            StatusCode::CREATED,
-            json!({ "identity": row.to_view(false) }),
-        ),
-        Err(err) => identity_error_response(err),
-    }
-}
-
-pub(super) async fn unbind_identity(
-    Extension(state): Extension<IdentityRoutesState>,
-    current: CurrentIdentity,
-    Json(req): Json<UnbindIdentityDto>,
-) -> Response {
-    let id = match parse_snowflake_id("identity_id", &req.identity_id) {
-        Ok(val) => val,
-        Err(err) => return identity_error_response(err),
-    };
-    let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
-    match state
-        .handle
-        .unbind_identity(current.user.id, id, &actor)
-        .await
-    {
-        Ok(row) => no_store_json(StatusCode::OK, json!({ "identity": row.to_view(false) })),
-        Err(err) => identity_error_response(err),
-    }
-}
-
-pub(super) async fn set_primary_identity(
-    Extension(state): Extension<IdentityRoutesState>,
-    current: CurrentIdentity,
-    Json(req): Json<SetPrimaryIdentityDto>,
-) -> Response {
-    let target_id = match parse_snowflake_id("identity_id", &req.identity_id) {
-        Ok(val) => val,
-        Err(err) => return identity_error_response(err),
-    };
-    let active = match state
-        .handle
-        .store()
-        .list_identities_by_user(current.user.id, Some(IdentityStatus::Active))
-        .await
-    {
-        Ok(list) => list,
-        Err(err) => return identity_error_response(err),
-    };
-    if !active.iter().any(|row| row.id == target_id) {
-        return identity_error_response(IdentityError::NotFound(
-            "active identity not found".to_owned(),
-        ));
-    }
-    let now = UtcTimestamp::now();
-    let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
-    let mut chosen = None;
-    for mut row in active {
-        let should_be_primary = row.id == target_id;
-        if row.is_primary != should_be_primary {
-            row.is_primary = should_be_primary;
-            row.updated_at = now;
-            row.updated_by_id = actor.actor_id;
-            row.updated_by_type = actor.actor_type.clone();
-            match state.handle.store().update_identity(row).await {
-                Ok(updated) => {
-                    if should_be_primary {
-                        chosen = Some(updated);
-                    }
-                }
-                Err(err) => return identity_error_response(err),
-            }
-        } else if should_be_primary {
-            chosen = Some(row);
-        }
-    }
-    no_store_json(
-        StatusCode::OK,
-        json!({ "identity": chosen.map(|r| r.to_view(false)) }),
-    )
-}
-
 pub(super) async fn list_sessions(
     Extension(state): Extension<IdentityRoutesState>,
     current: CurrentIdentity,
@@ -327,7 +272,10 @@ pub(super) async fn export_account(
     }
 }
 
-pub(super) fn parse_snowflake_id(field: &str, raw: &str) -> Result<i64, IdentityError> {
+pub(in crate::identity::routes) fn parse_snowflake_id(
+    field: &str,
+    raw: &str,
+) -> Result<i64, IdentityError> {
     raw.trim()
         .parse::<i64>()
         .map_err(|_| IdentityError::invalid_input(field, "invalid snowflake id"))

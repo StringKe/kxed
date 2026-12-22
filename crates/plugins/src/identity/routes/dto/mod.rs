@@ -68,8 +68,6 @@ pub struct RegisterDto {
     pub scope_override: Option<String>,
     pub preferred_locale: Option<String>,
     pub timezone: Option<String>,
-    #[serde(default)]
-    pub verified: bool,
     pub captcha_token: Option<String>,
 }
 
@@ -115,7 +113,7 @@ pub struct GuestUpgradeDto {
     pub identifier: String,
     pub password: Option<String>,
     pub scope_override: Option<String>,
-    pub verified_source: Option<String>,
+    pub otp_code: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -192,7 +190,7 @@ pub struct BindIdentityDto {
     pub scope_override: Option<String>,
     #[serde(default)]
     pub set_primary: bool,
-    pub verified_source: Option<String>,
+    pub otp_code: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

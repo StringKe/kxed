@@ -1,9 +1,8 @@
 //! 认证入口标准路由：注册、登录、单端/全端登出、游客与转正、MFA、必做动作完成与 30s 跨源换票。
 
 use super::dto::{
-    issued_session_response, no_store_json, CompleteRequiredActionDto, ExchangeTicketDto,
-    GuestCreateDto, GuestUpgradeDto, IssueTicketDto, IssuedTicketResponse, LoginChallengeResponse,
-    LoginDto, MfaVerifyDto, RegisterDto,
+    issued_session_response, no_store_json, CompleteRequiredActionDto, GuestCreateDto,
+    GuestUpgradeDto, LoginChallengeResponse, LoginDto, MfaVerifyDto, RegisterDto,
 };
 use super::http::{header_str, risk_from_headers};
 use super::IdentityRoutesState;
@@ -12,7 +11,7 @@ use crate::identity::error::IdentityError;
 use crate::identity::middleware::{
     format_clear_session_cookie, identity_error_response, CurrentIdentity,
 };
-use crate::identity::model::{RequiredAction, SessionKind, UserKind};
+use crate::identity::model::{RequiredAction, UserKind};
 use crate::identity::types::{
     IssueSessionOptions, LoginOutcome, PasswordLoginRequest, RegisterRequest,
 };
@@ -20,7 +19,7 @@ use axum::http::header::{SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::{Extension, Json};
-use kxed_core::{ExposeSecret, SecretString};
+use kxed_core::SecretString;
 use serde_json::json;
 
 pub(super) async fn register(
@@ -47,8 +46,8 @@ pub(super) async fn register(
         display_name: req.display_name,
         preferred_locale: req.preferred_locale,
         timezone: req.timezone,
-        verified: req.verified,
-        verified_source: req.verified.then(|| "api".to_owned()),
+        verified: false,
+        verified_source: None,
         is_must_rotate_password: false,
         risk: risk_from_headers(&state.realm_id, &headers, req.captcha_token),
         actor: AuditActorStamp::system(),
@@ -163,6 +162,19 @@ pub(super) async fn upgrade_guest(
     current: CurrentIdentity,
     Json(req): Json<GuestUpgradeDto>,
 ) -> Response {
+    let verified_source = match super::account::verify_bind_otp(
+        &state,
+        &current.user.realm_id,
+        &req.identity_type,
+        &req.identifier,
+        req.scope_override.as_deref(),
+        req.otp_code.as_deref(),
+    )
+    .await
+    {
+        Ok((_, src)) => src,
+        Err(err) => return identity_error_response(err),
+    };
     let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
     let result = state
         .handle
@@ -172,7 +184,7 @@ pub(super) async fn upgrade_guest(
             &req.identifier,
             req.scope_override.as_deref(),
             req.password.map(SecretString::from),
-            req.verified_source.as_deref().unwrap_or("api"),
+            verified_source.as_deref(),
             &actor,
         )
         .await;
@@ -217,28 +229,33 @@ async fn finish_required_action(
         .handle
         .verify_challenge_token(&req.challenge_token)
         .await?;
-    let mut amr = payload.amr.clone();
-    let actor = AuditActorStamp::new(Some(user.id), Some("end_user"));
-    if payload
+    let needs_rotate = payload
         .required_actions
-        .contains(&RequiredAction::RotatePassword)
-    {
+        .contains(&RequiredAction::RotatePassword);
+    let needs_totp = payload
+        .required_actions
+        .contains(&RequiredAction::VerifyTotp);
+
+    let new_pwd = if needs_rotate {
         let raw = req.new_password.ok_or_else(|| {
             IdentityError::invalid_input("new_password", "new_password is required")
         })?;
-        let pwd = SecretString::from(raw);
-        state
-            .handle
-            .change_password(user.id, None, &pwd, None, false, &actor)
-            .await?;
-    }
-    if payload
-        .required_actions
-        .contains(&RequiredAction::VerifyTotp)
-    {
+        state.handle.policy().credentials.password.check(&raw)?;
+        Some(SecretString::from(raw))
+    } else {
+        None
+    };
+    let totp_code = if needs_totp {
         let code = req
             .totp_code
             .ok_or_else(|| IdentityError::invalid_input("totp_code", "totp_code is required"))?;
+        Some(code)
+    } else {
+        None
+    };
+
+    let mut amr = payload.amr.clone();
+    if let Some(code) = totp_code {
         state
             .handle
             .verify_totp_or_recovery_for_user(user.id, &code)
@@ -246,6 +263,13 @@ async fn finish_required_action(
         if !amr.iter().any(|m| m == "totp") {
             amr.push("totp".to_owned());
         }
+    }
+    if let Some(pwd) = new_pwd {
+        let actor = AuditActorStamp::new(Some(user.id), Some("end_user"));
+        state
+            .handle
+            .change_password(user.id, None, &pwd, None, false, &actor)
+            .await?;
     }
     let fresh = state
         .handle
@@ -269,46 +293,6 @@ async fn finish_required_action(
             },
         )
         .await
-}
-
-pub(super) async fn issue_session_ticket(
-    Extension(state): Extension<IdentityRoutesState>,
-    current: CurrentIdentity,
-    Json(req): Json<IssueTicketDto>,
-) -> Response {
-    match state
-        .handle
-        .issue_session_ticket(&current.session, &req.audience)
-    {
-        Ok((raw, expires_at)) => no_store_json(
-            StatusCode::CREATED,
-            IssuedTicketResponse {
-                ticket: raw.expose_secret().to_owned(),
-                expires_at,
-            },
-        ),
-        Err(err) => identity_error_response(err),
-    }
-}
-
-pub(super) async fn exchange_session_ticket(
-    Extension(state): Extension<IdentityRoutesState>,
-    Json(req): Json<ExchangeTicketDto>,
-) -> Response {
-    let opts = IssueSessionOptions {
-        session_kind: Some(req.session_kind.unwrap_or(SessionKind::Web)),
-        device_id: req.device_id,
-        device_name: req.device_name,
-        ..IssueSessionOptions::default()
-    };
-    match state
-        .handle
-        .exchange_session_ticket(&req.ticket, &req.audience, opts)
-        .await
-    {
-        Ok(issued) => issued_session_response(&state.handle, &issued, StatusCode::OK),
-        Err(err) => identity_error_response(err),
-    }
 }
 
 pub(super) async fn current_session(current: CurrentIdentity) -> Response {

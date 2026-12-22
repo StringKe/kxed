@@ -71,7 +71,7 @@ impl IdentityService {
         Ok(issued)
     }
 
-    /// 游客原地转正：绑定首个已验证身份并将 `kind` 原地升级为 `member`（`user_id` 永不改变，业务记录不断链）。
+    /// 游客原地转正：绑定首个身份并将 `kind` 原地升级为 `member`（`user_id` 永不改变，业务记录不断链）。
     #[allow(clippy::too_many_arguments)]
     pub async fn upgrade_guest_in_place(
         &self,
@@ -80,7 +80,7 @@ impl IdentityService {
         identifier: &str,
         scope_override: Option<&str>,
         password: Option<SecretString>,
-        verified_source: &str,
+        verified_source: Option<&str>,
         actor: &AuditActorStamp,
     ) -> Result<(User, UserIdentity), IdentityError> {
         let mut user = self
@@ -129,8 +129,8 @@ impl IdentityService {
             erased_hash: None,
             erased_lock_hash: None,
             is_primary: true,
-            verified_at: Some(now),
-            verified_source: Some(verified_source.to_owned()),
+            verified_at: verified_source.map(|_| now),
+            verified_source: verified_source.map(str::to_owned),
             status: IdentityStatus::Active,
             unbound_at: None,
             active_slot_key: rule

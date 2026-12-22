@@ -1,7 +1,9 @@
 //! 密码登录（含单框多标识自动解析、`DUMMY_HASH` 防枚举、自动哈希升级、分层限流）与半认证挑战闭环。
 
+mod challenge;
+
 use super::{IdentityService, CHALLENGE_TOKEN_PURPOSE};
-use crate::identity::compat::{is_constant_time_str_eq, UtcTimestamp};
+use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::hooks::{AuthActionKind, RiskDecision};
@@ -11,14 +13,13 @@ use crate::identity::model::{
 };
 use crate::identity::normalize::normalize_identifier;
 use crate::identity::types::{
-    AutoPasswordLoginRequest, IssueSessionOptions, IssuedSession, LoginOutcome,
-    PasswordLoginRequest,
+    AutoPasswordLoginRequest, IssueSessionOptions, LoginOutcome, PasswordLoginRequest,
 };
 use kxed_core::SecretString;
 use std::net::IpAddr;
 use std::time::Duration;
 
-const CHALLENGE_TTL: Duration = Duration::from_secs(300);
+pub(super) const CHALLENGE_TTL: Duration = Duration::from_secs(300);
 
 impl IdentityService {
     /// 密码登录：含规范化、三维分层限流、`DUMMY_HASH` 防枚举、自动哈希升级与半认证合规挑战。
@@ -49,6 +50,16 @@ impl IdentityService {
         let Some(identity) = found_identity.filter(|i| i.status == IdentityStatus::Active) else {
             return self.dummy_fail_login(&req.realm_id, &req.password, "not_found", None);
         };
+        if identity.identity_type.requires_ownership_verification()
+            && identity.verified_at.is_none()
+        {
+            return self.dummy_fail_login(
+                &req.realm_id,
+                &req.password,
+                "unverified_identity",
+                None,
+            );
+        }
         self.rate_limiter
             .check_login_attempt(None, &scope_id_key, Some(identity.user_id))?;
 
@@ -123,7 +134,11 @@ impl IdentityService {
                 .store
                 .find_identity_by_key(&scope_key, &id_type, &key)
                 .await?;
-            let Some(identity) = found.filter(|i| i.status == IdentityStatus::Active) else {
+            let Some(identity) = found.filter(|i| {
+                i.status == IdentityStatus::Active
+                    && (!i.identity_type.requires_ownership_verification()
+                        || i.verified_at.is_some())
+            }) else {
                 continue;
             };
             let Some(user) = self.store.find_user_by_id(identity.user_id).await? else {
@@ -282,61 +297,5 @@ impl IdentityService {
         let issued = self.issue_session(&user, session_opts).await?;
         self.metrics.record_auth(realm_id, "password", "ok", "none");
         Ok(LoginOutcome::Authenticated(issued))
-    }
-
-    /// 校验并解开半认证挑战令牌（AEAD 验签并核对 5 分钟过期、实时 `security_stamp` 与主体活性）。
-    pub async fn verify_challenge_token(
-        &self,
-        challenge_token: &str,
-    ) -> Result<(ChallengeTokenPayload, User), IdentityError> {
-        let raw_json = self
-            .keyring
-            .decrypt_secret_with_aad(challenge_token.trim(), CHALLENGE_TOKEN_PURPOSE.as_bytes())
-            .map_err(|_| IdentityError::InvalidChallenge)?;
-        let payload: ChallengeTokenPayload =
-            serde_json::from_str(&raw_json).map_err(|_| IdentityError::InvalidChallenge)?;
-        let now = UtcTimestamp::now();
-        let issued_at = UtcTimestamp::from_unix_micros(payload.issued_at_micros);
-        if now >= issued_at.checked_add(CHALLENGE_TTL) {
-            return Err(IdentityError::InvalidChallenge);
-        }
-        let Some(user) = self.store.find_user_by_id(payload.user_id).await? else {
-            return Err(IdentityError::InvalidChallenge);
-        };
-        if !user.is_operable()
-            || !is_constant_time_str_eq(&user.security_stamp, &payload.security_stamp)
-        {
-            return Err(IdentityError::InvalidChallenge);
-        }
-        Ok((payload, user))
-    }
-
-    /// 完成 TOTP / 恢复码半认证挑战并签发正式会话。
-    pub async fn complete_totp_challenge(
-        &self,
-        challenge_token: &str,
-        code: &str,
-        client_ip: Option<String>,
-    ) -> Result<IssuedSession, IdentityError> {
-        let (payload, user) = self.verify_challenge_token(challenge_token).await?;
-        self.verify_totp_or_recovery_for_user(user.id, code).await?;
-        let mut amr = payload.amr;
-        if !amr.iter().any(|m| m == "totp") {
-            amr.push("totp".to_owned());
-        }
-        self.issue_session(
-            &user,
-            IssueSessionOptions {
-                session_kind: Some(payload.session_kind),
-                device_id: payload.device_id,
-                device_name: payload.device_name,
-                tenant_id: payload.tenant_id,
-                client_ip,
-                user_agent: None,
-                amr,
-                impersonator_user_id: None,
-            },
-        )
-        .await
     }
 }

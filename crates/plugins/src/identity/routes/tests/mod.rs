@@ -3,3 +3,4 @@
 mod faulty_store;
 mod http_routes;
 mod middleware;
+mod security_regressions;

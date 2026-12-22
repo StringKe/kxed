@@ -22,6 +22,11 @@ pub enum IdentityType {
 }
 
 impl IdentityType {
+    /// 是否为需要外部归属确认（验证码或第三方登录）的标识类型；未验证前不能用于登录或声明 `*_verified`。
+    pub const fn requires_ownership_verification(&self) -> bool {
+        !matches!(self, Self::Username | Self::EmployeeNo)
+    }
+
     /// 转换为落库字符串（最长 32 字符）。
     pub fn as_db_str(&self) -> String {
         match self {

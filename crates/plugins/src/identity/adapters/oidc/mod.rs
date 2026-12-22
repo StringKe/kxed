@@ -10,10 +10,9 @@ use crate::identity::error::IdentityError;
 use crate::identity::middleware::{
     authenticate_headers, format_clear_session_cookie, CurrentIdentity,
 };
-use crate::identity::model::IdentityType;
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;
-use auth_session::{map_identity_to_oauth_err, user_revocation_extra};
+use auth_session::{map_identity_to_oauth_err, populate_identity_claims, user_revocation_extra};
 use axum::http::header::SET_COOKIE;
 use axum::http::{Extensions, HeaderMap, HeaderValue};
 use serde_json::{Map, Value};
@@ -218,22 +217,7 @@ impl OAuthSubjectSource for IdentityOidcSubjects {
             }
             let mut claims = SubjectClaims::new(summary.user.id.to_string());
             claims.updated_at = Some(summary.user.updated_at.as_unix_secs());
-            for row in &summary.identities {
-                match row.identity_type {
-                    IdentityType::Username if claims.preferred_username.is_none() => {
-                        claims.preferred_username = row.identifier_raw.clone();
-                    }
-                    IdentityType::Email if claims.email.is_none() => {
-                        claims.email = row.identifier_raw.clone();
-                        claims.email_verified = Some(row.verified_at.is_some());
-                    }
-                    IdentityType::Phone if claims.phone_number.is_none() => {
-                        claims.phone_number = row.identifier_raw.clone();
-                        claims.phone_number_verified = Some(row.verified_at.is_some());
-                    }
-                    _ => {}
-                }
-            }
+            populate_identity_claims(&mut claims, &summary.identities);
             claims
                 .extra
                 .insert("public_id".into(), Value::String(summary.user.public_id));

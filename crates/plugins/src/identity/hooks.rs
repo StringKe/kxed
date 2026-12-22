@@ -1,7 +1,9 @@
 //! 同步扩展钩子：风控/人机校验 `before_auth_action`、1:1 `<p>_user_profiles` 事务联动与软删恢复清权钩子。
 
+use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
-use crate::identity::model::{IdentityType, RequiredAction, User};
+use crate::identity::model::{IdentityType, RequiredAction, User, UserIdentity};
+use crate::identity::types::BindIdentityRequest;
 use kxed_core::auth::BoxFuture;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -59,6 +61,25 @@ pub trait IdentityHooks: Send + Sync + 'static {
     fn before_erase_user<'a>(
         &'a self,
         _user: &'a User,
+    ) -> BoxFuture<'a, Result<(), IdentityError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// 绑定标识前置校验（应用可校验自定义用户名规则、限制自助绑定的类型或记录同步审计；默认放行）。
+    fn before_bind_identity<'a>(
+        &'a self,
+        _user: &'a User,
+        _req: &'a BindIdentityRequest,
+    ) -> BoxFuture<'a, Result<(), IdentityError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// 解绑标识前置校验（应用可阻止解绑受保护用户名/工号等标识；默认放行）。
+    fn before_unbind_identity<'a>(
+        &'a self,
+        _user: &'a User,
+        _identity: &'a UserIdentity,
+        _actor: &'a AuditActorStamp,
     ) -> BoxFuture<'a, Result<(), IdentityError>> {
         Box::pin(async { Ok(()) })
     }

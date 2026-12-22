@@ -131,6 +131,7 @@ async fn register_login_me_profile_identities_and_password_change_flow() {
     let (handle, tenancy) = build_test_handle(IdentityConfig::default());
     let routes = IdentityRoutes::new(handle)
         .prefix("/api/auth")
+        .allow_self_service_identities()
         .with_tenancy(tenancy);
     let anon = routes.public_anonymous_paths();
     assert!(anon.iter().any(|(_, p)| p == "/api/auth/login"));

@@ -29,10 +29,12 @@ impl IdentityService {
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(req.identity_type.as_db_str()))?;
         let norm = normalize_identifier(&req.identity_type, &req.identifier)?;
+        self.hooks.before_bind_identity(&user, &req).await?;
         let scope_key = rule
             .scope
             .resolve(&user.realm_id, req.scope_override.as_deref());
         let now = UtcTimestamp::now();
+        let verified_source = req.verified.then_some(req.verified_source).flatten();
 
         if let Some(mut existing) = self
             .store
@@ -43,14 +45,22 @@ impl IdentityService {
                 return Err(IdentityError::IdentityAlreadyBound);
             }
             if existing.status == IdentityStatus::Active {
+                if req.verified && existing.verified_at.is_none() {
+                    existing.verified_at = Some(now);
+                    existing.verified_source = verified_source;
+                    existing.updated_at = now;
+                    existing.updated_by_id = req.actor.actor_id;
+                    existing.updated_by_type = req.actor.actor_type.clone();
+                    return self.store.update_identity(existing).await;
+                }
                 return Ok(existing);
             }
-            // 本人曾解绑的旧行：恢复原行并重新占槽位。
+            // 本人曾解绑的旧行：恢复原行并重新占槽位；未验证重绑不得沿用旧验证态。
             existing.status = IdentityStatus::Active;
             existing.unbound_at = None;
-            existing.identifier_raw = Some(norm.raw);
-            existing.verified_at = req.verified.then_some(now).or(existing.verified_at);
-            existing.verified_source = req.verified_source.or(existing.verified_source);
+            existing.identifier_raw = Some(norm.raw.clone());
+            existing.verified_at = req.verified.then_some(now);
+            existing.verified_source = verified_source;
             existing.active_slot_key = rule
                 .single_active_per_user
                 .then(|| UserIdentity::make_active_slot_key(user.id, &req.identity_type));
@@ -58,6 +68,18 @@ impl IdentityService {
             existing.updated_by_id = req.actor.actor_id;
             existing.updated_by_type = req.actor.actor_type.clone();
             let restored = self.store.update_identity(existing).await?;
+            self.record_auth_event(
+                &user.realm_id,
+                Some(user.id),
+                None,
+                "identity_bound",
+                Some(&req.identity_type),
+                Some(&norm.raw),
+                None,
+                None,
+                None,
+            )
+            .await;
             self.events.emit(&IdentityEvent::IdentityBound {
                 realm_id: user.realm_id,
                 user_id: user.id,
@@ -91,12 +113,12 @@ impl IdentityService {
             scope_key: scope_key.clone(),
             identity_type: req.identity_type.clone(),
             identifier_key: Some(norm.key),
-            identifier_raw: Some(norm.raw),
+            identifier_raw: Some(norm.raw.clone()),
             erased_hash: None,
             erased_lock_hash: None,
             is_primary,
             verified_at: req.verified.then_some(now),
-            verified_source: req.verified_source,
+            verified_source,
             status: IdentityStatus::Active,
             unbound_at: None,
             active_slot_key: rule
@@ -114,6 +136,18 @@ impl IdentityService {
             deleted_by_type: None,
         };
         let inserted = self.store.insert_identity(identity).await?;
+        self.record_auth_event(
+            &user.realm_id,
+            Some(user.id),
+            None,
+            "identity_bound",
+            Some(&req.identity_type),
+            Some(&norm.raw),
+            None,
+            None,
+            None,
+        )
+        .await;
         self.events.emit(&IdentityEvent::IdentityBound {
             realm_id: user.realm_id,
             user_id: user.id,
@@ -148,6 +182,9 @@ impl IdentityService {
         if active.len() <= 1 {
             return Err(IdentityError::LastIdentityCannotUnbind);
         }
+        self.hooks
+            .before_unbind_identity(&user, &active[pos], actor)
+            .await?;
         let now = UtcTimestamp::now();
         let mut target = active.remove(pos);
         let was_primary = target.is_primary;
@@ -170,6 +207,18 @@ impl IdentityService {
                 self.store.update_identity(next_primary).await?;
             }
         }
+        self.record_auth_event(
+            &user.realm_id,
+            Some(user_id),
+            None,
+            "identity_unbound",
+            Some(&updated.identity_type),
+            updated.identifier_raw.as_deref(),
+            None,
+            None,
+            None,
+        )
+        .await;
         self.events.emit(&IdentityEvent::IdentityUnbound {
             realm_id: user.realm_id,
             user_id,

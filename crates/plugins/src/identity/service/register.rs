@@ -143,7 +143,7 @@ impl IdentityService {
             erased_lock_hash: None,
             is_primary: true,
             verified_at: req.verified.then_some(now),
-            verified_source: req.verified_source.clone(),
+            verified_source: req.verified.then(|| req.verified_source.clone()).flatten(),
             status: IdentityStatus::Active,
             unbound_at: None,
             active_slot_key: slot_key,
