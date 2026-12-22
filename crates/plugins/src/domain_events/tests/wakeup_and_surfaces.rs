@@ -120,8 +120,10 @@ async fn outbound_routes_without_delivery_transport_fail_closed() {
 
     #[cfg(feature = "domain-events-mesh")]
     {
-        let mut disabled_mesh = crate::mesh::MeshConfig::default();
-        disabled_mesh.enabled = false;
+        let disabled_mesh = crate::mesh::MeshConfig {
+            enabled: false,
+            ..Default::default()
+        };
         let mesh_disabled_err = PluginHarness::new()
             .plugin(crate::mesh::MeshPlugin::new().with_config(disabled_mesh))
             .plugin(

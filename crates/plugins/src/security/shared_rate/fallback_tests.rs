@@ -90,10 +90,11 @@ async fn serve_conn(
     let mut reader = BufReader::new(read);
     while let Some(parts) = read_resp(&mut reader).await {
         let cmd = parts[0].to_ascii_uppercase();
-        if matches!(cmd.as_str(), "EVAL" | "EVALSHA") && frozen.load(Ordering::Acquire) {
-            if gate.wait_for(|is_frozen| !*is_frozen).await.is_err() {
-                break;
-            }
+        if matches!(cmd.as_str(), "EVAL" | "EVALSHA")
+            && frozen.load(Ordering::Acquire)
+            && gate.wait_for(|is_frozen| !*is_frozen).await.is_err()
+        {
+            break;
         }
         let reply: Vec<u8> = match cmd.as_str() {
             "PING" => b"+PONG\r\n".to_vec(),
