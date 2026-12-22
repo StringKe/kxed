@@ -20,6 +20,7 @@ fn required_suites_cover_task_cron_cache_outbox_and_enforce_fail_loud_flags() {
             "task-redis-control",
             "cache-redis",
             "outbox-redis-wakeup",
+            "redis-broadcast",
             "cli-exclusive-redis",
             "durable-event-redis",
         ]

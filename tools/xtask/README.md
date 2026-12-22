@@ -49,7 +49,7 @@ Cargo 开启该包的全部特性，检查库和二进制目标，按需编译�
 | --- | --- | --- |
 | 快速检查 | `cargo xtask ci-fast --group gates` | `fmt`、`xtask-test`、`code-shape`、`manifest-check`、`docs-check`、`procedure-integration` |
 | Clippy | `cargo xtask ci-fast --group lint` | `clippy` 全特性、`clippy-default` 默认特性、`clippy-backends` 按包[单独启用各项特性](src/gate/backend_clippy.rs) |
-| Redis 多进程 | `cargo xtask ci-redis --url redis://127.0.0.1:6379/0` | `task-redis-process`、`task-redis-cron-process`、`task-redis-control`、`cache-redis`、`outbox-redis-wakeup`、`cli-exclusive-redis`、`durable-event-redis`（合入 `role_split_processes` 后自动附加 `role-split-redis`），见[套件定义](src/ci_redis/mod.rs) |
+| Redis 多进程 | `cargo xtask ci-redis --url redis://127.0.0.1:6379/0` | `task-redis-process`、`task-redis-cron-process`、`task-redis-control`、`cache-redis`、`outbox-redis-wakeup`、`redis-broadcast`、`cli-exclusive-redis`、`durable-event-redis`（合入 `role_split_processes` 后自动附加 `role-split-redis`），见[套件定义](src/ci_redis/mod.rs) |
 
 `ci-fast`、`gate` 和 `release` 都支持 `--list`、`--only <step>` 与 `--from <step>`。失败后沿用原命令和步骤名。例如 `cargo xtask ci-fast --from docs-check`。只定位一项用 `--only`。`gate --list` 缩进显示并行组内的子步骤。指定子步骤时，`--only` 只跑该项，`--from` 则从所在组开头续跑。
 
