@@ -20,7 +20,9 @@ pub use burger::Burger;
 pub use code::Code;
 pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
 pub use empty::EmptyValue;
-pub(crate) use empty::{render_empty, EMPTY_TEXT};
+#[cfg(any(feature = "fly", test))]
+pub(crate) use empty::EMPTY_TEXT;
+pub(crate) use empty::{empty_text, render_empty};
 pub use indicator::{Indicator, IndicatorPosition};
 pub(crate) use money::MoneyDisplay;
 pub use money_value::MoneyValue;

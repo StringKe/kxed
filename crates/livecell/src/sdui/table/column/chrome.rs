@@ -178,7 +178,7 @@ impl Column {
             open_in_new_tab: false,
             skeleton: None,
             record_link: true,
-            placeholder: Closure::value(crate::sdui::display::EMPTY_TEXT.to_string()),
+            placeholder: Closure::new(|_| crate::sdui::display::empty_text().into()),
             prefix: None,
             suffix: None,
             limit: None,

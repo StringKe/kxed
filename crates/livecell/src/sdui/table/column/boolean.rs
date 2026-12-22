@@ -7,7 +7,7 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::i18n::Locale;
-use crate::sdui::display::{display_style, render_empty, EMPTY_TEXT};
+use crate::sdui::display::{display_style, empty_text, render_empty};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
@@ -201,7 +201,7 @@ pub(crate) fn render_bool_badge(flag: bool, locale: &Locale, sink: &mut RenderSi
 
 /// 渲染柔和空值占位符。
 pub(crate) fn render_empty_cell(sink: &mut RenderSink<'_>) {
-    render_empty(EMPTY_TEXT, sink);
+    render_empty(empty_text(), sink);
 }
 
 fn render_colored_badge(color: Color, label: &str, sink: &mut RenderSink<'_>) {

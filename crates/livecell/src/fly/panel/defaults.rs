@@ -1,5 +1,7 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
+use crate::fly::resource::{AfterCreate, AfterUpdate};
+use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::table::{
     FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
     DEFAULT_PER_PAGE,
@@ -79,6 +81,9 @@ pub struct PanelDefaults {
     per_page: u16,
     default_sort: Option<TableSort>,
     trim_text_inputs: bool,
+    after_create: AfterCreate,
+    after_update: AfterUpdate,
+    empty_text: &'static str,
     date_format: String,
     datetime_format: String,
     timezone: String,
@@ -99,6 +104,9 @@ impl PanelDefaults {
             per_page: 25,
             default_sort: Some(TableSort::descending("created_at")),
             trim_text_inputs: false,
+            after_create: AfterCreate::Index,
+            after_update: AfterUpdate::Stay,
+            empty_text: EMPTY_TEXT,
             date_format: "YYYY-MM-DD".to_owned(),
             datetime_format: "YYYY-MM-DD HH:mm".to_owned(),
             timezone: "UTC".to_owned(),
@@ -170,6 +178,21 @@ impl PanelDefaults {
         self
     }
 
+    /// 新建与编辑保存成功后都进记录详情，员工当场看到存下的值；`CreatePage::after_create` 与 `EditPage::after_update` 显式指定时优先。
+    pub fn open_view_after_save(mut self) -> Self {
+        self.after_create = AfterCreate::View;
+        self.after_update = AfterUpdate::View;
+        self
+    }
+
+    /// 表格、详情与数值格式化里空值显示的文字，默认「—」；空白文字不生效。列与条目自己的 `.placeholder(..)` 优先。
+    pub fn empty_text(mut self, text: &'static str) -> Self {
+        if !text.trim().is_empty() {
+            self.empty_text = text;
+        }
+        self
+    }
+
     pub fn date_format(mut self, format: impl Into<String>) -> Self {
         set_non_empty(&mut self.date_format, format);
         self
@@ -183,6 +206,22 @@ impl PanelDefaults {
     pub fn timezone(mut self, iana: impl Into<String>) -> Self {
         set_non_empty(&mut self.timezone, iana);
         self
+    }
+
+    /// 每个空单元格都会读一次，只取这一项，不克隆整份默认值。
+    pub(crate) fn scoped_empty_text() -> &'static str {
+        SYNC_DEFAULTS
+            .with(|slot| slot.borrow().as_ref().map(|defaults| defaults.empty_text))
+            .or_else(|| TASK_DEFAULTS.try_with(|defaults| defaults.empty_text).ok())
+            .unwrap_or(EMPTY_TEXT)
+    }
+
+    pub(crate) const fn current_after_create(&self) -> AfterCreate {
+        self.after_create
+    }
+
+    pub(crate) const fn current_after_update(&self) -> AfterUpdate {
+        self.after_update
     }
 
     pub const fn current_table_density(&self) -> PanelTableDensity {

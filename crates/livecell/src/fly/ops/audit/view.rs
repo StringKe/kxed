@@ -4,7 +4,7 @@ use super::labels::{
 };
 use crate::fly::i18n::msg;
 use crate::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn};
-use crate::sdui::display::EMPTY_TEXT;
+use crate::sdui::display::empty_text;
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, DateColumn, DateRangeFilter, FilterOption, SelectFilter,
     Table, TableState, TextColumn, TextFilter,
@@ -26,7 +26,6 @@ pub(super) fn build_table(state: &TableState, extra_columns: &[AuditLogExtraColu
         .format_state_using(subject_display)
         .description_below(entity_display)
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
-        .placeholder(EMPTY_TEXT)
         .nowrap();
     let action = BadgeColumn::make("action")
         .label(msg("fly-audit-log-action"))
@@ -122,7 +121,7 @@ fn action_filter() -> SelectFilter {
 
 fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
     let field = format!("extras.{}", extra.key());
-    let placeholder = extra.placeholder_text().unwrap_or(EMPTY_TEXT).to_owned();
+    let placeholder = extra.placeholder_text().unwrap_or(empty_text()).to_owned();
     match extra.kind() {
         AuditExtraColumnKind::Text => {
             let column = TextColumn::make(field)

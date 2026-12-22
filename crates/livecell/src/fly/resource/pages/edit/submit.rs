@@ -4,6 +4,7 @@ use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::form_write_error;
+use crate::fly::resource::pages::{can_view, AfterUpdate};
 use crate::fly::resource::{
     denied, ResourceContract, ResourceError, ResourceOperation, ACTION_DISMISS_FEEDBACK,
 };
@@ -57,6 +58,7 @@ impl<R: ResourceContract> EditPage<R> {
         }
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
         match outcome {
+            Ok(()) if self.opens_view(ctx, &id).await => self.leave_for_view(&id, data, ctx),
             Ok(()) => {
                 let has_feedback = self.feedback.replace_taken(
                     self.resource.feedback(),
@@ -94,6 +96,34 @@ impl<R: ResourceContract> EditPage<R> {
                 .await;
             }
         }
+    }
+
+    async fn opens_view(&self, ctx: &EventCtx<'_>, id: &R::Id) -> bool {
+        let after = self
+            .after_update
+            .unwrap_or_else(|| PanelDefaults::current().current_after_update());
+        after == AfterUpdate::View && can_view(&self.resource, ctx.viewer(), id).await
+    }
+
+    /// 结果提示与一次性密钥留在存储里不取，由详情页挂载时取走并显示。
+    fn leave_for_view(&mut self, id: &R::Id, submitted: Value, ctx: &mut EventCtx<'_>) {
+        if let (Value::Object(record), Value::Object(fields)) = (&mut self.record, submitted) {
+            record.extend(fields);
+        }
+        ctx.discard_form_values(std::collections::BTreeSet::new());
+        self.form.fill(self.record.clone());
+        self.version.saved();
+        let has_feedback = self
+            .resource
+            .feedback()
+            .is_some_and(|store| store.has_pending(ctx.viewer()));
+        if !has_feedback {
+            let resource = R::localized_label(&ctx).into();
+            let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
+            ctx.notify("success", saved);
+        }
+        let view = self.routes.view(&id.to_string());
+        ctx.navigate(self.routes.append_return_to(view, &self.list));
     }
 
     /// 持久化成功后若回读失败，用户通过显式只读刷新重新拉取最新记录，绝不再次调用 `update()`。

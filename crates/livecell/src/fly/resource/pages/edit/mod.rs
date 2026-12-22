@@ -9,7 +9,7 @@ mod version;
 pub(crate) use origin::{edit_from_view, view_return};
 
 use super::form::{self, FormView};
-use super::runner_of;
+use super::{runner_of, AfterUpdate};
 use crate::fly::i18n;
 use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
@@ -43,6 +43,8 @@ pub struct EditPage<R: ResourceContract> {
     auto_heading: bool,
     copy: super::PageCopy,
     deletable: bool,
+    /// 不设时跟随 `PanelDefaults`。
+    after_update: Option<AfterUpdate>,
     access: ResourceAccess,
     actions: ActionState,
     error: Option<ResourceError>,
@@ -78,6 +80,7 @@ impl<R: ResourceContract> EditPage<R> {
             auto_heading: true,
             copy: Default::default(),
             deletable: true,
+            after_update: None,
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
             error: None,
@@ -112,6 +115,7 @@ impl<R: ResourceContract> EditPage<R> {
         cancel_label(label: impl Into<Text>) => cancel_label = label.into();
         /// 去掉页头的删除动作。
         without_delete() => deletable = false;
+        after_update(after: AfterUpdate) => after_update = Some(after);
     }
 
     pub fn resource(&self) -> &R {

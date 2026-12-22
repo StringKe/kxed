@@ -51,6 +51,8 @@
 - **优先级** 地址栏参数 > `ListPage::default_sort` / `default_sort_asc` / `default_sort_desc` / `ResourceContract::table_defaults()` > `PanelDefaults::default_sort`。
 - **显式关闭** 全站关闭调用 `PanelDefaults::without_default_sort()`；单个资源关闭在 `table_defaults()` 返回 `TableQuery::without_default_sort()` 或在列表页调用 `ListPage::without_default_sort()`。
 - **导出一致** 列表 CSV/XLSX 导出继承当前面板生效的默认排序，导出行序与页面列表一致。
+- **保存后进详情** `PanelDefaults::open_view_after_save()` 让新建与编辑保存成功后都进这条记录的详情页，带着原来的列表 `return_to`，结果提示与一次性密钥在详情页显示。缺省新建回列表、编辑留在原页。单页用 `CreatePage::after_create(AfterCreate)` 或 `EditPage::after_update(AfterUpdate)` 指定时优先。保存后重新核对查看权限，不能查看的账号仍按缺省去处。
+- **空值文字** `PanelDefaults::empty_text("-")` 改掉表格、详情与数值格式化里空值默认显示的「—」。列与条目自己的 `.placeholder(..)` 优先。
 
 ### 授权复核与超时收紧
 

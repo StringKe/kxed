@@ -1,6 +1,6 @@
 use crate::fly::i18n::builtin;
 use crate::fly::ops::AuditLogPresenter;
-use crate::sdui::display::EMPTY_TEXT;
+use crate::sdui::display::empty_text;
 use crate::sdui::{cell_text, ClosureCtx, Color};
 use crate::Language;
 
@@ -214,7 +214,7 @@ pub(super) fn subject_display(ctx: &ClosureCtx<'_>) -> String {
 pub(super) fn tenant_display(ctx: &ClosureCtx<'_>) -> String {
     let raw = cell_text(ctx.get("tenant_id"));
     if raw.is_empty() {
-        EMPTY_TEXT.to_owned()
+        empty_text().to_owned()
     } else if raw == "default" {
         builtin().text(ctx, "fly-audit-log-tenant-default")
     } else {

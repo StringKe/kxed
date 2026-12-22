@@ -14,18 +14,42 @@ pub use list::{ListPage, RecordTarget};
 pub use view::ViewPage;
 
 use crate::fly::i18n;
-use crate::fly::resource::{ResourceError, ResourceErrorKind, ResourcePage};
+use crate::fly::resource::{
+    access::authorize, ResourceError, ResourceErrorKind, ResourceOperation, ResourcePage,
+};
 use crate::sdui::{
     LiveError, LiveResult, MountCtx, MountReason, PageLanguage, ProcedureRunner, Procedures, Text,
 };
 
-/// 保存成功后去哪一页。
+/// 新建保存成功后去哪一页。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterCreate {
     /// 回列表页。
     Index,
     /// 进新建记录的编辑页。
     Edit,
+    /// 进新建记录的详情页；viewer 对这条记录没有查看权限时回列表页。
+    View,
+}
+
+/// 编辑保存成功后去哪一页。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterUpdate {
+    /// 留在编辑页，表单回填保存后的记录。
+    Stay,
+    /// 进这条记录的详情页；viewer 对这条记录没有查看权限时留在编辑页。
+    View,
+}
+
+/// 保存后重新裁决查看权限：写入可能改变记录归属，旧裁决不再可信。暂时判不出来时按没有权限处理，去原来的页面。
+async fn can_view<R: crate::fly::ResourceContract>(
+    resource: &R,
+    viewer: &crate::Viewer,
+    id: &R::Id,
+) -> bool {
+    authorize(resource, viewer, Some(id), ResourceOperation::View)
+        .await
+        .is_ok()
 }
 
 /// 页面 ctx 的 procedure runner；没装 `LivecellPlugin` 时为 None，绑定 procedure 的动作因此判为失败而不是放行。

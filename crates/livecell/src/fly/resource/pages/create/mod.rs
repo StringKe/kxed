@@ -32,7 +32,8 @@ pub struct CreatePage<R: ResourceContract> {
     copy: super::PageCopy,
     submit_label: Text,
     cancel_label: Text,
-    after_create: AfterCreate,
+    /// 不设时跟随 `PanelDefaults`。
+    after_create: Option<AfterCreate>,
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
@@ -60,7 +61,7 @@ impl<R: ResourceContract> CreatePage<R> {
             copy: Default::default(),
             submit_label: Text::msg("fly-create"),
             cancel_label: Text::msg("fly-cancel"),
-            after_create: AfterCreate::Index,
+            after_create: None,
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
@@ -95,7 +96,7 @@ impl<R: ResourceContract> CreatePage<R> {
     value_builders! {
         submit_label(label: impl Into<Text>) => submit_label = label.into();
         cancel_label(label: impl Into<Text>) => cancel_label = label.into();
-        after_create(after: AfterCreate) => after_create = after;
+        after_create(after: AfterCreate) => after_create = Some(after);
     }
 
     pub fn resource(&self) -> &R {

@@ -5,7 +5,7 @@ use super::diff_viewer::DiffViewer;
 use super::field_diff::{FieldDiff, FieldDiffKind, FieldDiffRow};
 use super::line_diff::{DiffSummary, DiffViewMode};
 use super::{diff_style, versioning_style, DIFF_VIEWER};
-use crate::sdui::display::EMPTY_TEXT;
+use crate::sdui::display::empty_text;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{
     icons, push_assets, push_style, view, Alert, Badge, BadgeVariant, Button, Color, EmptyState,
@@ -278,12 +278,12 @@ fn render_field_row(row: &FieldDiffRow, ctx: &ClosureCtx<'_>, sink: &mut RenderS
             } else {
                 <td>
                     <span class="kxed-diff-value">
-                        {row.before.as_deref().unwrap_or(EMPTY_TEXT)}
+                        {row.before.as_deref().unwrap_or(empty_text())}
                     </span>
                 </td>
                 <td>
                     <span class="kxed-diff-value">
-                        {row.after.as_deref().unwrap_or(EMPTY_TEXT)}
+                        {row.after.as_deref().unwrap_or(empty_text())}
                     </span>
                 </td>
             }

@@ -3,8 +3,20 @@
 use super::display_style;
 use crate::sdui::{push_style, RenderSink};
 
-/// 全库唯一的默认空值占位：破折号「—」，与负号「-」区分开；各处默认值与测试都引用它。
+/// 全库唯一的默认空值占位：破折号「—」，与负号「-」区分开；渲染处经 `empty_text()` 取当前面板的设置。
 pub(crate) const EMPTY_TEXT: &str = "\u{2014}";
+
+/// 此刻生效的空值占位：面板用 `PanelDefaults::empty_text` 改过就用它，否则是 `EMPTY_TEXT`。
+pub(crate) fn empty_text() -> &'static str {
+    #[cfg(feature = "fly")]
+    {
+        crate::fly::panel::PanelDefaults::scoped_empty_text()
+    }
+    #[cfg(not(feature = "fly"))]
+    {
+        EMPTY_TEXT
+    }
+}
 
 /// 写出淡色占位 span 并登记样式；`text` 是占位文字。
 pub(crate) fn render_empty(text: &str, sink: &mut RenderSink<'_>) {
@@ -28,6 +40,6 @@ impl EmptyValue {
         _ctx: &crate::sdui::ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        render_empty(EMPTY_TEXT, sink);
+        render_empty(empty_text(), sink);
     }
 }

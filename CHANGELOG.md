@@ -26,6 +26,9 @@
 
 - **默认记录投影可以带上详情读取的表单外字段（`kxed-livecell`：`fly::resource`）**。
   - `ResourceContract` 新增 `detail_fields()`：自定义 `detail()` 读取、又不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认 `record_value` 一并带上。此前这些字段被投影悄悄去掉，详情显示空值或否定值。用法见 [Fly 手册](crates/livecell/docs/FLY.md)。
+- **后台可以统一设置保存后进详情与空值文字（`kxed-livecell`：`fly::panel`）**。
+  - 新增 `PanelDefaults::open_view_after_save()`，以及单页的 `AfterCreate::View`、`EditPage::after_update(AfterUpdate)`。新建与编辑保存成功后进记录详情，没有查看权限时按原来的去处。不设置时行为不变。穷举匹配 `AfterCreate` 的代码要补上 `View`。
+  - 新增 `PanelDefaults::empty_text(text)`，改掉表格、详情与数值格式化里默认的「—」。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
 - **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](crates/kxed/src/testing/README.md) 支持保留 Mesh 通信或一并关闭 Mesh。
 - **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。

@@ -4,7 +4,7 @@ use super::CreatePage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{form_write_error, notify_error};
-use crate::fly::resource::pages::AfterCreate;
+use crate::fly::resource::pages::{can_view, AfterCreate};
 use crate::fly::resource::{denied, ResourceContract};
 use crate::sdui::EventCtx;
 use crate::SubmitRejectionKind;
@@ -40,11 +40,18 @@ impl<R: ResourceContract> CreatePage<R> {
                     let created = i18n::text(&ctx, "fly-created", &[("resource", resource)]);
                     ctx.notify("success", created);
                 }
-                let url = match self.after_create {
-                    AfterCreate::Index => self.list.clone(),
+                let after = self
+                    .after_create
+                    .unwrap_or_else(|| PanelDefaults::current().current_after_create());
+                let raw = id.to_string();
+                let url = match after {
                     AfterCreate::Edit => self
                         .routes
-                        .append_return_to(self.routes.edit(&id.to_string()), &self.list),
+                        .append_return_to(self.routes.edit(&raw), &self.list),
+                    AfterCreate::View if can_view(&self.resource, ctx.viewer(), &id).await => self
+                        .routes
+                        .append_return_to(self.routes.view(&raw), &self.list),
+                    AfterCreate::Index | AfterCreate::View => self.list.clone(),
                 };
                 ctx.navigate(url);
             }

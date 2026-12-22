@@ -161,7 +161,7 @@ pub fn format_number(
     decimal_separator: &str,
 ) -> String {
     if !value.is_finite() {
-        return super::EMPTY_TEXT.to_string();
+        return super::empty_text().to_string();
     }
     let raw = match precision {
         Some(precision) => format!("{:.*}", usize::from(precision), value),
@@ -191,7 +191,7 @@ pub(crate) fn viewer_locale_text(
     currency: Option<&str>,
 ) -> String {
     if !value.is_finite() {
-        return super::EMPTY_TEXT.to_string();
+        return super::empty_text().to_string();
     }
     let number = || I18n::format_number(locale, value, precision);
     match currency {
@@ -203,7 +203,7 @@ pub(crate) fn viewer_locale_text(
 
 /// 给 `format_number` 的结果加货币符号：负号在符号前（`-¥345.00`、`-USD 12.50`），与 zh-CN、en-US 的 `Intl.NumberFormat` 和财务报表一致；舍入成零的负数不带负号，非有限数的空值占位原样返回。
 pub(crate) fn currency_text(number: &str, symbol: &str) -> String {
-    if number == super::EMPTY_TEXT {
+    if number == super::empty_text() {
         return number.to_string();
     }
     match number.strip_prefix('-') {

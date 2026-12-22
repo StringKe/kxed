@@ -60,7 +60,7 @@ impl Entry {
             label: None,
             hidden_label: Closure::value(false),
             helper_text: None,
-            placeholder: Closure::value(crate::sdui::display::EMPTY_TEXT.to_string()),
+            placeholder: Closure::new(|_| crate::sdui::display::empty_text().into()),
             default: None,
             tooltip: None,
             url: None,

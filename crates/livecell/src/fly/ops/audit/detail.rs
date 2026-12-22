@@ -3,7 +3,6 @@ use super::labels::{
     tenant_display, KIND_COLORS,
 };
 use crate::fly::i18n::msg;
-use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::{CodeEntry, DateEntry, Infolist, TextEntry};
 use serde_json::Value;
 
@@ -36,8 +35,7 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
         .entry(
             TextEntry::make("subject_id")
                 .label(msg("fly-audit-log-subject-id"))
-                .format_state_using(subject_display)
-                .placeholder(EMPTY_TEXT),
+                .format_state_using(subject_display),
         )
         .entry(
             TextEntry::make("action")
@@ -56,15 +54,13 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
             TextEntry::make("tenant_id")
                 .label(msg("fly-audit-log-tenant"))
                 .format_state_using(tenant_display)
-                .placeholder(EMPTY_TEXT)
                 .column_span_md(2),
         )
         .entry(
             TextEntry::make("request_id")
                 .label(msg("fly-audit-log-request-id"))
                 .monospace()
-                .copyable()
-                .placeholder(EMPTY_TEXT),
+                .copyable(),
         )
 }
 
