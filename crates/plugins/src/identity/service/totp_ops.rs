@@ -187,55 +187,65 @@ impl IdentityService {
             .await
     }
 
-    /// 校验 6 位 TOTP（原子推进 `last_step` 防重放）或一次性消费恢复码（`active -> consumed`）。
-    pub async fn verify_totp_or_recovery_for_user(
+    pub(super) async fn verify_totp_for_user(
         &self,
         user_id: i64,
         code: &str,
     ) -> Result<(), IdentityError> {
         let now = UtcTimestamp::now();
+        let active = self
+            .store
+            .list_credentials_by_user(
+                user_id,
+                Some(CredentialType::Totp),
+                Some(CredentialStatus::Active),
+            )
+            .await?;
+        let Some(mut cred) = active.into_iter().next() else {
+            return Err(IdentityError::InvalidChallenge);
+        };
+        let secret_enc = cred
+            .secret_enc
+            .as_deref()
+            .ok_or_else(|| IdentityError::Configuration("missing totp secret_enc".to_owned()))?;
+        let mut meta: TotpMeta = cred
+            .public_data_json
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default();
+        let Some(step) = self.totp.verify_code(
+            user_id,
+            secret_enc,
+            code,
+            now.as_unix_secs(),
+            meta.last_step,
+        )?
+        else {
+            self.rate_limiter.record_user_failure(user_id);
+            return Err(IdentityError::InvalidChallenge);
+        };
+        meta.last_step = Some(step);
+        cred.public_data_json = serde_json::to_string(&meta).ok();
+        cred.last_used_at = Some(now);
+        cred.updated_at = now;
+        self.store.update_credential(cred).await?;
+        self.rate_limiter.clear_user_failures(user_id);
+        Ok(())
+    }
+
+    /// 校验 6 位 TOTP（推进 `last_step` 防重放）或一次性消费恢复码（`active -> consumed`）。
+    pub async fn verify_totp_or_recovery_for_user(
+        &self,
+        user_id: i64,
+        code: &str,
+    ) -> Result<(), IdentityError> {
         let trimmed = code.trim();
         let is_six_digits = trimmed.len() == 6 && trimmed.bytes().all(|b| b.is_ascii_digit());
         if is_six_digits {
-            let active = self
-                .store
-                .list_credentials_by_user(
-                    user_id,
-                    Some(CredentialType::Totp),
-                    Some(CredentialStatus::Active),
-                )
-                .await?;
-            let Some(mut cred) = active.into_iter().next() else {
-                return Err(IdentityError::InvalidChallenge);
-            };
-            let secret_enc = cred.secret_enc.as_deref().ok_or_else(|| {
-                IdentityError::Configuration("missing totp secret_enc".to_owned())
-            })?;
-            let mut meta: TotpMeta = cred
-                .public_data_json
-                .as_deref()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_default();
-            let Some(step) = self.totp.verify_code(
-                user_id,
-                secret_enc,
-                trimmed,
-                now.as_unix_secs(),
-                meta.last_step,
-            )?
-            else {
-                self.rate_limiter.record_user_failure(user_id);
-                return Err(IdentityError::InvalidChallenge);
-            };
-            meta.last_step = Some(step);
-            cred.public_data_json = serde_json::to_string(&meta).ok();
-            cred.last_used_at = Some(now);
-            cred.updated_at = now;
-            self.store.update_credential(cred).await?;
-            self.rate_limiter.clear_user_failures(user_id);
-            return Ok(());
+            return self.verify_totp_for_user(user_id, trimmed).await;
         }
 
+        let now = UtcTimestamp::now();
         let codes = self
             .store
             .list_credentials_by_user(

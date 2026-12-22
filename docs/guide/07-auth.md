@@ -209,6 +209,8 @@ reports
 
 缺少有效的 `x-password-confirmation` 时，受保护路由返回 `403`。二次确认只检查当前密码。若要在登录时再校验动态口令，需接入 `TwoFactorLogin` 和业务账户存储，见[认证插件](../../crates/plugins/docs/AUTH.md)。
 
+使用 `IdentityRoutes` 时，用户用恢复码登录后，仍需打开验证器，输入新的 6 位动态码才能[重新生成恢复码](../../crates/plugins/docs/IDENTITY.md#重新生成恢复码)。
+
 ## 角色与权限
 
 演示账号固定，直接核对用户 ID。要集中管理角色和权限，给 Procedure 声明 `permission`，并用 `AuthPlugin` 注册授权策略，见[双节点作业示例](../../examples/procedure-cluster/src/main.rs)。

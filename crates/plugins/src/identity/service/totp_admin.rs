@@ -46,8 +46,9 @@ impl IdentityService {
         totp_code: &str,
         actor: &AuditActorStamp,
     ) -> Result<Vec<String>, IdentityError> {
-        self.verify_totp_or_recovery_for_user(user_id, totp_code)
-            .await?;
+        self.rate_limiter
+            .check_login_attempt(None, "totp", Some(user_id))?;
+        self.verify_totp_for_user(user_id, totp_code).await?;
         let now = UtcTimestamp::now();
         let existing = self
             .store

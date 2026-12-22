@@ -1,6 +1,7 @@
 //! 身份标准路由安全回归用例：必做动作校验顺序、未验证标识隔离、自助绑解绑钩子与审计。
 
 mod bind_and_hooks;
+mod recovery_codes;
 
 use crate::auth::TotpSecret;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};

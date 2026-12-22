@@ -264,6 +264,10 @@ impl From<IdentityError> for AppErr {
             IdentityError::Configuration(msg) => AppErr::internal(msg.clone())
                 .with_code(code)
                 .with_failure(&error),
+            // HTTP 限次保留 429。AppErr 只允许 503 携带 NotExecuted。
+            IdentityError::RateLimited { .. } => {
+                AppErr::new(status, error.to_string()).with_code(code)
+            }
             _ => AppErr::new(status, error.to_string())
                 .with_code(code)
                 .with_failure(&error),

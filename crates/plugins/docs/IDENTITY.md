@@ -60,6 +60,12 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 - **跨插件适配**：内置 `IdentityAuthValidator`、`IdentityOAuthSubjectSource`（支持 `check_client_access` 与扩展吊销声明）、`IdentityHubPatVerifier`、`IdentityMcpAuthenticator`、`IdentityJsonRpcAuthenticator`、`CedarIdentitySubscriber`、以及面向 Fly 管理后台的 `FlyIdentityAdapter` 与 `IdentityApiTokenService`。
 - **存量无损升级**：`kxed::plugins::identity::migrate` 提供旧 Fly 5 表自动探测与无损拆迁，以及旧 `kxed_oauth_identities` / `kxed_auth_passkeys` 幂等导入工具。
 
+### 重新生成恢复码
+
+登录后向 `POST /api/auth/totp/recovery-codes` 提交 `code`，填写验证器当前显示的 6 位动态码。成功后，`recovery_codes` 返回一批新恢复码，旧批次失效。请立即保存新码。
+
+这个操作与登录共用动态码的时间步和账户失败计数。重复使用同一时间步的动态码或提交恢复码都会返回 401。被拒的恢复码仍可用于一次登录。触发限次时返回 429，按 `Retry-After` 等待后再提交新的动态码。
+
 ## 指标与错误码
 
 低基数指标包括 `kxed_identity_auth_total`、`kxed_identity_sessions_issue_total` 与 `kxed_identity_sessions_revoke_total`。

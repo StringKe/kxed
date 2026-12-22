@@ -106,6 +106,7 @@
 | 401 `invalid_two_factor` | 6 位动态码重复使用，或服务器时钟偏差超过 30 秒 | 等下一个 30 秒新码再试，校准服务器 NTP 时间 |
 | 403 `auth_password_confirmation_required` | 敏感操作缺少 `x-password-confirmation` 头或确认已超时 | 前端弹窗验证密码拿到新确认 token 后重发 |
 | 500 `auth_password_confirmation_unsupported` | JWT 同时缺 `exp` 和 `jti`，无法绑定确认凭据 | 签发 JWT 时加 `exp` 或 `jti` |
+| `IdentityRoutes` 重新生成恢复码时返回 401 `invalid_login_challenge` | 提交了恢复码，或动态码无效、已用过 | 等验证器显示新码后再[重新生成恢复码](../../crates/plugins/docs/IDENTITY.md#重新生成恢复码)。收到 429 时先等 `Retry-After` 指定的秒数 |
 | 409 `totp_enabled_conflict` / `totp_disabled_conflict` | 账户已开启 TOTP 却重复开启，或未开启就重置恢复码 | 换绑验证器先停用再启用。先完成扫码确认再生成恢复码 |
 | 422 `totp_invalid_setup` 或 `totp_invalid_code` | 绑定 token 超过 10 分钟过期，或扫了旧二维码 | 重新调用 `begin` 生成新二维码扫码验证 |
 

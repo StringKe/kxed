@@ -1327,6 +1327,7 @@
 
 #### 授权、身份与集群恢复
 
+- 修复 `IdentityRoutes` 重新生成恢复码时误收恢复码的问题。现在只接受验证器的 6 位动态码，沿用登录的限次和防重放检查。限次时调试构建也能正常返回 429。
 - 修复 `OAuthClient::exchange_code` 与 `exchange_code_with_redirect_uri` 返回的 future 不是 `Send` 的问题，现在可以直接在 `tokio::spawn` 和 axum handler 里换 token。
 - 修复在同一登录的不同标签页同时新建或轮换密钥时，一页可能取走另一页结果的问题。整页重载也只展示本次提交的结果。
 - 修复无状态单点登录后无法在 Fly 后台一次性查看新密钥的问题。页面和表单恢复按已校验的登录会话区分设备。新增 `SecretRevealStore::can_reveal`，支持应用在写入前检查能否展示密钥。
