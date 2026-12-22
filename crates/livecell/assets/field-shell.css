@@ -3,8 +3,9 @@
 /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
 .kxed-field { display: grid; align-content: start; gap: var(--kxed-space-1); }
 
-/* 表单字段外壳照 Mantine Input.Wrapper：label 紧贴输入框，description 之下、error 之上各留 spacing-xs 的一半；筛选栏与工具条用 span 作 label，保留 4px 间距。 */
+/* 表单字段外壳各行间距不等，所以网格 gap 归零、逐行给外边距：label 行（单独的 label、带问号的标题、带提示或动作的表头）之下留 4px，description 之下、error 之上各留 spacing-xs 的一半；筛选栏与工具条用 span 作 label，保留 4px 的网格 gap。 */
 .kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) { gap: 0; line-height: var(--kxed-line-height-md); }
+.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > :is(label.kxed-label, .kxed-field-title, .kxed-field-header) { margin-block-end: var(--kxed-space-1); }
 .kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-helper { margin-block-end: calc(var(--kxed-spacing-xs) / 2); }
 .kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-error { margin-block-start: calc(var(--kxed-spacing-xs) / 2); }
 .kxed-field-header {
