@@ -10,6 +10,12 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 /// 回包整读进内存的上限。更大的下载放到对象存储签名 URL 这类不经本进程的通道。
 pub const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct BodyPolicy {
+    pub(super) limit: Option<usize>,
+    pub(super) skip_error_body: bool,
+}
+
 /// 已读完的回包。`send` 对任何状态码都返回它，`error_for_status` 再把 4xx 与 5xx 转成 [`HttpClientError::Status`]。
 #[derive(Debug, Clone)]
 pub struct HttpResponse {
@@ -32,43 +38,37 @@ impl HttpResponse {
     /// 读入的字节先从进程预算 `budget` 取得，读完归还；声明了长度的回包一次取足，没声明的按到达的块逐块取。
     /// 预算在 `deadline` 前等不到是 `Timeout`，同时等预算的回包因此不会互相卡住超过这次尝试的期限。
     /// 只有 2xx 超过上限是 `TooLarge`（对方已执行完）；其余状态截到上限，结局仍按状态码分类。
-    pub(crate) async fn read(
+    pub(super) async fn read(
         mut response: reqwest::Response,
         target: &str,
         budget: &Arc<Semaphore>,
         deadline: Instant,
+        policy: BodyPolicy,
     ) -> Result<Self, HttpClientError> {
-        let too_large = || HttpClientError::TooLarge {
-            target: target.to_owned(),
-            limit: MAX_RESPONSE_BYTES,
-        };
-        let truncates = !response.status().is_success();
-        let declared = response.content_length();
-        if !truncates && declared.is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
-            return Err(too_large());
+        let length = response.content_length().unwrap_or(0);
+        let status = response.status();
+        let headers = std::mem::take(response.headers_mut());
+        let truncates = !status.is_success();
+        if truncates && policy.skip_error_body {
+            return Ok(Self::new(status, headers, Bytes::new(), target));
         }
-        let declared = declared.map_or(0, |length| {
-            usize::try_from(length)
-                .map_or(MAX_RESPONSE_BYTES, |length| length.min(MAX_RESPONSE_BYTES))
-        });
+        let limit = policy.limit.unwrap_or(MAX_RESPONSE_BYTES);
+        if !truncates && length > limit as u64 {
+            return policy.overflow(response, target).await;
+        }
+        let declared = usize::try_from(length).unwrap_or(limit).min(limit);
         let mut held = reserve(budget, declared, deadline, target).await?;
         // 声明的长度已确认不超过上限，按它一次分配，读大回包时不反复扩容。
         let mut body = BytesMut::with_capacity(declared);
-        loop {
-            let chunk = response.chunk().await.map_err(|error| {
-                let target = target.to_owned();
-                if error.is_timeout() {
-                    HttpClientError::Timeout { target }
-                } else {
-                    HttpClientError::Transfer { target }
-                }
-            })?;
-            let Some(mut chunk) = chunk else { break };
-            let room = MAX_RESPONSE_BYTES - body.len();
+        while let Some(mut chunk) = next_chunk(&mut response, target).await? {
+            let room = limit - body.len();
             let full = chunk.len() > room;
             if full {
                 if !truncates {
-                    return Err(too_large());
+                    drop(held);
+                    drop(body);
+                    drop(chunk);
+                    return policy.overflow(response, target).await;
                 }
                 chunk.truncate(room);
             }
@@ -81,9 +81,23 @@ impl HttpResponse {
                 break;
             }
         }
-        let status = response.status();
-        let headers = std::mem::take(response.headers_mut());
         Ok(Self::new(status, headers, body.freeze(), target))
+    }
+
+    #[cfg(feature = "testing")]
+    pub(super) fn limit_fake(mut self, policy: BodyPolicy) -> Result<Self, HttpClientError> {
+        if !self.is_success() && policy.skip_error_body {
+            self.body = Bytes::new();
+        } else if let Some(limit) = policy.limit {
+            if self.is_success() && self.body.len() > limit {
+                return Err(HttpClientError::TooLarge {
+                    target: self.target,
+                    limit,
+                });
+            }
+            self.body.truncate(limit);
+        }
+        Ok(self)
     }
 
     pub fn status(&self) -> StatusCode {
@@ -155,6 +169,37 @@ impl HttpResponse {
             response: Box::new(self),
         }
     }
+}
+
+impl BodyPolicy {
+    async fn overflow(
+        self,
+        mut response: reqwest::Response,
+        target: &str,
+    ) -> Result<HttpResponse, HttpClientError> {
+        // 指定请求上限时，只有读到正常结尾才能区分超限与断流。
+        if self.limit.is_some() {
+            while next_chunk(&mut response, target).await?.is_some() {}
+        }
+        Err(HttpClientError::TooLarge {
+            target: target.to_owned(),
+            limit: self.limit.unwrap_or(MAX_RESPONSE_BYTES),
+        })
+    }
+}
+
+async fn next_chunk(
+    response: &mut reqwest::Response,
+    target: &str,
+) -> Result<Option<Bytes>, HttpClientError> {
+    response.chunk().await.map_err(|error| {
+        let target = target.to_owned();
+        if error.is_timeout() {
+            HttpClientError::Timeout { target }
+        } else {
+            HttpClientError::Transfer { target }
+        }
+    })
 }
 
 async fn reserve(

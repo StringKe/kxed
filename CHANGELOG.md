@@ -24,6 +24,7 @@
 
 ### 新增
 
+- **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。
 - **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
   - 新增 `Section::heading_suffix(component)`：控件排在标题和问号之后，与标题垂直居中，例如启用开关。控件与正文字段一样进绑定、校验与提交面。折叠分节里控件改排在正文最前面。
   - 新增 `Section::body_visible_when(Condition)`：条件为假时正文整块收起，只剩标题，浏览器当帧切换。它只管显示，正文字段的校验与提交面仍由各字段的 `visible_when` 与 `saved` 决定。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。

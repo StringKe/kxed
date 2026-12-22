@@ -155,6 +155,8 @@ curl --fail --silent http://127.0.0.1:8080/openapi.json | grep -o '"/rate"'
 
 接入真实上游时，把示例域名替换为受信任的服务地址，按上游协议核对 `Rate` 的字段和错误响应。若 URL 来自用户输入，使用 `.only_public_targets()` 限制目标。见[HTTP 客户端](../../crates/plugins/docs/HTTP-CLIENT.md)。
 
+小型上游响应可以在 `get` 后加 `.max_response_bytes(64 * 1024)`。收到 `TooLarge` 表示成功响应已传完但超过 64 KiB。收到 `Transfer` 表示传输中断。需要跳过错误正文时，见[响应体限制](../../crates/plugins/docs/HTTP-CLIENT.md)。
+
 ### 限制重试次数
 
 示例的 `.retry(3, Duration::from_millis(200))` 最多尝试三次，含第一次请求。连接失败以及 `408`、`429`、`503` 可以触发重试。超时和其余 `5xx` 还要求请求具备幂等性。调用上游写接口时，要先约定幂等键并确认上游会去重。

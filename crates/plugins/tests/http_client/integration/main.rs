@@ -8,6 +8,7 @@ mod lifecycle;
 mod pacer_and_custom;
 mod propagation;
 mod redirect;
+mod response_limit;
 mod retry;
 mod targets;
 

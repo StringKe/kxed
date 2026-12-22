@@ -1,5 +1,6 @@
 use super::multipart::MultipartForm;
 use super::redirect::RedirectPolicy;
+use super::response::BodyPolicy;
 use super::target_label::target_of;
 use super::{ExecutionOptions, HttpClient, HttpResponse, ProtocolRetryPolicy};
 use crate::http_client::error::status_class;
@@ -24,6 +25,7 @@ pub struct HttpRequest {
     method: Method,
     builder: RequestBuilder,
     timeout: Option<Duration>,
+    response: BodyPolicy,
     connect_timeout: Option<Duration>,
     redirect: RedirectPolicy,
     proxy_url: Option<String>,
@@ -52,6 +54,7 @@ impl HttpRequest {
             method,
             builder,
             timeout: None,
+            response: BodyPolicy::default(),
             connect_timeout: None,
             redirect: RedirectPolicy::SameOrigin,
             proxy_url: None,
@@ -162,6 +165,19 @@ impl HttpRequest {
         self
     }
 
+    /// 限制本次请求保留的响应字节，最高为 [`super::MAX_RESPONSE_BYTES`]。
+    /// 2xx 超限后在原期限内读完并丢弃，完整传输才报 `TooLarge`。其他状态保留不超过上限的前缀。
+    pub fn max_response_bytes(mut self, limit: usize) -> Self {
+        self.response.limit = Some(limit.min(super::MAX_RESPONSE_BYTES));
+        self
+    }
+
+    /// 非 2xx 只取状态和响应头，不等待正文。
+    pub fn skip_error_body(mut self) -> Self {
+        self.response.skip_error_body = true;
+        self
+    }
+
     /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n`，上游 `Retry-After` 更长时等它。
     /// 连接失败与 503、429、408 总是重发，超时与其余 5xx 只在幂等时重发，其余 4xx 不重发；剩余期限不够等下一次时停止。
     pub fn retry(mut self, attempts: u32, backoff: Duration) -> Self {
@@ -197,6 +213,7 @@ impl HttpRequest {
         }
         propagate(&self.client, request.headers_mut());
         let options = ExecutionOptions {
+            response: self.response,
             redirect: self.redirect,
             proxy_url: self.proxy_url,
             no_proxy: self.no_proxy,

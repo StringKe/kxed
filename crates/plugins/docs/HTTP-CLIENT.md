@@ -82,6 +82,10 @@ async fn main() -> kxed::Result<()> {
 
 单次响应最多 16 MiB（`MAX_RESPONSE_BYTES`）。请求自动传递 `x-request-id` 和 `traceparent`，调用方显式传入的同名头优先。实例总读取预算另由 `http_client.max_in_flight_response_bytes` 控制。
 
+小文件可以用 `get(url).max_response_bytes(2 * 1024 * 1024).send().await` 限制本次请求保留的正文。该值只会收紧 16 MiB 上限。设为零时，空的成功响应仍可通过。
+
+未设置请求上限时，2xx 超限立即返回 `TooLarge`。显式设置后，超限部分在本次尝试的剩余时间内读完并丢弃。正常结束返回 `TooLarge`，断流返回 `Transfer`，超时返回 `Timeout`。非 2xx 响应保留上限内的前缀。只需状态与响应头时，加 `skip_error_body()` 可跳过非 2xx 正文，包括未跟随的重定向。
+
 上传文件时可用 `MultipartForm::new().text("kind", "report").file("report", "rows.csv", Some("text/csv"), bytes)`，再把表单传给 `multipart(form)`。文件参数接收的是内容字节，编码会把整个表单放入内存。自定义文件名或类型可用 `MultipartPart`。
 
 示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次，依次等 200 毫秒和 400 毫秒。默认框架只尝试一次。按[失败分类](#失败分类与状态码)决定能否重试。
@@ -213,7 +217,7 @@ async fn the_handler_path_uses_the_fake() {
 | 请求发出后等待响应或回包内存预算超时 | `Timeout` | `Indeterminate` | 504 | `http_client_timeout` |
 | 传输中途断连 / 上游返其余 5xx | `Transfer` / `Status` | `Indeterminate` | 502 | `http_client_transfer_failed` / `http_client_server_error` |
 | 上游返其余 4xx 或未跟随的跨源 3xx | `Status` | `Settled` | 502 | `http_client_rejected` |
-| 2xx 响应超 16 MiB / JSON 解码失败 | `TooLarge` / `Decode` | `Settled` | 502 | `http_client_response_too_large` / `http_client_invalid_response` |
+| 2xx 响应超出保留上限 / JSON 解码失败 | `TooLarge` / `Decode` | `Settled` | 502 | `http_client_response_too_large` / `http_client_invalid_response` |
 | `only_public_targets()` 拦下私网用户输入 URL | `PrivateTarget` | `Settled` | 422 | `http_client_private_target_denied` |
 | 全局 `only_public_targets` 拦下私网配置上游 / 非法请求参数 | `PrivateUpstream` / `InvalidRequest` | `Settled` | 500 | `http_client_private_upstream_denied` / `http_client_invalid_request` |
 | 目标级熔断器打开或半开饱和 | `CircuitOpen` | `NotExecuted` | 503（透传 `Retry-After`） | `http_client_circuit_unavailable` |

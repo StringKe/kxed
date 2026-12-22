@@ -53,6 +53,7 @@ struct Shared {
 }
 
 pub(super) struct ExecutionOptions {
+    response: response::BodyPolicy,
     pub redirect: RedirectPolicy,
     pub proxy_url: Option<String>,
     pub no_proxy: bool,
@@ -217,7 +218,7 @@ impl HttpClient {
     /// 本次尝试可用的时长：调用方给的或配置的期限，再受请求剩余时间约束；剩余为零时返回 `None`。
     fn attempt_timeout(&self, requested: Option<Duration>) -> Option<Duration> {
         let limit = requested.unwrap_or(self.shared.timeout);
-        let Some(deadline) = self.deadline() else {
+        let Some(deadline) = self.deadline else {
             return Some(limit);
         };
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -226,15 +227,11 @@ impl HttpClient {
 
     /// 等完 `pause` 之后请求仍有剩余时间。
     fn has_time_for(&self, pause: Duration) -> bool {
-        self.deadline().is_none_or(|deadline| {
+        self.deadline.is_none_or(|deadline| {
             Instant::now()
                 .checked_add(pause)
                 .is_some_and(|end| end < deadline)
         })
-    }
-
-    fn deadline(&self) -> Option<Instant> {
-        self.deadline
     }
 
     fn request_id(&self) -> Option<&str> {
@@ -255,7 +252,7 @@ impl HttpClient {
             .as_ref()
             .and_then(|fake| fake.answer(&request, target))
         {
-            return answer;
+            return answer.and_then(|reply| reply.limit_fake(options.response));
         }
         let public_only = self.filter != TargetFilter::Any;
         if public_only && !targets::literal_is_public(request.url()) {
@@ -286,8 +283,9 @@ impl HttpClient {
             }
         })?;
         let deadline = started + timeout;
+        let budget = &self.shared.response_bytes;
         let response =
-            HttpResponse::read(response, target, &self.shared.response_bytes, deadline).await;
+            HttpResponse::read(response, target, budget, deadline, options.response).await;
         drop(permit);
         response
     }
