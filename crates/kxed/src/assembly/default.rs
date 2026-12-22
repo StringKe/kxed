@@ -283,7 +283,7 @@ impl DefaultAssembly {
     }
 }
 
-/// 收集 `ProcedurePlugin` 运行期读取的框架与插件前置依赖（不拉入无关 custom 插件，避免阻断 `OpenApi`/`WebSsr` 排在其后）。
+/// 收集 `ProcedurePlugin` 运行期读取或依赖路由外层顺序的前置插件（不拉入无关 custom 插件，避免阻断 `OpenApi`/`WebSsr` 排在其后）。
 fn procedure_after_plugins(framework_plugins: &[PluginId]) -> Vec<PluginId> {
     #[allow(unused_mut)]
     let mut after = framework_plugins.to_vec();
@@ -302,5 +302,9 @@ fn procedure_after_plugins(framework_plugins: &[PluginId]) -> Vec<PluginId> {
             crate::plugins::livecell::FlyStatelessSpokePlugin,
         >());
     }
+    // `LivecellPlugin::with_hosts` 在 `ApplicationHooks` 中把主路由包进 `HostLivecellService`；
+    // `ProcedurePlugin` 必须排在它之后（更大 rank，倒序应用时先合并到主路由），避免 `#[query(get = "/{code}")]` 盖在后台主机分发外层截走后台页面。
+    #[cfg(feature = "livecell")]
+    after.push(PluginId::of::<crate::plugins::livecell::LivecellPlugin>());
     after
 }
