@@ -47,12 +47,7 @@ impl MigrationOps {
     ) -> Result<Vec<String>, DbErr> {
         match self {
             Self::Static { up, .. } => up(db, lock, steps).await,
-            Self::Combined(m) => {
-                SerializedMigration::begin(db, lock)
-                    .await?
-                    .apply_self(m, steps)
-                    .await
-            }
+            Self::Combined(m) => super::up_combined(m, db, lock, steps).await,
         }
     }
 
@@ -155,12 +150,7 @@ fn up<M: MigratorTrait + 'static>(
     lock: MigrationLock,
     steps: Option<u32>,
 ) -> OpFuture<'_, Vec<String>> {
-    Box::pin(async move {
-        SerializedMigration::begin(db, lock)
-            .await?
-            .apply::<M>(steps)
-            .await
-    })
+    Box::pin(super::up_static::<M>(db, lock, steps))
 }
 
 fn down<M: MigratorTrait + 'static>(

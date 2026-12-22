@@ -1,6 +1,7 @@
 //! 多进程同时启动时串行执行业务表迁移，各后端的取锁方式与边界见 `README.md` 的「业务表迁移」。
 
 mod fresh;
+mod lock;
 mod ops;
 mod plan;
 mod registry;
@@ -9,8 +10,12 @@ mod registry_tests;
 mod rollback;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
+mod tidb_lock;
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod tidb_lock_tests;
 mod traced;
 
+pub(crate) use lock::{up_combined, up_static};
 pub(crate) use ops::MigrationOps;
 pub use ops::{MigrationState, SeaOrmMigrations};
 pub(crate) use plan::{AppMigrationsFn, CombinedMigrator};
@@ -22,15 +27,15 @@ pub use registry::{
 pub use rollback::RollbackError;
 
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
-    SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait,
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
 };
 use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 use std::borrow::Cow;
 use std::time::Duration;
 
 /// MySQL 与 TiDB 的 `GET_LOCK` 只接受不超过 64 个字符的锁名。
-const MAX_LOCK_NAME: usize = 64;
+pub(super) const MAX_LOCK_NAME: usize = 64;
 const DEFAULT_WAIT: Duration = Duration::from_secs(60);
 
 /// 全集群一致的迁移锁：名字同时是 MySQL/TiDB 的 `GET_LOCK` 锁名与 PostgreSQL advisory lock 键的来源。
@@ -60,20 +65,26 @@ impl MigrationLock {
     }
 }
 
+enum HeldLock {
+    None,
+    Mysql(Cow<'static, str>),
+    TiDb(tidb_lock::TableLease),
+}
+
 /// 持有迁移锁的事务。用 [`Self::transaction`] 在迁移前执行同一事务里的前置步骤，再以 [`Self::up`]、[`Self::up_steps`] 或 [`Self::down`] 结束；中途放弃时调用 [`Self::abort`]，否则 MySQL 的锁留在归还连接池的连接上。
 pub struct SerializedMigration {
     transaction: DatabaseTransaction,
-    held: Option<Cow<'static, str>>,
+    held: HeldLock,
 }
 
-/// 按 `lock` 串行执行 `M` 的全部待执行迁移，等价于 `SerializedMigration::begin` 后直接 `up::<M>()`。
+/// 按 `lock` 串行执行 `M` 的全部待执行迁移，TiDB 无 pending 迁移时走只读快速路径零写入返回。
 /// # Errors
 /// 锁名非法、取锁超时、迁移失败、提交失败或后端不是 PostgreSQL、MySQL、TiDB、SQLite 时返回错误。
 pub async fn migrate_serialized<M: MigratorTrait>(
     db: &DatabaseConnection,
     lock: MigrationLock,
 ) -> Result<(), DbErr> {
-    SerializedMigration::begin(db, lock).await?.up::<M>().await
+    lock::up_static::<M>(db, lock, None).await.map(drop)
 }
 
 /// 按 `lock` 串行回滚 `M` 最近执行的 `steps` 个迁移，与 [`migrate_serialized`] 用同一把锁。
@@ -95,34 +106,45 @@ impl SerializedMigration {
     /// # Errors
     /// 锁名非法、`lock.wait` 内没有取得锁或后端不受支持时返回错误，事务随之回滚。
     pub async fn begin(db: &DatabaseConnection, lock: MigrationLock) -> Result<Self, DbErr> {
-        if lock.name.is_empty() || lock.name.chars().count() > MAX_LOCK_NAME {
-            return Err(DbErr::Custom(format!(
-                "migration lock name must be 1..={MAX_LOCK_NAME} characters"
-            )));
-        }
-        let backend = db.get_database_backend();
+        lock::validate_lock_name(&lock.name)?;
+        let kind = lock::resolve_lock_kind(db).await?;
+        let tidb_lease = if kind == lock::MigrationLockKind::TiDbTableLease {
+            Some(tidb_lock::acquire_table_lease(db, &lock.name, lock.wait).await?)
+        } else {
+            None
+        };
         let options = TransactionOptions {
-            sqlite_transaction_mode: (backend == DbBackend::Sqlite)
+            sqlite_transaction_mode: (kind == lock::MigrationLockKind::SqliteImmediate)
                 .then_some(SqliteTransactionMode::Immediate),
             ..TransactionOptions::default()
         };
-        let transaction = db.begin_with_options(options).await?;
-        let held = match backend {
-            DbBackend::Postgres => {
-                postgres_lock(&transaction, &lock).await?;
-                None
+        let transaction = match db.begin_with_options(options).await {
+            Ok(transaction) => transaction,
+            Err(error) => {
+                if let Some(lease) = tidb_lease {
+                    if let Err(release_err) = lease.release().await {
+                        crate::seaorm::connection::cause::warn(
+                            "migration table lease release failed after begin error",
+                            &release_err,
+                        );
+                    }
+                }
+                return Err(error);
             }
-            DbBackend::MySql => {
-                mysql_lock(&transaction, &lock).await?;
-                Some(lock.name)
+        };
+        let held = match kind {
+            lock::MigrationLockKind::PostgresAdvisory => {
+                lock::postgres_lock(&transaction, &lock).await?;
+                HeldLock::None
             }
-            DbBackend::Sqlite => None,
-            other => {
-                return Err(DbErr::BackendNotSupported {
-                    db: other.as_str(),
-                    ctx: "kxed serialized migration",
-                })
+            lock::MigrationLockKind::MysqlGetLock => {
+                lock::mysql_lock(&transaction, &lock).await?;
+                HeldLock::Mysql(lock.name)
             }
+            lock::MigrationLockKind::TiDbTableLease => {
+                HeldLock::TiDb(tidb_lease.expect("TiDB lease acquired before begin"))
+            }
+            lock::MigrationLockKind::SqliteImmediate => HeldLock::None,
         };
         Ok(Self { transaction, held })
     }
@@ -233,36 +255,56 @@ impl SerializedMigration {
     /// 回滚或释放锁失败时返回错误。
     pub async fn abort(self) -> Result<(), DbErr> {
         let Self { transaction, held } = self;
-        let Some(name) = held else {
-            return transaction.rollback().await;
-        };
-        transaction.execute_unprepared("ROLLBACK").await?;
-        let released = mysql_release(&transaction, &name).await;
-        transaction.rollback().await?;
-        released
+        match held {
+            HeldLock::None => transaction.rollback().await,
+            HeldLock::Mysql(name) => {
+                transaction.execute_unprepared("ROLLBACK").await?;
+                let released = lock::mysql_release(&transaction, &name).await;
+                transaction.rollback().await?;
+                released
+            }
+            HeldLock::TiDb(lease) => {
+                let rolled = transaction.rollback().await;
+                let released = lease.release().await;
+                rolled.and(released)
+            }
+        }
     }
 
     async fn finish(self, migrated: Result<(), DbErr>) -> Result<(), DbErr> {
         let Self { transaction, held } = self;
-        let Some(name) = held else {
-            return match migrated {
+        match held {
+            HeldLock::None => match migrated {
                 Ok(()) => transaction.commit().await,
                 Err(error) => {
                     hand_back(transaction).await;
                     Err(error)
                 }
-            };
-        };
-        // `GET_LOCK` 属于连接：先在同一连接上结束事务再释放锁，否则下一个进程会在提交前看到未完成的迁移。
-        let end = if migrated.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        let ended = transaction.execute_unprepared(end).await.map(drop);
-        let released = mysql_release(&transaction, &name).await;
-        hand_back(transaction).await;
-        migrated.and(ended).and(released)
+            },
+            HeldLock::Mysql(name) => {
+                // `GET_LOCK` 属于连接：先在同一连接上结束事务再释放锁，否则下一个进程会在提交前看到未完成的迁移。
+                let end = if migrated.is_ok() {
+                    "COMMIT"
+                } else {
+                    "ROLLBACK"
+                };
+                let ended = transaction.execute_unprepared(end).await.map(drop);
+                let released = lock::mysql_release(&transaction, &name).await;
+                hand_back(transaction).await;
+                migrated.and(ended).and(released)
+            }
+            HeldLock::TiDb(lease) => {
+                let ended = match &migrated {
+                    Ok(()) => transaction.commit().await,
+                    Err(_) => {
+                        hand_back(transaction).await;
+                        Ok(())
+                    }
+                };
+                let released = lease.release().await;
+                migrated.and(ended).and(released)
+            }
+        }
     }
 }
 
@@ -278,54 +320,4 @@ async fn hand_back(transaction: DatabaseTransaction) {
     if let Err(error) = transaction.rollback().await {
         crate::seaorm::connection::cause::warn("migration transaction rollback failed", &error);
     }
-}
-
-async fn postgres_lock(
-    transaction: &DatabaseTransaction,
-    lock: &MigrationLock,
-) -> Result<(), DbErr> {
-    // 0 表示不限时，至少取 1ms；PostgreSQL 的上限是 i32::MAX 毫秒。
-    let millis = lock
-        .wait
-        .as_millis()
-        .clamp(1, u128::from(i32::MAX.unsigned_abs()));
-    let bounded = format!("SET LOCAL lock_timeout = '{millis}ms'");
-    transaction.execute_unprepared(&bounded).await?;
-    let acquire = Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        [lock.name.to_string().into()],
-    );
-    transaction.query_one_raw(acquire).await?;
-    transaction
-        .execute_unprepared("SET LOCAL lock_timeout = DEFAULT")
-        .await
-        .map(drop)
-}
-
-async fn mysql_lock(transaction: &DatabaseTransaction, lock: &MigrationLock) -> Result<(), DbErr> {
-    let seconds = i64::try_from(lock.wait.as_secs().max(1)).unwrap_or(i64::MAX);
-    let acquire = Statement::from_sql_and_values(
-        DbBackend::MySql,
-        "SELECT CAST(COALESCE(GET_LOCK(?, ?), 0) AS SIGNED) AS locked",
-        [lock.name.to_string().into(), seconds.into()],
-    );
-    let locked = transaction
-        .query_one_raw(acquire)
-        .await?
-        .map(|row| row.try_get::<i64>("", "locked"))
-        .transpose()?;
-    if locked == Some(1) {
-        return Ok(());
-    }
-    Err(DbErr::Custom(format!(
-        "migration lock {} was not acquired within {seconds}s",
-        lock.name
-    )))
-}
-
-async fn mysql_release(transaction: &DatabaseTransaction, name: &str) -> Result<(), DbErr> {
-    let release =
-        Statement::from_sql_and_values(DbBackend::MySql, "SELECT RELEASE_LOCK(?)", [name.into()]);
-    transaction.query_one_raw(release).await.map(drop)
 }

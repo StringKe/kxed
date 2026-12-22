@@ -233,3 +233,59 @@ fn tidb_session_preset_parses_reject_and_fallback_on_named_mysql_connections() {
     let plain = config.connection("plain_pool").unwrap();
     assert!(!plain.tidb_session_preset.enabled);
 }
+
+#[test]
+fn auto_migrate_defaults_to_all_parses_all_modes_and_rejects_invalid() {
+    use crate::seaorm::AutoMigrateMode;
+    use kxed_core::ProcessRole;
+
+    let load = |mode: Option<&str>| {
+        let loader = ConfigLoader::testing()
+            .with_override("database.url", CONFIGURED_URL)
+            .unwrap();
+        let loader = match mode {
+            Some(mode) => loader.with_override("database.auto_migrate", mode).unwrap(),
+            None => loader,
+        };
+        loader
+            .load()
+            .unwrap()
+            .config::<DatabaseConfig>()
+            .unwrap()
+            .auto_migrate
+    };
+
+    assert_eq!(load(None), AutoMigrateMode::All);
+    assert_eq!(load(Some("all")), AutoMigrateMode::All);
+    assert_eq!(load(Some("worker_only")), AutoMigrateMode::WorkerOnly);
+    assert_eq!(load(Some("off")), AutoMigrateMode::Off);
+
+    for invalid in [
+        serde_json::json!("web_only"),
+        serde_json::json!("disabled"),
+        serde_json::json!(true),
+    ] {
+        let message = rejected("database.auto_migrate", invalid);
+        assert!(message.contains("auto_migrate"), "{message}");
+        assert!(!message.contains("secret"), "{message}");
+    }
+
+    let cases = [
+        (AutoMigrateMode::All, ProcessRole::All, true),
+        (AutoMigrateMode::All, ProcessRole::Web, true),
+        (AutoMigrateMode::All, ProcessRole::Worker, true),
+        (AutoMigrateMode::WorkerOnly, ProcessRole::All, true),
+        (AutoMigrateMode::WorkerOnly, ProcessRole::Web, false),
+        (AutoMigrateMode::WorkerOnly, ProcessRole::Worker, true),
+        (AutoMigrateMode::Off, ProcessRole::All, false),
+        (AutoMigrateMode::Off, ProcessRole::Web, false),
+        (AutoMigrateMode::Off, ProcessRole::Worker, false),
+    ];
+    for (mode, role, expected) in cases {
+        assert_eq!(
+            mode.should_migrate_on_startup(role),
+            expected,
+            "mode={mode:?} role={role:?}"
+        );
+    }
+}

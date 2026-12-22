@@ -82,6 +82,12 @@ impl NamedOps {
         Ok(())
     }
 
+    /// 是否登记了任意具名连接的自动迁移。
+    #[cfg(feature = "seaorm-migration")]
+    pub(crate) fn has_migrations(&self) -> bool {
+        !self.migrations.is_empty()
+    }
+
     /// 服务进程启动时在发布 state 之前逐个迁移具名库，任一失败即启动失败。
     #[cfg(feature = "seaorm-migration")]
     pub(crate) async fn migrate(&self, named: &Named) -> PluginResult {
@@ -134,7 +140,9 @@ fn require_shared(ctx: &AppCtx, name: &str) -> Result<(), AppErr> {
     if named.is_process_local(name) {
         return Err(AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
-            format!("database connection `{name}` is process-local (an in-memory SQLite database); a command process cannot see the serving process's data"),
+            format!(
+                "database connection `{name}` is process-local (an in-memory SQLite database); a command process cannot see the serving process's data"
+            ),
         ));
     }
     Ok(())

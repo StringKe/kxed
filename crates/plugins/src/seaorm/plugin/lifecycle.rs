@@ -112,8 +112,14 @@ impl Plugin for SeaOrmPlugin {
             None => None,
         };
         #[cfg(feature = "seaorm-migration")]
-        if let Some((lock, ops)) = resolved_migration.clone() {
-            if !CommandProcess::is_active(&ctx.app_state()) {
+        let run_startup_migration = should_run_startup_migration(
+            &ctx,
+            config.auto_migrate,
+            resolved_migration.is_some() || self.named_ops.has_migrations(),
+        );
+        #[cfg(feature = "seaorm-migration")]
+        if run_startup_migration {
+            if let Some((lock, ops)) = resolved_migration.clone() {
                 if let Err(error) = ops.run_up(&connection, lock, None).await {
                     cause::warn_migration("database migration failed", None, Some("up"), &error);
                     let error = PluginError::message(format!("database migration failed: {error}"));
@@ -125,7 +131,7 @@ impl Plugin for SeaOrmPlugin {
             return Err(self.abandon(&connection, rollback(), error).await);
         }
         #[cfg(feature = "seaorm-migration")]
-        if !CommandProcess::is_active(&ctx.app_state()) {
+        if run_startup_migration {
             if let Err(error) = self.named_ops.migrate(&self.named).await {
                 return Err(self.abandon(&connection, rollback(), error).await);
             }
@@ -246,6 +252,29 @@ impl Plugin for SeaOrmPlugin {
         self.keepalive = None;
         closed.and(probe).and(named)
     }
+}
+
+#[cfg(feature = "seaorm-migration")]
+fn should_run_startup_migration(
+    ctx: &PluginRun,
+    mode: crate::seaorm::AutoMigrateMode,
+    has_migrations: bool,
+) -> bool {
+    if CommandProcess::is_active(&ctx.app_state()) {
+        return false;
+    }
+    let role = ctx.process_role();
+    if mode.should_migrate_on_startup(role) {
+        return true;
+    }
+    if has_migrations {
+        tracing::info!(
+            auto_migrate = mode.as_str(),
+            role = role.as_str(),
+            "skipping startup database auto-migration according to database.auto_migrate policy"
+        );
+    }
+    false
 }
 
 pub(super) async fn run_primary_health_loop<T, F, Fut>(

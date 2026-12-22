@@ -45,7 +45,7 @@ pub use batch::{
 };
 pub use capability::DatabaseCapability;
 pub use config::{
-    DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode,
+    AutoMigrateMode, DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode,
     TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy,
 };
 pub use connection::cause::ErrorCause;

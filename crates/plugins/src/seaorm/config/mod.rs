@@ -1,5 +1,7 @@
+mod auto_migrate;
 mod named;
 mod session_preset;
+mod slow_statement;
 mod sqlite;
 #[cfg(all(
     test,
@@ -11,8 +13,10 @@ mod sqlite;
 ))]
 mod tests;
 
+pub use auto_migrate::AutoMigrateMode;
 pub use named::NamedConnection;
 pub use session_preset::{TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy};
+pub use slow_statement::SlowStatementLevel;
 pub use sqlite::SqliteJournalMode;
 
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
@@ -68,6 +72,8 @@ pub struct DatabaseConfig {
     pub slow_statement_threshold: Duration,
     pub slow_statement_level: SlowStatementLevel,
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
+    /// 启动期自动迁移的角色策略：`all`（默认）、`worker_only` 或 `off`。
+    pub auto_migrate: AutoMigrateMode,
     /// `database.connections.<name>`：随 plugin 一起建池、检查与关池的其他数据库，`ctx.db_of(name)` 取用。
     #[serde(default)]
     pub connections: BTreeMap<String, NamedConnection>,
@@ -76,41 +82,6 @@ pub struct DatabaseConfig {
     /// 仅由 `DatabaseConfig::connection(name)` 填入，主库不接受该配置项。
     #[serde(skip)]
     pub(crate) tidb_session_preset: TiDbSessionPresetConfig,
-}
-
-/// 慢语句日志的级别，日志 target 是 `sqlx::query`。
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum SlowStatementLevel {
-    Trace,
-    Debug,
-    Info,
-    Warn,
-    Error,
-}
-
-impl SlowStatementLevel {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Trace => "trace",
-            Self::Debug => "debug",
-            Self::Info => "info",
-            Self::Warn => "warn",
-            Self::Error => "error",
-        }
-    }
-}
-
-impl From<SlowStatementLevel> for log::LevelFilter {
-    fn from(level: SlowStatementLevel) -> Self {
-        match level {
-            SlowStatementLevel::Trace => Self::Trace,
-            SlowStatementLevel::Debug => Self::Debug,
-            SlowStatementLevel::Info => Self::Info,
-            SlowStatementLevel::Warn => Self::Warn,
-            SlowStatementLevel::Error => Self::Error,
-        }
-    }
 }
 
 kxed_core::config_section!(
@@ -141,6 +112,7 @@ impl ConfigSection for DatabaseConfig {
             "slow_statement_threshold": "0s",
             "slow_statement_level": "warn",
             "sqlite_journal_mode": null,
+            "auto_migrate": "all",
             "connections": {},
             "read_connection": null
         })

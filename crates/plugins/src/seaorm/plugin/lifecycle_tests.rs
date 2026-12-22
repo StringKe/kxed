@@ -210,3 +210,162 @@ async fn closing_primary_never_waits_for_a_named_lease_to_return() {
         }
     }
 }
+
+#[cfg(all(feature = "seaorm-sqlite", feature = "seaorm-migration"))]
+mod auto_migrate_role_tests {
+    use crate::seaorm::{
+        AppCtxDatabase, MigrationLock, NamedMigrations, SeaOrmMigrations, SeaOrmPlugin,
+    };
+    use kxed_core::testing::PluginHarness;
+    use kxed_core::ProcessRole;
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Statement};
+    use sea_orm_migration::async_trait::async_trait;
+    use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+    struct PrimaryMigrator;
+    struct CreateOrders;
+
+    impl MigrationName for CreateOrders {
+        fn name(&self) -> &str {
+            "m20261222_000101_create_orders"
+        }
+    }
+
+    #[async_trait]
+    impl MigrationTrait for CreateOrders {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared("CREATE TABLE orders (id INTEGER NOT NULL PRIMARY KEY)")
+                .await
+                .map(drop)
+        }
+    }
+
+    #[async_trait]
+    impl MigratorTrait for PrimaryMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(CreateOrders)]
+        }
+    }
+
+    struct NamedMigrator;
+    struct CreateReports;
+
+    impl MigrationName for CreateReports {
+        fn name(&self) -> &str {
+            "m20261222_000102_create_reports"
+        }
+    }
+
+    #[async_trait]
+    impl MigrationTrait for CreateReports {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared("CREATE TABLE reports (id INTEGER NOT NULL PRIMARY KEY)")
+                .await
+                .map(drop)
+        }
+    }
+
+    #[async_trait]
+    impl MigratorTrait for NamedMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(CreateReports)]
+        }
+    }
+
+    fn sqlite_file(dir: &tempfile::TempDir, name: &str) -> String {
+        format!("sqlite://{}?mode=rwc", dir.path().join(name).display())
+    }
+
+    async fn table_exists(db: &DatabaseConnection, table: &str) -> bool {
+        let stmt = Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+            [table.into()],
+        );
+        let row = db.query_one_raw(stmt).await.unwrap().unwrap();
+        row.try_get_by_index::<i64>(0).unwrap() > 0
+    }
+
+    async fn boot_with(
+        dir: &tempfile::TempDir,
+        auto_migrate: &str,
+        role: ProcessRole,
+    ) -> kxed_core::testing::RunningPluginHarness {
+        let main_url = sqlite_file(dir, "main.sqlite");
+        let named_url = sqlite_file(dir, "analytics.sqlite");
+        let plugin = SeaOrmPlugin::new()
+            .migrate::<PrimaryMigrator>(MigrationLock::new("kxed.test.primary"))
+            .migrate_of::<NamedMigrator>("analytics", MigrationLock::new("kxed.test.named"));
+        PluginHarness::new()
+            .state(role)
+            .config_override("database.url", main_url)
+            .config_override("database.auto_migrate", auto_migrate)
+            .config_override("database.connections.analytics.url", named_url)
+            .plugin(plugin)
+            .boot()
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn auto_migrate_policy_respects_process_role_for_primary_and_named_dbs() {
+        let cases = [
+            ("all", ProcessRole::All, true),
+            ("all", ProcessRole::Web, true),
+            ("all", ProcessRole::Worker, true),
+            ("worker_only", ProcessRole::All, true),
+            ("worker_only", ProcessRole::Web, false),
+            ("worker_only", ProcessRole::Worker, true),
+            ("off", ProcessRole::All, false),
+            ("off", ProcessRole::Web, false),
+            ("off", ProcessRole::Worker, false),
+        ];
+
+        for (mode, role, expected_migrated) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let mut running = boot_with(&dir, mode, role).await;
+            let main_db = running.app().db().unwrap();
+            let named_db = running.app().db_of("analytics").unwrap();
+
+            assert_eq!(
+                table_exists(&main_db, "orders").await,
+                expected_migrated,
+                "primary migration mismatch for mode={mode} role={role}"
+            );
+            assert_eq!(
+                table_exists(&named_db, "reports").await,
+                expected_migrated,
+                "named migration mismatch for mode={mode} role={role}"
+            );
+
+            // 跳过启动迁移后，SeaOrmMigrations 与 NamedMigrations 仍正常发布，migrate up 不受影响。
+            let primary_ops = running.app().require_state::<SeaOrmMigrations>().unwrap();
+            let named_ops = running
+                .app()
+                .require_state::<NamedMigrations>()
+                .unwrap()
+                .get("analytics")
+                .unwrap();
+            if !expected_migrated {
+                assert_eq!(primary_ops.pending().await.unwrap().len(), 1);
+                assert_eq!(named_ops.pending().await.unwrap().len(), 1);
+
+                let applied_primary = primary_ops.up(None).await.unwrap();
+                let applied_named = named_ops.up(None).await.unwrap();
+                assert_eq!(applied_primary, vec!["m20261222_000101_create_orders"]);
+                assert_eq!(applied_named, vec!["m20261222_000102_create_reports"]);
+                assert!(table_exists(&main_db, "orders").await);
+                assert!(table_exists(&named_db, "reports").await);
+            } else {
+                assert!(primary_ops.pending().await.unwrap().is_empty());
+                assert!(named_ops.pending().await.unwrap().is_empty());
+            }
+
+            running.shutdown().await.unwrap();
+        }
+    }
+}
