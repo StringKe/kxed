@@ -64,6 +64,29 @@ async fn create_page_secret_reveals_once_on_list_and_hides_from_other_sessions_a
 }
 
 #[tokio::test]
+async fn create_page_secret_reveals_once_on_the_detail_page() {
+    let keys = ApiKeysResource::new();
+    let runtime = runtime_for(&keys, AfterCreate::View);
+    let alice = operator("alice", "sess-alice-detail");
+    let mut page = runtime
+        .test("/keys/create", alice.clone())
+        .await
+        .expect("mount create");
+    page.set("field:name", "Webhook")
+        .submit(ACTION_SAVE)
+        .await
+        .expect("save key");
+    page.assert_see("kx_created_secret_2")
+        .assert_see("Webhook")
+        .assert_dont_see("Primary");
+    runtime
+        .test("/keys/2", alice)
+        .await
+        .expect("reload detail")
+        .assert_dont_see("kx_created_secret_2");
+}
+
+#[tokio::test]
 async fn custom_action_secret_reveals_on_view_page_and_never_leaks_to_edit_schema_state() {
     let keys = ApiKeysResource::new();
     let runtime = runtime_for(&keys, AfterCreate::Edit);
