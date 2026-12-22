@@ -1,4 +1,4 @@
-//! 文件系统安全原语：同目录临时文件 + `sync_all` + 原子 `rename` 写入。
+//! 在受信目录中写入临时文件，完成后原子替换单个文件。
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -10,27 +10,63 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// 同目录唯一临时文件写入并 `sync_all` 后原子 `rename` 覆盖 `path`，失败自动清理临时文件；
 /// Unix 下传入 `mode`（如 `Some(0o600)`、`Some(0o644)`、`Some(0o755)`）时同时设置精确权限。
 pub fn atomic_write(path: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
-    let parent = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir,
-        _ => Path::new("."),
-    };
-    let file_name = path
-        .file_name()
-        .map(|name| name.to_string_lossy())
-        .unwrap_or_else(|| "file".into());
-    let (temp_path, mut file) = create_temp_file(parent, &file_name, mode)?;
-    let result = (|| -> io::Result<()> {
-        apply_mode(&file, mode)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
+    let (mut file, pending) = PendingRename::create(path, mode)?;
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    if let Err(error) = result.and_then(|()| fs::rename(&temp_path, path)) {
-        let _ = fs::remove_file(&temp_path);
-        return Err(error);
+    result?;
+    pending.commit()
+}
+
+/// 与临时文件一起创建的提交凭证。调用方负责完成写入、按需同步并关闭文件。
+/// 目录应由应用独占管理，提交前不要移动目录或替换临时文件。
+#[must_use = "未提交时会尝试删除临时文件"]
+pub struct PendingRename {
+    temporary: PathBuf,
+    target: PathBuf,
+    active: bool,
+}
+
+impl PendingRename {
+    /// 在目标所在目录独占创建文件，Unix 下可指定精确权限。父目录须已存在。
+    pub fn create(path: &Path, mode: Option<u32>) -> io::Result<(File, Self)> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let target = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            std::env::current_dir()?.join(path)
+        };
+        let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let (temporary, file) = create_temp_file(parent, &name.to_string_lossy(), mode)?;
+        let pending = Self {
+            temporary,
+            target,
+            active: true,
+        };
+        let pair = (file, pending);
+        apply_mode(&pair.0, mode)?;
+        Ok(pair)
     }
-    Ok(())
+
+    /// 以同目录重命名替换目标。失败时保留原错误并尝试删除临时文件。
+    pub fn commit(mut self) -> io::Result<()> {
+        fs::rename(&self.temporary, &self.target)?;
+        self.active = false;
+        Ok(())
+    }
+
+    /// 放弃替换，返回显式清理的结果。
+    pub fn abort(mut self) -> io::Result<()> {
+        self.active = false;
+        fs::remove_file(&self.temporary)
+    }
+}
+
+impl Drop for PendingRename {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = fs::remove_file(&self.temporary);
+        }
+    }
 }
 
 fn create_temp_file(
@@ -109,6 +145,43 @@ mod tests {
             .collect();
         assert_eq!(entries, vec!["config.json".to_owned()]);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn replacing_a_file_preserves_existing_hard_links() {
+        let dir = scratch_dir("hard-link");
+        let target = dir.join("request.json");
+        let snapshot = dir.join("snapshot.json");
+        fs::write(&target, b"previous").unwrap();
+        fs::hard_link(&target, &snapshot).unwrap();
+
+        atomic_write(&target, b"next", None).unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"next");
+        assert_eq!(fs::read(&snapshot).unwrap(), b"previous");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn abort_and_drop_preserve_other_writers_and_existing_contents() {
+        let dir = scratch_dir("parallel");
+        let target = dir.join("result");
+        fs::write(&target, b"previous").unwrap();
+        let (mut file, pending) = PendingRename::create(&target, None).unwrap();
+        file.write_all(b"first").unwrap();
+
+        let (other, cancelled) = PendingRename::create(&target, None).unwrap();
+        drop(other);
+        cancelled.abort().unwrap();
+        drop(PendingRename::create(&target, None).unwrap());
+        assert_eq!(fs::read(&target).unwrap(), b"previous");
+        file.write_all(b"-second").unwrap();
+        drop(file);
+        pending.commit().unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"first-second");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

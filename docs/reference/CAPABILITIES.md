@@ -18,6 +18,7 @@
 | 分发计算或通知多个处理器 | [dispatch](../guide/15-dispatch.md) 等待结果，[Event](../../crates/runtime/docs/EVENT.md) 按订阅投递。需要保证重试时检查持久订阅条件 |
 | 让同一业务键串行执行，向在线对象发消息 | [Resident](../../crates/runtime/docs/RESIDENT.md) 管理对象，[Presence](../../crates/runtime/docs/PRESENCE.md) 管理连接位置。重连恢复由应用决定 |
 | 识别操作者、租户与请求 | [审计](AUDIT.md)、[租户](SPEC.md)、[追踪](../../crates/kxed/README.md)。身份来源和跨租户授权由应用配置 |
+| 异步写入单个本地文件 | [原子替换单个文件](../../crates/utils/README.md#原子替换单个文件)。分块写完后显式提交，放弃写入时中止 |
 | 生成业务 ID、计算金额、解析时间与 URL | [通用工具](../../crates/utils/README.md)、[时长](../../crates/duration/README.md)。涉及金额时保留精度和币种 |
 | 加载配置、扩展命令与进程生命周期 | [配置](CONFIGURATION.md)、[命令](../guide/04-commands.md)、[自定义插件](../../crates/core/docs/PLUGIN.md)、[停机](SPEC.md#13-生命周期) |
 

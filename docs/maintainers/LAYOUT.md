@@ -325,6 +325,7 @@ crates/kxed/src/
   __private.rs             供过程宏展开引用的隐藏实现桥
   api.rs                   框架 Result 别名与 AppErr 重导出
   ctx.rs                   宿主层扩展 trait：AppCtxPush、AppCtxPresence 与 AppCtxEvent
+  fs.rs                    异步写入单个文件、提交和中止
   fuzz_entry.rs            请求 ID、traceparent 与频道控制帧解码 fuzz 入口
   lib.rs                   facade 根命名空间与主题模块定义
 ```

@@ -24,6 +24,7 @@
 
 ### 新增
 
+- **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。
 - **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
   - 新增 `Section::heading_suffix(component)`：控件排在标题和问号之后，与标题垂直居中，例如启用开关。控件与正文字段一样进绑定、校验与提交面。折叠分节里控件改排在正文最前面。

@@ -33,7 +33,7 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 | `sync` | 统一的同步原语和锁操作，供需要共享进程内状态的组件使用 |
 | `crypto` | （`crypto` / `utils-crypto` feature）最小对称密码学原语：安全随机、常量时间比对、单次与流式 SHA-256（`Sha256Hasher`）、HMAC-SHA256、HKDF-SHA256 与 AES-256-GCM |
 | `draw` | （`draw` / `utils-draw` feature）拒绝采样无偏随机、Fisher-Yates 洗牌、不放回抽取与 blake3 commit-reveal 公开验证见证 |
-| `fs` | 原子文件写入（`atomic_write`）：同目录唯一临时文件、`sync_all`、Unix 可选权限（如 `0o600`/`0o644`/`0o755`）、原子 `rename` 与失败自动清理 |
+| `fs` | 用 `atomic_write` 一次写入，或用 `PendingRename` 按块写入后[原子替换单个文件](#原子替换单个文件) |
 | `time` | 复用 `kxed-duration` 的时长编解码、UTC 日边界、秒级分桶对齐、IANA 业务日切分（`BusinessDay`）、RFC 9110 HTTP-date（`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`）、微秒截断、Unix 秒/微秒与 RFC 3339 严格/宽松互转 |
 | `id` | 无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`）、URL 友好编码与反枚举混淆（`IdObfuscator`、`RadixCodec`、`SqidCodec`、`PrefixedId`、`IdFormat`，支持 Base36/Base62/Crockford Base32/Base58/Sqids）、规则短码生成器（`ShortCodeGenerator`、`ShortCodeOptions`、`random_short_code`）与防 JS 精度丢失及短码序列化模块（`serde_string`、`serde_obfuscated_base36`、`serde_sqid` 等） |
 | `money` | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：完整内置活跃 ISO 4217 标准币种（0/2/3 位小数）与常见稳定币（`USDT`/`USDC`），并支持合法自定义币种码（`Currency::custom`，`[A-Z0-9]{2,8}`，无专属符号保留 `<code> <amount>` 前缀），提供纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
@@ -73,5 +73,15 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 `BusinessDay::parse("Asia/Dubai")?` 选择 IANA 时区。`day_bounds_unix` 接收 Unix 秒，`date_bounds_unix` 接收 `YYYY-MM-DD`。两者返回左闭右开的 `[当日零点, 次日零点)` 范围。`end_of_date_unix` 是次日开始时间，查询时用 `< end`。在使用夏令时的地区，业务日可能只有 23 小时或长达 25 小时。
 
 解压前按业务可接受的输出大小设置 `max_bytes`。`gunzip_bounded` 只接受单成员 GZIP，`inflate_bounded` 接受原始 DEFLATE。超限返回 `CompressionError::LimitExceeded`，损坏数据或尾部多余字节返回 `InvalidData`。需要同时计算内容摘要时，开启 `crypto`，逐块调用 `Sha256Hasher::update`，最后用 `finalize_hex` 取结果。`finalize_hex_reset` 可继续处理下一个文件。
+
+## 原子替换单个文件
+
+先创建由应用管理的目录。临时文件与目标位于同一目录，写入期间不要移动目录或替换临时文件。同步调用 `kxed_utils::fs::atomic_write(path, bytes, mode)` 会在重命名前执行 `sync_all`。Unix 下可用 `Some(0o600)` 指定权限。
+
+需要把文件交给编码器时，用 `PendingRename::create(path, mode)` 取得 `File` 和提交凭证。编码成功后，刷新缓冲区、按需同步、关闭文件，再调用凭证的 `commit()`。放弃写入时，调用 `abort()` 检查清理结果。
+
+异步应用可用主包的 `kxed::fs::AtomicFile::create(path).await?`。逐块调用 `write_all(chunk).await?`，最后调用 `commit(durability).await?`。`Durability::Flush` 等待所有写入完成，`Durability::SyncAll` 额外同步文件内容和元数据。一次写入可直接调用 `kxed::fs::atomic_write(path, bytes, durability).await?`。
+
+异步写入失败或被取消后，该写入器无法提交。主动中止用 `abort().await?`。未提交就丢弃时会尝试清理临时文件。进程崩溃或权限变化可能留下临时文件。提交不负责同步父目录，多个文件须分别提交。
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

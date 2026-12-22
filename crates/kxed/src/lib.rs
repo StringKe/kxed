@@ -9,6 +9,7 @@ mod assembly;
 mod connection;
 mod context;
 mod ctx;
+pub mod fs;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
