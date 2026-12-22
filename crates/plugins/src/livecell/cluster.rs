@@ -34,13 +34,13 @@ pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> Livece
 }
 
 /// 判定 `livecell.recovery = "auto"` 是否应在启动期立即激活。
-/// Fabric 集群已配置、拓扑已标记集群，或进程为 `web` 角色时立即开启；待 `ProcessTopology::is_multi_process()` 落地后可在此直接并入。
-pub(crate) fn should_enable_auto_recovery(ctx: &PluginRun, cluster_configured: bool) -> bool {
-    let topology_clustered = ctx
+/// Fabric 集群已配置、拓扑已标记多进程（`server.multi_process = true` 或集群），或进程为 `web` 角色时立即开启。
+pub(crate) fn should_enable_auto_recovery(ctx: &PluginRun, configured: bool) -> bool {
+    let topology_multi_process = ctx
         .app_state()
         .get::<ProcessTopology>()
-        .is_some_and(|topology| topology.is_clustered());
-    cluster_configured || topology_clustered || ctx.process_role() == ProcessRole::Web
+        .is_some_and(|topology| topology.is_multi_process());
+    configured || topology_multi_process || ctx.process_role() == ProcessRole::Web
 }
 
 fn install_recovery_keys(
@@ -48,7 +48,7 @@ fn install_recovery_keys(
     runtime: &LivecellRuntime,
     recovery_mode: LivecellSwitchMode,
     auto_recovery: bool,
-    cluster_configured: bool,
+    configured: bool,
 ) -> PluginResult<bool> {
     if recovery_mode == LivecellSwitchMode::Off {
         return Ok(false);
@@ -64,7 +64,7 @@ fn install_recovery_keys(
         .collect();
     if keys.is_empty() {
         if auto_recovery {
-            warn_missing_recovery_key(ctx.process_role(), cluster_configured);
+            warn_missing_recovery_key(ctx.process_role(), configured);
         }
         return Ok(false);
     }
@@ -72,11 +72,11 @@ fn install_recovery_keys(
     Ok(true)
 }
 
-fn warn_missing_recovery_key(role: ProcessRole, cluster_configured: bool) {
+fn warn_missing_recovery_key(role: ProcessRole, configured: bool) {
     tracing::warn!(
         target: "kxed::livecell",
         role = %role,
-        cluster_configured,
+        clustered = configured,
         "livecell recovery is active without a shared app.key: each process generates an ephemeral random recovery key so cross-node recovery_proof verification will fail; configure a consistent app.key across all instances"
     );
 }
@@ -264,8 +264,9 @@ mod tests {
     use crate::livecell::LivecellPlugin;
     use kxed_core::crypto::AppKey;
     use kxed_core::testing::PluginHarness;
-    use kxed_core::ProcessRole;
+    use kxed_core::{ProcessRole, ProcessTopology};
     use kxed_livecell::LivecellRuntime;
+    use serde_json::json;
 
     /// 不依赖 `livecell-fly` 特性时，`role = web` 同样自动启用 recovery 并装入从 `app.key` 派生的共享恢复密钥；缺 `app.key` 时输出告警。
     #[tokio::test]
@@ -302,5 +303,39 @@ mod tests {
             warnings.joined()
         );
         without_key.shutdown().await.unwrap();
+    }
+
+    /// `role = all` 但声明 `server.multi_process = true`（拓扑标记 multi_process）时，`auto` 同样自动启用 recovery，显式 `false` 仍可关闭。
+    #[tokio::test]
+    async fn multi_process_topology_in_all_role_auto_enables_recovery() {
+        let key = AppKey::generate_base64().unwrap();
+        let mut auto = PluginHarness::new()
+            .state(ProcessRole::All)
+            .topology(ProcessTopology::multi_process())
+            .config_override("app.key", key.as_str())
+            .plugin(LivecellPlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        assert!(auto
+            .state::<LivecellRuntime>()
+            .unwrap()
+            .is_recovery_enabled());
+        auto.shutdown().await.unwrap();
+
+        let mut off = PluginHarness::new()
+            .state(ProcessRole::All)
+            .topology(ProcessTopology::multi_process())
+            .config_override("app.key", key.as_str())
+            .config_override("livecell.recovery", json!(false))
+            .plugin(LivecellPlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        assert!(!off
+            .state::<LivecellRuntime>()
+            .unwrap()
+            .is_recovery_enabled());
+        off.shutdown().await.unwrap();
     }
 }
