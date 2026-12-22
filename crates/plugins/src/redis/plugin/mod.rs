@@ -3,6 +3,7 @@ pub(crate) mod health;
 #[cfg(test)]
 mod tests;
 
+use crate::redis::broadcast::BroadcastBus;
 use crate::redis::config::{fred_error, redis_error};
 use crate::redis::RedisConfig;
 use connections::{
@@ -84,10 +85,13 @@ impl Plugin for RedisPlugin {
         ctx.register_trace_contributor(Arc::new(crate::redis::trace::RedisTraceContributor))
     }
 
-    /// `redis.url` 为空时不建立连接也不提供连接池。
+    /// `redis.url` 为空时不建立连接也不提供连接池，仍注入本地降级 [`BroadcastBus`] 供 `AppCtx` 统一访问。
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
+        let slug = app_slug(&ctx);
         if !config.is_configured() {
+            let bus = BroadcastBus::local(slug).with_stop_token(ctx.stop_token());
+            ctx.provide(bus)?;
             return Ok(());
         }
         let deadline = Instant::now() + config.startup_timeout;
@@ -106,8 +110,13 @@ impl Plugin for RedisPlugin {
         if let Err(primary) = connected {
             return Err(self.abandon_start(primary, false).await);
         }
-        match ctx.provide(pool) {
-            Ok(pool) => {
+        let pool = match ctx.provide(pool) {
+            Ok(pool) => pool,
+            Err(primary) => return Err(self.abandon_start(primary, true).await),
+        };
+        let bus = BroadcastBus::from_pool((*pool).clone(), slug).with_stop_token(ctx.stop_token());
+        match ctx.provide(bus) {
+            Ok(_) => {
                 self.pool = Some(pool);
                 Ok(())
             }
@@ -160,4 +169,10 @@ impl Plugin for RedisPlugin {
             _ => abort_on_shutdown(tasks).await,
         }
     }
+}
+
+fn app_slug(ctx: &PluginRun) -> Option<String> {
+    ctx.config::<kxed_core::crypto::AppConfig>()
+        .ok()
+        .and_then(|cfg| cfg.effective_slug())
 }
