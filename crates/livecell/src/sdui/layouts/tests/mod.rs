@@ -2,6 +2,7 @@
 
 mod collapse;
 mod containers;
+mod section_heading;
 mod tabs;
 mod wizard;
 

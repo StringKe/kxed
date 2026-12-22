@@ -7,8 +7,8 @@ use super::span::{
 use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
+    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, Condition, ElementKind,
+    IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -29,6 +29,8 @@ pub struct Section {
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<SchemaNode>,
+    heading_suffix: Vec<SchemaNode>,
+    body_visible_when: Option<Condition>,
     visible: Closure<bool>,
     columns: GridColumns,
     span: ColumnSpan,
@@ -49,6 +51,8 @@ impl Section {
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            heading_suffix: Vec::new(),
+            body_visible_when: None,
             visible: Closure::value(true),
             columns: GridColumns::default(),
             span: ColumnSpan::default(),
@@ -83,6 +87,20 @@ impl Section {
     /// 折叠状态键仍按标题生成。
     pub fn without_heading(mut self) -> Self {
         self.show_heading = false;
+        self
+    }
+
+    /// 标题后面的控件，例如启用开关，排在标题与问号之后。控件与正文字段一样进绑定、校验与提交面，可多次调用。
+    /// 折叠分节的标题是 `<summary>`，里面不能放可交互控件，此时控件改排在正文最前面。
+    pub fn heading_suffix(mut self, component: impl SchemaComponent) -> Self {
+        self.heading_suffix.push(SchemaNode::component(component));
+        self
+    }
+
+    /// 正文按同页字段值在浏览器里当帧显隐，条件为假时只剩标题。路径规则同字段的 `visible_when`。
+    /// 这里只收起显示：正文字段的校验与提交面仍由各字段自己的 `visible_when` 与 `saved` 决定。
+    pub fn body_visible_when(mut self, condition: Condition) -> Self {
+        self.body_visible_when = Some(condition);
         self
     }
 
@@ -128,6 +146,7 @@ impl Section {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {
             if collecting_hidden(ctx) {
+                self.render_heading_suffix(ctx, sink);
                 render_children(&self.schema, &self.children, ctx, sink);
             }
             return;
@@ -185,14 +204,35 @@ impl Section {
         attrs
     }
 
-    fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render_heading_suffix(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        for node in &self.heading_suffix {
+            node.render(ctx, sink);
+        }
+    }
+
+    /// `leading_suffix` 为真时标题后的控件排在正文最前面，折叠分节用它。
+    fn render_body(&self, ctx: &ClosureCtx<'_>, leading_suffix: bool, sink: &mut RenderSink<'_>) {
         let mut attrs = AttrBag::new().class(ElementKind::SECTION_BODY.default_classes());
-        if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
+        let mut declarations = self.columns.declarations(ctx);
+        if !declarations.is_empty() {
+            attrs = attrs.class(ElementKind::GRID.default_classes());
+        }
+        if let Some(condition) = &self.body_visible_when {
             attrs = attrs
-                .class(ElementKind::GRID.default_classes())
-                .attr("style", style);
+                .attr("x-data", "{}")
+                .attr("x-show", condition.expression(ctx));
+            // 首屏按服务端求值结果隐藏，Alpine 接管前不闪一下正文。
+            if !condition.matches(ctx) {
+                declarations.push("display:none".to_string());
+            }
+        }
+        if let Some(style) = style_attribute(declarations) {
+            attrs = attrs.attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            if leading_suffix {
+                self.render_heading_suffix(ctx, s);
+            }
             render_children(&self.schema, &self.children, ctx, s);
         });
         crate::view! {
@@ -211,30 +251,35 @@ impl Section {
         let attrs = self.shell_attrs(ctx, modifiers, style);
         let heading = self.show_heading.then(|| self.heading.get(ctx));
         let mut description = self.description.as_ref().map(|d| d.get(ctx));
-        let has_header = heading.is_some() || description.is_some();
+        let has_suffix = !self.heading_suffix.is_empty();
+        let has_header = heading.is_some() || description.is_some() || has_suffix;
         let mark = if heading.is_some() && !self.description_inline {
             let key = format!("section-{}", self.state_key(ctx));
             description.take().map(|text| help_mark(text, key, ctx))
         } else {
             None
         };
-        let has_mark = mark.is_some();
-        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
+        // 标题后面跟着问号或控件时，三者排成一行。
+        let has_title_row = mark.is_some() || has_suffix;
+        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, false, s));
         let title = Lazy::new(|s: &mut RenderSink<'_>| {
             if let Some(mark) = &mark {
                 mark.render_schema(ctx, s);
             }
         });
+        let suffix = Lazy::new(|s: &mut RenderSink<'_>| self.render_heading_suffix(ctx, s));
         crate::view! {
             <section ..attrs>
                 @if has_header {
                     <div class={ElementKind::SECTION_HEADER.default_classes()}>
-                        @if let Some(ref heading) = heading {
-                            @if has_mark {
-                                <div class="kxed-section-title"><h2>{heading}</h2>{title}</div>
-                            } else {
-                                <h2>{heading}</h2>
-                            }
+                        @if has_title_row {
+                            <div class="kxed-section-title">
+                                @if let Some(ref heading) = heading { <h2>{heading}</h2> }
+                                {title}
+                                @if has_suffix { <div class="kxed-section-suffix">{suffix}</div> }
+                            </div>
+                        } else {
+                            @if let Some(ref heading) = heading { <h2>{heading}</h2> }
                         }
                         @if let Some(ref text) = description {
                             <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>
@@ -271,7 +316,7 @@ impl Section {
             .attr("x-data", "{}")
             .attr("x-on:toggle", format!("$set('{path}', $el.open)"));
         let summary = Lazy::new(|s: &mut RenderSink<'_>| self.render_summary(ctx, s));
-        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
+        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, true, s));
         crate::view! {
             <details ..attrs>
                 {summary}

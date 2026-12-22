@@ -318,6 +318,9 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   gap: var(--kxed-space-1);
 }
 
+/* 标题后面的控件（例如启用开关）不随标题收缩，字号字重回到正文，不跟标题走。 */
+.kxed-section-suffix { display: flex; flex: none; align-items: center; gap: var(--kxed-space-2); margin-inline-start: var(--kxed-space-2); font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-regular); line-height: var(--kxed-line-height-sm); }
+
 .kxed-section-description {
   margin: 0;
   color: var(--kxed-muted);

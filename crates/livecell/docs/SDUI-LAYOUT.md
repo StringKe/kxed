@@ -57,6 +57,25 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 `Section::without_heading()` 不渲染 `<h2>`，页签内容区里与页签同名的分节用它去掉重复标题；`description` 也为空时整个 header 一并省掉。折叠的 `<summary>` 是点击目标，`collapsible()` 与 `collapsed()` 时忽略该设置。折叠状态键仍按标题生成。
 
+`Section::heading_suffix(component)` 把一个控件放在标题后面，有问号时排在问号之后，例如每种登录方式的启用开关。控件与正文字段一样进绑定、校验与提交面，可多次调用。开关不显示文字时写 `.label(..).hidden_label()`，读屏仍能读到名称。折叠分节的 `<summary>` 里不能放可交互控件，控件改排在正文最前面。
+
+`Section::body_visible_when(Condition)` 让正文按同页字段值在浏览器里当帧显隐，条件为假时分节只剩标题，条件写法见[本地联动](SDUI-FORMS.md#本地联动-visible_when)。它只收起显示。正文字段要在收起时跳过校验，各自写同一个 `visible_when`；还要在收起时保留取值，再加 `.saved(true)`。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::*;
+
+fn sms_provider() -> Section {
+    let enabled = || Condition::field("sms_enabled").checked();
+    Section::make("SMS code")
+        .heading_suffix(Toggle::make("sms_enabled").label("Enable SMS code").hidden_label())
+        .body_visible_when(enabled())
+        .schema(Schema::new().component(
+            TextInput::make("sms_name").required().visible_when(enabled()).saved(true),
+        ))
+}
+```
+
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
 use kxed_livecell::sdui::{Card, Fieldset, Schema, Section, Surface, TextInput};

@@ -187,8 +187,8 @@ fn admin_css_excludes_top_level_tabs_from_bare_form_card_rules() {
     let expected = ".kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs)))";
     assert_eq!(
         css.matches(expected).count(),
-        2,
-        "宽屏与窄屏两处裸字段纸面规则都必须排除顶层 .kxed-tabs"
+        3,
+        "宽屏纸面、纸面内底栏分隔线与窄屏内边距三处裸字段规则都必须排除顶层 .kxed-tabs"
     );
     assert!(
         !css.contains(":is(.kxed-section, .kxed-fieldset, .kxed-wizard))"),

@@ -24,6 +24,10 @@
 
 ### 新增
 
+- **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
+  - 新增 `Section::heading_suffix(component)`：控件排在标题和问号之后，与标题垂直居中，例如启用开关。控件与正文字段一样进绑定、校验与提交面。折叠分节里控件改排在正文最前面。
+  - 新增 `Section::body_visible_when(Condition)`：条件为假时正文整块收起，只剩标题，浏览器当帧切换。它只管显示，正文字段的校验与提交面仍由各字段的 `visible_when` 与 `saved` 决定。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。
+  - 没用这两个方法的 `Section` 输出不变。
 - **小游戏社交竞技与裂变协议扩展及分享返回修复（2026-12-22，`@kxed/solid@0.0.19-alpha.2`、`@kxed/game-core@0.0.19-alpha.6`）**：
   - `@kxed/solid`：`SubAppLifecycleEvent` 新增 `SubAppRewardGrantedEvent`（`type: 'reward_granted'`），`SubAppPlayerInfo.avatarNo` 收紧为正整数 `number`。
   - `@kxed/game-core`：修复 `invokeGameShare` 忽略宿主返回值导致取消分享或旧宿主无返回被误判为成功的问题，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回按 fail-closed 返回 `{ shared: false, method: 'none' }`，且不透传发放凭证；新增 `getDailyConfig`、`queryLeaderboard`（真实玩家与不占名次的系统目标分判别联合）、`setRegionState`、`getRewardPolicy`、`requestReward`（必填 `idempotencyKey` 且仅认后端有效 `grantToken`）、`checkRewardStatus`、`openAuth`、`onRewardGranted` 及对应类型与常量；扩展 `getSessionTicket`（支持 `mode`/`periodId` 隔离缓存）、`submitScore` 与 `reportMilestone` 服务端回执解析，扩充 `DEFAULT_ALLOWED_GAME_EVENTS` 社交营销白名单，独立运行（`standalone`）全部安全降级且保持旧游戏兼容。
