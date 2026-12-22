@@ -105,7 +105,7 @@ test('text controls, search fields and editors share control borders', async () 
       <table class="kxed-table"><tbody><tr><td class="kxed-table-cell"><input class="kxed-input"></td></tr></tbody></table>
       <div class="kxed-global-search"><input class="kxed-global-search-input"></div>
       <div class="kxed-pin-input"><input class="kxed-pin-cell"></div>
-      <div class="kxed-key-value-row"><input></div>
+      <div class="kxed-key-value-row"><span class="kxed-native-select"><select></select></span><input></div>
       <div class="kxed-tags-input"><input></div>
       <div class="kxed-code-editor-wrap"><textarea class="kxed-input kxed-code-editor"></textarea></div>
       <div class="kxed-markdown-wrap"><textarea class="kxed-input kxed-markdown-editor"></textarea></div>
@@ -121,6 +121,7 @@ test('text controls, search fields and editors share control borders', async () 
         '.kxed-fly-app-switcher-search-input',
         '.kxed-global-search-input',
         '.kxed-pin-cell',
+        '.kxed-key-value-row select',
         '.kxed-key-value-row input',
         '.kxed-tags-input',
         '.kxed-code-editor-wrap',

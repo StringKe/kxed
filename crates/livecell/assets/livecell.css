@@ -134,11 +134,11 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-picker-root > .kxed-input:is(:focus-within, [aria-expanded="true"]):not(:where(:disabled, [aria-disabled="true"])),
 .kxed-fly-app-switcher-search-input:focus,
 .kxed-global-search > .kxed-global-search-input:focus,
-.kxed-key-value-row input:focus,
+.kxed-key-value-row :is(input, select):focus,
 .kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); }
 .kxed-field-invalid :is(
   .kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor,
-  .kxed-picker-root > .kxed-input, .kxed-key-value-row input, .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select
+  .kxed-picker-root > .kxed-input, .kxed-key-value-row :is(input, select), .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select
 ) {
   border-color: var(--kxed-danger);
 }

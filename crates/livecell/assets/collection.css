@@ -106,7 +106,7 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-.kxed-key-value-row input {
+.kxed-key-value-row :is(input, select) {
   min-width: 0;
   min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-control-border);
@@ -120,6 +120,11 @@
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+.kxed-key-value-row select {
+  appearance: none;
+  padding-inline-end: calc(var(--kxed-input-height) - 2px);
+}
+
 .kxed-key-value-row input::placeholder {
   color: var(--kxed-placeholder);
 }
@@ -128,7 +133,7 @@
   caret-color: transparent;
 }
 
-.kxed-key-value-row input:disabled {
+.kxed-key-value-row :is(input, select):disabled {
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   opacity: 0.6;
