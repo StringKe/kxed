@@ -1,35 +1,27 @@
-//! 迁移锁的后端方言路由、PostgreSQL/MySQL 锁实现与 TiDB 只读快速路径。
+//! 迁移锁的后端策略路由、PostgreSQL/MySQL/TiDB 会话锁实现与 MySQL/TiDB 无待跑迁移只读快速路径。
 
 use super::plan::CombinedMigrator;
 use super::registry::query_all_models;
 use super::{MigrationLock, SerializedMigration, MAX_LOCK_NAME};
-use kxed_core::audit::SqlDialect;
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, Statement,
 };
 use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 
-/// 迁移串行化所采用的底层锁策略。
+/// 迁移串行化所采用的底层数据库会话/事务锁策略。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MigrationLockKind {
     PostgresAdvisory,
+    /// MySQL 与 TiDB（实测 TiDB v8.5.8 与 TiDB Cloud 均支持真互斥 `GET_LOCK` 且断连自动释放）。
     MysqlGetLock,
-    TiDbTableLease,
     SqliteImmediate,
 }
 
-/// 按数据库后端与 MySQL 协议是否为 TiDB 路由锁策略。
-pub(crate) fn lock_kind_for(
-    backend: DbBackend,
-    mysql_is_tidb: bool,
-) -> Result<MigrationLockKind, DbErr> {
+/// 按数据库后端路由原生串行迁移锁策略。
+pub(crate) fn lock_kind_for(backend: DbBackend) -> Result<MigrationLockKind, DbErr> {
     match backend {
         DbBackend::Postgres => Ok(MigrationLockKind::PostgresAdvisory),
-        DbBackend::MySql => Ok(if mysql_is_tidb {
-            MigrationLockKind::TiDbTableLease
-        } else {
-            MigrationLockKind::MysqlGetLock
-        }),
+        DbBackend::MySql => Ok(MigrationLockKind::MysqlGetLock),
         DbBackend::Sqlite => Ok(MigrationLockKind::SqliteImmediate),
         other => Err(DbErr::BackendNotSupported {
             db: other.as_str(),
@@ -38,33 +30,11 @@ pub(crate) fn lock_kind_for(
     }
 }
 
-/// 优先读取连接池级方言缓存，未知时按需执行一次 `VERSION()` 探测并回写缓存。
-pub(crate) async fn resolve_lock_kind(db: &DatabaseConnection) -> Result<MigrationLockKind, DbErr> {
-    let backend = db.get_database_backend();
-    if backend != DbBackend::MySql {
-        return lock_kind_for(backend, false);
-    }
-    #[cfg(feature = "seaorm-mysql")]
-    {
-        let cached = crate::seaorm::pool::dialect::lookup_mysql(db);
-        if crate::seaorm::pool::dialect::is_tidb_dialect(cached) {
-            return Ok(MigrationLockKind::TiDbTableLease);
-        }
-        if cached == crate::seaorm::pool::dialect::MYSQL_DIALECT_MYSQL {
-            return Ok(MigrationLockKind::MysqlGetLock);
-        }
-    }
-    let detected = crate::seaorm::connection::dialect::detect(db).await?;
-    #[cfg(feature = "seaorm-mysql")]
-    crate::seaorm::pool::dialect::record_sql_dialect(db, detected);
-    lock_kind_for(backend, detected == SqlDialect::TiDb)
-}
-
-/// TiDB 上若迁移表已存在且无 pending 迁移，返回 `true` 跳过写锁表。
+/// MySQL/TiDB 上若迁移表已存在且无 pending 迁移，返回 `true` 跳过 `GET_LOCK` 零加锁放行。
 pub(crate) async fn is_static_up_to_date<M: MigratorTrait>(
     db: &DatabaseConnection,
 ) -> Result<bool, DbErr> {
-    if resolve_lock_kind(db).await? != MigrationLockKind::TiDbTableLease {
+    if db.get_database_backend() != DbBackend::MySql {
         return Ok(false);
     }
     has_no_pending_static::<M>(db).await
@@ -87,12 +57,12 @@ pub(crate) async fn has_no_pending_static<M: MigratorTrait>(
         .all(|migration| migration.status() == MigrationStatus::Applied))
 }
 
-/// TiDB 上对运行期聚合迁移器执行只读快速路径检查。
+/// MySQL/TiDB 上对运行期聚合迁移器执行只读快速路径检查。
 pub(crate) async fn is_combined_up_to_date(
     db: &DatabaseConnection,
     migrator: &CombinedMigrator,
 ) -> Result<bool, DbErr> {
-    if resolve_lock_kind(db).await? != MigrationLockKind::TiDbTableLease {
+    if db.get_database_backend() != DbBackend::MySql {
         return Ok(false);
     }
     has_no_pending_combined(db, migrator).await
@@ -210,50 +180,139 @@ pub(crate) async fn mysql_release(
     transaction.query_one_raw(release).await.map(drop)
 }
 
-pub(crate) fn is_retryable_create_table_error(error: &DbErr) -> bool {
-    if crate::seaorm::connection::cause::ErrorCause::of(error)
-        .code
-        .as_deref()
-        == Some("42S01")
-        || matches!(mysql_error_number(error), Some(8028 | 1050))
-    {
-        return true;
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod tests {
+    use super::{has_no_pending_combined, has_no_pending_static, lock_kind_for, MigrationLockKind};
+    use crate::seaorm::migration::plan::CombinedMigrator;
+    use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
+    use sea_orm_migration::async_trait::async_trait;
+    use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+    struct SingleMigrator;
+    struct TwoStepMigrator;
+    struct EmptyMigrator;
+    struct CreateItems;
+    struct CreateTags;
+
+    impl MigrationName for CreateItems {
+        fn name(&self) -> &str {
+            "m20261222_000001_create_items"
+        }
     }
-    let lower = error.to_string().to_ascii_lowercase();
-    lower.contains("8028")
-        || lower.contains("information schema is changed")
-        || lower.contains("1050")
-        || lower.contains("already exists")
-}
 
-pub(crate) fn is_schema_changed_error(error: &DbErr) -> bool {
-    if mysql_error_number(error) == Some(8028) {
-        return true;
+    impl MigrationName for CreateTags {
+        fn name(&self) -> &str {
+            "m20261222_000002_create_tags"
+        }
     }
-    let lower = error.to_string().to_ascii_lowercase();
-    lower.contains("8028") || lower.contains("information schema is changed")
-}
 
-pub(crate) fn is_retryable_lock_op_error(error: &DbErr) -> bool {
-    is_schema_changed_error(error)
-        || crate::seaorm::connection::cause::ErrorCause::of(error).transient
-}
+    #[async_trait]
+    impl MigrationTrait for CreateItems {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared("CREATE TABLE items (id INTEGER NOT NULL PRIMARY KEY)")
+                .await
+                .map(drop)
+        }
+    }
 
-fn mysql_error_number(error: &DbErr) -> Option<u16> {
-    let (DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx))
-    | DbErr::Query(sea_orm::RuntimeErr::SqlxError(sqlx))) = error
-    else {
-        return None;
-    };
-    let sea_orm::SqlxError::Database(db) = sqlx.as_ref() else {
-        return None;
-    };
-    let text = db.to_string();
-    let end = text.find(|c: char| !c.is_ascii_digit())?;
-    let expected = db
-        .code()
-        .map_or_else(|| ": ".to_owned(), |code| format!(" ({code}): "));
-    (end > 0 && text[end..].starts_with(&expected))
-        .then(|| text[..end].parse().ok())
-        .flatten()
+    #[async_trait]
+    impl MigrationTrait for CreateTags {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared("CREATE TABLE tags (id INTEGER NOT NULL PRIMARY KEY)")
+                .await
+                .map(drop)
+        }
+    }
+
+    #[async_trait]
+    impl MigratorTrait for SingleMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(CreateItems)]
+        }
+    }
+
+    #[async_trait]
+    impl MigratorTrait for TwoStepMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(CreateItems), Box::new(CreateTags)]
+        }
+    }
+
+    #[async_trait]
+    impl MigratorTrait for EmptyMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            Vec::new()
+        }
+    }
+
+    async fn table_exists(db: &DatabaseConnection, table: &str) -> bool {
+        let stmt = Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+            [table.into()],
+        );
+        let row = db.query_one_raw(stmt).await.unwrap().unwrap();
+        row.try_get_by_index::<i64>(0).unwrap() > 0
+    }
+
+    #[test]
+    fn backend_routing_selects_native_session_lock_per_backend() {
+        assert_eq!(
+            lock_kind_for(DbBackend::Postgres).unwrap(),
+            MigrationLockKind::PostgresAdvisory
+        );
+        assert_eq!(
+            lock_kind_for(DbBackend::MySql).unwrap(),
+            MigrationLockKind::MysqlGetLock
+        );
+        assert_eq!(
+            lock_kind_for(DbBackend::Sqlite).unwrap(),
+            MigrationLockKind::SqliteImmediate
+        );
+    }
+
+    #[tokio::test]
+    async fn readonly_fast_path_skips_only_when_table_exists_and_nothing_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!(
+            "sqlite://{}?mode=rwc",
+            dir.path().join("m.sqlite").display()
+        );
+        let db = Database::connect(url).await.unwrap();
+
+        assert!(!has_no_pending_static::<SingleMigrator>(&db).await.unwrap());
+        assert!(!has_no_pending_static::<EmptyMigrator>(&db).await.unwrap());
+        assert!(!table_exists(&db, "seaql_migrations").await);
+
+        SingleMigrator::up(&db, None).await.unwrap();
+        assert!(has_no_pending_static::<SingleMigrator>(&db).await.unwrap());
+        assert!(!has_no_pending_static::<EmptyMigrator>(&db).await.unwrap());
+        assert!(!has_no_pending_static::<TwoStepMigrator>(&db).await.unwrap());
+
+        let probe = kxed_core::plugin::ProcessLocalProbe::new(
+            kxed_core::ConfigLoader::testing().load().unwrap(),
+            Vec::new(),
+        );
+        let combined =
+            CombinedMigrator::from_probe(&probe, Some(SingleMigrator::migrations), None, true);
+        let combined_dir = tempfile::tempdir().unwrap();
+        let combined_url = format!(
+            "sqlite://{}?mode=rwc",
+            combined_dir.path().join("c.sqlite").display()
+        );
+        let combined_db = Database::connect(combined_url).await.unwrap();
+        assert!(!has_no_pending_combined(&combined_db, &combined)
+            .await
+            .unwrap());
+        sea_orm_migration::MigratorTraitSelf::up(&combined, &combined_db, None)
+            .await
+            .unwrap();
+        assert!(has_no_pending_combined(&combined_db, &combined)
+            .await
+            .unwrap());
+    }
 }

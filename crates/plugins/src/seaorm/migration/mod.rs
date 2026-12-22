@@ -10,9 +10,6 @@ mod registry_tests;
 mod rollback;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
-mod tidb_lock;
-#[cfg(all(test, feature = "seaorm-sqlite"))]
-mod tidb_lock_tests;
 mod traced;
 
 pub(crate) use lock::{up_combined, up_static};
@@ -68,16 +65,15 @@ impl MigrationLock {
 enum HeldLock {
     None,
     Mysql(Cow<'static, str>),
-    TiDb(tidb_lock::TableLease),
 }
 
-/// 持有迁移锁的事务。用 [`Self::transaction`] 在迁移前执行同一事务里的前置步骤，再以 [`Self::up`]、[`Self::up_steps`] 或 [`Self::down`] 结束；中途放弃时调用 [`Self::abort`]，否则 MySQL 的锁留在归还连接池的连接上。
+/// 持有迁移锁的事务。用 [`Self::transaction`] 在迁移前执行同一事务里的前置步骤，再以 [`Self::up`]、[`Self::up_steps`] 或 [`Self::down`] 结束；中途放弃时调用 [`Self::abort`]，否则 MySQL/TiDB 的会话锁留在归还连接池的连接上。
 pub struct SerializedMigration {
     transaction: DatabaseTransaction,
     held: HeldLock,
 }
 
-/// 按 `lock` 串行执行 `M` 的全部待执行迁移，TiDB 无 pending 迁移时走只读快速路径零写入返回。
+/// 按 `lock` 串行执行 `M` 的全部待执行迁移；MySQL/TiDB 无 pending 迁移时先走只读快速路径零加锁返回。
 /// # Errors
 /// 锁名非法、取锁超时、迁移失败、提交失败或后端不是 PostgreSQL、MySQL、TiDB、SQLite 时返回错误。
 pub async fn migrate_serialized<M: MigratorTrait>(
@@ -107,31 +103,13 @@ impl SerializedMigration {
     /// 锁名非法、`lock.wait` 内没有取得锁或后端不受支持时返回错误，事务随之回滚。
     pub async fn begin(db: &DatabaseConnection, lock: MigrationLock) -> Result<Self, DbErr> {
         lock::validate_lock_name(&lock.name)?;
-        let kind = lock::resolve_lock_kind(db).await?;
-        let tidb_lease = if kind == lock::MigrationLockKind::TiDbTableLease {
-            Some(tidb_lock::acquire_table_lease(db, &lock.name, lock.wait).await?)
-        } else {
-            None
-        };
+        let kind = lock::lock_kind_for(db.get_database_backend())?;
         let options = TransactionOptions {
             sqlite_transaction_mode: (kind == lock::MigrationLockKind::SqliteImmediate)
                 .then_some(SqliteTransactionMode::Immediate),
             ..TransactionOptions::default()
         };
-        let transaction = match db.begin_with_options(options).await {
-            Ok(transaction) => transaction,
-            Err(error) => {
-                if let Some(lease) = tidb_lease {
-                    if let Err(release_err) = lease.release().await {
-                        crate::seaorm::connection::cause::warn(
-                            "migration table lease release failed after begin error",
-                            &release_err,
-                        );
-                    }
-                }
-                return Err(error);
-            }
-        };
+        let transaction = db.begin_with_options(options).await?;
         let held = match kind {
             lock::MigrationLockKind::PostgresAdvisory => {
                 lock::postgres_lock(&transaction, &lock).await?;
@@ -140,9 +118,6 @@ impl SerializedMigration {
             lock::MigrationLockKind::MysqlGetLock => {
                 lock::mysql_lock(&transaction, &lock).await?;
                 HeldLock::Mysql(lock.name)
-            }
-            lock::MigrationLockKind::TiDbTableLease => {
-                HeldLock::TiDb(tidb_lease.expect("TiDB lease acquired before begin"))
             }
             lock::MigrationLockKind::SqliteImmediate => HeldLock::None,
         };
@@ -263,11 +238,6 @@ impl SerializedMigration {
                 transaction.rollback().await?;
                 released
             }
-            HeldLock::TiDb(lease) => {
-                let rolled = transaction.rollback().await;
-                let released = lease.release().await;
-                rolled.and(released)
-            }
         }
     }
 
@@ -282,7 +252,8 @@ impl SerializedMigration {
                 }
             },
             HeldLock::Mysql(name) => {
-                // `GET_LOCK` 属于连接：先在同一连接上结束事务再释放锁，否则下一个进程会在提交前看到未完成的迁移。
+                // `GET_LOCK` 属于数据库会话（MySQL 与 TiDB 均真互斥，断连自动释放）：
+                // 先在同一连接上结束事务再释放锁，否则下一个进程会在提交前看到未完成的迁移。
                 let end = if migrated.is_ok() {
                     "COMMIT"
                 } else {
@@ -291,17 +262,6 @@ impl SerializedMigration {
                 let ended = transaction.execute_unprepared(end).await.map(drop);
                 let released = lock::mysql_release(&transaction, &name).await;
                 hand_back(transaction).await;
-                migrated.and(ended).and(released)
-            }
-            HeldLock::TiDb(lease) => {
-                let ended = match &migrated {
-                    Ok(()) => transaction.commit().await,
-                    Err(_) => {
-                        hand_back(transaction).await;
-                        Ok(())
-                    }
-                };
-                let released = lease.release().await;
                 migrated.and(ended).and(released)
             }
         }

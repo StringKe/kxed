@@ -21,7 +21,7 @@
 2. **切到 `web + worker` 拆分**：先拉起至少 1 个 `KXED__SERVER__ROLE=worker` 进程并确认 `/readyz` 返回 200，再把入口实例切换为 `KXED__SERVER__ROLE=web`；`web` 上声明的 `App::crons` 只保留本地展示元信息，不推进或改写共享存储中的 Cron 游标，不执行普通任务、图 root 与存储清理。
 3. **跨角色共享配置文件**：生产环境可对 `web` 与 `worker` 分发同一份 `config/`，仅覆写 `KXED__SERVER__ROLE`（及管理端口）：
    - `MeshPlugin` 在 `role = "worker"` 且 `mesh.listen_in_worker = false`（默认）时自动跳过绑定 `mesh.bind`，不会因端口或私网 IP 冲突报错，同时保留出站拨号能力。
-   - `database.auto_migrate = "worker_only"` 时，`web` 自动跳过主库与具名库启动 DDL，仅 `worker` / `all` 串行建表；TiDB Serverless 下自动使用表租约锁 `kxed_migration_locks`（无待跑迁移时零写入直接放行）。
+   - `database.auto_migrate = "worker_only"` 时，`web` 自动跳过主库与具名库启动 DDL，仅 `worker` / `all` 串行建表；MySQL 与 TiDB 下均先做只读无 pending 快速检查（稳态零加锁放行），确有待跑迁移时使用数据库原生会话锁 `GET_LOCK` 串行执行（进程异常断连自动释放，无需额外锁表或续租）。
    - `OAuthProviderPlugin` 在仅部署 `web` 角色时启动输出告警提示跳过登出投递与过期清理，务必确认配套 `worker` 已在线。
 4. **回切 `all` 单体**：先在旧 `worker` 管理端口执行 `./app drain --wait` 排空在途批次并停掉旧 `web` 与 `worker`，再以 `KXED__SERVER__ROLE=all` 拉起新进程，既有持久任务与 Cron 游标会从共享存储无缝延续。
 

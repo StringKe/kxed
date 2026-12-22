@@ -564,7 +564,7 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 补建索引需要建索引权限。已完成的迁移版本不会自动重放。可调用相应存储的 `migrate`、`migrate_with_tables` 或 `migrate_tables` 重新检查。参见[插件索引恢复测试](../src/seaorm/sql/indexes/tests.rs)和[领域事件迁移](../src/domain_events/store/history_migration.rs)。
 
-- **服务进程自动串行迁移**：服务启动时先按 `database.auto_migrate`（`AutoMigrateMode`：`all` 默认全角色执行、`worker_only` 让 `web` 跳过主库与具名库启动 DDL、`off` 服务进程全跳过改由发布流水线 `migrate up` 独占）判断是否运行；跳过时记录 `info` 日志且仍发布 `SeaOrmMigrations` 与 `NamedMigrations`。需要执行时获取跨进程迁移锁（PostgreSQL 用事务级 advisory lock，普通 MySQL 用 `GET_LOCK`，TiDB 先做零写入只读检查、确有待跑迁移时经 `kxed_migration_locks` 表租约锁抢占并后台续租且对 `8028`/`1050` 退避重试，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s），失败立即关池退出。
+- **服务进程自动串行迁移**：服务启动时先按 `database.auto_migrate`（`AutoMigrateMode`：`all` 默认全角色执行、`worker_only` 让 `web` 跳过主库与具名库启动 DDL、`off` 服务进程全跳过改由发布流水线 `migrate up` 独占）判断是否运行；跳过时记录 `info` 日志且仍发布 `SeaOrmMigrations` 与 `NamedMigrations`。需要执行时获取数据库原生跨进程迁移锁（PostgreSQL 用事务级 advisory lock，MySQL 与 TiDB 先做零写入只读检查、确有待跑迁移时统一使用真互斥会话级 `GET_LOCK`/`RELEASE_LOCK` 且进程异常断连自动释放，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s），失败立即关池退出。
 - **CLI 运维命令手动控制**：运行 `./app <command>` 时不触发自动迁移，而是提供以下六条子命令（支持 `--connection <name>` 指定具名库，后四条破坏性命令在非交互终端需加 `--force`）：
 
 | CLI 命令 | 作用 |
