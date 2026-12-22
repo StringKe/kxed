@@ -1,6 +1,7 @@
 mod bench_compare;
 mod bump_version;
 mod ci_fast;
+mod ci_redis;
 mod clients;
 mod code_shape;
 mod compose;
@@ -74,6 +75,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
         "ci-fast" => ci_fast::run(args),
+        "ci-redis" => ci_redis::run(args),
         "hooks" => hooks::run(args),
         "release" => gate::release(args),
         "doctor" => doctor::run(args),
@@ -149,6 +151,7 @@ fn print_help() {
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            {ci_fast}\n\
+           {ci_redis}\n\
            {hooks}\n\
            release [--from <step>] [--only <step>] [--list]\n\
            {doctor}\n\
@@ -188,6 +191,7 @@ fn print_help() {
            kustomize-parse <path>...",
         fuzz = fuzz::USAGE,
         ci_fast = ci_fast::USAGE,
+        ci_redis = ci_redis::USAGE,
         hooks = hooks::USAGE,
         clients = clients::USAGE,
         perf_smoke = perf_smoke::USAGE,

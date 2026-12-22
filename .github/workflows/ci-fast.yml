@@ -34,14 +34,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-gates
           free_disk_space: "false"
           install_nextest: "true"
-
       - name: Run Fast Gates
         run: |
           set -euo pipefail
@@ -56,14 +54,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-lint-all-features
           free_disk_space: "true"
           install_nextest: "false"
-
       - name: Lint workspace (all features)
         run: cargo xtask ci-fast --only clippy
 
@@ -75,14 +71,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-lint-default
           free_disk_space: "true"
           install_nextest: "false"
-
       - name: Lint workspace (default features)
         run: cargo xtask ci-fast --only clippy-default
 
@@ -102,14 +96,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-lint-backends-${{ matrix.package }}
           free_disk_space: "true"
           install_nextest: "false"
-
       - name: Lint single-backend feature combinations (${{ matrix.package }})
         env:
           KXED_CLIPPY_BACKENDS_PACKAGE: ${{ matrix.package }}
@@ -123,14 +115,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-test-core
           free_disk_space: "true"
           install_nextest: "true"
-
       - name: Run core, runtime & livecell tests
         run: |
           set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
@@ -144,14 +134,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-test-plugins
           free_disk_space: "true"
           install_nextest: "true"
-
       - name: Run plugins tests
         run: |
           set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
@@ -165,14 +153,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-test-facade-smoke
           free_disk_space: "true"
           install_nextest: "true"
-
       - name: Run facade & smoke tests
         run: |
           set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
@@ -186,18 +172,50 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
           cache_key: ci-fast-test-examples-workspace
           free_disk_space: "true"
           install_nextest: "true"
-
       - name: Run examples & workspace fixture tests
         run: |
           set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --workspace --exclude xtask --exclude kxed-core --exclude kxed-duration --exclude kxed-i18n --exclude kxed-macros --exclude kxed-livecell --exclude kxed-runtime --exclude kxed-plugins --exclude kxed --exclude kxed-smoke --all-targets --all-features
+
+  test-redis-multiprocess:
+    name: Test Redis Multiprocess
+    needs: fast-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      KXED_TEST_TASK_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_CACHE_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_SESSION_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Rust CI
+        uses: ./.github/actions/setup-rust-ci
+        with:
+          cache_key: ci-fast-test-redis-multiprocess
+          free_disk_space: "true"
+          install_nextest: "true"
+      - name: Run Redis multiprocess & wakeup tests
+        run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
+          cargo xtask ci-redis
 
   packaging-dry-run:
     name: Packaging Dry-Run
@@ -207,7 +225,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
@@ -215,7 +232,6 @@ jobs:
           free_disk_space: "false"
           install_nextest: "false"
           save_cache: "false"
-
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run
 
@@ -227,22 +243,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: "npm"
           cache-dependency-path: crates/plugins/assets/rpc-ts/client/package-lock.json
-
       - name: Install dependencies
         working-directory: crates/plugins/assets/rpc-ts/client
         run: npm ci --legacy-peer-deps
-
       - name: Check Bun/DOM TypeScript compatibility matrix
         working-directory: crates/plugins/assets/rpc-ts/client
         run: npm run typecheck:matrix
-
       - name: Check formatting, lint, tests, and bundle
         working-directory: crates/plugins/assets/rpc-ts/client
         run: |
@@ -250,7 +262,6 @@ jobs:
           ./node_modules/.bin/vp check
           ./node_modules/.bin/vp test run
           ./node_modules/.bin/vp run bundle
-
       - name: Verify embedded client.js bundle is up to date
         run: git diff --exit-code crates/runtime/assets/procedure/client.js
 
@@ -266,6 +277,7 @@ jobs:
       - test-plugins
       - test-facade-smoke
       - test-examples-workspace
+      - test-redis-multiprocess
       - packaging-dry-run
       - rpc-ts-client
     runs-on: ubuntu-latest
@@ -281,11 +293,11 @@ jobs:
           RESULT_TEST_PLUGINS: ${{ needs.test-plugins.result }}
           RESULT_TEST_FACADE_SMOKE: ${{ needs.test-facade-smoke.result }}
           RESULT_TEST_EXAMPLES_WORKSPACE: ${{ needs.test-examples-workspace.result }}
+          RESULT_TEST_REDIS_MULTIPROCESS: ${{ needs.test-redis-multiprocess.result }}
           RESULT_PACKAGING_DRY_RUN: ${{ needs.packaging-dry-run.result }}
           RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
         run: |
           set -euo pipefail
-
           REQUIRED_JOBS=(
             "fast-gates:RESULT_FAST_GATES"
             "lint-all-features:RESULT_LINT_ALL_FEATURES"
@@ -295,10 +307,10 @@ jobs:
             "test-plugins:RESULT_TEST_PLUGINS"
             "test-facade-smoke:RESULT_TEST_FACADE_SMOKE"
             "test-examples-workspace:RESULT_TEST_EXAMPLES_WORKSPACE"
+            "test-redis-multiprocess:RESULT_TEST_REDIS_MULTIPROCESS"
             "packaging-dry-run:RESULT_PACKAGING_DRY_RUN"
             "rpc-ts-client:RESULT_RPC_TS_CLIENT"
           )
-
           failed=0
           {
             echo "## CI Fast (Shadow) Summary"
@@ -306,7 +318,6 @@ jobs:
             echo "| Job | Result | Verdict |"
             echo "| --- | --- | --- |"
           } >> "${GITHUB_STEP_SUMMARY}"
-
           for entry in "${REQUIRED_JOBS[@]}"; do
             job_name="${entry%%:*}"
             var_name="${entry#*:}"
@@ -321,7 +332,6 @@ jobs:
             printf '| `%s` | `%s` | %s |\n' "${job_name}" "${result}" "${verdict}" >> "${GITHUB_STEP_SUMMARY}"
             printf '%-25s %s (%s)\n' "${job_name}" "${result}" "${verdict}"
           done
-
           if [[ "${failed}" -ne 0 ]]; then
             echo "::error::CI Fast Summary failed: one or more required jobs were missing, skipped, cancelled, or failed." >&2
             exit 1

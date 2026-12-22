@@ -78,6 +78,42 @@ jobs:
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run
 
+  test-redis-multiprocess:
+    name: Test Redis Multiprocess
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      KXED_TEST_TASK_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_CACHE_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      KXED_TEST_SESSION_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust CI
+        uses: ./.github/actions/setup-rust-ci
+        with:
+          cache_key: ci-redis-multiprocess
+          free_disk_space: "true"
+          install_nextest: "true"
+
+      - name: Run Redis multiprocess & wakeup tests
+        run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
+          cargo xtask ci-redis
+
   rpc-ts-client:
     name: Verify RPC TS Client
     runs-on: ubuntu-latest
