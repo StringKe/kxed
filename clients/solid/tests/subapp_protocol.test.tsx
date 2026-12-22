@@ -132,18 +132,32 @@ describe('SubApp Protocol v1 & Multi-origin Handshake', () => {
     })
     expect(DEFAULT_HIGH_RISK_CAPABILITIES).toContain('auth.profile_readonly')
 
-    // 生命周期事件：locale_change / audio_change / account_change
+    // 生命周期事件：locale_change / audio_change / account_change / reward_granted
     const seen: SubAppLifecycleEvent[] = []
     bridge.onLifecycle((ev) => seen.push(ev))
     host.sendLifecycle({ type: 'locale_change', locale: 'ur-IN', dir: 'rtl', regionCode: 'in' })
     host.sendLifecycle({ type: 'audio_change', muted: false })
     host.sendLifecycle({ type: 'account_change', player: { isGuest: true } })
+    host.sendLifecycle({
+      type: 'reward_granted',
+      placement: 'revive',
+      assistToken: 'ast-1',
+      grantToken: 'grt-1',
+      playSessionId: 'ps-9',
+    })
 
-    await vi.waitFor(() => expect(seen).toHaveLength(3))
+    await vi.waitFor(() => expect(seen).toHaveLength(4))
     expect(bridge.locale()).toBe('ur-IN')
     expect(bridge.dir()).toBe('rtl')
     expect(bridge.muted()).toBe(false)
     expect(bridge.player()).toEqual({ isGuest: true })
+    expect(seen[3]).toEqual({
+      type: 'reward_granted',
+      placement: 'revive',
+      assistToken: 'ast-1',
+      grantToken: 'grt-1',
+      playSessionId: 'ps-9',
+    })
 
     await bridge.close('user_exit')
     expect(closedReasons).toEqual(['user_exit'])

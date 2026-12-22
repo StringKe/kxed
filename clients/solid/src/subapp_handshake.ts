@@ -110,13 +110,19 @@ export function normalizeTextDirection(dir?: string): SubAppTextDirection {
   return dir === 'rtl' ? 'rtl' : 'ltr'
 }
 
+function normalizeAvatarNo(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value
+  return undefined
+}
+
 export function normalizePlayerInfo(player?: Partial<SubAppPlayerInfo>): SubAppPlayerInfo {
   if (!player) return { ...GUEST_SUBAPP_PLAYER }
+  const avatarNo = normalizeAvatarNo(player.avatarNo)
   return {
     isGuest: player.isGuest ?? !player.playerId,
     ...(player.playerId !== undefined ? { playerId: player.playerId } : {}),
     ...(player.nickname !== undefined ? { nickname: player.nickname } : {}),
-    ...(player.avatarNo !== undefined ? { avatarNo: player.avatarNo } : {}),
+    ...(avatarNo !== undefined ? { avatarNo } : {}),
   }
 }
 

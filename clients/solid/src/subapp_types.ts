@@ -9,7 +9,7 @@ export interface SubAppPlayerInfo {
   isGuest: boolean
   playerId?: string
   nickname?: string
-  avatarNo?: number | string
+  avatarNo?: number
 }
 
 export interface SubAppInitialContext {
@@ -34,12 +34,22 @@ export interface SubAppProtocolMismatchInfo {
   minSupported: number
 }
 
+export interface SubAppRewardGrantedEvent {
+  type: 'reward_granted'
+  placement: string
+  assistToken: string
+  grantToken: string
+  playSessionId?: string
+  detail?: unknown
+}
+
 export type SubAppLifecycleEvent =
   | { type: 'pause' | 'resume' | 'low_memory' | 'close'; safeArea?: Partial<SafeAreaInsets>; detail?: unknown }
   | { type: 'safe_area'; safeArea?: Partial<SafeAreaInsets>; detail?: unknown }
   | { type: 'locale_change'; locale: string; dir?: SubAppTextDirection; regionCode?: string; detail?: unknown }
   | { type: 'audio_change'; muted: boolean; detail?: unknown }
   | { type: 'account_change'; player: SubAppPlayerInfo; detail?: unknown }
+  | SubAppRewardGrantedEvent
 
 export interface NativeKxedSubAppGlobal {
   readonly appId: string

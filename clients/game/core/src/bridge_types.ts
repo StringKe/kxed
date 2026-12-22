@@ -10,6 +10,26 @@ import type {
   SubAppTransportOptions,
 } from '@kxed/solid'
 import type { AudioController } from './audio.js'
+import {
+  GAME_SOCIAL_ALLOWED_EVENTS,
+  type GameDailyConfig,
+  type GameDailyConfigRequest,
+  type GameLeaderboardQuery,
+  type GameLeaderboardResult,
+  type GameOpenAuthPayload,
+  type GameOpenAuthResult,
+  type GameRewardCheckStatusPayload,
+  type GameRewardGrantedPayload,
+  type GameRewardPolicy,
+  type GameRewardPolicyRequest,
+  type GameRewardRequestPayload,
+  type GameRewardRequestResult,
+  type GameRewardStatusResult,
+  type GameRunSummary,
+  type GameSessionTicketOptions,
+  type GameSetRegionStateResult,
+  type GameTeamDelta,
+} from './bridge_social_types.js'
 import type { MasterClock } from './clock.js'
 
 export type GamePlayerInfo = SubAppPlayerInfo
@@ -19,6 +39,7 @@ export type GameLifecyclePhase = 'idle' | 'loading' | 'ready' | 'playing' | 'sto
 export interface GameSessionTicket {
   playSessionId?: string
   seed?: string | number
+  periodId?: string
   ticket: string
   expiresAt: number
 }
@@ -27,17 +48,28 @@ export interface GameSessionTicket {
 export interface GameScorePayload {
   score: number
   mode?: string
+  periodId?: string
   level?: number | string
   playSessionId?: string
   durationMs?: number
   checksum?: string
   replayOps?: unknown
+  runSummary?: GameRunSummary
+  grantTokens?: readonly string[]
   meta?: Record<string, unknown>
 }
 
 export interface GameScoreResult {
   accepted: boolean
   standalone?: boolean
+  ranked?: boolean
+  rank?: number
+  estimatedRank?: number
+  bestScore?: number
+  isNewBest?: boolean
+  totalPlayers?: number
+  teamDelta?: GameTeamDelta
+  requiresAuthToRank?: boolean
   raw?: unknown
 }
 
@@ -45,27 +77,54 @@ export interface GameScoreResult {
 export interface GameMilestonePayload {
   milestone: string
   value?: number
+  mode?: string
+  periodId?: string
   playSessionId?: string
+  runSummary?: GameRunSummary
   meta?: Record<string, unknown>
 }
 
 export interface GameMilestoneResult {
   accepted: boolean
   standalone?: boolean
+  firstTime?: boolean
+  unlockedIds?: readonly string[]
+  teamDelta?: GameTeamDelta
   raw?: unknown
 }
+
+export type GameShareIntent = 'revive' | 'prop' | 'challenge' | 'brag'
+
+export type HostShareMethod =
+  | 'host'
+  | 'web_share'
+  | 'clipboard'
+  | 'shared'
+  | 'copied'
+  | 'cancelled'
+  | 'failed'
+  | 'none'
+
+export interface HostShareInvokeResponse {
+  ok?: boolean
+  shared?: boolean
+  method?: HostShareMethod
+}
+
+export type GameShareMethod = 'host' | 'web_share' | 'clipboard' | 'cancelled' | 'none'
 
 export interface GameSharePayload {
   title?: string
   text?: string
   url?: string
   path?: string
+  intent?: GameShareIntent
   params?: Record<string, string>
 }
 
 export interface GameShareResult {
   shared: boolean
-  method: 'host' | 'web_share' | 'clipboard' | 'none'
+  method: GameShareMethod
 }
 
 export type GameErrorSource = 'onerror' | 'unhandledrejection' | 'webglcontextlost' | 'manual'
@@ -179,9 +238,16 @@ export interface GameBridge {
   gameplayStart(meta?: Record<string, unknown>): Promise<boolean>
   gameplayStop(meta?: Record<string, unknown>): Promise<boolean>
   quit(reason?: string): Promise<boolean>
-  getSessionTicket(options?: { forceRefresh?: boolean }): Promise<GameSessionTicket | null>
+  getSessionTicket(options?: GameSessionTicketOptions): Promise<GameSessionTicket | null>
   submitScore(payload: GameScorePayload): Promise<GameScoreResult>
   reportMilestone(payload: GameMilestonePayload): Promise<GameMilestoneResult>
+  getDailyConfig(request?: GameDailyConfigRequest): Promise<GameDailyConfig | null>
+  queryLeaderboard(query: GameLeaderboardQuery): Promise<GameLeaderboardResult>
+  setRegionState(regionState: string): Promise<GameSetRegionStateResult>
+  getRewardPolicy(request: GameRewardPolicyRequest): Promise<GameRewardPolicy>
+  requestReward(payload: GameRewardRequestPayload): Promise<GameRewardRequestResult>
+  checkRewardStatus(payload: GameRewardCheckStatusPayload): Promise<GameRewardStatusResult>
+  openAuth(payload?: GameOpenAuthPayload): Promise<GameOpenAuthResult>
   trackEvent(name: string, props?: Record<string, unknown>): Promise<boolean>
   reportError(error: unknown, meta?: Partial<Omit<GameErrorReport, 'message'>>): Promise<boolean>
   share(payload?: GameSharePayload): Promise<GameShareResult>
@@ -191,6 +257,7 @@ export interface GameBridge {
   onAudioChange(listener: (muted: boolean) => void): () => void
   onAccountChange(listener: (player: GamePlayerInfo) => void): () => void
   onSafeAreaChange(listener: (insets: SafeAreaInsets) => void): () => void
+  onRewardGranted(listener: (event: GameRewardGrantedPayload) => void): () => void
   onPause(listener: () => void): () => void
   onResume(listener: () => void): () => void
   onLifecycle(listener: (event: SubAppLifecycleEvent) => void): () => void
@@ -207,4 +274,5 @@ export const DEFAULT_ALLOWED_GAME_EVENTS: readonly string[] = Object.freeze([
   'level_start',
   'level_complete',
   'level_fail',
+  ...GAME_SOCIAL_ALLOWED_EVENTS,
 ])

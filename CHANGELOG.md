@@ -24,6 +24,10 @@
 
 ### 新增
 
+- **小游戏社交竞技与裂变协议扩展及分享返回修复（2026-12-22，`@kxed/solid@0.0.19-alpha.2`、`@kxed/game-core@0.0.19-alpha.6`）**：
+  - `@kxed/solid`：`SubAppLifecycleEvent` 新增 `SubAppRewardGrantedEvent`（`type: 'reward_granted'`），`SubAppPlayerInfo.avatarNo` 收紧为正整数 `number`。
+  - `@kxed/game-core`：修复 `invokeGameShare` 忽略宿主返回值导致取消分享或旧宿主无返回被误判为成功的问题，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回按 fail-closed 返回 `{ shared: false, method: 'none' }`，且不透传发放凭证；新增 `getDailyConfig`、`queryLeaderboard`（真实玩家与不占名次的系统目标分判别联合）、`setRegionState`、`getRewardPolicy`、`requestReward`（必填 `idempotencyKey` 且仅认后端有效 `grantToken`）、`checkRewardStatus`、`openAuth`、`onRewardGranted` 及对应类型与常量；扩展 `getSessionTicket`（支持 `mode`/`periodId` 隔离缓存）、`submitScore` 与 `reportMilestone` 服务端回执解析，扩充 `DEFAULT_ALLOWED_GAME_EVENTS` 社交营销白名单，独立运行（`standalone`）全部安全降级且保持旧游戏兼容。
+
 - **`web` / `worker` / `all` 全角色支持、非 Fabric 多进程防呆与 TiDB 迁移锁加固（2026-12-22，`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`、`kxed`、`xtask`）**：
   - **非 Fabric 多进程与拆分角色防呆底座**：`ProcessTopology` 新增 `multi_process()`、`mark_multi_process()` 与 `is_multi_process()`（不改变 `is_clustered()` 的 Fabric 集群语义），`ProcessLocalSurface` 新增 `DomainEvents`（`"domain_events"`，共 13 项）；新增 `server.multi_process`（`KXED__SERVER__MULTI_PROCESS`，默认 `false`），当 `server.multi_process = true` 或 `server.role != "all"` 时，`config check` 与 `App::start` 自动启用多进程本地数据面 fail-closed 拦截（CLI 一次性命令进程除外）。
   - **`role = "web"` 任务/Cron/清理单源一致**：`TaskSettings::scheduling_enabled` 严格受 `ProcessCapabilities::TASK_SCHEDULING` 约束，`server.role = "web"` 彻底不启动 `start_cron`、`start_prune` 与普通/图 root 任务领取；`App::crons` 在 `web` 角色仅登记本地展示元信息，不读写共享存储，支持仅切换 `KXED__SERVER__ROLE` 在 `all` / `web` / `worker` 间无缝切换。

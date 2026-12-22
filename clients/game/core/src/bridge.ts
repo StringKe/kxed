@@ -9,9 +9,12 @@ import {
 import {
   applySafeAreaCssVars,
   attachRuntimeBindings,
+  createSessionTicketManager,
   invokeGameShare,
   normalizeErrorReport,
 } from './bridge_runtime.js'
+import { createGameSocialMethods } from './bridge_social.js'
+import type { GameRewardGrantedPayload } from './bridge_social_types.js'
 import { createScopedGameStorage } from './bridge_storage.js'
 import {
   DEFAULT_ALLOWED_GAME_EVENTS,
@@ -21,13 +24,8 @@ import {
   type GameErrorReport,
   type GameLifecyclePhase,
   type GameLocaleChangePayload,
-  type GameMilestonePayload,
-  type GameMilestoneResult,
   type GamePlayerInfo,
   type GameRuntimeBindings,
-  type GameScorePayload,
-  type GameScoreResult,
-  type GameSessionTicket,
   type GameSharePayload,
   type GameWindowErrorHost,
 } from './bridge_types.js'
@@ -72,9 +70,6 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
   let loadingCompleted = false
   let quitSent = false
   let disposed = false
-  let cachedTicket: GameSessionTicket | null = null
-  let ticketInFlight: Promise<GameSessionTicket | null> | null = null
-  let accountGeneration = 0
   const lastErrorAt = new Map<string, number>()
   const runtimeCleanups = new Set<() => void>()
 
@@ -82,8 +77,12 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
   const audioListeners = new Set<(muted: boolean) => void>()
   const accountListeners = new Set<(player: GamePlayerInfo) => void>()
   const safeAreaListeners = new Set<(insets: SafeAreaInsets) => void>()
+  const rewardGrantedListeners = new Set<(event: GameRewardGrantedPayload) => void>()
   const pauseListeners = new Set<() => void>()
   const resumeListeners = new Set<() => void>()
+
+  const tickets = createSessionTicketManager({ slug: options.slug, subApp, ticketRefreshSkewMs, now })
+  const social = createGameSocialMethods(options.slug, subApp)
 
   applySafeAreaCssVars(subApp.safeArea(), doc)
 
@@ -102,11 +101,12 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
     } else if (event.type === 'audio_change') {
       for (const fn of audioListeners) fn(event.muted)
     } else if (event.type === 'account_change') {
-      accountGeneration += 1
-      cachedTicket = null
-      ticketInFlight = null
+      tickets.invalidate()
       const next = subApp.player()
       for (const fn of accountListeners) fn(next)
+    } else if (event.type === 'reward_granted') {
+      const { type: _ignored, ...payload } = event
+      for (const fn of rewardGrantedListeners) fn(payload)
     } else if (event.type === 'pause') {
       for (const fn of pauseListeners) fn()
     } else if (event.type === 'resume') {
@@ -260,56 +260,8 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
       return true
     },
 
-    async getSessionTicket(opts?: { forceRefresh?: boolean }): Promise<GameSessionTicket | null> {
-      if (subApp.mode === 'standalone') return null
-      if (!opts?.forceRefresh && cachedTicket && now() + ticketRefreshSkewMs < cachedTicket.expiresAt) {
-        return cachedTicket
-      }
-      if (!opts?.forceRefresh && ticketInFlight) return ticketInFlight
-      const gen = accountGeneration
-      ticketInFlight = (async () => {
-        try {
-          const res = await subApp.requestCapability<GameSessionTicket>('session.ticket', { slug: options.slug })
-          if (!res || typeof res.ticket !== 'string' || !res.ticket) return null
-          // 请求期间切了账号：票据属于旧账号，不入缓存。
-          if (gen !== accountGeneration) return null
-          cachedTicket = { ...res }
-          return cachedTicket
-        } catch {
-          return null
-        } finally {
-          if (gen === accountGeneration) ticketInFlight = null
-        }
-      })()
-      return ticketInFlight
-    },
-
-    async submitScore(payload: GameScorePayload): Promise<GameScoreResult> {
-      if (!Number.isFinite(payload.score) || payload.score < 0) {
-        throw new RangeError(`score must be a finite non-negative number, got ${payload.score}`)
-      }
-      if (subApp.mode === 'standalone') return { accepted: false, standalone: true }
-      const raw = await subApp.requestCapability('score.submit', {
-        slug: options.slug,
-        trustLevel: 'untrusted_client',
-        ...payload,
-      })
-      return { accepted: true, raw }
-    },
-
-    async reportMilestone(payload: GameMilestonePayload): Promise<GameMilestoneResult> {
-      if (!payload.milestone || !payload.milestone.trim()) {
-        throw new RangeError('milestone must be a non-empty string')
-      }
-      if (subApp.mode === 'standalone') return { accepted: false, standalone: true }
-      const raw = await subApp.requestCapability('milestone.report', {
-        slug: options.slug,
-        trustLevel: 'untrusted_client',
-        ...payload,
-      })
-      return { accepted: true, raw }
-    },
-
+    getSessionTicket: (opts) => tickets.get(opts),
+    ...social,
     trackEvent,
     reportError,
     share: (payload?: GameSharePayload) => invokeGameShare(options.slug, subApp, payload, errorHost),
@@ -323,6 +275,7 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
     onAudioChange: (listener) => addSetListener(audioListeners, listener),
     onAccountChange: (listener) => addSetListener(accountListeners, listener),
     onSafeAreaChange: (listener) => addSetListener(safeAreaListeners, listener),
+    onRewardGranted: (listener) => addSetListener(rewardGrantedListeners, listener),
     onPause: (listener) => addSetListener(pauseListeners, listener),
     onResume: (listener) => addSetListener(resumeListeners, listener),
     onLifecycle: (listener) => subApp.onLifecycle(listener),
@@ -330,8 +283,7 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
     dispose() {
       if (disposed) return
       disposed = true
-      cachedTicket = null
-      ticketInFlight = null
+      tickets.invalidate()
       for (const fn of Array.from(runtimeCleanups)) fn()
       runtimeCleanups.clear()
       unsubSubAppLifecycle()
@@ -339,6 +291,7 @@ export function createGameBridge(options: GameBridgeOptions): GameBridge {
       audioListeners.clear()
       accountListeners.clear()
       safeAreaListeners.clear()
+      rewardGrantedListeners.clear()
       pauseListeners.clear()
       resumeListeners.clear()
       if (ownsSubApp) subApp.dispose()

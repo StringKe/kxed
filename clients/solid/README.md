@@ -69,7 +69,7 @@ export async function confirmBoot(invoke: (name: string) => Promise<unknown>) {
 
 宿主用 `createSubAppHost` 注册允许的过程和能力，提供受限的 `executeSubRpc`。子应用用 `createSubAppBridge` 连接原生的 `window.$kxedSubApp` 或 iframe 的 `MessageChannel`，用 `subAppTransport` 调用过程。
 
-iframe 要显式指定 `expectedHostOrigin` 或 `expectedHostOrigins`，例如 `https://app.example.com`。不接受星号和带路径的地址。`whenReady()` 默认等待 5 秒，超时回到 `standalone`，此时不能调用宿主。协议不兼容时处理 `subapp_protocol_unsupported`。握手完成后再读取语言、静音、用户和安全区，订阅后续变化。
+iframe 要显式指定 `expectedHostOrigin` 或 `expectedHostOrigins`，例如 `https://app.example.com`。不接受星号和带路径的地址。`whenReady()` 默认等待 5 秒，超时回到 `standalone`，此时不能调用宿主。协议不兼容时处理 `subapp_protocol_unsupported`。握手完成后再读取语言、静音、用户和安全区，订阅后续变化。`SubAppPlayerInfo.avatarNo` 只保留正整数内置头像编号；`SubAppLifecycleEvent` 支持宿主推送 `reward_granted`（`placement`、`assistToken`、`grantToken` 与可选 `playSessionId`）。
 
 宿主对 `call`、`stream` 和 `capability` 三种消息使用同一套 ACL 和高危能力确认。`onConfirmCapability(name, payload)` 对 `call` 和 `stream` 收到的 `payload` 是过程的 `input`。不符合过程名字符集的调用名（如 `storage./../x`）返回 403 `subapp_permission_denied`。宿主只把子应用传来的 `idempotency-key` 请求头交给 `executeSubRpc` 和 `streamSubRpc`，其他请求头一律丢弃。
 

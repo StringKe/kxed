@@ -176,6 +176,7 @@ export {
   type SubAppMessagePortLike,
   type SubAppPlayerInfo,
   type SubAppProtocolMismatchInfo,
+  type SubAppRewardGrantedEvent,
   type SubAppTextDirection,
   type SubAppTransportMode,
   type SubAppTransportOptions,
