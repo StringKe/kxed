@@ -1,5 +1,7 @@
+use super::authz_setup::AuthReadinessGate;
 use crate::auth::{AuthConfig, AuthGuards, AuthSessions};
-use kxed_core::plugin::{HealthGate, HealthVerdict};
+use kxed_core::audit::{within_actor, Actor};
+use kxed_core::plugin::{HealthGate, HealthVerdict, PluginResult, PluginRun};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -23,6 +25,60 @@ struct Scheduled {
 }
 
 impl Janitor {
+    pub(super) fn spawn_worker(
+        ctx: &PluginRun,
+        guards: &AuthGuards,
+        config: &AuthConfig,
+        readiness_gate: Arc<AuthReadinessGate>,
+    ) -> PluginResult {
+        let Some(mut janitor) = Self::new(guards, config) else {
+            return Ok(());
+        };
+        let health = ctx.health();
+        let stop = ctx.stop_token();
+        let drain = ctx.background_drain();
+        ctx.spawn_worker(
+            "auth-session-cleanup",
+            within_actor(Actor::janitor(), async move {
+                loop {
+                    if stop.is_cancelled() || drain.is_shutdown() {
+                        break;
+                    }
+                    if drain.is_draining() {
+                        tokio::select! {
+                            biased;
+                            _ = stop.cancelled() => break,
+                            _ = drain.shutdown() => break,
+                            _ = drain.wait_resumed() => {}
+                        }
+                        continue;
+                    }
+                    tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => break,
+                        _ = drain.shutdown() => break,
+                        _ = drain.draining() => continue,
+                        _ = tokio::time::sleep_until(janitor.next_due()) => {}
+                    }
+                    let Some(batch_guard) = drain.try_enter_batch() else {
+                        continue;
+                    };
+                    // 停机信号到达时立即中断慢存储清理，避免挤占后续 Resident 停用预算；未完清理在下一次启动时继续。
+                    let healthy = tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => break,
+                        healthy = janitor.run_due() => healthy,
+                    };
+                    drop(batch_guard);
+                    readiness_gate.set_store_healthy(healthy, &health);
+                }
+                // service task 在插件 drain 取消 stop_token 前返回 Ok(()) 会被 TaskGroup 判为提前退出。
+                stop.cancelled().await;
+                Ok(())
+            }),
+        )
+    }
+
     pub(super) fn new(guards: &AuthGuards, config: &AuthConfig) -> Option<Self> {
         let start = Instant::now();
         let guards: Vec<_> = guards

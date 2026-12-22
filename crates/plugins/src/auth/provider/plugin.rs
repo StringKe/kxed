@@ -18,8 +18,6 @@ use std::time::Duration;
 
 const LOGOUT_WORKER_INTERVAL: Duration = Duration::from_secs(2);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(300);
-const CLEANUP_BATCH_LIMIT: usize = 500;
-const CLEANUP_MAX_BATCHES_PER_TICK: usize = 20;
 
 /// 声明 OAuth 2.1 / OIDC 服务端能力已就绪的插件标记。
 #[derive(Clone, Copy, Debug, Default)]
@@ -57,6 +55,8 @@ pub struct OAuthProviderPlugin {
     backchannel_failure_hook: Option<Arc<dyn OAuthBackchannelFailureHook>>,
     revocation_status_path: Option<String>,
     tables: OAuthProviderTables,
+    logout_worker_interval: Duration,
+    cleanup_interval: Duration,
 }
 
 impl OAuthProviderPlugin {
@@ -71,6 +71,8 @@ impl OAuthProviderPlugin {
             backchannel_failure_hook: None,
             revocation_status_path: None,
             tables: OAuthProviderTables::default(),
+            logout_worker_interval: LOGOUT_WORKER_INTERVAL,
+            cleanup_interval: CLEANUP_INTERVAL,
         }
     }
 
@@ -121,6 +123,14 @@ impl OAuthProviderPlugin {
         tables.validate()?;
         self.tables = tables;
         Ok(self)
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_worker_intervals(mut self, logout: Duration, cleanup: Duration) -> Self {
+        self.logout_worker_interval = logout.max(Duration::from_millis(1));
+        self.cleanup_interval = cleanup.max(Duration::from_millis(1));
+        self
     }
 
     fn resolve_signing_keys(&self, config: &OAuthProviderConfig) -> PluginResult<SigningKeySet> {
@@ -206,14 +216,20 @@ impl Plugin for OAuthProviderPlugin {
         if !config.enabled {
             return Ok(Vec::new());
         }
-        let is_memory = match &self.store {
+        let is_process_local = match &self.store {
             Some(store) => store.is_process_local(),
-            None => config.backend == OAuthProviderBackendKind::Memory,
+            None => match config.backend {
+                OAuthProviderBackendKind::Memory => true,
+                OAuthProviderBackendKind::Redis => false,
+                OAuthProviderBackendKind::Database => {
+                    plugin_store::database_is_process_local(probe)?
+                }
+            },
         };
-        if is_memory {
+        if is_process_local {
             Ok(vec![ProcessLocalUse::new(
                 ProcessLocalSurface::Auth,
-                "oauth_provider uses in-memory storage; switch oauth_provider.backend to `sql` or `redis` for multi-node deployments",
+                "oauth_provider uses process-local storage (in-memory store or in-memory SQLite); switch oauth_provider.backend to `sql` (shared DB) or `redis` for multi-node deployments",
             )])
         } else {
             Ok(Vec::new())
@@ -302,43 +318,11 @@ impl Plugin for OAuthProviderPlugin {
             return Ok(());
         }
         let service = ctx.require_state::<OAuthProviderService>()?;
-        let stop = ctx.stop_token();
-        let logout_service = Arc::clone(&service);
-        let logout_stop = stop.clone();
-        ctx.spawn_worker("oauth-provider-logout-relay", async move {
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = logout_stop.cancelled() => return Ok(()),
-                    _ = tokio::time::sleep(LOGOUT_WORKER_INTERVAL) => {}
-                }
-                let _ = logout_service.process_due_logout_deliveries(32).await;
-            }
-        })?;
-        ctx.spawn_worker("oauth-provider-cleanup", async move {
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = stop.cancelled() => return Ok(()),
-                    _ = tokio::time::sleep(CLEANUP_INTERVAL) => {}
-                }
-                if let Ok(now) = super::crypto::now_unix_secs() {
-                    let cutoff = now.saturating_sub(3600);
-                    for _ in 0..CLEANUP_MAX_BATCHES_PER_TICK {
-                        if stop.is_cancelled() {
-                            return Ok(());
-                        }
-                        match service
-                            .store()
-                            .purge_expired_batch(cutoff, CLEANUP_BATCH_LIMIT)
-                            .await
-                        {
-                            Ok(0) | Err(_) => break,
-                            Ok(_) => tokio::task::yield_now().await,
-                        }
-                    }
-                }
-            }
-        })
+        plugin_store::spawn_background_workers(
+            &ctx,
+            service,
+            self.logout_worker_interval,
+            self.cleanup_interval,
+        )
     }
 }

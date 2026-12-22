@@ -1,5 +1,6 @@
 //! 统一身份插件的 SQL 存储装配与 `PluginMigrations` 条件发布辅助模块。
 
+use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::{IdentityConfig, RuntimePolicyOverrides};
 use crate::identity::service::IdentityHandle;
 #[cfg(feature = "seaorm")]
@@ -10,7 +11,12 @@ use crate::identity::store::SharedIdentityStore;
 use kxed_core::crypto::{AppConfig, AppKey, AppKeyRing};
 #[cfg(feature = "settings")]
 use kxed_core::plugin::AppState;
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
+use kxed_core::plugin::{BatchLoopOptions, PluginError, PluginResult, PluginRun};
+use std::time::Duration;
+
+const DEFAULT_CLEANUP_BATCH_SIZE: u64 = 500;
+#[cfg(feature = "settings")]
+const DEFAULT_SETTINGS_SYNC_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 根据 [`IdentityConfig`] 计算需要建表的四核心表 + 可选表集合与 TiDB TTL 配置。
 #[cfg(feature = "seaorm")]
@@ -113,6 +119,74 @@ pub async fn sync_runtime_overrides_from_settings(state: &AppState, handle: &Ide
             apply_runtime_overrides(handle, overrides);
         }
     }
+}
+
+/// 在全角色下启动只读 `Settings` 热策略覆写同步循环，并在 worker/all 角色下启动写库过期清理。
+pub(super) async fn spawn_background_tasks(
+    ctx: &PluginRun,
+    handle: &IdentityHandle,
+    config: &IdentityConfig,
+    cleanup_interval: Duration,
+    #[cfg(feature = "settings")] settings_sync_interval: Option<Duration>,
+) -> PluginResult {
+    #[cfg(feature = "settings")]
+    {
+        sync_runtime_overrides_from_settings(&ctx.app_state(), handle).await;
+        if ctx
+            .app_state()
+            .get::<crate::settings::groups::handle::Groups>()
+            .is_some()
+        {
+            let sync_interval = settings_sync_interval.unwrap_or_else(|| {
+                ctx.config::<crate::settings::SettingsConfig>()
+                    .map(|cfg| cfg.refresh_interval)
+                    .unwrap_or(DEFAULT_SETTINGS_SYNC_INTERVAL)
+            });
+            let sync_state = ctx.app_state();
+            let sync_handle = handle.clone();
+            let stop = ctx.stop_token();
+            ctx.spawn("identity-settings-sync", async move {
+                let mut ticker = tokio::time::interval(sync_interval);
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                // 启动阶段已同步首轮，跳过首次立即触发的节拍。
+                ticker.tick().await;
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => return Ok(()),
+                        _ = ticker.tick() => {}
+                    }
+                    tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => return Ok(()),
+                        _ = sync_runtime_overrides_from_settings(&sync_state, &sync_handle) => {}
+                    }
+                }
+            })?;
+        }
+    }
+
+    let (cleanup_handle, realm) = (handle.clone(), config.default_realm.clone());
+    let retention_days = config.policy.sessions.revoked_retention_days;
+    ctx.spawn_batch_worker(
+        "identity-cleanup",
+        BatchLoopOptions::fixed_delay(cleanup_interval),
+        move |_| {
+            let (handle, realm) = (cleanup_handle.clone(), realm.clone());
+            async move {
+                let now = UtcTimestamp::now();
+                let revoked_before =
+                    now.checked_sub(Duration::from_secs(retention_days.saturating_mul(86_400)));
+                let _ = handle
+                    .purge_expired_guests(&realm, DEFAULT_CLEANUP_BATCH_SIZE)
+                    .await;
+                let _ = handle
+                    .store()
+                    .purge_expired_sessions(now, revoked_before, DEFAULT_CLEANUP_BATCH_SIZE)
+                    .await;
+            }
+        },
+    )
 }
 
 pub(crate) fn resolve_keyring(

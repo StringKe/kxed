@@ -235,6 +235,20 @@ impl MeshConfig {
         })
     }
 
+    /// 返回指定进程角色下生效的 `mesh.bind` 监听地址。
+    /// 当 `role == ProcessRole::Worker` 且 `listen_in_worker == false`（默认）时返回 `Ok(None)`，
+    /// 使多角色共用同一份 `mesh.toml` 时 worker 跳过本地私网绑定而保留出站拨号能力。
+    pub fn effective_bind_for_role(
+        &self,
+        role: kxed_core::ProcessRole,
+    ) -> Result<Option<SocketAddr>, ConfigError> {
+        let bind = self.parsed_bind()?;
+        if role == kxed_core::ProcessRole::Worker && !self.listen_in_worker {
+            return Ok(None);
+        }
+        Ok(bind)
+    }
+
     /// 返回对指定对端生效的 E2E 加密协商策略（出站优先取对端覆盖，否则继承全局 `mesh.e2e_mode`）。
     pub fn effective_e2e_mode(&self, peer_cfg: Option<&MeshPeerConfig>) -> MeshE2eMode {
         peer_cfg

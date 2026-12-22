@@ -1,10 +1,67 @@
 use super::{
-    MemoryOAuthProviderStore, OAuthProviderBackendKind, OAuthProviderConfig, OAuthProviderStore,
-    OAuthProviderTables,
+    MemoryOAuthProviderStore, OAuthProviderBackendKind, OAuthProviderConfig, OAuthProviderService,
+    OAuthProviderStore, OAuthProviderTables,
 };
 use kxed_core::audit::ActorIdKind;
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
+use kxed_core::plugin::{
+    BatchLoopOptions, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
+};
 use std::sync::Arc;
+use std::time::Duration;
+
+const CLEANUP_BATCH_LIMIT: usize = 500;
+const CLEANUP_MAX_BATCHES_PER_TICK: usize = 20;
+
+pub(super) fn spawn_background_workers(
+    ctx: &PluginRun,
+    service: Arc<OAuthProviderService>,
+    logout_interval: Duration,
+    cleanup_interval: Duration,
+) -> PluginResult {
+    if !ctx.has_background_workers() {
+        tracing::warn!(
+            target: "kxed::oauth_provider",
+            role = %ctx.process_role(),
+            "oauth_provider background workers (`oauth-provider-logout-relay` and `oauth-provider-cleanup`) are skipped because this process has no background workers; deploy at least one `server.role = \"worker\"` instance sharing the same oauth_provider store"
+        );
+    }
+    let logout_service = Arc::clone(&service);
+    ctx.spawn_batch_worker(
+        "oauth-provider-logout-relay",
+        BatchLoopOptions::fixed_delay(logout_interval).with_initial_delay(logout_interval),
+        move |_| {
+            let logout_service = Arc::clone(&logout_service);
+            async move {
+                let _ = logout_service.process_due_logout_deliveries(32).await;
+            }
+        },
+    )?;
+    ctx.spawn_batch_worker(
+        "oauth-provider-cleanup",
+        BatchLoopOptions::fixed_delay(cleanup_interval).with_initial_delay(cleanup_interval),
+        move |batch| {
+            let service = Arc::clone(&service);
+            async move {
+                if let Ok(now) = super::crypto::now_unix_secs() {
+                    let cutoff = now.saturating_sub(3600);
+                    for _ in 0..CLEANUP_MAX_BATCHES_PER_TICK {
+                        if batch.should_yield() {
+                            break;
+                        }
+                        match service
+                            .store()
+                            .purge_expired_batch(cutoff, CLEANUP_BATCH_LIMIT)
+                            .await
+                        {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => tokio::task::yield_now().await,
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
 
 pub(super) fn check_backend_dependencies(
     config: &OAuthProviderConfig,
@@ -48,6 +105,27 @@ pub(super) fn check_backend_dependencies(
                 ))
             }
         }
+    }
+}
+
+pub(super) fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    #[cfg(any(feature = "auth-sql", feature = "seaorm"))]
+    {
+        if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+            return Err(PluginError::config(
+                "oauth_provider.backend=database requires SeaOrmPlugin",
+            ));
+        }
+        Ok(probe
+            .config::<crate::seaorm::DatabaseConfig>()?
+            .is_process_local())
+    }
+    #[cfg(not(any(feature = "auth-sql", feature = "seaorm")))]
+    {
+        let _ = probe;
+        Err(PluginError::config(
+            "oauth_provider.backend=database requires `auth-sql` or `seaorm`",
+        ))
     }
 }
 

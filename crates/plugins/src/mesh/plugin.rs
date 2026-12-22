@@ -17,7 +17,7 @@ use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginId, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, AppErr, ConfigRepository, ProcessRole};
+use kxed_core::{AppCtx, AppErr, ConfigRepository};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -218,54 +218,56 @@ impl Plugin for MeshPlugin {
         let handlers = Arc::new(self.handlers.clone());
         let app_ctx = AppCtx::new(ctx.app_state());
 
-        let bind_addr = config
+        let configured_bind = config
             .parsed_bind()
             .map_err(|err| PluginError::config(err.to_string()))?;
         let role = ctx.process_role();
-        if let Some(bind_addr) = bind_addr {
-            if role == ProcessRole::Worker && !config.listen_in_worker {
-                tracing::info!(
+        let effective_bind = config
+            .effective_bind_for_role(role)
+            .map_err(|err| PluginError::config(err.to_string()))?;
+        if let Some(bind_addr) = effective_bind {
+            if !bind_addr.ip().to_canonical().is_loopback()
+                && config.allow_ips.is_empty()
+                && !config.tls.enabled
+            {
+                tracing::warn!(
                     target: "kxed::mesh",
                     bind = %bind_addr,
-                    "skipping mesh.bind in worker role; outbound peer dialers remain active"
+                    "mesh.bind is reachable beyond loopback without mesh.allow_ips or mesh.tls; set mesh.allow_ips to restrict private network sources"
                 );
-            } else {
-                if !bind_addr.ip().to_canonical().is_loopback()
-                    && config.allow_ips.is_empty()
-                    && !config.tls.enabled
-                {
-                    tracing::warn!(
-                        target: "kxed::mesh",
-                        bind = %bind_addr,
-                        "mesh.bind is reachable beyond loopback without mesh.allow_ips or mesh.tls; set mesh.allow_ips to restrict private network sources"
-                    );
-                }
-                let tls_acceptor = if config.tls.enabled {
-                    let server_cfg = build_tls_server_config(&config.tls)
-                        .map_err(|err| PluginError::config(err.to_string()))?;
-                    Some(tokio_rustls::TlsAcceptor::from(server_cfg))
-                } else {
-                    None
-                };
-                let handle = bind_and_spawn_listener(
-                    bind_addr,
-                    Arc::clone(&config),
-                    tls_acceptor,
-                    local_slug.to_owned(),
-                    local_instance_id.to_owned(),
-                    self.local_boot_id,
-                    Arc::clone(&handlers),
-                    Arc::clone(&self.registry),
-                    app_ctx.clone(),
-                    self.accept_stop.clone(),
-                    self.session_stop.clone(),
-                )
-                .await
-                .map_err(|err| PluginError::message(err.to_string()))?;
-                let _ = self.bound_addr.set(handle.bound_addr);
-                ctx.provide(MeshBoundAddr(handle.bound_addr))?;
-                self.listener_handle = Some(handle);
             }
+            let tls_acceptor = if config.tls.enabled {
+                let server_cfg = build_tls_server_config(&config.tls)
+                    .map_err(|err| PluginError::config(err.to_string()))?;
+                Some(tokio_rustls::TlsAcceptor::from(server_cfg))
+            } else {
+                None
+            };
+            let handle = bind_and_spawn_listener(
+                bind_addr,
+                Arc::clone(&config),
+                tls_acceptor,
+                local_slug.to_owned(),
+                local_instance_id.to_owned(),
+                self.local_boot_id,
+                Arc::clone(&handlers),
+                Arc::clone(&self.registry),
+                app_ctx.clone(),
+                self.accept_stop.clone(),
+                self.session_stop.clone(),
+            )
+            .await
+            .map_err(|err| PluginError::message(err.to_string()))?;
+            let _ = self.bound_addr.set(handle.bound_addr);
+            ctx.provide(MeshBoundAddr(handle.bound_addr))?;
+            self.listener_handle = Some(handle);
+        } else if let Some(bind_addr) = configured_bind {
+            tracing::info!(
+                target: "kxed::mesh",
+                bind = %bind_addr,
+                role = %role,
+                "skipping mesh.bind in worker role; outbound peer dialers remain active"
+            );
         }
 
         spawn_peer_dialers(

@@ -12,7 +12,9 @@ use sea_orm::TransactionTrait;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
 
 mod comments;
-use comments::{ensure_comments, OAuthIdentitiesComments, IDENTITIES_TABLE_COMMENT};
+#[cfg(feature = "seaorm-migration")]
+use comments::OAuthIdentitiesComments;
+use comments::{ensure_comments, IDENTITIES_TABLE_COMMENT};
 mod scope;
 use scope::{scope_indexes, ScopeIndex};
 

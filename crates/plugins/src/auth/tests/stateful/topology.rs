@@ -111,6 +111,28 @@ fn each_guard_with_a_process_local_store_reports_the_auth_surface() {
         surfaces(AuthPlugin::new()).is_empty(),
         "a guard without a store issues no token through two-factor login"
     );
+    assert_eq!(
+        surfaces(AuthPlugin::new().with_backend(super::accepting())),
+        [ProcessLocalSurface::Auth, ProcessLocalSurface::RateLimit],
+        "with_backend() with default memory backend must report Auth and RateLimit surfaces"
+    );
+}
+
+/// 配置驱动的默认 `auth.backend = memory` 在多进程/集群拓扑下同样 fail-closed，避免静默漏报。
+#[tokio::test]
+async fn configured_memory_backend_refuses_to_start_in_a_cluster() {
+    let error = super::harness()
+        .topology(ProcessTopology::cluster())
+        .plugin(AuthPlugin::new().with_backend(super::accepting()))
+        .boot()
+        .await
+        .err()
+        .expect("default auth.backend=memory must fail closed in cluster topology")
+        .to_string();
+    assert!(
+        error.contains("guard user") && error.contains("fabric.allow_process_local = [\"auth\"]"),
+        "{error}"
+    );
 }
 
 /// 运行期被远端加入不关掉正在运行的进程。

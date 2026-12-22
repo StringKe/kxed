@@ -7,6 +7,7 @@ mod oidc;
 mod passthrough;
 mod resource;
 mod revocation_and_reauth;
+mod roles;
 mod signing_key_b64;
 #[cfg(feature = "seaorm-sqlite")]
 mod store_sql;

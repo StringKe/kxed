@@ -8,6 +8,7 @@ pub mod cases_15_16;
 pub mod cli_and_utils;
 #[cfg(feature = "seaorm-mysql")]
 pub mod legacy_tidb;
+pub mod roles;
 #[cfg(any(feature = "seaorm-sqlite", feature = "seaorm-mysql"))]
 pub mod sql_and_tidb;
 

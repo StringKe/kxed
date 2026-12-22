@@ -23,7 +23,7 @@ use crate::auth::{
     PasswordVerifier,
 };
 use builder::AuthSyncSetup;
-use kxed_core::audit::{within_actor, Actor, AuditConfig};
+use kxed_core::audit::AuditConfig;
 use kxed_core::auth::{Authorizer, SchemaFragment};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
@@ -273,30 +273,7 @@ impl Plugin for AuthPlugin {
         #[cfg(feature = "mesh")]
         Self::spawn_sync_reconcile(&ctx, &config, Arc::clone(&readiness_gate))?;
 
-        let Some(mut janitor) = Janitor::new(&guards, &config) else {
-            return Ok(());
-        };
-        let health = ctx.health();
-        let stop = ctx.stop_token();
-        ctx.spawn(
-            "auth-session-cleanup",
-            within_actor(Actor::janitor(), async move {
-                loop {
-                    tokio::select! {
-                        biased;
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = tokio::time::sleep_until(janitor.next_due()) => {}
-                    }
-                    // 停机信号到达时立即中断慢存储清理，避免挤占后续 Resident 停用预算；未完清理在下一次启动时继续。
-                    let healthy = tokio::select! {
-                        biased;
-                        _ = stop.cancelled() => return Ok(()),
-                        healthy = janitor.run_due() => healthy,
-                    };
-                    readiness_gate.set_store_healthy(healthy, &health);
-                }
-            }),
-        )
+        Janitor::spawn_worker(&ctx, &guards, &config, readiness_gate)
     }
 
     async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {

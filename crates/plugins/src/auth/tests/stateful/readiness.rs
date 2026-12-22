@@ -218,3 +218,67 @@ fn health_check_failure_threshold_is_typed_and_bounded() {
         assert!(load(rejected).is_err(), "{rejected}");
     }
 }
+
+/// `server.role = web` 跳过 `auth-session-cleanup` 后台清理，且 `AuthReadinessGate` 保持就绪不失真。
+#[tokio::test]
+async fn web_role_skips_session_cleanup_and_keeps_readiness_healthy() {
+    let store = FlakyStore::new();
+    let mut running = PluginHarness::new()
+        .state(kxed_core::ProcessRole::Web)
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
+        .boot()
+        .await
+        .unwrap();
+    assert!(running.status::<AuthPlugin>().unwrap().ready);
+    assert!(running.readiness().is_every_plugin_ready());
+
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    assert_eq!(
+        store.cleanups.load(Ordering::SeqCst),
+        0,
+        "web role must not run auth-session-cleanup"
+    );
+    assert!(
+        running.status::<AuthPlugin>().unwrap().ready,
+        "skipping janitor in web role must not degrade or block readiness"
+    );
+    running.shutdown().await.unwrap();
+}
+
+/// `auth-session-cleanup` 在 worker 角色接入 `BackgroundDrain`：暂停期间不领新批，恢复后继续清理并追踪 `in_flight`。
+#[tokio::test]
+async fn worker_session_cleanup_respects_background_drain() {
+    let store = FlakyStore::new();
+    let mut running = PluginHarness::new()
+        .state(kxed_core::ProcessRole::Worker)
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
+        .boot()
+        .await
+        .unwrap();
+    let drain = running
+        .state::<kxed_core::plugin::BackgroundDrain>()
+        .expect("harness installs BackgroundDrain");
+    drain.begin_drain();
+
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    assert_eq!(
+        store.cleanups.load(Ordering::SeqCst),
+        0,
+        "draining must pause auth-session-cleanup batches"
+    );
+    assert_eq!(drain.in_flight(), 0);
+
+    assert!(drain.cancel_drain());
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while store.cleanups.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("resuming drain must allow auth-session-cleanup to run");
+    assert_eq!(drain.in_flight(), 0);
+    assert!(running.status::<AuthPlugin>().unwrap().ready);
+    running.shutdown().await.unwrap();
+}

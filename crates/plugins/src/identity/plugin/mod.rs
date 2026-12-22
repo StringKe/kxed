@@ -3,7 +3,6 @@
 mod sql_wire;
 
 use crate::auth::AnonymousPaths;
-use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::{IdentityBackendKind, IdentityConfig};
 use crate::identity::hooks::SharedIdentityHooks;
 use crate::identity::public_id::PublicIdGenerator;
@@ -14,8 +13,8 @@ use crate::identity::tenancy::TenancyService;
 use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{
-    BatchLoopOptions, CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability,
-    PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
+    CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration,
+    PluginError, PluginResult, PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
 pub use sql_wire::apply_runtime_overrides;
@@ -25,7 +24,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const DEFAULT_CLEANUP_INTERVAL: Duration = Duration::from_secs(600);
-const DEFAULT_CLEANUP_BATCH_SIZE: u64 = 500;
 
 /// 统一身份底座能力标记，供下游插件在 `Plugin::declare` 中声明能力依赖。
 pub struct IdentityCapability;
@@ -54,6 +52,8 @@ pub struct IdentityPlugin {
     public_id_gen: Option<Arc<dyn PublicIdGenerator>>,
     keyring_override: Option<AppKeyRing>,
     cleanup_interval: Duration,
+    #[cfg(feature = "settings")]
+    settings_sync_interval: Option<Duration>,
 }
 
 impl Default for IdentityPlugin {
@@ -86,6 +86,8 @@ impl IdentityPlugin {
             public_id_gen: None,
             keyring_override: None,
             cleanup_interval: DEFAULT_CLEANUP_INTERVAL,
+            #[cfg(feature = "settings")]
+            settings_sync_interval: None,
         }
     }
 
@@ -106,6 +108,21 @@ impl IdentityPlugin {
         with_keyring(keyring: AppKeyRing) => keyring_override = Some(keyring);
         #[must_use]
         with_cleanup_interval(interval: Duration) => cleanup_interval = interval.max(Duration::from_secs(1));
+    }
+
+    /// 覆写只读 `Settings` 运行时策略覆写的周期同步间隔（默认跟随 `settings.refresh_interval`）。
+    #[cfg(feature = "settings")]
+    #[must_use]
+    pub fn with_settings_sync_interval(mut self, interval: Duration) -> Self {
+        self.settings_sync_interval = Some(interval.max(Duration::from_millis(10)));
+        self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_cleanup_interval_for_test(mut self, interval: Duration) -> Self {
+        self.cleanup_interval = interval.max(Duration::from_millis(1));
+        self
     }
 
     pub const fn name(&self) -> &'static str {
@@ -282,35 +299,14 @@ impl Plugin for IdentityPlugin {
         if is_readonly_cmd {
             return Ok(());
         }
-        #[cfg(feature = "settings")]
-        sync_runtime_overrides_from_settings(&ctx.app_state(), &handle).await;
-
-        let (cleanup_handle, realm) = (handle.clone(), config.default_realm.clone());
-        let retention_days = config.policy.sessions.revoked_retention_days;
-        #[cfg(feature = "settings")]
-        let cleanup_state = ctx.app_state();
-        ctx.spawn_batch_worker(
-            "identity-cleanup",
-            BatchLoopOptions::fixed_delay(self.cleanup_interval),
-            move |_| {
-                let (handle, realm) = (cleanup_handle.clone(), realm.clone());
-                #[cfg(feature = "settings")]
-                let state = cleanup_state.clone();
-                async move {
-                    let now = UtcTimestamp::now();
-                    let revoked_before =
-                        now.checked_sub(Duration::from_secs(retention_days.saturating_mul(86_400)));
-                    let _ = handle
-                        .purge_expired_guests(&realm, DEFAULT_CLEANUP_BATCH_SIZE)
-                        .await;
-                    let _ = handle
-                        .store()
-                        .purge_expired_sessions(now, revoked_before, DEFAULT_CLEANUP_BATCH_SIZE)
-                        .await;
-                    #[cfg(feature = "settings")]
-                    sync_runtime_overrides_from_settings(&state, &handle).await;
-                }
-            },
+        sql_wire::spawn_background_tasks(
+            &ctx,
+            &handle,
+            &config,
+            self.cleanup_interval,
+            #[cfg(feature = "settings")]
+            self.settings_sync_interval,
         )
+        .await
     }
 }
