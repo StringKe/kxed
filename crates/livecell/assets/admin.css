@@ -64,10 +64,37 @@
   .kxed-fly .kxed-infolist .kxed-table td:not(:has(> .kxed-infolist-code)) { white-space: nowrap; }
 }
 
-/* 标准页头在标题与操作区下方画通栏分割线，明确切分页面头部与下方查询、表格或表单主体。 */
-.kxed-fly .kxed-resource-page-header {
-  padding-bottom: var(--kxed-space-4);
-  border-bottom: 1px solid var(--kxed-divider);
+/* 最外层带边框、带标题的 Section 把标题画成通栏标题栏：根的内边距与间距归零，标题栏和正文各留自己的内边距。分隔线画在正文上沿，折叠分节收起时正文不占位，线跟着消失。嵌套在其他容器里的、plain 的、不出标题的 Section 都不匹配。 */
+.kxed-fly .kxed-section { --kxed-section-bar-y: var(--kxed-space-3); --kxed-section-bar-x: var(--kxed-space-5); --kxed-section-bar-end: var(--kxed-section-bar-x); --kxed-section-body-y: var(--kxed-spacing-lg); }
+.kxed-fly .kxed-section-compact { --kxed-section-bar-y: var(--kxed-space-2); --kxed-section-bar-x: var(--kxed-space-4); --kxed-section-body-y: var(--kxed-space-3); }
+/* 折叠分节的标题栏行尾多留一个折角的位置。 */
+.kxed-fly .kxed-section-collapsible { --kxed-section-bar-end: calc(var(--kxed-section-bar-x) + var(--kxed-space-6)); }
+.kxed-fly .kxed-section:is(
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
+    [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+  ):has(> .kxed-section-header h2) {
+  gap: 0;
+  padding: 0;
+}
+.kxed-fly .kxed-section:is(
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
+    [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+  ):has(> .kxed-section-header h2) > .kxed-section-header {
+  padding-block: var(--kxed-section-bar-y);
+  padding-inline: var(--kxed-section-bar-x) var(--kxed-section-bar-end);
+}
+.kxed-fly .kxed-section:is(
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
+    [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+  ):has(> .kxed-section-header h2) > .kxed-section-body {
+  border-block-start: 1px solid var(--kxed-divider);
+  padding: var(--kxed-section-body-y) var(--kxed-section-bar-x);
+}
+.kxed-fly .kxed-section:is(
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
+    [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+  ):has(> .kxed-section-header h2) > .kxed-section-toggle::after {
+  inset-inline-end: var(--kxed-section-bar-x);
 }
 
 /* 后台页只用四档字阶：页面标题 20、区块标题 16、正文 14、辅助 12。 */
@@ -118,6 +145,10 @@
   padding: var(--kxed-space-6);
   background: var(--kxed-surface);
 }
+/* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) > .kxed-resource-form-actions {
+  border-top: 1px solid var(--kxed-divider);
+}
 
 /* 分步表单：步骤条与表单同放一张纸面里，上一步、下一步与提交排在纸面末尾的同一条底栏。 */
 .kxed-fly .kxed-resource-page-body > .kxed-resource-form:has(> .kxed-wizard) {
@@ -154,7 +185,6 @@
 .kxed-fly .kxed-resource-form:has(> .kxed-wizard) > .kxed-resource-form-actions {
   grid-column: 2;
   margin-inline-end: calc(-1 * var(--kxed-fly-form-pad));
-  border-top: 0;
   padding-block: var(--kxed-space-3);
   padding-inline: 0 var(--kxed-fly-form-pad);
 }

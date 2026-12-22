@@ -51,10 +51,6 @@
   max-inline-size: 100%;
 }
 
-.kxed-density-compact .kxed-resource-page-header {
-  padding-bottom: var(--kxed-space-2);
-}
-
 .kxed-density-compact .kxed-table-wrap,
 .kxed-density-compact .kxed-section-body,
 .kxed-density-compact .kxed-fieldset-body,

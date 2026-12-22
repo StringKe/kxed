@@ -96,8 +96,8 @@
   --kxed-yellow-text: light-dark(var(--kxed-yellow-6), var(--kxed-yellow-4));
   --kxed-orange-text: light-dark(var(--kxed-orange-6), var(--kxed-orange-4));
 
-  /* 表面与中性色取 Mantine 的全局变量（default-css-variables-resolver.ts）与对应组件的取值：canvas 与 body 是 AppShell 主区的 body 色，surface 取 Card，surface-elevated 取 Popover，divider 取 Paper 与 Divider，border 与控件边框取 default 变体与 Input。 */
-  --kxed-canvas: light-dark(var(--kxed-white), var(--kxed-dark-7));
+  /* 表面与中性色取 Mantine 的全局变量（default-css-variables-resolver.ts）与对应组件的取值：body 是 AppShell 主区的 body 色，surface 取 Card，surface-elevated 取 Popover，divider 取 Paper 与 Divider，border 与控件边框取 default 变体与 Input。canvas 是页面底色：浅色取 gray-0，白色卡片不靠描边也能从页面上分出来；深色与 body 同色。 */
+  --kxed-canvas: light-dark(var(--kxed-gray-0), var(--kxed-dark-7));
   --kxed-body: light-dark(var(--kxed-white), var(--kxed-dark-7));
   --kxed-surface: light-dark(var(--kxed-white), var(--kxed-dark-6));
   --kxed-surface-elevated: light-dark(var(--kxed-white), var(--kxed-dark-6));

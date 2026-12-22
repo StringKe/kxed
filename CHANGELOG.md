@@ -725,6 +725,10 @@
 
 ### 变更
 
+- **Fly 后台浅色页面底色改为 gray-0，去掉页头和表单底栏的横线，`Section` 标题改为标题栏（`kxed-livecell`：`fly`、`sdui`）**。
+  - `--kxed-canvas` 浅色取值由白色改为 `--kxed-gray-0`，`--kxed-surface` 仍是白色，深色不变。`Panel`、`PageLayout`、账户页与登录页的底色随之变化，白色卡片在浅灰页面上更容易分辨。
+  - 页头下方不再画通栏分割线，也不再留对应的下内边距。表单底栏上方不再画分隔线；分步表单和只有裸字段的表单，底栏在纸面里面，分隔线保留。
+  - Fly 里最外层带边框、带标题的 `Section`，标题画成通栏标题栏（上下 12px、左右 24px），与正文之间一条分隔线，正文内边距 20px 24px；`compact()` 依次为 8px 16px 和 12px 16px。嵌套在其他容器里的、`Surface::Plain` 的和 `without_heading()` 的 `Section` 不变。折叠分节收起时不留分隔线。
 - **Fly 应用切换器的选择器不再带 `.kxed-fly` 前缀（`kxed-livecell`：`fly`）**。`app-switcher.css` 里的规则权重各降一级，外观不变。自定义样式用一个类就能改写切换器；原先靠同样的前缀压过框架规则的写法仍然生效。
 - **Livecell 组件层 token 搬到 `tokens-components.css`（`kxed-livecell`）**。名字和取值不变。自己拼样式清单的应用要把 `tokens-components.css` 加在 `tokens.css` 之后、`motion.css` 之前。
 - **Livecell 删掉没有读者的 token 和没有渲染方的 SVG 图表样式（`kxed-livecell`）**。删除 `--kxed-ease-in-back`、`--kxed-motion-from-scale-y`、`--kxed-gauge-ink`、`--kxed-gauge-axis`、`--kxed-gauge-linecap`、`--kxed-gauge-value-weight`、`--kxed-icon-size-xl`、`--kxed-role-border` 和 `--kxed-role-soft`。`widget.css` 里 `.kxed-chart-svg`、`.kxed-chart-grid`、`.kxed-chart-axis`、`.kxed-chart-series`、`.kxed-chart-legend*` 和 `data-series` 序列色规则一并删除，图表卡片的样式只读 `chart.css`。自定义颜色不再需要补 `--kxed-role-border`、`--kxed-role-soft`。
