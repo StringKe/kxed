@@ -136,6 +136,8 @@ async fn web_role_registers_mesh_handlers_receives_events_and_skips_relay() {
         .unwrap()
         .with_override("server.role", "web")
         .unwrap()
+        .with_override("fabric.allow_process_local", vec!["domain_events"])
+        .unwrap()
         .with_override("server.http.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")
@@ -331,6 +333,8 @@ async fn domain_events_relay_respects_drain_tasks_pause_inflight_and_resume() {
 
     let loader = ConfigLoader::testing()
         .with_override("server.role", "worker")
+        .unwrap()
+        .with_override("fabric.allow_process_local", vec!["domain_events"])
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")
         .unwrap()

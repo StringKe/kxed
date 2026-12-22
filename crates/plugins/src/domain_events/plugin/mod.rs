@@ -253,10 +253,9 @@ impl Plugin for DomainEventsPlugin {
         if !self.uses_memory_store(probe) {
             return Ok(Vec::new());
         }
-        // 待 `topology-guard` 合入 `ProcessLocalSurface::DomainEvents` 后，将此处 `TaskStorage` 替换为 `DomainEvents`。
         Ok(vec![ProcessLocalUse::new(
-            ProcessLocalSurface::TaskStorage,
-            "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
+            ProcessLocalSurface::DomainEvents,
+            "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]",
         )])
     }
 
@@ -274,7 +273,8 @@ impl Plugin for DomainEventsPlugin {
                 "DomainEventsPlugin service_name must not be empty",
             ));
         }
-        let _ = self.load_config(probe.config::<DomainEventsConfig>())?;
+        let cfg = self.load_config(probe.config::<DomainEventsConfig>())?;
+        self.check_outbound_transport_in_probe(probe, &cfg)?;
         Ok(())
     }
 
@@ -291,9 +291,9 @@ impl Plugin for DomainEventsPlugin {
         let command = CommandProcess::is_active(&ctx.app_state());
         let store = self.resolve_store(&ctx, command, &tables).await?;
         #[cfg(feature = "domain-events-mesh")]
-        let (transport, mesh_client) = self.resolve_transport(&ctx, &config);
+        let (transport, mesh_client) = self.resolve_transport(&ctx, &config)?;
         #[cfg(not(feature = "domain-events-mesh"))]
-        let transport = self.resolve_transport(&ctx, &config);
+        let transport = self.resolve_transport(&ctx, &config)?;
 
         let instance_id = config
             .instance_id

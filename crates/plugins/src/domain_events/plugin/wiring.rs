@@ -9,18 +9,18 @@ use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::transport::MeshDomainEventTransport;
 use crate::domain_events::transport::{BridgedTransport, DomainEventTransport, NoopTransport};
 #[cfg(feature = "domain-events-mesh")]
-use crate::mesh::AppCtxMesh;
+use crate::mesh::{AppCtxMesh, MeshPlugin};
 use crate::outbox::OutboxWakeup;
 #[cfg(feature = "domain-events-sql")]
 use crate::seaorm::SeaOrmPlugin;
-#[cfg(feature = "domain-events-sql")]
-use kxed_core::plugin::PluginError;
-use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 #[cfg(feature = "domain-events-mesh")]
 use kxed_core::AppCtx;
 #[cfg(feature = "domain-events-sql")]
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;
+
+const MISSING_OUTBOUND_TRANSPORT: &str = "domain_events has outbound routes configured while enabled, but no delivery transport is active (neither MeshPlugin, transport_override nor webhook_bridges); register and enable MeshPlugin (feature `domain-events-mesh`), pass DomainEventsPlugin::with_transport(...)/with_webhook_bridge(...), or set domain_events.enabled = false";
 
 impl DomainEventsPlugin {
     /// 判定当前配置与已注册插件组合是否退回进程内 `MemoryDomainEventStore`。
@@ -34,6 +34,27 @@ impl DomainEventsPlugin {
         }
         let _ = probe;
         true
+    }
+
+    /// 预检阶段拦截「启用且配了出站路由却无任何投递通道」的配置，防止静默退回 `NoopTransport` 丢事件。
+    pub(super) fn check_outbound_transport_in_probe(
+        &self,
+        probe: &ProcessLocalProbe,
+        config: &DomainEventsConfig,
+    ) -> PluginResult {
+        if !config.enabled
+            || config.routes.is_empty()
+            || self.transport_override.is_some()
+            || !self.webhook_bridges.is_empty()
+        {
+            return Ok(());
+        }
+        #[cfg(feature = "domain-events-mesh")]
+        if probe.is_registered::<MeshPlugin>() {
+            return Ok(());
+        }
+        let _ = probe;
+        Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT))
     }
 
     pub(super) fn spawn_relay(
@@ -90,10 +111,10 @@ impl DomainEventsPlugin {
         &self,
         ctx: &PluginRun,
         config: &DomainEventsConfig,
-    ) -> (
+    ) -> PluginResult<(
         Arc<dyn DomainEventTransport>,
         Option<crate::mesh::MeshClient>,
-    ) {
+    )> {
         let app_ctx = AppCtx::new(ctx.app_state());
         let mesh_client = app_ctx.mesh();
         let has_mesh = mesh_client.local_instance_id().is_some();
@@ -105,23 +126,30 @@ impl DomainEventsPlugin {
                 config.routes.clone(),
             ))
         } else {
+            if config.enabled && !config.routes.is_empty() && self.webhook_bridges.is_empty() {
+                return Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT));
+            }
             Arc::new(NoopTransport)
         };
         let transport = self.wrap_bridges(base);
-        (transport, has_mesh.then_some(mesh_client))
+        Ok((transport, has_mesh.then_some(mesh_client)))
     }
 
     #[cfg(not(feature = "domain-events-mesh"))]
     pub(super) fn resolve_transport(
         &self,
         _ctx: &PluginRun,
-        _config: &DomainEventsConfig,
-    ) -> Arc<dyn DomainEventTransport> {
-        let base: Arc<dyn DomainEventTransport> = self
-            .transport_override
-            .clone()
-            .unwrap_or_else(|| Arc::new(NoopTransport));
-        self.wrap_bridges(base)
+        config: &DomainEventsConfig,
+    ) -> PluginResult<Arc<dyn DomainEventTransport>> {
+        let base: Arc<dyn DomainEventTransport> = if let Some(custom) = &self.transport_override {
+            Arc::clone(custom)
+        } else {
+            if config.enabled && !config.routes.is_empty() && self.webhook_bridges.is_empty() {
+                return Err(PluginError::config(MISSING_OUTBOUND_TRANSPORT));
+            }
+            Arc::new(NoopTransport)
+        };
+        Ok(self.wrap_bridges(base))
     }
 
     fn wrap_bridges(&self, base: Arc<dyn DomainEventTransport>) -> Arc<dyn DomainEventTransport> {

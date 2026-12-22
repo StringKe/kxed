@@ -17,7 +17,7 @@ fn domain_events_uses_memory_store_detection() {
     assert!(default_plugin.uses_memory_store(&bare_probe));
     let surfaces = default_plugin.process_local_surfaces(&bare_probe).unwrap();
     assert_eq!(surfaces.len(), 1);
-    assert_eq!(surfaces[0].surface, ProcessLocalSurface::TaskStorage);
+    assert_eq!(surfaces[0].surface, ProcessLocalSurface::DomainEvents);
 
     let custom_plugin =
         DomainEventsPlugin::new("billing").with_store(Arc::new(MemoryDomainEventStore::new()));
@@ -76,6 +76,70 @@ async fn domain_events_without_redis_degrades_to_local_notify() {
 
     assert_eq!(transport.delivered().len(), 1);
     running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn outbound_routes_without_delivery_transport_fail_closed() {
+    let repo = ConfigLoader::testing().load().unwrap();
+    let probe = ProcessLocalProbe::new(repo, Vec::new());
+
+    let routed =
+        DomainEventsPlugin::new("orders").with_route("orders.created", "billing", "gw-billing");
+    let err = routed
+        .check_config(&probe)
+        .expect_err("enabled routes without transport must fail check_config");
+    assert!(
+        err.to_string().contains("no delivery transport"),
+        "unexpected error: {err}"
+    );
+
+    let boot_err = PluginHarness::new()
+        .plugin(
+            DomainEventsPlugin::new("orders")
+                .with_store(Arc::new(MemoryDomainEventStore::new()))
+                .with_route("orders.created", "billing", "gw-billing"),
+        )
+        .boot()
+        .await
+        .err()
+        .expect("enabled routes without transport must fail boot");
+    assert!(
+        boot_err.to_string().contains("no delivery transport"),
+        "unexpected boot error: {boot_err}"
+    );
+
+    // 无出站路由（纯消费者）或显式关闭或提供 transport 时仍允许正常通过。
+    assert!(DomainEventsPlugin::new("orders")
+        .check_config(&probe)
+        .is_ok());
+    assert!(DomainEventsPlugin::new("orders")
+        .with_route("orders.created", "billing", "gw-billing")
+        .with_transport(Arc::new(MockTransport::new(0)))
+        .check_config(&probe)
+        .is_ok());
+
+    #[cfg(feature = "domain-events-mesh")]
+    {
+        let mut disabled_mesh = crate::mesh::MeshConfig::default();
+        disabled_mesh.enabled = false;
+        let mesh_disabled_err = PluginHarness::new()
+            .plugin(crate::mesh::MeshPlugin::new().with_config(disabled_mesh))
+            .plugin(
+                DomainEventsPlugin::new("orders")
+                    .with_store(Arc::new(MemoryDomainEventStore::new()))
+                    .with_route("orders.created", "billing", "gw-billing"),
+            )
+            .boot()
+            .await
+            .err()
+            .expect("registered but disabled MeshPlugin must fail closed at start");
+        assert!(
+            mesh_disabled_err
+                .to_string()
+                .contains("no delivery transport"),
+            "unexpected mesh-disabled boot error: {mesh_disabled_err}"
+        );
+    }
 }
 
 #[cfg(feature = "redis")]
