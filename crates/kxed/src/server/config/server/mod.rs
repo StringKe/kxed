@@ -44,6 +44,7 @@ pub(crate) struct HttpListenerConfig {
 #[derive(Clone)]
 pub(crate) struct ServerBindings {
     pub(crate) role: kxed_core::ProcessRole,
+    pub(crate) multi_process: bool,
     pub(crate) http: SocketAddr,
     pub(crate) http_listeners: BTreeMap<String, HttpListenerConfig>,
     pub(crate) websocket: Option<SocketAddr>,
@@ -54,6 +55,13 @@ pub(crate) struct ServerBindings {
     pub(crate) addr_file: Option<PathBuf>,
     pub(crate) limits: TransportLimits,
     pub(crate) serve: HttpServeConfig,
+}
+
+impl ServerBindings {
+    /// 显式开启 `server.multi_process` 或以拆分角色（`web`/`worker`）运行时，进程明确处于多进程拓扑。
+    pub(crate) fn is_multi_process(&self) -> bool {
+        self.multi_process || self.role != kxed_core::ProcessRole::All
+    }
 }
 
 /// 监听器的协议与暴露选项，经 assembly 交给 transport。
@@ -72,6 +80,8 @@ pub(crate) struct HttpServeConfig {
 pub(crate) struct ServerConfig {
     #[serde(default)]
     role: kxed_core::ProcessRole,
+    #[serde(default)]
+    multi_process: bool,
     #[serde(rename = "public")]
     public: EnabledSection,
     http: HttpListenerSection,
@@ -139,6 +149,7 @@ impl ConfigSection for ServerConfig {
     fn defaults() -> serde_json::Value {
         serde_json::json!({
             "role": "all",
+            "multi_process": false,
             "public": { "enabled": true },
             "http": http::defaults(),
             "websocket": { "bind": null, "read_idle_timeout": "60s" },
@@ -284,6 +295,7 @@ impl TryFrom<&ServerConfig> for ServerBindings {
         };
         Ok(Self {
             role: config.role,
+            multi_process: config.multi_process,
             http: config_addr("server.http.bind", &config.http.bind)?,
             http_listeners,
             websocket: optional_config_addr(

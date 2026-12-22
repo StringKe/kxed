@@ -16,11 +16,12 @@ pub struct ProcessTopology {
 #[derive(Default)]
 struct Latch {
     clustered: AtomicBool,
+    multi_process: AtomicBool,
     process_local: AtomicU16,
     hooks: Mutex<Vec<ClusteredHook>>,
 }
 
-/// N>1 下默认拒绝启动的进程内实现面；运维经 `fabric.allow_process_local` 显式承认后才放行。
+/// N>1（Fabric 集群、显式 `server.multi_process` 或拆分 `web`/`worker` 角色）下默认拒绝启动的进程内实现面；运维经 `fabric.allow_process_local` 显式承认后才放行。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProcessLocalSurface {
     Session,
@@ -35,10 +36,11 @@ pub enum ProcessLocalSurface {
     StateMachine,
     BatchIngest,
     Identity,
+    DomainEvents,
 }
 
 impl ProcessLocalSurface {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Session,
         Self::Cache,
         Self::RateLimit,
@@ -51,6 +53,7 @@ impl ProcessLocalSurface {
         Self::StateMachine,
         Self::BatchIngest,
         Self::Identity,
+        Self::DomainEvents,
     ];
 
     /// 配置里的写法。
@@ -68,6 +71,7 @@ impl ProcessLocalSurface {
             Self::StateMachine => "state_machine",
             Self::BatchIngest => "batch_ingest",
             Self::Identity => "identity",
+            Self::DomainEvents => "domain_events",
         }
     }
 
@@ -97,19 +101,13 @@ impl ProcessLocalUse {
 }
 
 impl ProcessTopology {
-    /// 启动时已在集群里、又没经 `fabric.allow_process_local` 承认的面拒绝启动；
-    /// plugin 的 build/start 与 `config check` 预检共用这一判定。
+    /// 启动时处于集群或多进程/拆分角色拓扑、又没经 `fabric.allow_process_local` 承认的面拒绝启动；plugin 的 build/start 与 `config check` 预检共用这一判定。
     pub fn check_process_local(&self, uses: &[ProcessLocalUse]) -> Result<(), PluginError> {
+        let clustered = self.is_clustered();
         let denied: Vec<_> = uses
             .iter()
             .filter(|used| !self.allows_process_local(used.surface))
-            .map(|used| {
-                format!(
-                    "{}: this process starts as part of a cluster but {}",
-                    used.surface.name(),
-                    used.reason
-                )
-            })
+            .map(|used| format_denied(clustered, used))
             .collect();
         if denied.is_empty() {
             Ok(())
@@ -125,10 +123,9 @@ impl ProcessTopology {
             .fetch_or(surface.bit(), Ordering::AcqRel);
     }
 
-    /// 单进程恒为 true；集群下只有被显式承认的面返回 true。
+    /// 单进程恒为 true；集群或多进程/拆分角色下只有被显式承认的面返回 true。
     pub fn allows_process_local(&self, surface: ProcessLocalSurface) -> bool {
-        !self.is_clustered()
-            || self.latch.process_local.load(Ordering::Acquire) & surface.bit() != 0
+        !self.is_multi_process() || self.acknowledges_process_local(surface)
     }
 
     /// 是否被显式承认，与当前是否集群无关；进程内 store 在 latch 翻转前据此决定是否预先拒绝。
@@ -146,8 +143,25 @@ impl ProcessTopology {
         topology
     }
 
+    /// 构造非 Fabric 集群的多进程拓扑（如 ALB 多副本或 `web`/`worker` 拆分部署）。
+    pub fn multi_process() -> Self {
+        let topology = Self::default();
+        topology.latch.multi_process.store(true, Ordering::Release);
+        topology
+    }
+
     pub fn is_clustered(&self) -> bool {
         self.latch.clustered.load(Ordering::Acquire)
+    }
+
+    /// 标记本进程运行在多进程或拆分角色部署中；只升不降，不影响 `is_clustered()` 的 Fabric 集群语义。
+    pub fn mark_multi_process(&self) {
+        self.latch.multi_process.store(true, Ordering::Release);
+    }
+
+    /// 是否处于多进程拓扑：Fabric 集群、显式 `server.multi_process` 或拆分 `web`/`worker` 角色均返回 `true`。
+    pub fn is_multi_process(&self) -> bool {
+        self.is_clustered() || self.latch.multi_process.load(Ordering::Acquire)
     }
 
     /// 对端离开后不回落：否则同一份进程内数据的降级判定会随 membership 抖动来回翻。
@@ -180,81 +194,113 @@ impl Debug for ProcessTopology {
         formatter
             .debug_struct("ProcessTopology")
             .field("clustered", &self.is_clustered())
+            .field("multi_process", &self.is_multi_process())
             .finish()
+    }
+}
+
+fn format_denied(clustered: bool, used: &ProcessLocalUse) -> String {
+    let (surface, reason) = (used.surface.name(), used.reason.as_str());
+    if clustered {
+        return format!("{surface}: this process starts as part of a cluster but {reason}");
+    }
+    let prefix = "this process runs in multi-process or split-role mode (server.multi_process / server.role != all)";
+    if reason.contains("fabric.allow_process_local") {
+        format!("{surface}: {prefix} but {reason}")
+    } else {
+        format!("{surface}: {prefix} but {reason}; switch to a shared backend or set fabric.allow_process_local = [\"{surface}\"]")
     }
 }
 
 #[cfg(all(test, not(kxed_loom)))]
 mod tests {
-    use super::*;
+    use super::{ProcessLocalSurface as S, *};
     use std::sync::atomic::AtomicUsize;
 
     #[test]
     fn the_latch_is_shared_by_clones_and_never_reverts() {
-        let topology = ProcessTopology::single_process();
-        let observer = topology.clone();
-        assert!(!observer.is_clustered());
-        topology.mark_clustered();
-        topology.mark_clustered();
-        assert!(observer.is_clustered());
-        assert!(ProcessTopology::cluster().is_clustered());
+        let t = ProcessTopology::single_process();
+        let obs = t.clone();
+        assert!(!obs.is_clustered() && !obs.is_multi_process());
+        t.mark_multi_process();
+        assert!(!obs.is_clustered() && obs.is_multi_process());
+        t.mark_clustered();
+        t.mark_clustered();
+        assert!(obs.is_clustered() && obs.is_multi_process());
+        let (c, m) = (ProcessTopology::cluster(), ProcessTopology::multi_process());
+        assert!(c.is_clustered() && c.is_multi_process());
+        assert!(!m.is_clustered() && m.is_multi_process());
     }
 
     #[test]
     fn process_local_surfaces_need_acknowledgement_only_in_a_cluster() {
-        let topology = ProcessTopology::single_process();
-        assert!(topology.allows_process_local(ProcessLocalSurface::Session));
-        topology.mark_clustered();
-        assert!(!topology.allows_process_local(ProcessLocalSurface::Session));
-        topology.allow_process_local(ProcessLocalSurface::Session);
-        assert!(topology.allows_process_local(ProcessLocalSurface::Session));
-        assert!(!topology.allows_process_local(ProcessLocalSurface::Cache));
-        for surface in ProcessLocalSurface::ALL {
-            assert_eq!(ProcessLocalSurface::parse(surface.name()), Some(surface));
+        let t = ProcessTopology::single_process();
+        assert!(t.allows_process_local(S::Session));
+        t.mark_clustered();
+        assert!(!t.allows_process_local(S::Session));
+        t.allow_process_local(S::Session);
+        assert!(t.allows_process_local(S::Session) && !t.allows_process_local(S::Cache));
+        for surface in S::ALL {
+            assert_eq!(S::parse(surface.name()), Some(surface));
         }
-        assert_eq!(ProcessLocalSurface::parse("sessions"), None);
+        assert_eq!(S::parse("sessions"), None);
     }
 
     #[test]
-    fn only_unacknowledged_surfaces_of_a_clustered_process_are_refused() {
+    fn only_unacknowledged_surfaces_of_a_clustered_or_multi_process_node_are_refused() {
         let uses = [
-            ProcessLocalUse::new(ProcessLocalSurface::Cache, "the cache is per process"),
-            ProcessLocalUse::new(ProcessLocalSurface::Session, "sessions are per process"),
-        ];
-        assert!(ProcessTopology::single_process()
-            .check_process_local(&uses)
-            .is_ok());
-        let topology = ProcessTopology::cluster();
-        topology.allow_process_local(ProcessLocalSurface::Session);
-        let error = topology.check_process_local(&uses).unwrap_err().to_string();
-        assert!(
-            error.contains(
-                "cache: this process starts as part of a cluster but the cache is per process"
+            ProcessLocalUse::new(S::Cache, "the cache is per process"),
+            ProcessLocalUse::new(
+                S::DomainEvents,
+                "outbox is in memory; set fabric.allow_process_local = [\"domain_events\"]",
             ),
-            "{error}"
+        ];
+        let single = ProcessTopology::single_process();
+        assert!(single.check_process_local(&uses).is_ok());
+
+        let c = ProcessTopology::cluster();
+        c.allow_process_local(S::DomainEvents);
+        let err = c.check_process_local(&uses).unwrap_err().to_string();
+        let want = "cache: this process starts as part of a cluster but the cache is per process";
+        assert!(
+            err.contains(want) && !err.contains("domain_events"),
+            "{err}"
         );
-        assert!(!error.contains("session"), "{error}");
-        topology.allow_process_local(ProcessLocalSurface::Cache);
-        assert!(topology.check_process_local(&uses).is_ok());
+        c.allow_process_local(S::Cache);
+        assert!(c.check_process_local(&uses).is_ok());
+
+        let m = ProcessTopology::multi_process();
+        assert!(!m.allows_process_local(S::DomainEvents));
+        let err = m.check_process_local(&uses).unwrap_err().to_string();
+        let mode = "this process runs in multi-process or split-role mode";
+        assert!(
+            err.contains(&format!("cache: {mode}"))
+                && err.contains("switch to a shared backend")
+                && err.contains("fabric.allow_process_local = [\"cache\"]"),
+            "{err}"
+        );
+        assert!(err.contains(&format!("domain_events: {mode}")) && !err.contains("switch to a shared backend or set fabric.allow_process_local = [\"domain_events\"]"), "{err}");
+        m.allow_process_local(S::Cache);
+        m.allow_process_local(S::DomainEvents);
+        assert!(m.check_process_local(&uses).is_ok());
     }
 
     #[test]
     fn a_hook_runs_exactly_once_whether_registered_before_or_after_the_latch() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let topology = ProcessTopology::single_process();
-        let counter = calls.clone();
-        topology.when_clustered(move || {
-            counter.fetch_add(1, Ordering::Relaxed);
-        });
+        let (calls, t) = (
+            Arc::new(AtomicUsize::new(0)),
+            ProcessTopology::single_process(),
+        );
+        let bump = || {
+            let c = calls.clone();
+            move || _ = c.fetch_add(1, Ordering::Relaxed)
+        };
+        t.when_clustered(bump());
         assert_eq!(calls.load(Ordering::Relaxed), 0);
-        topology.mark_clustered();
-        topology.mark_clustered();
+        t.mark_clustered();
+        t.mark_clustered();
         assert_eq!(calls.load(Ordering::Relaxed), 1);
-
-        let counter = calls.clone();
-        topology.when_clustered(move || {
-            counter.fetch_add(1, Ordering::Relaxed);
-        });
+        t.when_clustered(bump());
         assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 }
@@ -263,59 +309,38 @@ mod tests {
 mod loom_model {
     use super::*;
     use crate::sync::atomic::AtomicUsize;
-    use loom::sync::Arc;
-    use loom::thread;
+    use loom::{sync::Arc, thread};
 
-    /// 注册与翻转并发：hook 要么在翻转前入队被取走，要么看到 clustered 后立即执行，不丢不重。
-    #[test]
-    fn a_hook_registered_during_the_flip_runs_exactly_once() {
-        loom::model(|| {
-            let topology = ProcessTopology::single_process();
-            let calls = Arc::new(AtomicUsize::new(0));
-            let registrar = {
-                let topology = topology.clone();
-                let calls = calls.clone();
-                thread::spawn(move || {
-                    topology.when_clustered(move || {
-                        calls.fetch_add(1, Ordering::AcqRel);
-                    });
+    fn model_concurrent_hooks(count: usize) {
+        loom::model(move || {
+            let (t, calls) = (
+                ProcessTopology::single_process(),
+                Arc::new(AtomicUsize::new(0)),
+            );
+            let registrars: Vec<_> = (0..count)
+                .map(|_| {
+                    let (t, c) = (t.clone(), calls.clone());
+                    thread::spawn(move || {
+                        t.when_clustered(move || _ = c.fetch_add(1, Ordering::AcqRel))
+                    })
                 })
-            };
-            let flipper = {
-                let topology = topology.clone();
-                thread::spawn(move || topology.mark_clustered())
-            };
-            registrar.join().unwrap();
+                .collect();
+            let f = t.clone();
+            let flipper = thread::spawn(move || f.mark_clustered());
+            registrars.into_iter().for_each(|r| r.join().unwrap());
             flipper.join().unwrap();
-            assert_eq!(calls.load(Ordering::Acquire), 1);
-            assert!(topology.is_clustered());
+            assert_eq!(calls.load(Ordering::Acquire), count);
+            assert!(t.is_clustered());
         });
     }
 
-    /// 两个 hook 与翻转三方并发：每个 hook 恰好执行一次，总次数为 2。
+    #[test]
+    fn a_hook_registered_during_the_flip_runs_exactly_once() {
+        model_concurrent_hooks(1);
+    }
+
     #[test]
     fn both_hooks_run_once_when_registered_alongside_the_flip() {
-        loom::model(|| {
-            let topology = ProcessTopology::single_process();
-            let calls = Arc::new(AtomicUsize::new(0));
-            let register = |topology: ProcessTopology, calls: Arc<AtomicUsize>| {
-                thread::spawn(move || {
-                    topology.when_clustered(move || {
-                        calls.fetch_add(1, Ordering::AcqRel);
-                    });
-                })
-            };
-            let first = register(topology.clone(), calls.clone());
-            let second = register(topology.clone(), calls.clone());
-            let flipper = {
-                let topology = topology.clone();
-                thread::spawn(move || topology.mark_clustered())
-            };
-            first.join().unwrap();
-            second.join().unwrap();
-            flipper.join().unwrap();
-            assert_eq!(calls.load(Ordering::Acquire), 2);
-            assert!(topology.is_clustered());
-        });
+        model_concurrent_hooks(2);
     }
 }

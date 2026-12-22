@@ -76,6 +76,7 @@ impl App {
             &kxed_runtime::fabric::cluster_consistent_fingerprints(&repository),
         );
         let process_local = kxed_runtime::fabric::allowed_process_local(&repository)?;
+        let multi_process = !self.is_command_process && server.is_multi_process();
         self.http_addr.get_or_insert(server.http);
         self.http_listener_binds = server.http_listeners;
         if self.ws_addr.is_none() {
@@ -179,7 +180,7 @@ impl App {
             fabric: fabric.clone(),
         };
         let mut owner = RuntimeOwner::new(plugins, kernel);
-        let topology = crate::assembly::process_topology(&fabric);
+        let topology = crate::assembly::process_topology(&fabric, multi_process);
         process_local
             .into_iter()
             .for_each(|surface| topology.allow_process_local(surface));

@@ -1,22 +1,20 @@
-use crate::assembly::DefaultAssembly;
+use crate::assembly::{configured_process_topology, DefaultAssembly};
 use crate::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use crate::server::RuntimeConfigParts;
 use crate::App;
-use kxed_core::ProcessTopology;
 
 impl App {
     /// 与 start 同一判定：注册实例报 [`Plugin::check_config`]、只声明的类型报 [`Plugin::check_type_config`]，再报进程内实现面与依赖图。
-    /// 集群与否取 seeds，与 Fabric 启动时的判定同源；还有只声明的类型时它们提供的 capability 看不见，缺依赖与缺 capability 留给 start。
+    /// 集群与否取 Fabric 启动配置，多进程与否取 `server.multi_process || server.role != ProcessRole::All`，与启动期同源；还有只声明的类型时它们提供的 capability 看不见，缺依赖与缺 capability 留给 start。
     pub(super) fn plugin_errors(
         &self,
         parts: RuntimeConfigParts,
         registered: Vec<PluginId>,
     ) -> Vec<String> {
-        let topology = if parts.fabric.starts_clustered() {
-            ProcessTopology::cluster()
-        } else {
-            ProcessTopology::single_process()
-        };
+        let topology = configured_process_topology(
+            parts.fabric.starts_clustered(),
+            parts.server.is_multi_process(),
+        );
         kxed_runtime::fabric::allowed_process_local(&parts.repository)
             .unwrap_or_default()
             .into_iter()

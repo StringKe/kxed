@@ -48,7 +48,7 @@ pub(crate) use notify_push::installed_user_push;
 pub(crate) use state::RuntimeViewState;
 pub(crate) use task_adapter::FabricTaskAdapter;
 pub(crate) use task_control::FabricTaskControlAdapter;
-pub(crate) use topology::process_topology;
+pub(crate) use topology::{configured_process_topology, process_topology};
 pub use transport::MAX_TCP_FRAME_LEN;
 pub(crate) use transport::{TransportPlugin, TransportState};
 pub(crate) use view::RuntimeViewPlugin;
