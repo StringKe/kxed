@@ -45,7 +45,7 @@ consumer_group = "analytics-orders"
 target_peer = "gw-analytics"
 ```
 
-路由键 `"*"` 表示匹配全部事件名。
+路由键 `"*"` 表示匹配全部事件名。当 `enabled = true` 且配置了至少一条出站路由时，预检（`check_config`）与启动期均强制要求存在有效投递通道（已注册且启用的 `MeshPlugin`、自定义 `transport_override` 或 `webhook_bridges`），缺失时直接报配置错误拒绝启动，避免静默退回 `NoopTransport` 丢事件；未配置出站路由的纯消费端仍可正常启动。
 
 ## 快速上手
 

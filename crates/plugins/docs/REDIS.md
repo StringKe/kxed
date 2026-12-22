@@ -96,6 +96,47 @@ let lease = slots.try_acquire_any().await?;
 
 释放租约不会撤回已经发出的写请求。持久化结果时同时校验 `SlotLease.epoch`，拒绝过期持有者写回。`RedisSlotLeaseStore` 用 `tagged_key` 将同一池的租约、节点与接管键绑定到同一 Cluster 哈希槽，并通过原子 Lua 脚本执行心跳、节点清理与接管，兼容单机、主备、Sentinel 和 Cluster。可用 `SlotLeasePool::memory` 验证本地流程，跨实例行为参见[槽位租约测试](../src/redis/slot_lease/tests.rs)。
 
+### 全副本跨进程广播（`BroadcastBus`）
+
+需要在同一应用的全部在线 `web` / `worker` 副本之间做实时推送或本地缓存失效时，使用 `kxed::plugins::redis::BroadcastBus`（区别于单副本消费的 Task、Outbox 与 `Mesh::notify_ack`）。注册 `RedisPlugin` 后，`start` 阶段自动向 `AppState` 注入绑定停机令牌的 `BroadcastBus`：配置了 `redis.url` 时走 Redis Pub/Sub，未配置时自动降级为单进程 `tokio::sync::broadcast`。
+
+<!-- 不编译：需在注册了 RedisPlugin 的 kxed 应用上下文中运行 -->
+```rust,ignore
+use kxed::plugins::redis::{
+    AppCtxBroadcast, BroadcastEvent, BroadcastSubscribeOptions,
+};
+use kxed::prelude::*;
+
+async fn listen_invalidations(ctx: AppCtx) -> Result<(), AppErr> {
+    let bus = ctx.broadcast_or_local();
+    let mut sub = bus.subscribe::<String>(
+        "price_cache",
+        BroadcastSubscribeOptions::default().with_skip_self(true),
+    );
+    while let Some(event) = sub.recv().await {
+        match event {
+            Ok(BroadcastEvent::Message(key)) => {
+                // 失效指定本地缓存键
+                let _ = key;
+            }
+            Ok(BroadcastEvent::Lagged(_) | BroadcastEvent::Reconnected) => {
+                // 缓冲溢出或断线重连后清空本地短缓存，避免漏掉窗口期失效消息
+            }
+            Err(error) => {
+                // 单条载荷解码失败（BroadcastError::Decode）不中断后续接收
+                kxed::tracing::warn!(%error, "广播消息解码失败");
+            }
+        }
+    }
+    Ok(())
+}
+```
+
+- **获取与发布**：业务代码经 `AppCtxBroadcast` 调用 `ctx.broadcast()?`（未注册时报错）或 `ctx.broadcast_or_local()`，亦可直接调用 `BroadcastBus::from_pool` / `local` / `new`；调用 `publish(topic, &payload)` 或 `publish_raw(topic, bytes)` 向所有在线副本广播。
+- **频道隔离与集群适配**：`broadcast_channel_name(slug, topic)` 生成 `BroadcastChannelName`：单机与兼容模式使用 `kxed:broadcast:{slug}:{topic}`（无 `app.slug`/`app.name` 时回退 `default`），Redis Cluster 优先走 Sharded Pub/Sub（`SPUBLISH`/`SSUBSCRIBE`，频道 `kxed:broadcast:{<escaped slug:topic>}`），旧版 Cluster 自动回退全局 `PUBLISH`/`SUBSCRIBE`。
+- **订阅选项与生命周期**：`BroadcastSubscribeOptions` 默认本地缓冲 `DEFAULT_BROADCAST_CAPACITY`（`256`），支持 `skip_self`（通过每实例唯一的 `KXBC1:<32-hex>:` 线信封过滤自发回环，同时兼容外部无信封发布者）、`with_stop_token`、`with_cancel_watch`、`with_reconnect_backoff` 与 `with_subscribe_timeout`。
+- **重连信号与资源释放**：底层监管循环遇断线按指数退避自动重建连接，严格在 `SUBSCRIBE`/`SSUBSCRIBE` 成功后向订阅者发出 `BroadcastEvent::Reconnected`；提供 `recv_until(cancel_fut)`、`wait_ready()`、`close()`，且 `BroadcastSubscription` / `RawBroadcastSubscription` 在 `Drop` 时自动释放独立订阅连接。
+
 ### Cluster 哈希槽与批量多键辅助
 
 业务代码要在单机、主备、Sentinel 和 Cluster 间共用同一套多键逻辑，可直接从 `kxed::plugins::redis`（或子模块 `kxed::plugins::redis::cluster`）导入以下辅助函数。

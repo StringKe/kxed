@@ -25,13 +25,14 @@
    - `OAuthProviderPlugin` 在仅部署 `web` 角色时启动输出告警提示跳过登出投递与过期清理，务必确认配套 `worker` 已在线。
 4. **回切 `all` 单体**：先在旧 `worker` 管理端口执行 `./app drain --wait` 排空在途批次并停掉旧 `web` 与 `worker`，再以 `KXED__SERVER__ROLE=all` 拉起新进程，既有持久任务与 Cron 游标会从共享存储无缝延续。
 
-### 跨进程 `RedisWakeupBus` 自动唤醒
+### 跨进程 `RedisWakeupBus` 自动唤醒与全副本广播选型
 
-启用 `redis` 特性并注册 `RedisPlugin` 后，`DomainEventsPlugin`、`NotifyPlugin` 与 `SearchPlugin` 会按 `app.slug`（缺省 `default`）自动派生隔离的 Pub/Sub 频道 `kxed:pubsub:{slug}:{component}:wakeup`（`component` 分别为 `domain_events`、`notify`、`search_sync`）：
+启用 `redis` 特性并注册 `RedisPlugin` 后，同应用多副本间按消息消费语义区分两类跨进程通道：
 
-- `web` 或 `all` 进程在业务事务提交并通知 Relay 时，除本地 `Notify` 外会异步触发 `RedisWakeupBus::notify()`。
-- `worker` 或 `all` 进程的后台 Relay 经 `RedisWakeupSubscriber` 收到信号后立即拉取待发 Outbox，避免等待完整 `poll_interval`。
-- Redis 单机、主备、Sentinel 与 Cluster（优先 Sharded Pub/Sub）均自动适配；未配置 Redis 或 Redis 异常时透明退回本地唤醒加轮询，不阻塞业务请求。
+| 消费语义 | 对应机制 | 适用场景与行为 |
+| --- | --- | --- |
+| 1-of-N 消费（持久可靠） | Task、Outbox Relay、`Mesh::notify_ack` | 一条业务任务或领域事件只需被任意一个可用副本消费一次；`DomainEventsPlugin`、`NotifyPlugin`、`SearchPlugin` 自动按 `kxed:pubsub:{slug}:{component}:wakeup`（`domain_events`、`notify`、`search_sync`，缺省 `default`）异步唤醒远端 `worker` 立即拉库，Redis 异常时透明退回本地唤醒加轮询 |
+| 全副本广播（实时通知与失效） | [`BroadcastBus`](../../crates/plugins/docs/REDIS.md#全副本跨进程广播broadcastbus)（`ctx.broadcast()`） | `worker` -> 所有 `web` 实时推送，或 `web-1` -> 所有副本失效本地短缓存；订阅端收到 `BroadcastEvent::Reconnected` 或 `Lagged` 时立即清空本地缓存或按游标补拉，无 Redis 时自动降级进程内广播 |
 
 ## 扩容前后对照
 
