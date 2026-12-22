@@ -43,13 +43,10 @@ impl FallbackSecuritySlot {
     pub(super) fn register(ctx: &PluginRun) -> PluginResult<Self> {
         let slot = Self::default();
         let inner = slot.clone();
-        ctx.http_transform(
-            kxed_core::plugin::HttpStage::Security,
-            move |graphs| match inner.0.lock().take() {
-                Some(apply) => apply(graphs),
-                None => graphs,
-            },
-        )?;
+        ctx.http_host_outer_security(move |graphs| match inner.0.lock().take() {
+            Some(apply) => apply(graphs),
+            None => graphs,
+        })?;
         Ok(slot)
     }
 

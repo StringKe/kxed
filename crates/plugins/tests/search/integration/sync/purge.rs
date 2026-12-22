@@ -7,7 +7,9 @@ use kxed_core::command::{CommandProcess, ParsedArgs, USAGE_CODE};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::seaorm::SeaOrmPlugin;
-use kxed_plugins::search::sync::{SyncRegistry, SyncRelay, DEAD_LETTER_TABLE};
+use kxed_plugins::search::sync::{
+    migrate as migrate_search_sync, SyncRegistry, SyncRelay, DEAD_LETTER_TABLE,
+};
 use kxed_plugins::search::{Search, SearchPlugin, Searchable};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use serde_json::json;
@@ -42,6 +44,7 @@ async fn outbox_rows_of_an_unregistered_index_are_listed_purged_and_leave_the_ba
         .unwrap();
     let ctx = running.app().clone();
     let db = running.require_state::<DatabaseConnection>().unwrap();
+    migrate_search_sync(&db).await.unwrap();
     let search = running.require_state::<Search>().unwrap();
     search.record_change(&*db, RENAMED, "1").await.unwrap();
     let dead = format!(

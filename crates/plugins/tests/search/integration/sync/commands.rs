@@ -10,7 +10,7 @@ use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, TransactionTrait,
 };
 use kxed_plugins::seaorm::SeaOrmPlugin;
-use kxed_plugins::search::sync::SyncRegistry;
+use kxed_plugins::search::sync::{migrate as migrate_search_sync, SyncRegistry};
 use kxed_plugins::search::{Scope, Search, SearchPlugin, SearchRequest, Searchable};
 use serde_json::json;
 
@@ -71,6 +71,7 @@ async fn a_command_process_leaves_the_outbox_to_manual_rounds() {
         .unwrap();
     let ctx = running.app().clone();
     let db = running.require_state::<DatabaseConnection>().unwrap();
+    migrate_search_sync(&db).await.unwrap();
     let search = running.require_state::<Search>().unwrap();
     record_one(&db, &search).await;
 
@@ -149,6 +150,7 @@ async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
         .unwrap();
     let ctx = running.app().clone();
     let db = running.require_state::<DatabaseConnection>().unwrap();
+    migrate_search_sync(&db).await.unwrap();
     let search = running.require_state::<Search>().unwrap();
     record_three_poisoned(&db, &search).await;
     let round = run(&ctx, &["search", "relay", "run"], &ParsedArgs::new())

@@ -1,8 +1,8 @@
 pub use kxed_plugins::outbox::{
     format_uncertain_reason, run_managed_relay_loop, run_managed_worker_loop, run_relay_loop,
-    run_relay_loop_with_drain, surrender_with_deadline, BackoffSchedule, DeliveryDisposition,
-    JitterMode, LeaseOwner, ManagedRoundOutcome, ManagedWorkerConfig, OutboxRelayPolicy,
-    StopBudget, StopGate,
+    run_relay_loop_with_drain, surrender_with_deadline, wakeup_channel_name, BackoffSchedule,
+    DeliveryDisposition, JitterMode, LeaseOwner, ManagedRoundOutcome, ManagedWorkerConfig,
+    OutboxRelayPolicy, StopBudget, StopGate,
 };
 #[cfg(feature = "redis")]
 pub use kxed_plugins::outbox::{RedisWakeupBus, RedisWakeupSubscriber};

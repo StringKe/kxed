@@ -265,4 +265,16 @@ impl PluginRun {
                 .register_request_hook(self.plugin, self.rank, transform)
         })
     }
+
+    /// 注册位于 `HttpStage::ErrorPages` 内侧、`HttpStage::Security` 外侧的宿主安全守卫，不占插件级 `Security` 单例槽位。
+    #[doc(hidden)]
+    pub fn http_host_outer_security<F>(&self, transform: F) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.gate.while_open(|| {
+            self.http
+                .register_host_outer_security(self.plugin, self.rank, transform)
+        })
+    }
 }

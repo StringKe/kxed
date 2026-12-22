@@ -142,6 +142,20 @@ impl HttpPipelineRegistry {
         self.register_with_substage(owner, 0, rank, HttpStage::ApplicationHooks, transform)
     }
 
+    /// 宿主外层安全守卫（维护守卫与 `SitePolicyLayer`）挂在 `HttpStage::Security` 最外侧（`ErrorPages` 内侧），
+    /// 不占插件级 `HttpStage::Security` 单例槽位，避免与自定义安全插件冲突。
+    pub(crate) fn register_host_outer_security<F>(
+        &self,
+        owner: &'static str,
+        rank: usize,
+        transform: F,
+    ) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.register_with_substage(owner, 0, rank, HttpStage::Security, transform)
+    }
+
     fn register_with_substage<F>(
         &self,
         owner: &'static str,
@@ -159,8 +173,8 @@ impl HttpPipelineRegistry {
         }
         let duplicate = state.registrations.iter().find(|registration| {
             registration.stage == stage
-                && (stage.is_singleton()
-                    || (registration.owner == owner && registration.substage == substage))
+                && registration.substage == substage
+                && (stage.is_singleton() || registration.owner == owner)
         });
         if let Some(previous) = duplicate {
             return if stage.is_singleton() {

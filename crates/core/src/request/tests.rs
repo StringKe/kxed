@@ -357,3 +357,65 @@ async fn request_scope_stage_allows_multiple_plugins_between_security_and_sessio
     );
     manager.shutdown().await.unwrap();
 }
+
+struct HostOuterSecurityPlugin(Arc<Mutex<Vec<&'static str>>>);
+
+impl Plugin for HostOuterSecurityPlugin {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let log = self.0.clone();
+        ctx.http_host_outer_security(move |graphs| {
+            graphs.layer_all(axum::middleware::from_fn(
+                move |request: Request, next: Next| {
+                    let log = log.clone();
+                    async move {
+                        log.lock().unwrap().push("host.in");
+                        let response = next.run(request).await;
+                        log.lock().unwrap().push("host.out");
+                        response
+                    }
+                },
+            ))
+        })
+    }
+}
+
+#[tokio::test]
+async fn host_outer_security_coexists_with_plugin_security_inside_error_pages() {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sealed = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    manager.register(Sealer(sealed.clone())).unwrap();
+    manager
+        .register(stage::<0>(HttpStage::ErrorPages, "err.in", "err.out", &log))
+        .unwrap();
+    manager
+        .register(HostOuterSecurityPlugin(log.clone()))
+        .unwrap();
+    manager
+        .register(stage::<1>(HttpStage::Security, "sec.in", "sec.out", &log))
+        .unwrap();
+    manager.boot().await.unwrap();
+
+    let pipeline = sealed.lock().unwrap().take().unwrap();
+    let (router, _) = pipeline
+        .apply(PublicHttpGraphs::new(
+            Router::new().route("/", get(|| async { "ok" })),
+            None,
+        ))
+        .into_parts();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert_eq!(
+        *log.lock().unwrap(),
+        ["err.in", "host.in", "sec.in", "sec.out", "host.out", "err.out"]
+    );
+    manager.shutdown().await.unwrap();
+}
