@@ -29,6 +29,8 @@
 - **后台可以统一设置保存后进详情与空值文字（`kxed-livecell`：`fly::panel`）**。
   - 新增 `PanelDefaults::open_view_after_save()`，以及单页的 `AfterCreate::View`、`EditPage::after_update(AfterUpdate)`。新建与编辑保存成功后进记录详情，没有查看权限时按原来的去处。不设置时行为不变。穷举匹配 `AfterCreate` 的代码要补上 `View`。
   - 新增 `PanelDefaults::empty_text(text)`，改掉表格、详情与数值格式化里默认的「—」。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
+- **详情页可以统一显示创建与更新的人和时间（`kxed-livecell`：`fly::panel`）**。
+  - 新增 `PanelDefaults::record_trail(RecordTrail)`。有 `updated_at` 的记录在详情页末尾显示创建、更新的时间与操作人，姓名由应用给的解析器批量查。不设置时行为不变。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
 - **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](crates/kxed/src/testing/README.md) 支持保留 Mesh 通信或一并关闭 Mesh。
 - **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。

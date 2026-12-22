@@ -1,7 +1,7 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
-use super::runner_of;
 use super::view_extras::{merge_styles, render_view_ready, CopyableHeading};
+use super::{record_trail, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::{header_delete, notify_error};
@@ -28,6 +28,7 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) list: String,
     pub(super) id: Option<R::Id>,
     pub(super) record: Value,
+    pub(super) trail: Option<Value>,
     pub(super) page: ResourcePage,
     pub(super) edit_label: Text,
     pub(super) auto_heading: bool,
@@ -61,6 +62,7 @@ impl<R: ResourceContract> ViewPage<R> {
             routes,
             id: None,
             record: Value::Null,
+            trail: None,
             page: ResourcePage::make(heading.clone()).title(heading),
             edit_label: Text::msg("fly-edit"),
             auto_heading: true,
@@ -91,18 +93,24 @@ impl<R: ResourceContract> ViewPage<R> {
         let resource = &self.resource;
         let load_record = async {
             let record = resource.find(viewer, &id).await?;
-            Ok::<_, ResourceError>(resource.view_record_value(viewer, &record).await)
+            let raw = serde_json::to_value(&record).unwrap_or(Value::Null);
+            let trail = record_trail::load(raw, &self.language);
+            Ok::<_, ResourceError>(tokio::join!(
+                resource.view_record_value(viewer, &record),
+                trail
+            ))
         };
         let refresh_actions = self
             .actions
             .refresh(resource, viewer, runner, [id_str], false);
         let (record, refreshed) = tokio::join!(load_record, refresh_actions);
-        let record = record?;
+        let (record, trail) = record?;
         refreshed?;
         self.access = access;
         self.actions
             .set_record_values([(id.to_string(), record.clone())]);
         self.record = record;
+        self.trail = trail;
         self.id = Some(id);
         Ok(())
     }

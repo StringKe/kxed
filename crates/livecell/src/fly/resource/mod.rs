@@ -47,7 +47,9 @@ pub use operation::{
     OperationOutcome, OperationPreview, OperationRequest,
 };
 pub(crate) use pages::view_return;
-pub use pages::{AfterCreate, AfterUpdate, CreatePage, EditPage, ListPage, RecordTarget, ViewPage};
+pub use pages::{
+    AfterCreate, AfterUpdate, CreatePage, EditPage, ListPage, RecordTarget, RecordTrail, ViewPage,
+};
 pub(crate) use procedures::unsortable;
 pub use procedures::ResourceProcedures;
 pub use record_heading::RecordHeading;

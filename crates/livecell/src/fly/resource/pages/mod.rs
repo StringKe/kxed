@@ -2,6 +2,7 @@ mod create;
 mod edit;
 mod form;
 mod list;
+mod record_trail;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -11,6 +12,7 @@ pub use create::CreatePage;
 pub use edit::EditPage;
 pub(crate) use edit::{edit_from_view, view_return};
 pub use list::{ListPage, RecordTarget};
+pub use record_trail::RecordTrail;
 pub use view::ViewPage;
 
 use crate::fly::i18n;

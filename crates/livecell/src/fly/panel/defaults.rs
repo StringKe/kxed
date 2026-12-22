@@ -1,6 +1,6 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
-use crate::fly::resource::{AfterCreate, AfterUpdate};
+use crate::fly::resource::{AfterCreate, AfterUpdate, RecordTrail};
 use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::table::{
     FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
@@ -84,6 +84,7 @@ pub struct PanelDefaults {
     after_create: AfterCreate,
     after_update: AfterUpdate,
     empty_text: &'static str,
+    record_trail: Option<RecordTrail>,
     date_format: String,
     datetime_format: String,
     timezone: String,
@@ -107,6 +108,7 @@ impl PanelDefaults {
             after_create: AfterCreate::Index,
             after_update: AfterUpdate::Stay,
             empty_text: EMPTY_TEXT,
+            record_trail: None,
             date_format: "YYYY-MM-DD".to_owned(),
             datetime_format: "YYYY-MM-DD HH:mm".to_owned(),
             timezone: "UTC".to_owned(),
@@ -193,6 +195,12 @@ impl PanelDefaults {
         self
     }
 
+    /// 有 `updated_at` 的记录在详情页末尾显示「创建与更新」：时间、操作人，删除过的再加删除信息。取记录原值，不要求资源声明这些字段；资源详情已经写出的不重复。
+    pub fn record_trail(mut self, trail: RecordTrail) -> Self {
+        self.record_trail = Some(trail);
+        self
+    }
+
     pub fn date_format(mut self, format: impl Into<String>) -> Self {
         set_non_empty(&mut self.date_format, format);
         self
@@ -214,6 +222,10 @@ impl PanelDefaults {
             .with(|slot| slot.borrow().as_ref().map(|defaults| defaults.empty_text))
             .or_else(|| TASK_DEFAULTS.try_with(|defaults| defaults.empty_text).ok())
             .unwrap_or(EMPTY_TEXT)
+    }
+
+    pub(crate) const fn current_record_trail(&self) -> Option<&RecordTrail> {
+        self.record_trail.as_ref()
     }
 
     pub(crate) const fn current_after_create(&self) -> AfterCreate {

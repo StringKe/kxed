@@ -53,6 +53,7 @@
 - **导出一致** 列表 CSV/XLSX 导出继承当前面板生效的默认排序，导出行序与页面列表一致。
 - **保存后进详情** `PanelDefaults::open_view_after_save()` 让新建与编辑保存成功后都进这条记录的详情页，带着原来的列表 `return_to`，结果提示与一次性密钥在详情页显示。缺省新建回列表、编辑留在原页。单页用 `CreatePage::after_create(AfterCreate)` 或 `EditPage::after_update(AfterUpdate)` 指定时优先。保存后重新核对查看权限，不能查看的账号仍按缺省去处。
 - **空值文字** `PanelDefaults::empty_text("-")` 改掉表格、详情与数值格式化里空值默认显示的「—」。列与条目自己的 `.placeholder(..)` 优先。
+- **创建与更新** `PanelDefaults::record_trail(RecordTrail::new(resolver))` 让有 `updated_at` 的记录在详情页末尾显示创建、更新的时间和操作人，删除过的再加删除信息。时间与操作人取自记录原值的审计列，资源不用声明。`resolver` 批量把 `(actor_type, actor_id)` 换成姓名，与 `AuditLogPresenter::with_actor_resolver` 同一形状。资源的 `infolist()` 已写出的字段不重复，只有 `created_at` 的流水记录不出这一段。
 
 ### 授权复核与超时收紧
 

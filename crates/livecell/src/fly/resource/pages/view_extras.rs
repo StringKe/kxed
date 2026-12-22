@@ -1,6 +1,6 @@
 //! 详情页扩展能力：主标题一键复制按钮与内嵌关联子表渲染组装。
 
-use super::ViewPage;
+use super::{record_trail, ViewPage};
 use crate::fly::i18n;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
@@ -9,8 +9,8 @@ use crate::fly::resource::{
 };
 use crate::sdui::actions::CopyButton;
 use crate::sdui::{
-    ClosureCtx, EventCtx, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style,
-    Text,
+    ClosureCtx, EventCtx, Language, Lazy, RenderCtx, RenderSink, Schema, SchemaNode, SchemaRender,
+    Style, Text,
 };
 use serde_json::Value;
 
@@ -71,7 +71,7 @@ pub(super) fn render_view_ready<R: ResourceContract>(
             &page.resource,
             &ctx,
             &page.record,
-            || ctx.render(R::detail(&page.record)),
+            || ctx.render(detail::<R>(page)),
             Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
                 if let Some(hooks) = &relation_hooks {
                     page.relations
@@ -82,6 +82,15 @@ pub(super) fn render_view_ready<R: ResourceContract>(
         );
     });
     sink.render(page.chrome().render(ctx, body));
+}
+
+fn detail<R: ResourceContract>(page: &ViewPage<R>) -> Schema {
+    let declared = R::infolist(&page.record);
+    record_trail::append(
+        R::detail(&page.record),
+        page.trail.as_ref(),
+        &declared.entry_names(),
+    )
 }
 
 pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {
@@ -225,6 +234,7 @@ impl<R: ResourceContract> ViewPage<R> {
     pub(super) fn fail(&mut self, error: crate::fly::resource::ResourceError) {
         self.access = crate::fly::resource::ResourceAccess::none();
         self.record = Value::Null;
+        self.trail = None;
         self.actions.clear();
         self.relations.clear();
         self.revealed_secret = None;
