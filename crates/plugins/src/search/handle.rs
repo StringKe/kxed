@@ -3,6 +3,7 @@ use crate::analytics::{
     AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery, DEFAULT_ANALYTICS_ROWS,
     MAX_ANALYTICS_ROWS,
 };
+use crate::outbox::OutboxWakeup;
 use crate::seaorm::sea_orm::{DatabaseConnection, EntityTrait};
 use crate::search::sync::SyncSettings;
 use crate::search::unprepared::Unprepared;
@@ -47,6 +48,7 @@ pub struct Search<E = ConfiguredSearchEngine> {
     limits: SearchLimits,
     sync: SyncSettings,
     unprepared: Option<Unprepared<E>>,
+    wakeup: OutboxWakeup,
 }
 
 impl<E: Engine> Search<E> {
@@ -57,7 +59,26 @@ impl<E: Engine> Search<E> {
             limits: SearchLimits::default(),
             sync: SyncSettings::default(),
             unprepared: None,
+            wakeup: OutboxWakeup::local(),
         }
+    }
+
+    pub(crate) fn with_wakeup(mut self, wakeup: OutboxWakeup) -> Self {
+        self.wakeup = wakeup;
+        self
+    }
+
+    /// 手动唤醒后台搜索同步 Relay（通常在外部事务提交后调用以消除跨进程轮询延迟）。
+    pub fn notify_relay(&self) {
+        self.wakeup.trigger();
+    }
+
+    pub(crate) fn wakeup(&self) -> &OutboxWakeup {
+        &self.wakeup
+    }
+
+    pub(crate) async fn woken(&self) {
+        self.wakeup.notified().await;
     }
 
     /// 首次读写 `index` 前补建启动时没建成的索引。

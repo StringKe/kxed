@@ -4,7 +4,7 @@ use super::NotifyRelay;
 use crate::notify::store::sql::now_ms;
 use crate::notify::store::NotifyStoreBackend;
 use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome};
-use kxed_core::plugin::{AppState, PluginResult, PluginStopToken};
+use kxed_core::plugin::{AppState, BackgroundDrain, PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::future::Future;
 use std::sync::Arc;
@@ -16,18 +16,20 @@ impl NotifyRelay {
         self.stop_gate.stop_by(round, release);
     }
 
-    /// 托管循环：批满时立即继续，空闲时等轮询间隔或本进程的新通知，连续出错或投递面不可用时按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
+    /// 托管循环：批满时立即继续，空闲时等轮询间隔、本进程新通知或跨进程 Redis 唤醒，响应 `/drain/tasks` 暂停与恢复；只在 stop 时返回。
     pub(crate) async fn run(
         self: Arc<Self>,
         state: AppState,
         stop: PluginStopToken,
+        drain: BackgroundDrain,
     ) -> PluginResult {
         static FAILED: LogWindow = LogWindow::default_window();
         let policy = self.settings.relay_policy();
-        run_managed_relay_loop(
+        let relay_loop = run_managed_relay_loop(
             "notify",
             policy,
             &stop,
+            &drain,
             &self.stop_gate,
             &FAILED,
             |started| (self.next_token(), started),
@@ -57,8 +59,9 @@ impl NotifyRelay {
                 }
             },
             || self.store.woken(),
-        )
-        .await;
+        );
+        let bridge = self.store.wakeup().run_subscriber_bridge(stop.clone());
+        tokio::join!(relay_loop, bridge);
         Ok(())
     }
 

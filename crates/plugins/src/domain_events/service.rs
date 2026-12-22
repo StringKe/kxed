@@ -17,11 +17,11 @@ use crate::domain_events::types::{
 use crate::domain_events::MESH_RPC_REPLAY;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshClient;
+use crate::outbox::OutboxWakeup;
 use kxed_runtime::event::Event;
 #[cfg(feature = "domain-events-sql")]
 use sea_orm::ConnectionTrait;
 use std::sync::Arc;
-use tokio::sync::Notify;
 
 #[derive(Clone)]
 pub(crate) struct DomainEventsInner {
@@ -31,7 +31,7 @@ pub(crate) struct DomainEventsInner {
     pub(crate) transport: Arc<dyn DomainEventTransport>,
     pub(crate) dispatcher: DomainEventDispatcher,
     pub(crate) relay: Arc<OutboxRelay>,
-    pub(crate) wake: Arc<Notify>,
+    pub(crate) wakeup: OutboxWakeup,
     pub(crate) event_bridges: Arc<std::collections::BTreeMap<&'static str, String>>,
     #[cfg(feature = "domain-events-sql")]
     pub(crate) tables: DomainEventTables,
@@ -134,7 +134,7 @@ impl DomainEvents {
             res.is_err(),
         );
         let saved = res?;
-        inner.wake.notify_one();
+        inner.wakeup.trigger();
         Ok(saved)
     }
 
@@ -162,14 +162,14 @@ impl DomainEvents {
             res.is_err(),
         );
         let saved = res?;
-        inner.wake.notify_one();
+        inner.wakeup.trigger();
         Ok(saved)
     }
 
     /// 手动唤醒后台 Outbox Relay（通常在外部事务提交后调用以消除轮询延迟）。
     pub fn notify_relay(&self) {
         if let Some(inner) = &self.inner {
-            inner.wake.notify_one();
+            inner.wakeup.trigger();
         }
     }
 
@@ -192,7 +192,7 @@ impl DomainEvents {
         let now_ms = kxed_utils::time::now_unix_ms_i64();
         let retried = inner.store.retry_dead_letter(event_id, now_ms).await?;
         if retried {
-            inner.wake.notify_one();
+            inner.wakeup.trigger();
         }
         Ok(retried)
     }
@@ -203,7 +203,7 @@ impl DomainEvents {
         let now_ms = kxed_utils::time::now_unix_ms_i64();
         let count = inner.store.retry_all_dead_letters(now_ms).await?;
         if count > 0 {
-            inner.wake.notify_one();
+            inner.wakeup.trigger();
         }
         Ok(count)
     }

@@ -1,3 +1,5 @@
+mod drain_surfaces;
+
 use crate::rollups::{RollupsGuardMode, UnmarkedSourceWriteError, WatchedTableRule, WriteGuard};
 use std::collections::BTreeSet;
 

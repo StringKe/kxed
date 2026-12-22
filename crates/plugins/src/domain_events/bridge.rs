@@ -44,7 +44,7 @@ impl DomainEvents {
             res.is_err(),
         );
         let saved = res?;
-        inner.wake.notify_one();
+        inner.wakeup.trigger();
         Ok(saved)
     }
 

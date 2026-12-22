@@ -27,7 +27,6 @@ use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Notify;
 
 /// 声明跨服务领域事件能力已注册的能力标记。
 pub struct DomainEventsCapability;
@@ -243,20 +242,18 @@ impl Plugin for DomainEventsPlugin {
         }
         #[cfg(feature = "domain-events-mesh")]
         declaration.after::<MeshPlugin>();
+        #[cfg(feature = "redis")]
+        declaration.after::<crate::redis::RedisPlugin>();
     }
 
     fn process_local_surfaces(
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.store_override.is_some() {
+        if !self.uses_memory_store(probe) {
             return Ok(Vec::new());
         }
-        #[cfg(feature = "domain-events-sql")]
-        if probe.is_registered::<SeaOrmPlugin>() {
-            return Ok(Vec::new());
-        }
-        let _ = probe;
+        // 待 `topology-guard` 合入 `ProcessLocalSurface::DomainEvents` 后，将此处 `TaskStorage` 替换为 `DomainEvents`。
         Ok(vec![ProcessLocalUse::new(
             ProcessLocalSurface::TaskStorage,
             "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
@@ -303,13 +300,13 @@ impl Plugin for DomainEventsPlugin {
             .clone()
             .filter(|id| !id.trim().is_empty())
             .unwrap_or_else(|| format!("{}-{}", self.service_name, kxed_utils::id::next_id()));
-        let wake = Arc::new(Notify::new());
+        let wakeup = crate::outbox::OutboxWakeup::from_plugin_run(&ctx, "domain_events");
         let relay = Arc::new(OutboxRelay::new(
             Arc::clone(&store),
             Arc::clone(&transport),
             Arc::clone(&config),
             instance_id,
-            Arc::clone(&wake),
+            wakeup.local_notifier(),
         ));
         let dispatcher =
             DomainEventDispatcher::new(Arc::clone(&store), Arc::new(self.subscriptions.clone()))
@@ -322,7 +319,7 @@ impl Plugin for DomainEventsPlugin {
             transport,
             dispatcher,
             relay: Arc::clone(&relay),
-            wake,
+            wakeup: wakeup.clone(),
             event_bridges: Arc::new(self.event_bridges.clone()),
             #[cfg(feature = "domain-events-sql")]
             tables,
@@ -335,7 +332,7 @@ impl Plugin for DomainEventsPlugin {
             install_mesh_handlers(&ctx, &service);
         }
         if config.enabled && !command {
-            self.spawn_relay(&ctx, relay)?;
+            self.spawn_relay(&ctx, relay, wakeup)?;
         }
         Ok(())
     }

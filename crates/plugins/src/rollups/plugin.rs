@@ -5,7 +5,8 @@ use crate::rollups::error::RollupError;
 use crate::rollups::handle::Rollups;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::scheduler::{
-    enforce_cluster_lock_backend, has_shared_cache_in_probe, run_scheduler, PROCESS_LOCAL_SCHEDULER,
+    enforce_cluster_lock_backend, has_shared_cache_in_probe, run_scheduler_round,
+    scheduler_poll_interval, PROCESS_LOCAL_SCHEDULER,
 };
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsageCollector};
 use crate::rollups::store::{RollupLedgerStore, RollupStore, RollupTables};
@@ -13,8 +14,8 @@ use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    ProcessLocalProbe,
+    BatchLoopOptions, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError,
+    PluginResult, PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
 use parking_lot::Mutex;
@@ -255,7 +256,7 @@ impl Plugin for RollupsPlugin {
         }
 
         let command = CommandProcess::is_active(&ctx.app_state());
-        if !command && config.scheduler_enabled {
+        if !command && config.scheduler_enabled && ctx.has_background_workers() {
             enforce_cluster_lock_backend(
                 &ctx,
                 #[cfg(feature = "cache")]
@@ -276,9 +277,18 @@ impl Plugin for RollupsPlugin {
 
         let handle = ctx.provide(rollups)?;
         if !command && config.scheduler_enabled && !self.specs.is_empty() {
-            let stop = ctx.stop_token();
+            let poll = scheduler_poll_interval(&handle);
             let scheduled = handle.clone();
-            ctx.spawn_worker("rollups-scheduler", run_scheduler(scheduled, stop))?;
+            ctx.spawn_batch_worker(
+                "rollups-scheduler",
+                BatchLoopOptions::fixed_rate_skip(poll),
+                move |batch_ctx| {
+                    let scheduled = Arc::clone(&scheduled);
+                    async move {
+                        run_scheduler_round(&scheduled, &batch_ctx).await;
+                    }
+                },
+            )?;
         }
         Ok(())
     }

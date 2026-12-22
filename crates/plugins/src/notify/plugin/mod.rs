@@ -108,6 +108,8 @@ impl Plugin for NotifyPlugin {
             }
         }
         self.channels.declare(dependencies);
+        #[cfg(feature = "redis")]
+        dependencies.after::<crate::redis::RedisPlugin>();
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
@@ -147,9 +149,11 @@ impl Plugin for NotifyPlugin {
                 )
             }
         };
+        let wakeup = crate::outbox::OutboxWakeup::from_plugin_run(&ctx, "notify");
         let store = NotifyStore::from_backend(backend)
             .with_channels(channels)
-            .with_inbox_refresh((*push).clone(), ctx.app_state());
+            .with_inbox_refresh((*push).clone(), ctx.app_state())
+            .with_wakeup(wakeup);
         let store = ctx.provide(store)?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表只在服务进程判定。
         let command = CommandProcess::is_active(&ctx.app_state());
@@ -159,7 +163,10 @@ impl Plugin for NotifyPlugin {
         let relay = ctx.provide(NotifyRelay::new(store, push, config))?;
         // 命令进程没有连接，推送在那里只会被拒绝：outbox 留给服务进程消费。
         if !command {
-            let running = relay.clone().run(ctx.app_state(), ctx.stop_token());
+            let running =
+                relay
+                    .clone()
+                    .run(ctx.app_state(), ctx.stop_token(), ctx.background_drain());
             ctx.spawn_worker("notify-relay", running)?;
             self.relay = Some(relay);
         }

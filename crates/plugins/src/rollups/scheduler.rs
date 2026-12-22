@@ -1,31 +1,27 @@
 use crate::rollups::handle::Rollups;
-use kxed_core::plugin::{PluginResult, PluginRun, PluginStopToken, ProcessLocalProbe};
+use kxed_core::plugin::{BatchLoopCtx, PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
-use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) const PROCESS_LOCAL_SCHEDULER: &str = "rollups.scheduler_enabled = true without a shared Redis CachePlugin only uses a process-local write lock, allowing cluster nodes to run overlapping rollup ticks; register CachePlugin with cache.backend = \"redis\" and RedisPlugin (feature `cache-redis`), disable rollups.scheduler_enabled on non-worker nodes, or set fabric.allow_process_local = [\"cache\"]";
 
-pub(crate) async fn run_scheduler(rollups: Arc<Rollups>, stop: PluginStopToken) -> PluginResult {
-    let poll = rollups
+pub(crate) fn scheduler_poll_interval(rollups: &Rollups) -> Duration {
+    rollups
         .config()
         .tick_interval
         .min(Duration::from_secs(60))
-        .max(Duration::from_secs(1));
-    let mut interval = tokio::time::interval(poll);
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        tokio::select! {
-            _ = stop.cancelled() => return Ok(()),
-            _ = interval.tick() => {
-                if let Err(error) = rollups.run_tick().await {
-                    tracing::warn!(error = %error, "scheduled rollup tick failed");
-                }
-                if let Err(error) = rollups.run_work(Some(1)).await {
-                    tracing::warn!(error = %error, "scheduled rollup worker round failed");
-                }
-            }
-        }
+        .max(Duration::from_secs(1))
+}
+
+pub(crate) async fn run_scheduler_round(rollups: &Rollups, batch: &BatchLoopCtx) {
+    if let Err(error) = rollups.run_tick().await {
+        tracing::warn!(error = %error, "scheduled rollup tick failed");
+    }
+    if batch.should_yield() {
+        return;
+    }
+    if let Err(error) = rollups.run_work(Some(1)).await {
+        tracing::warn!(error = %error, "scheduled rollup worker round failed");
     }
 }
 
@@ -37,7 +33,16 @@ pub(crate) fn has_shared_cache_in_probe(probe: &ProcessLocalProbe) -> PluginResu
     let cache = probe.config::<crate::cache::CacheConfig>()?;
     match cache.backend {
         crate::cache::CacheBackendKind::Memory => Ok(false),
-        crate::cache::CacheBackendKind::Redis => Ok(cfg!(feature = "cache-redis")),
+        crate::cache::CacheBackendKind::Redis => {
+            #[cfg(feature = "cache-redis")]
+            {
+                crate::redis::RedisPlugin::provides_pool(probe)
+            }
+            #[cfg(not(feature = "cache-redis"))]
+            {
+                Ok(false)
+            }
+        }
         crate::cache::CacheBackendKind::Database => {
             #[cfg(feature = "cache-sql")]
             {

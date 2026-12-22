@@ -26,13 +26,13 @@ use crate::notify::inbox::Notifications;
 use crate::notify::send::Notify;
 use crate::notify::send_many::NotifyMany;
 use crate::notify::{Notification, NotifyError, Recipient};
+use crate::outbox::OutboxWakeup;
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
 use kxed_core::Uid;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use tokio::sync::Notify as Wake;
 
 /// 一个通道的投递积压。`oldest_pending` 是最早一条待投递行的等待时长，含退避中的行。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub struct ChannelStatus {
 /// 通知的存储句柄。handler 里通常经 `ctx.notify(..)` 与 `ctx.notifications(..)` 使用；拿不到 `AppCtx` 的地方从 state 取它，写法相同。
 pub struct NotifyStore {
     backend: Arc<dyn NotifyStoreBackend>,
-    wake: Wake,
+    wakeup: OutboxWakeup,
     channels: Arc<ChannelRegistry>,
     inbox: Option<(InstalledUserPush, AppState)>,
 }
@@ -71,10 +71,19 @@ impl NotifyStore {
     pub fn from_backend(backend: Arc<dyn NotifyStoreBackend>) -> Self {
         Self {
             backend,
-            wake: Wake::new(),
+            wakeup: OutboxWakeup::local(),
             channels: Arc::default(),
             inbox: None,
         }
+    }
+
+    pub(crate) fn with_wakeup(mut self, wakeup: OutboxWakeup) -> Self {
+        self.wakeup = wakeup;
+        self
+    }
+
+    pub(crate) fn wakeup(&self) -> &OutboxWakeup {
+        &self.wakeup
     }
 
     pub(crate) fn with_channels(mut self, channels: Arc<ChannelRegistry>) -> Self {
@@ -212,13 +221,18 @@ impl NotifyStore {
         self.backend.check_ready().await
     }
 
-    /// 本进程刚提交了待投递的行：叫醒空闲的 relay，不等下一次轮询。
+    /// 手动唤醒后台 Outbox Relay（通常在外部 `.within(&tx)` 事务提交后调用以消除跨进程轮询延迟）。
+    pub fn notify_relay(&self) {
+        self.wake();
+    }
+
+    /// 本进程刚提交了待投递的行：叫醒空闲的 relay，并在接入 Redis 时异步广播跨进程唤醒。
     pub(crate) fn wake(&self) {
-        self.wake.notify_one();
+        self.wakeup.trigger();
     }
 
     pub(crate) async fn woken(&self) {
-        self.wake.notified().await;
+        self.wakeup.notified().await;
     }
 }
 

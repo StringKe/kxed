@@ -21,7 +21,9 @@ impl<E: IndexWriter> Search<E> {
             &SearchSyncTables::default(),
             &[(index.to_owned(), key.to_owned())],
         )
-        .await
+        .await?;
+        self.notify_relay();
+        Ok(())
     }
 
     pub async fn record_changes<I, K>(
@@ -38,7 +40,11 @@ impl<E: IndexWriter> Search<E> {
             .into_iter()
             .map(|key| (index.to_owned(), key.as_ref().to_owned()))
             .collect();
-        outbox::record(db.as_connection(), &SearchSyncTables::default(), &changes).await
+        outbox::record(db.as_connection(), &SearchSyncTables::default(), &changes).await?;
+        if !changes.is_empty() {
+            self.notify_relay();
+        }
+        Ok(())
     }
 
     /// `record_change` 的类型化写法，索引名与 key 取自 `Searchable`。
@@ -81,19 +87,29 @@ impl<E: IndexWriter> Search<E> {
         limit: u64,
     ) -> DeadLetterReplay {
         let limit = limit.clamp(1, MAX_REPLAY_ROWS);
-        dead_letter::replay(
+        let replay = dead_letter::replay(
             self.database(),
             &SearchSyncTables::default(),
             index,
             after,
             limit,
         )
-        .await
+        .await;
+        if replay.replayed > 0 {
+            self.notify_relay();
+        }
+        replay
     }
 
     /// 按 id 把 `index` 里的 dead letter 以新序号放回 outbox，不存在或属于别的索引的 id 跳过；结果的 `next` 总是空。
     pub async fn replay_dead_letters_by_id(&self, index: &str, ids: &[u64]) -> DeadLetterReplay {
-        dead_letter::replay_ids(self.database(), &SearchSyncTables::default(), index, ids).await
+        let replay =
+            dead_letter::replay_ids(self.database(), &SearchSyncTables::default(), index, ids)
+                .await;
+        if replay.replayed > 0 {
+            self.notify_relay();
+        }
+        replay
     }
 
     /// 按主键 keyset 分页全量导入，版本号高于导入开始前的全部 outbox 序号；进度逐页落库，中断后再次调用从断点继续。每页的写入与断点在独立 task 里完成，因此接收 `Arc`。

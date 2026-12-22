@@ -10,9 +10,12 @@ use crate::domain_events::transport::MeshDomainEventTransport;
 use crate::domain_events::transport::{BridgedTransport, DomainEventTransport, NoopTransport};
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::AppCtxMesh;
+use crate::outbox::OutboxWakeup;
+#[cfg(feature = "domain-events-sql")]
+use crate::seaorm::SeaOrmPlugin;
 #[cfg(feature = "domain-events-sql")]
 use kxed_core::plugin::PluginError;
-use kxed_core::plugin::{PluginResult, PluginRun};
+use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 #[cfg(feature = "domain-events-mesh")]
 use kxed_core::AppCtx;
 #[cfg(feature = "domain-events-sql")]
@@ -20,12 +23,33 @@ use sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 impl DomainEventsPlugin {
-    pub(super) fn spawn_relay(&mut self, ctx: &PluginRun, relay: Arc<OutboxRelay>) -> PluginResult {
+    /// 判定当前配置与已注册插件组合是否退回进程内 `MemoryDomainEventStore`。
+    pub(crate) fn uses_memory_store(&self, probe: &ProcessLocalProbe) -> bool {
+        if self.store_override.is_some() {
+            return false;
+        }
+        #[cfg(feature = "domain-events-sql")]
+        if probe.is_registered::<SeaOrmPlugin>() {
+            return false;
+        }
+        let _ = probe;
+        true
+    }
+
+    pub(super) fn spawn_relay(
+        &mut self,
+        ctx: &PluginRun,
+        relay: Arc<OutboxRelay>,
+        wakeup: OutboxWakeup,
+    ) -> PluginResult {
         let stop = ctx.stop_token();
         let drain = ctx.background_drain();
         let runner = Arc::clone(&relay);
         ctx.spawn_worker("domain-events-relay", async move {
-            runner.run_with_drain(stop, drain).await;
+            tokio::join!(
+                runner.run_with_drain(stop.clone(), drain),
+                wakeup.run_subscriber_bridge(stop),
+            );
             Ok(())
         })?;
         if ctx.has_background_workers() {

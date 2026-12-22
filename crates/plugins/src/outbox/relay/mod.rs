@@ -201,8 +201,8 @@ pub async fn run_relay_loop_with_drain<Ctx, Prepare, Tick, Surrender, SurrenderF
     }
 }
 
-/// 运行带两段停机宽限（[`StopGate`]）、满批续跑、连续失败指数退避与日志降噪的托管 Outbox Relay 循环。
-/// 中断时先释放进行中的 future 再调用 `on_interrupted`；连续失败或停滞按 `policy.backoff` 退避，满批时立即续跑。
+/// 运行带两段停机宽限（[`StopGate`]）、[`BackgroundDrain`] 预排空协调、满批续跑、连续失败指数退避与日志降噪的托管 Outbox Relay 循环。
+/// 每轮前原子准入并持 `BackgroundBatchGuard` 计入 `in_flight`；中断时先释放进行中的 future 再调用 `on_interrupted`，满批时立即续跑。
 #[allow(clippy::too_many_arguments)]
 pub async fn run_managed_relay_loop<
     Ctx,
@@ -218,6 +218,7 @@ pub async fn run_managed_relay_loop<
     relay_name: &'static str,
     policy: OutboxRelayPolicy,
     stop: &PluginStopToken,
+    drain: &BackgroundDrain,
     stop_gate: &StopGate,
     failed_log: &LogWindow,
     mut prepare_round: Prepare,
@@ -237,6 +238,17 @@ pub async fn run_managed_relay_loop<
 {
     let mut failures = 0_u32;
     while !stop.is_cancelled() {
+        let Some(batch) = drain.try_enter_batch() else {
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => break,
+                () = drain.wait_resumed() => continue,
+            }
+        };
+        if stop.is_cancelled() {
+            drop(batch);
+            break;
+        }
         let started = Instant::now();
         let mut ctx = prepare_round(started);
         let fallback = started + policy.round_budget();
@@ -272,9 +284,11 @@ pub async fn run_managed_relay_loop<
             None => {
                 tracing::warn!("{relay_name} relay stopped before its round finished");
                 on_interrupted(ctx).await;
+                drop(batch);
                 break;
             }
         };
+        drop(batch);
         if busy {
             continue;
         }
@@ -285,6 +299,7 @@ pub async fn run_managed_relay_loop<
         tokio::select! {
             biased;
             () = stop.cancelled() => break,
+            () = drain.draining() => {}
             () = wait_wake(), if failures == 0 => {}
             () = tokio::time::sleep(pause) => {}
         }

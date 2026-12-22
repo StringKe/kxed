@@ -1,151 +1,39 @@
-//! 跨进程 Redis Pub/Sub Outbox 唤醒器（开启 `redis` feature 可用）：
-//! 发布侧 `RedisWakeupBus` 同步触发本进程 `Notify` 并尽力发布（Cluster 优先 `SPUBLISH` 避开全集群广播风暴，低版本回退 `PUBLISH`）；
-//! 订阅侧 `RedisWakeupSubscriber` 经独立连接订阅（Cluster 优先 `SSUBSCRIBE`），断线重连或拓扑变更后自动重订并触发补扫。
+//! 跨进程 Redis Pub/Sub 唤醒订阅器：使用独立克隆连接，避免进入 pubsub 态污染业务命令池。
 
-use crate::redis::{escape_hash_tag, RedisPool};
+use super::{is_sharded_pubsub_unsupported, sharded_channel_name};
+use crate::redis::RedisPool;
 use fred::interfaces::{ClientLike, EventInterface, PubsubInterface};
 use fred::prelude::Client as RedisClient;
 use fred::types::{ClusterStateChange, Message};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{broadcast, Notify};
+use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
-const DEFAULT_PUBLISH_TIMEOUT: Duration = Duration::from_millis(500);
 const DEFAULT_SUBSCRIBE_TIMEOUT: Duration = Duration::from_secs(5);
 const RESUBSCRIBE_RETRY_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PubsubMode {
+pub(super) enum PubsubMode {
     Legacy,
     Sharded,
 }
 
-/// 为 Sharded Pub/Sub 构造带 `{hash}` 标签的频道名，避免频道内 `{`/`}`/`%` 截断或抢占槽位。
-pub(crate) fn sharded_channel_name(channel: &str) -> String {
-    if channel.is_empty() {
-        return "{%00}".to_owned();
-    }
-    format!("{{{}}}", escape_hash_tag(channel))
-}
-
-fn is_sharded_pubsub_unsupported(error: &fred::error::Error) -> bool {
-    let details = error.details().to_ascii_lowercase();
-    details.contains("unknown command")
-        || details.contains("not supported")
-        || details.contains("unsupported")
-}
-
-/// 跨进程 Outbox 唤醒发布总线：同时持有进程内 `Notify` 与可选 `RedisPool`。
-#[derive(Clone)]
-pub struct RedisWakeupBus {
-    channel: String,
-    sharded_channel: String,
-    local: Arc<Notify>,
-    redis: Option<RedisPool>,
-    publish_timeout: Duration,
-    sharded_fallback: Arc<AtomicBool>,
-}
-
-impl std::fmt::Debug for RedisWakeupBus {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RedisWakeupBus")
-            .field("channel", &self.channel)
-            .field("has_redis", &self.redis.is_some())
-            .field("publish_timeout", &self.publish_timeout)
-            .finish()
-    }
-}
-
-impl RedisWakeupBus {
-    /// 构造唤醒发布总线；`redis` 为 `None` 时自动退化为纯本进程 `Notify` 唤醒。
-    pub fn new(channel: impl Into<String>, redis: Option<RedisPool>) -> Self {
-        let channel = channel.into();
-        let sharded_channel = sharded_channel_name(&channel);
-        Self {
-            channel,
-            sharded_channel,
-            local: Arc::new(Notify::new()),
-            redis,
-            publish_timeout: DEFAULT_PUBLISH_TIMEOUT,
-            sharded_fallback: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    #[must_use]
-    pub fn with_publish_timeout(mut self, timeout: Duration) -> Self {
-        self.publish_timeout = timeout.max(Duration::from_millis(10));
-        self
-    }
-
-    pub fn channel(&self) -> &str {
-        &self.channel
-    }
-
-    pub fn local_notifier(&self) -> Arc<Notify> {
-        Arc::clone(&self.local)
-    }
-
-    /// 仅唤醒本进程等待者（无网络 I/O）。
-    pub fn trigger_local(&self) {
-        self.local.notify_one();
-    }
-
-    /// 立即唤醒本进程，并尽力向 Redis 频道发布跨进程唤醒信号；Cluster 优先 `SPUBLISH`，不支持时自动回退 `PUBLISH`。
-    pub async fn notify(&self) {
-        self.local.notify_one();
-        let Some(pool) = &self.redis else {
-            return;
-        };
-        let client = pool.next_connected();
-        if client.is_clustered() && !self.sharded_fallback.load(Ordering::Relaxed) {
-            let fut = client.spublish::<i64, _, _>(self.sharded_channel.as_str(), "1");
-            match tokio::time::timeout(self.publish_timeout, fut).await {
-                Ok(Ok(_)) => return,
-                Ok(Err(error)) if is_sharded_pubsub_unsupported(&error) => {
-                    self.sharded_fallback.store(true, Ordering::Relaxed);
-                    tracing::warn!(channel = %self.channel, error = %error, "outbox redis SPUBLISH unsupported, falling back to PUBLISH");
-                }
-                Ok(Err(error)) => {
-                    tracing::warn!(channel = %self.channel, error = %error, "outbox redis sharded wakeup publish failed, falling back to poll");
-                    return;
-                }
-                Err(_) => {
-                    tracing::warn!(channel = %self.channel, timeout_ms = self.publish_timeout.as_millis() as u64, "outbox redis sharded wakeup publish timed out, falling back to poll");
-                    return;
-                }
-            }
-        }
-        let fut = client.publish::<i64, _, _>(self.channel.as_str(), "1");
-        match tokio::time::timeout(self.publish_timeout, fut).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => {
-                tracing::warn!(channel = %self.channel, error = %error, "outbox redis wakeup publish failed, falling back to poll");
-            }
-            Err(_) => {
-                tracing::warn!(channel = %self.channel, timeout_ms = self.publish_timeout.as_millis() as u64, "outbox redis wakeup publish timed out, falling back to poll");
-            }
-        }
-    }
-}
-
 /// 跨进程 Redis Pub/Sub 唤醒订阅器：使用独立克隆连接，避免进入 pubsub 态污染业务命令池。
 pub struct RedisWakeupSubscriber {
-    channel: String,
-    active: Option<ActiveSubscription>,
+    pub(super) channel: String,
+    pub(super) active: Option<ActiveSubscription>,
 }
 
-struct ActiveSubscription {
-    client: RedisClient,
-    conn_task: JoinHandle<()>,
-    messages: broadcast::Receiver<Message>,
-    reconnects: broadcast::Receiver<fred::types::config::Server>,
-    cluster_changes: broadcast::Receiver<Vec<ClusterStateChange>>,
-    mode: PubsubMode,
-    wire_channel: String,
-    clustered: bool,
-    needs_resubscribe: bool,
+pub(super) struct ActiveSubscription {
+    pub(super) client: RedisClient,
+    pub(super) conn_task: JoinHandle<()>,
+    pub(super) messages: broadcast::Receiver<Message>,
+    pub(super) reconnects: broadcast::Receiver<fred::types::config::Server>,
+    pub(super) cluster_changes: broadcast::Receiver<Vec<ClusterStateChange>>,
+    pub(super) mode: PubsubMode,
+    pub(super) wire_channel: String,
+    pub(super) clustered: bool,
+    pub(super) needs_resubscribe: bool,
 }
 
 impl ActiveSubscription {
@@ -337,7 +225,3 @@ impl Drop for RedisWakeupSubscriber {
         self.disable_in_place();
     }
 }
-
-#[cfg(test)]
-#[path = "wakeup_tests.rs"]
-mod wakeup_tests;

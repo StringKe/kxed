@@ -1,3 +1,6 @@
+#[cfg(all(feature = "seaorm-sqlite", feature = "testing"))]
+mod drain_wakeup;
+
 use super::RelayReport;
 
 #[test]

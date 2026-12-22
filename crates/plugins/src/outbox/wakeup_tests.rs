@@ -1,17 +1,49 @@
+use super::mock_server::MockRedisPubsubServer;
+use super::subscriber::{ActiveSubscription, PubsubMode};
 use super::{
-    is_sharded_pubsub_unsupported, sharded_channel_name, ActiveSubscription, PubsubMode,
-    RedisWakeupBus, RedisWakeupSubscriber,
+    is_sharded_pubsub_unsupported, run_redis_wakeup_bridge, sharded_channel_name, RedisWakeupBus,
+    RedisWakeupSubscriber,
 };
+use crate::outbox::wakeup_channel_name;
 use fred::error::{Error, ErrorKind};
 use fred::interfaces::EventInterface;
 use fred::prelude::{Client, ClientLike, Config, Pool};
 use fred::util::redis_keyslot;
+use kxed_core::plugin::PluginStopSignal;
 use kxed_core::testing::EVENT_LIMIT;
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 
 const QUIET_WINDOW: Duration = Duration::from_millis(120);
 const PUBLISH_SETTLE: Duration = Duration::from_millis(50);
+const NON_BLOCKING_LIMIT: Duration = Duration::from_millis(100);
+const DEAD_PUBLISH_TIMEOUT: Duration = Duration::from_millis(60);
+
+#[test]
+fn wakeup_channel_name_formats_slug_and_defaults() {
+    assert_eq!(
+        wakeup_channel_name(Some("orders"), "domain_events"),
+        "kxed:pubsub:orders:domain_events:wakeup"
+    );
+    assert_eq!(
+        wakeup_channel_name(Some("shop"), "notify"),
+        "kxed:pubsub:shop:notify:wakeup"
+    );
+    assert_eq!(
+        wakeup_channel_name(Some("catalog"), "search_sync"),
+        "kxed:pubsub:catalog:search_sync:wakeup"
+    );
+    assert_eq!(
+        wakeup_channel_name(None, "notify"),
+        "kxed:pubsub:default:notify:wakeup"
+    );
+    assert_eq!(
+        wakeup_channel_name(Some("   "), "search_sync"),
+        "kxed:pubsub:default:search_sync:wakeup"
+    );
+}
 
 #[test]
 fn sharded_channel_name_wraps_and_escapes_braces_without_collisions() {
@@ -107,6 +139,80 @@ async fn subscriber_degrades_to_none_when_connection_task_exits() {
         assert!(!sub.is_active(), "needs_resubscribe={needs_resubscribe}");
         assert!(!sub.is_sharded(), "needs_resubscribe={needs_resubscribe}");
     }
+}
+
+#[tokio::test]
+async fn mock_redis_pubsub_wakes_worker_bridge_across_connections() {
+    let server = MockRedisPubsubServer::start().await;
+    let channel = wakeup_channel_name(Some("demo"), "domain_events");
+
+    let web_pool = Pool::new(Config::from_url(server.url()).unwrap(), None, None, None, 1).unwrap();
+    let web_conn = web_pool.connect();
+    web_pool.wait_for_connect().await.unwrap();
+
+    let worker_pool =
+        Pool::new(Config::from_url(server.url()).unwrap(), None, None, None, 1).unwrap();
+    let worker_conn = worker_pool.connect();
+    worker_pool.wait_for_connect().await.unwrap();
+
+    let worker_local = Arc::new(Notify::new());
+    let (stop_signal, stop) = PluginStopSignal::new();
+    let bridge = tokio::spawn(run_redis_wakeup_bridge(
+        worker_pool.clone(),
+        channel.clone(),
+        Arc::clone(&worker_local),
+        stop,
+    ));
+    tokio::time::timeout(EVENT_LIMIT, server.wait_for_subscriber(&channel))
+        .await
+        .expect("worker subscriber must subscribe to channel");
+
+    let web_bus = RedisWakeupBus::new(channel, Some(web_pool.clone()));
+    let woke = worker_local.notified();
+    web_bus.notify_async();
+    tokio::time::timeout(EVENT_LIMIT, woke)
+        .await
+        .expect("web notify_async must wake worker across separate Redis connections");
+
+    stop_signal.cancel();
+    tokio::time::timeout(EVENT_LIMIT, bridge)
+        .await
+        .expect("bridge exits cleanly on stop")
+        .unwrap();
+    let _ = web_pool.quit().await;
+    let _ = worker_pool.quit().await;
+    web_conn.abort();
+    worker_conn.abort();
+}
+
+#[tokio::test]
+async fn notify_async_never_blocks_and_keeps_local_notify_on_silent_redis() {
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("redis://{}", silent.local_addr().unwrap());
+    let pool = Pool::new(Config::from_url(&url).unwrap(), None, None, None, 1).unwrap();
+    let conn = pool.connect();
+
+    let local = Arc::new(Notify::new());
+    let bus = RedisWakeupBus::with_local_notifier(
+        "kxed:pubsub:test:silent:wakeup",
+        Arc::clone(&local),
+        Some(pool),
+    )
+    .with_publish_timeout(DEAD_PUBLISH_TIMEOUT);
+
+    let notified = local.notified();
+    let started = Instant::now();
+    for _ in 0..32 {
+        bus.notify_async();
+    }
+    assert!(
+        started.elapsed() < NON_BLOCKING_LIMIT,
+        "notify_async must return immediately without awaiting Redis"
+    );
+    tokio::time::timeout(EVENT_LIMIT, notified)
+        .await
+        .expect("local notify must still fire even when Redis is silent");
+    conn.abort();
 }
 
 #[tokio::test]

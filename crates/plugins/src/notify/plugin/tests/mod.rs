@@ -1,3 +1,5 @@
+mod drain_wakeup;
+
 use super::*;
 use crate::notify::store::{
     ChannelStatus, DeadLetter, DeadLetterReplay, NewNotification, NotifyStoreBackend,
@@ -17,7 +19,7 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-struct NoopPush;
+pub(super) struct NoopPush;
 
 impl UserPush for NoopPush {
     fn push(&self, _state: &AppState, _uid: Uid, _notice: UserNotice) -> UserPushFuture {
@@ -30,8 +32,8 @@ impl UserPush for NoopPush {
 }
 
 #[derive(Clone, Default)]
-struct CaptureChannel {
-    delivered: Arc<Mutex<Vec<String>>>,
+pub(super) struct CaptureChannel {
+    pub(super) delivered: Arc<Mutex<Vec<String>>>,
 }
 
 impl NotifyChannel for CaptureChannel {
@@ -46,7 +48,7 @@ impl NotifyChannel for CaptureChannel {
     }
 }
 
-struct Ping;
+pub(super) struct Ping;
 
 impl Notification for Ping {
     const NAME: &'static str = "ping";
@@ -65,7 +67,7 @@ impl Notification for Ping {
 }
 
 #[derive(Default)]
-struct MemoryNotifyStore {
+pub(super) struct MemoryNotifyStore {
     inbox: Mutex<Vec<(Recipient, DatabaseNotification)>>,
     outbox: Mutex<Vec<(Option<String>, OutboxDelivery)>>,
     dead: Mutex<Vec<DeadLetter>>,

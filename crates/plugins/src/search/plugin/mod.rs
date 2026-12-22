@@ -96,6 +96,8 @@ impl Plugin for SearchPlugin {
         dependencies
             .require::<SeaOrmPlugin>()
             .provide_capability::<SearchCapability>();
+        #[cfg(feature = "redis")]
+        dependencies.after::<crate::redis::RedisPlugin>();
         #[cfg(feature = "seaorm-migration")]
         if self.sync_store.is_none() && self.registry.is_some() && self.sync_tables_error.is_none()
         {
@@ -207,11 +209,13 @@ impl Plugin for SearchPlugin {
         if let Some(lake) = config.lake.engine().map_err(engine_error)? {
             ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
         }
+        let wakeup = crate::outbox::OutboxWakeup::from_plugin_run(&ctx, "search_sync");
         let search = ctx.provide(
             Search::new(backend, db.clone())
                 .with_limits(config.limits())
                 .with_sync_settings(config.sync.settings())
-                .with_unprepared(unprepared),
+                .with_unprepared(unprepared)
+                .with_wakeup(wakeup),
         )?;
         if let Some(registry) = registry {
             let store: Arc<dyn SearchSyncStore> = if let Some(custom) = self.sync_store.clone() {
@@ -231,7 +235,12 @@ impl Plugin for SearchPlugin {
             }
             let relay = ctx.provide(SyncRelay::with_store(search, registry, store))?;
             if !command {
-                ctx.spawn_worker("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
+                ctx.spawn_worker(
+                    "search-sync-relay",
+                    relay
+                        .clone()
+                        .run_with_drain(ctx.stop_token(), ctx.background_drain()),
+                )?;
                 self.relay = Some(relay);
             }
         }

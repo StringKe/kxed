@@ -5,7 +5,7 @@ use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoun
 use crate::search::sync::sql::now_ms;
 use crate::search::sync::store::SearchSyncStore;
 use crate::search::IndexWriter;
-use kxed_core::plugin::{PluginResult, PluginStopToken};
+use kxed_core::plugin::{BackgroundDrain, PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::future::Future;
 use std::sync::{Arc, MutexGuard, PoisonError};
@@ -18,14 +18,24 @@ impl<E: IndexWriter> SyncRelay<E> {
         self.stop_gate.stop_by(round, release);
     }
 
-    /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错或没有批写成功且出现不可达或放弃时按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
+    /// plugin 托管的循环：默认使用独立 `BackgroundDrain`，供测试与手工托管调用。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
+        self.run_with_drain(stop, BackgroundDrain::new()).await
+    }
+
+    /// plugin 托管的循环：响应 `/drain/tasks` 暂停/恢复与本地/Redis 跨进程唤醒，批满立即续跑，停机时交还租约。
+    pub async fn run_with_drain(
+        self: Arc<Self>,
+        stop: PluginStopToken,
+        drain: BackgroundDrain,
+    ) -> PluginResult {
         static FAILED: LogWindow = LogWindow::default_window();
         let policy = self.settings().relay_policy();
-        run_managed_relay_loop(
+        let relay_loop = run_managed_relay_loop(
             "search sync",
             policy,
             &stop,
+            &drain,
             &self.stop_gate,
             &FAILED,
             |started| (self.next_token(), started, Vec::<i64>::new()),
@@ -53,9 +63,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 self.hold(token, started, kept);
                 async {}
             },
-            std::future::pending::<()>,
-        )
-        .await;
+            || self.search.woken(),
+        );
+        let bridge = self.search.wakeup().run_subscriber_bridge(stop.clone());
+        tokio::join!(relay_loop, bridge);
         let held = self.take_held();
         let kept: Vec<i64> = held
             .iter()

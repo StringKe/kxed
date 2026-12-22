@@ -15,6 +15,8 @@ mod mesh_roles;
 mod outbox_sql;
 mod relay_dlq;
 mod subscribe_ctx;
+#[cfg(feature = "testing")]
+mod wakeup_and_surfaces;
 
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry};
@@ -119,7 +121,7 @@ pub(super) fn build_service(
         transport,
         dispatcher,
         relay,
-        wake,
+        wakeup: crate::outbox::OutboxWakeup::from_notify(wake),
         event_bridges: Arc::default(),
         #[cfg(feature = "domain-events-sql")]
         tables: crate::domain_events::DomainEventTables::default(),

@@ -62,7 +62,7 @@ async fn mesh_loopback_delivers_outbox_to_consumer_inbox_and_supports_remote_rep
             "gw-orders-1".to_owned(),
             Arc::clone(&orders_wake),
         )),
-        wake: orders_wake,
+        wakeup: crate::outbox::OutboxWakeup::from_notify(orders_wake),
         event_bridges: Arc::default(),
         #[cfg(feature = "domain-events-sql")]
         tables: crate::domain_events::tables::DomainEventTables::default(),
@@ -107,7 +107,7 @@ async fn mesh_loopback_delivers_outbox_to_consumer_inbox_and_supports_remote_rep
             "gw-analytics-1".to_owned(),
             Arc::clone(&analytics_wake),
         )),
-        wake: analytics_wake,
+        wakeup: crate::outbox::OutboxWakeup::from_notify(analytics_wake),
         event_bridges: Arc::default(),
         #[cfg(feature = "domain-events-sql")]
         tables: crate::domain_events::tables::DomainEventTables::default(),
@@ -238,7 +238,7 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
             "gw-orders-1".to_owned(),
             Arc::clone(&orders_wake),
         )),
-        wake: orders_wake,
+        wakeup: crate::outbox::OutboxWakeup::from_notify(orders_wake),
         event_bridges: Arc::default(),
         #[cfg(feature = "domain-events-sql")]
         tables: crate::domain_events::tables::DomainEventTables::default(),
@@ -278,7 +278,7 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
                 "gw-analytics-1".to_owned(),
                 Arc::clone(&wake),
             )),
-            wake,
+            wakeup: crate::outbox::OutboxWakeup::from_notify(wake),
             event_bridges: Arc::default(),
             #[cfg(feature = "domain-events-sql")]
             tables: crate::domain_events::tables::DomainEventTables::default(),
