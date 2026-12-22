@@ -317,3 +317,79 @@ fn in_memory_sqlite_oauth_provider_reports_auth_process_local_surface() {
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::Auth);
 }
+
+#[tokio::test]
+async fn memory_logout_update_rejects_stale_lease_owner_after_takeover() {
+    use crate::auth::provider::{
+        LogoutDeliveryJob, LogoutDeliveryStatus, MemoryOAuthProviderStore, OAuthProviderStore,
+    };
+
+    let mem = MemoryOAuthProviderStore::new();
+    let now = 1_700_000_000_i64;
+    mem.enqueue_logout_delivery(LogoutDeliveryJob {
+        jti: "jti-mem-fence".to_owned(),
+        client_id: "web-app".to_owned(),
+        backchannel_logout_uri: "https://app.example.com/logout".to_owned(),
+        subject: "emp_1".to_owned(),
+        sid: None,
+        extra_claims: serde_json::Map::new(),
+        status: LogoutDeliveryStatus::Pending,
+        attempts: 0,
+        next_attempt_at: now - 5,
+        last_error: None,
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        mem.claim_due_logout_deliveries("node-a", now, now + 60, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        mem.claim_due_logout_deliveries("node-b", now + 65, now + 125, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!mem
+        .update_logout_delivery(
+            "jti-mem-fence",
+            "node-a",
+            LogoutDeliveryStatus::Pending,
+            1,
+            now + 70,
+            Some("stale"),
+        )
+        .await
+        .unwrap());
+    assert!(mem
+        .update_logout_delivery(
+            "jti-mem-fence",
+            "node-b",
+            LogoutDeliveryStatus::Delivered,
+            1,
+            now + 66,
+            None,
+        )
+        .await
+        .unwrap());
+    assert!(!mem
+        .update_logout_delivery(
+            "jti-mem-fence",
+            "node-a",
+            LogoutDeliveryStatus::Pending,
+            1,
+            now + 70,
+            Some("late"),
+        )
+        .await
+        .unwrap());
+    assert!(mem
+        .claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
+        .await
+        .unwrap()
+        .is_empty());
+}

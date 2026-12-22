@@ -141,23 +141,27 @@ pub(super) async fn claim_due_logouts(
     Ok(claimed)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn update_logout(
     db: &DatabaseConnection,
     tables: &OAuthProviderTables,
     jti: &str,
+    lease_owner: &str,
     status: LogoutDeliveryStatus,
     attempts: u32,
     next_attempt_at: i64,
     last_error: Option<&str>,
-) -> Result<(), OAuthProviderError> {
+) -> Result<bool, OAuthProviderError> {
     let backend = db.get_database_backend();
     let table = &tables.logout_deliveries;
     let err = last_error.map(|s| crate::seaorm::sql::bounded_text(s, 512));
+    let owner = crate::seaorm::sql::bounded_text(lease_owner, 128);
     let stmt = statement(
         backend,
         &format!(
             "UPDATE {table} SET status = ?, attempts = ?, next_attempt_at = ?, last_error = ?, \
-             lease_owner = NULL, lease_until = NULL, updated_at = ? WHERE jti = ?"
+             lease_owner = NULL, lease_until = NULL, updated_at = ? \
+             WHERE jti = ? AND lease_owner = ?"
         ),
         vec![
             Value::from(status.as_str().to_owned()),
@@ -166,10 +170,11 @@ pub(super) async fn update_logout(
             Value::from(err),
             ts_val(next_attempt_at),
             Value::from(jti.to_owned()),
+            Value::from(owner),
         ],
     );
-    db.execute_raw(stmt).await.map_err(unavailable)?;
-    Ok(())
+    let updated = db.execute_raw(stmt).await.map_err(unavailable)?;
+    Ok(updated.rows_affected() == 1)
 }
 
 /// 短事务分批清理过期记录：每次仅按主键删除一批，避免无 LIMIT 的全表 DELETE 锁表。

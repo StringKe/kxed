@@ -246,15 +246,26 @@ impl OAuthProviderService {
             let next_attempts = job.attempts.saturating_add(1);
             match sent {
                 Ok(resp) if resp.status().is_success() => {
-                    self.store
+                    let updated = self
+                        .store
                         .update_logout_delivery(
                             &job.jti,
+                            &self.instance_id,
                             LogoutDeliveryStatus::Delivered,
                             next_attempts,
                             now,
                             None,
                         )
                         .await?;
+                    if !updated {
+                        tracing::warn!(
+                            target: "kxed::auth::oauth_provider",
+                            jti = %job.jti,
+                            lease_owner = %self.instance_id,
+                            "back-channel logout lease ownership lost before marking delivered; skipping writeback"
+                        );
+                        continue;
+                    }
                     let mut event = self
                         .audit_event(OAuthAuditKind::LogoutBackchannelDispatched, now)
                         .with_client_id(job.client_id.clone())
@@ -279,15 +290,27 @@ impl OAuthProviderService {
                             .unwrap_or(600);
                         (LogoutDeliveryStatus::Pending, now.saturating_add(backoff))
                     };
-                    self.store
+                    let updated = self
+                        .store
                         .update_logout_delivery(
                             &job.jti,
+                            &self.instance_id,
                             next_status,
                             next_attempts,
                             next_at,
                             Some(&err_msg),
                         )
                         .await?;
+                    if !updated {
+                        tracing::warn!(
+                            target: "kxed::auth::oauth_provider",
+                            jti = %job.jti,
+                            lease_owner = %self.instance_id,
+                            next_status = next_status.as_str(),
+                            "back-channel logout lease ownership lost before updating retry state; skipping writeback"
+                        );
+                        continue;
+                    }
                     if next_status == LogoutDeliveryStatus::Failed {
                         tracing::error!(
                             target: "kxed::auth::oauth_provider",

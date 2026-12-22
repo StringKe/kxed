@@ -286,26 +286,30 @@ impl super::RedisOAuthProviderStore {
     pub(super) async fn update_logout_inner(
         &self,
         jti: &str,
+        lease_owner: &str,
         status: LogoutDeliveryStatus,
         attempts: u32,
         next_attempt_at: i64,
         last_error: Option<&str>,
-    ) -> Result<(), OAuthProviderError> {
+    ) -> Result<bool, OAuthProviderError> {
         let lease_key = self.logout_lease_key(jti);
-        let _: i64 = self.pool.del(&lease_key).await.map_err(unavailable)?;
         let key = self.logout_key(jti);
         let Some((_, mut job)) = self.get_json::<LogoutDeliveryJob>(&key).await? else {
-            return Ok(());
+            return Ok(false);
         };
         job.status = status;
         job.attempts = attempts;
         job.next_attempt_at = next_attempt_at;
         job.last_error = last_error.map(str::to_owned);
-        self.set_json(&key, &job, Some(86_400)).await?;
-        if status != LogoutDeliveryStatus::Pending {
+        let raw = serde_json::to_string(&job)
+            .map_err(|err| OAuthProviderError::internal(err.to_string()))?;
+        let updated = self
+            .update_logout_if_owned(&lease_key, &key, lease_owner, &raw, 86_400)
+            .await?;
+        if updated && status != LogoutDeliveryStatus::Pending {
             let idx = self.logout_pending_index_key();
             let _: i64 = self.pool.srem(&idx, jti).await.map_err(unavailable)?;
         }
-        Ok(())
+        Ok(updated)
     }
 }

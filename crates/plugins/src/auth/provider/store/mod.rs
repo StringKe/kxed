@@ -308,15 +308,17 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         self.due_logout_deliveries(now, limit)
     }
 
-    /// 更新 Back-Channel Logout 任务状态与下次重试时间，并释放当前租约。
+    /// 在核对当前租约仍归属 `lease_owner` 的前提下更新 Back-Channel Logout 任务状态与下次重试时间，并释放当前租约。
+    /// 若租约已过期并被其他实例接管或已完结，则放弃回写并返回 `Ok(false)`，防止旧 worker 将已投递任务改回待投递。
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
+        lease_owner: &'a str,
         status: LogoutDeliveryStatus,
         attempts: u32,
         next_attempt_at: i64,
         last_error: Option<&'a str>,
-    ) -> ProviderStoreFuture<'a, ()>;
+    ) -> ProviderStoreFuture<'a, bool>;
 
     /// 清理已过期的授权码、令牌与设备码记录（供后台 janitor 周期调用）。
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64>;

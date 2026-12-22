@@ -9,6 +9,12 @@ static CAS_REPLACE_SCRIPT: LuaScript = LuaScript::from_source(
     r#"if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("SET", KEYS[1], ARGV[2], "EX", tonumber(ARGV[3])) return 1 end return 0"#,
 );
 
+/// 登出投递租约原子回写：`KEYS[1]` 为租约键、`KEYS[2]` 为任务键（同 `{logout:<jti>}` 槽位）；
+/// 仅当租约仍归属 `ARGV[1]` 且任务存在时原子更新任务并删除租约，返回 `1`，否则放弃回写返回 `0`。
+static UPDATE_LOGOUT_OWNED_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end if redis.call("EXISTS", KEYS[2]) == 0 then redis.call("DEL", KEYS[1]) return 0 end redis.call("SET", KEYS[2], ARGV[2], "EX", tonumber(ARGV[3])) redis.call("DEL", KEYS[1]) return 1"#,
+);
+
 impl super::RedisOAuthProviderStore {
     pub(super) async fn get_json<T: serde::de::DeserializeOwned>(
         &self,
@@ -79,6 +85,29 @@ impl super::RedisOAuthProviderStore {
                 key.to_owned(),
                 vec![
                     expected.to_owned(),
+                    replacement.to_owned(),
+                    ttl_secs.max(1).to_string(),
+                ],
+            )
+            .await
+            .map_err(unavailable)?;
+        Ok(updated == 1)
+    }
+
+    pub(super) async fn update_logout_if_owned(
+        &self,
+        lease_key: &str,
+        job_key: &str,
+        lease_owner: &str,
+        replacement: &str,
+        ttl_secs: i64,
+    ) -> Result<bool, OAuthProviderError> {
+        let updated: i64 = UPDATE_LOGOUT_OWNED_SCRIPT
+            .eval(
+                &self.pool,
+                vec![lease_key.to_owned(), job_key.to_owned()],
+                vec![
+                    lease_owner.to_owned(),
                     replacement.to_owned(),
                     ttl_secs.max(1).to_string(),
                 ],

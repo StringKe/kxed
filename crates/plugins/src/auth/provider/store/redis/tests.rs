@@ -349,18 +349,74 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
         .unwrap();
     assert_eq!(
         store
-            .due_logout_deliveries(now + 1, 10)
+            .claim_due_logout_deliveries("node-a", now + 1, now + 2, 10)
             .await
             .unwrap()
             .len(),
         1
     );
-    store
-        .update_logout_delivery("jti-1", LogoutDeliveryStatus::Delivered, 1, now + 1, None)
-        .await
-        .unwrap();
+    // 租约过期前 node-b 无法抢占，且非持有者无法回写
     assert!(store
-        .due_logout_deliveries(now + 2, 10)
+        .claim_due_logout_deliveries("node-b", now + 1, now + 30, 10)
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(!store
+        .update_logout_delivery(
+            "jti-1",
+            "node-b",
+            LogoutDeliveryStatus::Delivered,
+            1,
+            now + 1,
+            None,
+        )
+        .await
+        .unwrap());
+    // 等 1s 租约过期后 node-b 接管并完成投递，node-a 迟到回写 Pending 不生效
+    tokio::time::sleep(std::time::Duration::from_millis(1_150)).await;
+    assert_eq!(
+        store
+            .claim_due_logout_deliveries("node-b", now + 2, now + 30, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!store
+        .update_logout_delivery(
+            "jti-1",
+            "node-a",
+            LogoutDeliveryStatus::Pending,
+            1,
+            now + 5,
+            Some("stale"),
+        )
+        .await
+        .unwrap());
+    assert!(store
+        .update_logout_delivery(
+            "jti-1",
+            "node-b",
+            LogoutDeliveryStatus::Delivered,
+            1,
+            now + 2,
+            None,
+        )
+        .await
+        .unwrap());
+    assert!(!store
+        .update_logout_delivery(
+            "jti-1",
+            "node-a",
+            LogoutDeliveryStatus::Pending,
+            1,
+            now + 5,
+            Some("late stale"),
+        )
+        .await
+        .unwrap());
+    assert!(store
+        .due_logout_deliveries(now + 10, 10)
         .await
         .unwrap()
         .is_empty());

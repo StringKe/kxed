@@ -385,16 +385,22 @@ async fn backchannel_logout_exhaustion_fires_failure_hook_and_targeted_dispatch(
             assert_eq!(due.len(), 1);
             assert_eq!(due[0].attempts, attempt);
             assert_eq!(due[0].status, LogoutDeliveryStatus::Pending);
-            store
+            let claimed = store
+                .claim_due_logout_deliveries("test-requeue", i64::MAX, i64::MAX, 16)
+                .await
+                .unwrap();
+            assert_eq!(claimed.len(), 1);
+            assert!(store
                 .update_logout_delivery(
                     &due[0].jti,
+                    "test-requeue",
                     LogoutDeliveryStatus::Pending,
                     attempt,
                     0,
                     due[0].last_error.as_deref(),
                 )
                 .await
-                .unwrap();
+                .unwrap());
         } else {
             assert!(due.is_empty());
         }

@@ -323,15 +323,15 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
+        owner: &'a str,
         status: LogoutDeliveryStatus,
         attempts: u32,
-        next_attempt_at: i64,
-        last_error: Option<&'a str>,
-    ) -> ProviderStoreFuture<'a, ()> {
-        Box::pin(async move {
-            self.update_logout_sync(jti, status, attempts, next_attempt_at, last_error);
-            Ok(())
-        })
+        next: i64,
+        err: Option<&'a str>,
+    ) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(
+            async move { Ok(self.update_logout_sync(jti, owner, status, attempts, next, err)) },
+        )
     }
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.purge_expired_sync(before)) })

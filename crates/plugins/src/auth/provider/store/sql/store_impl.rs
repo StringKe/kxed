@@ -289,16 +289,18 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
     fn update_logout_delivery<'a>(
         &'a self,
         jti: &'a str,
+        lease_owner: &'a str,
         status: LogoutDeliveryStatus,
         attempts: u32,
         next_attempt_at: i64,
         last_error: Option<&'a str>,
-    ) -> ProviderStoreFuture<'a, ()> {
+    ) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move {
             logout::update_logout(
                 &self.db,
                 &self.tables,
                 jti,
+                lease_owner,
                 status,
                 attempts,
                 next_attempt_at,

@@ -217,18 +217,29 @@ impl super::MemoryOAuthProviderStore {
     pub(super) fn update_logout_sync(
         &self,
         jti: &str,
+        lease_owner: &str,
         status: LogoutDeliveryStatus,
         attempts: u32,
         next_attempt_at: i64,
         last_error: Option<&str>,
-    ) {
+    ) -> bool {
         let mut state = self.state.lock();
+        let owned = state
+            .logout_leases
+            .get(jti)
+            .is_some_and(|(owner, _)| owner == lease_owner);
+        if !owned {
+            return false;
+        }
         state.logout_leases.remove(jti);
         if let Some(job) = state.logout_jobs.get_mut(jti) {
             job.status = status;
             job.attempts = attempts;
             job.next_attempt_at = next_attempt_at;
             job.last_error = last_error.map(str::to_owned);
+            true
+        } else {
+            false
         }
     }
 

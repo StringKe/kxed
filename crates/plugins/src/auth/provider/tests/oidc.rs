@@ -300,16 +300,23 @@ async fn rp_initiated_and_backchannel_logout_with_retry_succeed() {
     assert_eq!(service.process_due_logout_deliveries(10).await.unwrap(), 0);
     let due_later = service
         .store()
-        .due_logout_deliveries(i64::MAX, 10)
+        .claim_due_logout_deliveries("test-requeue", i64::MAX, i64::MAX, 10)
         .await
         .unwrap();
     assert_eq!(due_later.len(), 1);
     assert_eq!(due_later[0].attempts, 1);
-    service
+    assert!(service
         .store()
-        .update_logout_delivery(&due_later[0].jti, LogoutDeliveryStatus::Pending, 1, 0, None)
+        .update_logout_delivery(
+            &due_later[0].jti,
+            "test-requeue",
+            LogoutDeliveryStatus::Pending,
+            1,
+            0,
+            None,
+        )
         .await
-        .unwrap();
+        .unwrap());
     assert_eq!(service.process_due_logout_deliveries(10).await.unwrap(), 1);
 
     // 验证收到的 logout_token 符合 Back-Channel Logout 1.0 规范（无 nonce、带 events、非空 User-Agent）

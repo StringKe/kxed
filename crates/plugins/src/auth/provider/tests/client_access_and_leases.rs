@@ -360,17 +360,31 @@ async fn sql_logout_lease_prevents_duplicate_delivery_and_batch_purge_limits_row
         .unwrap();
     assert!(claimed_b.is_empty());
 
-    // 租约到期后实例 B 才可接管未完成的任务；完成后租约清空且状态变 delivered
+    // 租约到期后实例 B 才可接管未完成的任务；期间过期的 A 尝试回写必须被拒绝且不破坏 B 租约；
+    // B 标记 Delivered 后，迟到的 A 再尝试回写 Pending 也必须失效，不会造成重复投递。
     let reclaimed = store
         .claim_due_logout_deliveries("node-b", now + 65, now + 125, 10)
         .await
         .unwrap();
     assert_eq!(reclaimed.len(), 2);
     for job in &reclaimed {
-        store
-            .update_logout_delivery(&job.jti, LogoutDeliveryStatus::Delivered, 1, now + 66, None)
+        let jti = job.jti.as_str();
+        let (p, d) = (
+            LogoutDeliveryStatus::Pending,
+            LogoutDeliveryStatus::Delivered,
+        );
+        assert!(!store
+            .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("stale"))
             .await
-            .unwrap();
+            .unwrap());
+        assert!(store
+            .update_logout_delivery(jti, "node-b", d, 1, now + 66, None)
+            .await
+            .unwrap());
+        assert!(!store
+            .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("late"))
+            .await
+            .unwrap());
     }
     assert!(store
         .claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
