@@ -54,3 +54,19 @@ test('an alert follows the field value: hidden at first, shown above the thresho
     await opened.close()
   }
 })
+
+// 编辑页里锁定的字段（disabled / readonly）服务端不给绑定标记，条件仍要按页面上显示的值判断。
+test('a condition on a locked field reads the value the page shows', async () => {
+  const blank = (path) => `!($get(&#39;${path}&#39;) != null &amp;&amp; ($get(&#39;${path}&#39;) + &#39;&#39;).trim() !== &#39;&#39;)`
+  const locked = (path, value) => `<div data-livecell-field="${path}"><input type="hidden" name="${path}" disabled value="${value}"></div>`
+  const notice = (path) => `<div id="notice-${path}" role="alert" x-data="{}" x-show="${blank(path)}">Missing</div>`
+  const fields = notice('chosen') + notice('empty') + locked('chosen', '42') + locked('empty', '')
+  const opened = await openPage(browser, `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/_livecell" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0">${fields}</main>`)
+  const { page } = opened
+  try {
+    await page.waitForSelector('#notice-chosen', { state: 'hidden' })
+    assert.equal(await page.locator('#notice-empty').isVisible(), true)
+  } finally {
+    await opened.close()
+  }
+})

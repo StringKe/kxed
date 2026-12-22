@@ -12,7 +12,7 @@ import { writeFieldValue } from './field-write'
 import { markControlDirty, SELECTION_PATH } from './form-dirty'
 
 // 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
-// 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照」，快照只含客户端写过的路径，其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
+// 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照 -> 锁定控件」，快照只含客户端写过的路径，其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
 export class KxedFieldStore implements KxedFieldState {
   private signal: { revision: number } = { revision: 0 }
   private index: Map<string, BindableElement[]> | null = null
@@ -51,7 +51,9 @@ export class KxedFieldStore implements KxedFieldState {
     }
     if (this.staged.has(path)) return this.staged.get(path)
     const stored = readFieldPath(this.readSnapshot(), segments)
-    return holdsReference(stored) ? undefined : stored
+    if (stored !== undefined) return holdsReference(stored) ? undefined : stored
+    const locked = this.lockedControl(path)
+    return locked ? fieldValue(locked) : undefined
   }
 
   set(path: string, value: unknown): boolean {
@@ -105,6 +107,17 @@ export class KxedFieldStore implements KxedFieldState {
     const connected = found.filter((element) => element.isConnected !== false)
     if (connected.length !== found.length) index.set(marker, connected)
     return connected
+  }
+
+  // 锁定（disabled / readonly）的字段不带绑定标记，写入与提交都绕开它；联动条件仍要读到页面上正显示的值，按 name 找。
+  private lockedControl(path: string): BindableElement | undefined {
+    const named = this.root()?.querySelectorAll<HTMLElement>(`[data-livecell-field] [name=${JSON.stringify(path)}]`) || []
+    for (const element of Array.from(named)) {
+      if (!isFormControl(element)) continue
+      const { livecellModel, livecellBind, livecellRestore } = element.dataset
+      if (!livecellModel && !livecellBind && !livecellRestore) return element
+    }
+    return undefined
   }
 
   private buildIndex(): Map<string, BindableElement[]> {
