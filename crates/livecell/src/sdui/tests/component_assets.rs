@@ -64,7 +64,11 @@ fn standalone_controls_load_scripts_without_prior_navigation_or_suggestions() {
         &[COMPONENTS, UPLOAD],
     );
     check(Mentions::make("at"), "data-livecell-mentions", &[FORM]);
-    check(RichText::make("body"), "kxedRichtext()", &[RICHTEXT, UI]);
+    check(
+        RichText::make("body"),
+        "kxedRichtext()",
+        &[COMPONENTS, RICHTEXT, UI],
+    );
 }
 
 #[test]

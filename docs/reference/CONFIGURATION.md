@@ -603,7 +603,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | `8388608`（8MiB），范围 `256..=268435456`（256MiB）；全进程活跃 Resident ID 字符串总字节预算 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `7500ms`，范围 `> 0` 且 `<= 60s`；单次 Resident 调用超时上限，集群内必须一致 |
 | `residents.activate_timeout` | `KXED__RESIDENTS__ACTIVATE_TIMEOUT` | `5s`，范围 `> 0` 且 `<= 60s`；Resident 初始化激活钩子的超时上限 |
-| `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | 未设置时取 min(`2s`, `call_timeout`, 生效停机窗口的 80% 减 `call_timeout`)，显式上限 `30s` 且 `call_timeout + deactivate_timeout` 不超过 `max(server.shutdown.timeout, 12s)` 的 80%（默认 `9s 600ms`） |
+| `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | 未设置时取 min(`2s`, `call_timeout`, 生效停机窗口的 80% 减 `call_timeout`)，显式上限 `30s` 且 `call_timeout + deactivate_timeout` 不超过 `max(server.shutdown.timeout, 12s)` 的 80%（缺省窗口下为 `9s 600ms`） |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m`，最大 `24h`（`0s` 表示永不因空闲卸载）；作为未写 `idle` 属性的 `#[resident]` 默认值 |
 | `residents.placement.lease_renew_interval` | `KXED__RESIDENTS__PLACEMENT__LEASE_RENEW_INTERVAL` | `500ms`，范围 `50ms..=5s`；集群内必须一致 |
 | `residents.placement.lease_duration` | `KXED__RESIDENTS__PLACEMENT__LEASE_DURATION` | `3s`，范围 `<= 60s` 且 `>= 4 * lease_renew_interval`；集群内必须一致 |

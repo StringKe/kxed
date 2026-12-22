@@ -27,7 +27,9 @@ pub(super) fn choose(
     match backend {
         StateMachineBackendKind::Memory => Ok(Choice::Memory),
         StateMachineBackendKind::Redis => check_redis(probe).map(|()| Choice::Redis),
-        StateMachineBackendKind::Database => check_database(probe),
+        StateMachineBackendKind::Database => {
+            check_database(probe).map(|process_local| Choice::Database { process_local })
+        }
     }
 }
 
@@ -52,23 +54,21 @@ fn check_redis(_: &ProcessLocalProbe) -> PluginResult {
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")
 ))]
-fn check_database(probe: &ProcessLocalProbe) -> PluginResult<Choice> {
+fn check_database(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
         return Err(PluginError::message(
             "state_machine.backend = \"database\" requires SeaOrmPlugin and database.url",
         ));
     }
     let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
-    Ok(Choice::Database {
-        process_local: database.is_process_local(),
-    })
+    Ok(database.is_process_local())
 }
 
 #[cfg(not(any(
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")
 )))]
-fn check_database(_: &ProcessLocalProbe) -> PluginResult<Choice> {
+fn check_database(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Err(PluginError::message(
         "state_machine.backend = \"database\" requires any `seaorm-*` feature (or kxed-plugins feature `state-machine-sql`) and SeaOrmPlugin",
     ))

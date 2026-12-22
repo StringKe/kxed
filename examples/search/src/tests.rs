@@ -1,7 +1,9 @@
 use crate::migration::Migrator;
 use kxed::app::Running;
+use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::Database;
-use kxed::plugins::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
+use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait, SchemaManager};
+use kxed::plugins::search::sync::search_sync_migrations;
 use kxed::serde_json::{json, Value};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
@@ -151,6 +153,17 @@ async fn switching_to_the_database_engine_needs_only_configuration() {
 /// `down` 之前写入的文章是见证：`up` 之后它不在了，新文章照常写入并能检索，说明表被删掉后重建成同一结构。
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn the_migration_rolls_back_and_applies_again() {
+    struct FullMigrator;
+
+    #[async_trait]
+    impl MigratorTrait for FullMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            let mut list = search_sync_migrations();
+            list.extend(Migrator::migrations());
+            list
+        }
+    }
+
     let directory = tempfile::tempdir().unwrap();
     let running = start(directory.path(), "database").await;
     post(running.http_addr(), "Rust before rollback", "news").await;
@@ -160,15 +173,19 @@ async fn the_migration_rolls_back_and_applies_again() {
         .await
         .unwrap();
     let manager = SchemaManager::new(&db);
-    Migrator::down(&db, None).await.unwrap();
+    let total = FullMigrator::migrations().len();
+    FullMigrator::down(&db, None).await.unwrap();
     assert!(!manager.has_table("articles").await.unwrap());
     assert_eq!(
-        Migrator::get_pending_migrations(&db).await.unwrap().len(),
-        1
+        FullMigrator::get_pending_migrations(&db)
+            .await
+            .unwrap()
+            .len(),
+        total
     );
-    Migrator::up(&db, None).await.unwrap();
+    FullMigrator::up(&db, None).await.unwrap();
     assert!(manager.has_table("articles").await.unwrap());
-    assert!(Migrator::get_pending_migrations(&db)
+    assert!(FullMigrator::get_pending_migrations(&db)
         .await
         .unwrap()
         .is_empty());

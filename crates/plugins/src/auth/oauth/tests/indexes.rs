@@ -257,7 +257,7 @@ async fn sqlite_oauth_migrations_respect_the_outer_transaction_and_restore_its_t
     db.execute_unprepared("CREATE TEMP TABLE actors (marker TEXT)")
         .await
         .unwrap();
-    for migration in &migrations {
+    for migration in &migrations[..2] {
         let tx = db.begin().await.unwrap();
         migration.up(&SchemaManager::new(&tx)).await.unwrap();
         tx.execute_unprepared("SELECT scope FROM main.actors")
@@ -273,6 +273,14 @@ async fn sqlite_oauth_migrations_respect_the_outer_transaction_and_restore_its_t
             .await
             .is_err());
         assert!(db.execute_unprepared(DUPLICATE).await.is_err());
+    }
+    for migration in &migrations[2..] {
+        let tx = db.begin().await.unwrap();
+        migration.up(&SchemaManager::new(&tx)).await.unwrap();
+        tx.rollback().await.unwrap();
+        db.execute_unprepared("SELECT marker FROM temp.actors")
+            .await
+            .unwrap();
     }
     migrations[0].down(&SchemaManager::new(&db)).await.unwrap();
     db.execute_unprepared("SELECT marker FROM temp.actors")

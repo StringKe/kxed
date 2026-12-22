@@ -13,7 +13,7 @@ readme = "README.md"
 description = "Search example with SQL business records, interchangeable engines, and transactional outbox indexing"
 
 [dependencies]
-kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration", "search"] }
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration", "search", "task-sqlite"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

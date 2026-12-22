@@ -12,13 +12,12 @@ use crate::identity::plugin::{apply_runtime_overrides, IdentityPlugin};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
-use crate::identity::types::{IssueApiKeyRequest, RegisterRequest};
+use crate::identity::types::RegisterRequest;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
-use kxed_core::{ConfigLoader, ExposeSecret, GuardName, ProcessLocalSurface, SecretString};
+use kxed_core::{ConfigLoader, GuardName, ProcessLocalSurface, SecretString};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 fn mk_handle() -> (IdentityHandle, TenancyService) {
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(29).wrapping_add(13));
@@ -153,8 +152,11 @@ async fn hub_pat_mcp_jsonrpc_and_oidc_adapters_work() {
     };
     use crate::auth::provider::OAuthSubjectSource;
     use crate::auth::sync::HubPatVerifier;
+    use crate::identity::types::IssueApiKeyRequest;
     use crate::rpc::jsonrpc::JsonRpcAuthenticator;
     use crate::rpc::mcp::{RestrictedMcpAuthenticator, RestrictedMcpRequest};
+    use kxed_core::ExposeSecret;
+    use std::time::Duration;
 
     let (handle, _) = mk_handle();
     let user = seed_user(&handle, "api_admin").await;
