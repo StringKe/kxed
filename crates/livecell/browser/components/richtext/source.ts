@@ -13,8 +13,9 @@ export function sourceView(jodit: Jodit): SourceView | null {
 export const readSource = (view: SourceView): string => (view.ace ? view.ace.getValue() : view.area!.value)
 
 export function writeSource(view: SourceView, value: string) {
-  if (view.ace) view.ace.setValue(value, -1)
-  else view.area!.value = value
+  if (view.ace) return view.ace.setValue(value, -1)
+  view.area!.value = value
+  view.area!.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
 // 逐处替换而不是整篇重写，光标与滚动位置不动。edits 按位置升序且不重叠。

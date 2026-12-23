@@ -162,7 +162,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     }
     const options = buildOptions(config, ctor, {
       uploader: { customUploadFunction: upload },
-      ...(!config.imageUrl && { removeButtons: ['source', 'image'] }),
+      ...(!config.imageUrl && { removeButtons: ['image'] }),
       ...(config.linkTargets && { controls: { kxedTarget: targetControl(config.linkTargets, config.text, ctor, () => selected) } }),
       popupRoot: host.closest('[role=dialog]'),
     })
@@ -225,9 +225,8 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     view = new View(element, config.text, {
       mode: switchMode,
       tidy: () => {
-        const source = surface?.source()
-        if (!source || locked()) return
-        tidy(source, surface!.jodit.o.beautifyHTMLCDNUrlsJS).catch((error) => {
+        if (!surface || locked()) return
+        tidy(surface).catch((error) => {
           console.error(error)
           view.say(config.text.loadFailed)
         })

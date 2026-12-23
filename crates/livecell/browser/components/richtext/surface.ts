@@ -8,6 +8,12 @@ const WYSIWYG = 1
 const SOURCE = 2
 const EMPTY = /^(?:<(p|div)><br><\/\1>|<br>)$/
 
+// Jodit 撤销栈里的一步，附带记下它时手写的原文；富文本里改出来的步骤没有。
+interface Step {
+  html: string
+  stored?: string
+}
+
 export interface SurfaceEvents {
   // 用户改出了新的存储值。
   changed(): void
@@ -21,6 +27,10 @@ export interface SurfaceEvents {
 export class Surface {
   mode: Mode = 'rich'
   stored = ''
+  // 内容整篇重写的次数；重写之前记下的光标位置不再有效。
+  epoch = 0
+  private restored: Step | null = null
+  private record: () => void = () => {}
   private muted = 0
   private composing = false
   private readonly waiting: (() => void)[] = []
@@ -33,6 +43,7 @@ export class Surface {
     readonly media: Media,
     private readonly events: SurfaceEvents,
   ) {
+    this.keepSources()
     jodit.e.on('change', () => this.richChanged())
     jodit.e.on('sourceEditorReady', () => this.sourceReady())
     jodit.e.on('blur', () => events.blurred())
@@ -64,6 +75,8 @@ export class Surface {
       else this.show(stored)
     })
     this.jodit.history.clear()
+    // 换了内容，写法不能从上一份沿用。
+    if (this.jodit.history.startValue) this.jodit.history.startValue.stored = stored
   }
 
   setMode(mode: Mode) {
@@ -89,12 +102,18 @@ export class Surface {
     return view ? readSource(view) : this.media.toDisplay(this.stored)
   }
 
+  // 代码框将被整篇改写。
+  rewritten() {
+    this.epoch += 1
+  }
+
   // 代码框内容被程序改过之后同步存储值。
   sourceChanged() {
     const view = this.mode === 'html' && !this.composing ? this.source() : null
     if (!view) return
     const value = readSource(view)
-    this.commit(value === this.media.toDisplay(this.stored) ? this.stored : this.media.toStored(value))
+    const changed = this.commit(value === this.media.toDisplay(this.stored) ? this.stored : this.media.toStored(value))
+    if (changed && !this.muted) this.record()
   }
 
   // Jodit 对连续输入节流，最后几个字晚约 300 毫秒才报出来；提交前让它立即报。
@@ -109,13 +128,49 @@ export class Surface {
     this.commit(this.known.get(value) ?? this.media.toStored(EMPTY.test(value) ? '' : value))
   }
 
-  private commit(stored: string) {
-    if (stored === this.stored) return
+  private commit(stored: string): boolean {
+    if (stored === this.stored) return false
     this.stored = stored
     this.events.changed()
+    return true
+  }
+
+  // Jodit 的撤销只记文档，手写的原文记在每一步上；同样的文档先后可以是不同的写法。
+  private keepSources() {
+    const { history } = this.jodit
+    const { snapshot } = history
+    const make = snapshot.make.bind(snapshot)
+    const restore = snapshot.restore.bind(snapshot)
+    const updateStack = history.updateStack.bind(history)
+    snapshot.make = (): Step => {
+      const step: Step = make()
+      if (history.startValue?.html === step.html) step.stored = history.startValue.stored
+      return step
+    }
+    snapshot.restore = (step: Step) => {
+      this.rewritten()
+      this.restored = step
+      restore(step)
+    }
+    // 代码框里的一次改动分几次写进文档（整段替换是先删后插），改完才记一步。
+    history.updateStack = (replace?: boolean) => {
+      if (this.mode !== 'html') updateStack(replace)
+    }
+    this.record = () => {
+      if (!this.jodit.o.history.enable) return
+      updateStack()
+      this.tag()
+    }
+  }
+
+  // 只改了写法时 Jodit 不记新的一步，原文记到当前这一步上。
+  private tag() {
+    const { history } = this.jodit
+    if (history.startValue && history.startValue.html === history.snapshot.make().html) history.startValue.stored = this.stored
   }
 
   private show(stored: string) {
+    this.rewritten()
     this.jodit.value = this.media.toDisplay(stored)
     this.known.set(this.jodit.value, stored)
   }
@@ -123,7 +178,10 @@ export class Surface {
   private fill() {
     const view = this.source()
     // Ace 把整篇写入报成「清空」与「插入」两次改动，记进撤销栈会让一次撤销回到空文档。
-    if (view) this.quietly(() => this.jodit.history.snapshot.transaction(() => writeSource(view, this.media.toDisplay(this.stored))))
+    if (!view) return
+    this.rewritten()
+    this.quietly(() => this.jodit.history.snapshot.transaction(() => writeSource(view, this.media.toDisplay(this.stored))))
+    this.tag()
   }
 
   private sourceReady() {
@@ -148,9 +206,14 @@ export class Surface {
     event.preventDefault()
     event.stopPropagation()
     if (this.jodit.o.readonly) return
+    this.restored = null
     if (key === 'y' || event.shiftKey) this.jodit.history.redo()
     else this.jodit.history.undo()
-    const original = this.known.get(this.jodit.value)
+    const step = this.restored as Step | null
+    if (!step) return
+    // 还原时 Jodit 把选区放回藏起来的编辑区，焦点要还给代码框。
+    ;(event.target as HTMLElement).focus({ preventScroll: true })
+    const original = step.stored ?? this.known.get(this.jodit.value)
     if (original === undefined) return this.sourceChanged()
     this.commit(original)
     this.fill()

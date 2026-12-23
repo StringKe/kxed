@@ -56,6 +56,8 @@ export class Images {
   private readonly jobs = new Map<string, Job>()
   // 已经换掉过的地址，撤销让它重新出现时直接换回，不再下载。
   private readonly moved = new Map<string, string>()
+  // 轮到时才下载的外站地址。
+  private readonly queue = new Set<string>()
   private refs: ImageRef[] = []
   private initial = new Set<string>()
   private serial = 0
@@ -84,6 +86,11 @@ export class Images {
     return !!this.config.imageUrl && (ref.kind === 'data' || (ref.kind === 'external' && this.config.importImages))
   }
 
+  // 这个地址自己有任务，或正被另一个文件替换。
+  private claimed(url: string) {
+    return this.jobs.has(url) || Array.from(this.jobs.values()).some((job) => job.replaces === url)
+  }
+
   get busy(): ImageState | null {
     for (const job of this.jobs.values()) if (job.state !== 'failed') return job.state
     return null
@@ -97,22 +104,30 @@ export class Images {
   process(all: boolean) {
     this.refresh()
     if (this.surface.jodit.o.readonly) return this.changed()
-    let importing = Array.from(this.jobs.values()).filter((job) => job.state === 'importing').length
     for (const ref of this.refs) {
-      if (!this.unresolved(ref) || this.jobs.has(ref.url) || (!all && this.initial.has(ref.url))) continue
+      if (!this.unresolved(ref) || this.claimed(ref.url) || (!all && this.initial.has(ref.url))) continue
       const moved = this.moved.get(ref.url)
       if (moved) this.surface.whenIdle(() => replaceUrl(this.surface, ref.url, moved))
-      else if (ref.kind === 'external') {
-        if (importing >= CONCURRENT_IMPORTS) continue
-        importing += 1
-        void this.import(ref.url)
-      } else {
+      else if (ref.kind === 'external') this.queue.add(ref.url)
+      else {
         const file = dataFile(ref.url)
         if (file) void this.run(ref.url, { name: file.name, state: 'uploading', error: '', abort: new AbortController(), replaces: ref.url }, file)
         else this.jobs.set(ref.url, { name: 'data:', state: 'failed', error: this.config.text.unsupported, abort: new AbortController() })
       }
     }
+    this.drain()
     this.changed()
+  }
+
+  private drain() {
+    let importing = Array.from(this.jobs.values()).filter((job) => job.state === 'importing').length
+    for (const url of this.queue) {
+      if (importing >= CONCURRENT_IMPORTS) return
+      this.queue.delete(url)
+      if (this.claimed(url) || !this.refs.some((ref) => ref.url === url)) continue
+      importing += 1
+      void this.import(url)
+    }
   }
 
   upload(files: readonly File[], anchor: Anchor, replaces?: string) {
@@ -149,10 +164,12 @@ export class Images {
       const address = url.trim().replace(/^\/\//, 'https://')
       const { token } = await this.kxed.request.importImage(this.config.target, address, { signal: job.abort.signal })
       this.finish(url, job, token)
-      this.process(false)
     } catch (failure) {
       this.fail(url, job, failure, this.config.text.importFailed)
     }
+    if (job.abort.signal.aborted) return
+    this.drain()
+    this.changed()
   }
 
   private finish(key: string, job: Job, token: string) {
@@ -194,6 +211,9 @@ export class Images {
     this.jobs.delete(key)
     if (job?.file) return this.upload([file], job.anchor!, job.replaces)
     this.upload([file], anchorAt(this.surface), key)
+    // 换掉在途的下载会空出一个名额。
+    this.drain()
+    this.changed()
   }
 
   remove(key: string) {
@@ -202,6 +222,7 @@ export class Images {
     this.jobs.delete(key)
     if (!job?.file) removeUrl(this.surface, job?.replaces ?? key)
     this.refresh()
+    this.drain()
     this.changed()
   }
 
@@ -218,6 +239,7 @@ export class Images {
   abort() {
     for (const job of this.jobs.values()) job.abort.abort()
     this.jobs.clear()
+    this.queue.clear()
     this.error = ''
   }
 }

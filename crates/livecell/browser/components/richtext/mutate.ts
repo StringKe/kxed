@@ -5,49 +5,55 @@ import type { Surface } from './surface'
 const attributeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
 
 export interface Anchor {
+  epoch: number
   range?: Range
   ace?: any
   offset?: number
 }
 
+function endOf(editor: HTMLElement): Range {
+  const end = editor.ownerDocument.createRange()
+  end.selectNodeContents(editor)
+  end.collapse(false)
+  return end
+}
+
 export function anchorAt(surface: Surface, range?: Range): Anchor {
+  const { epoch } = surface
   if (surface.mode === 'html') {
     const view = surface.source()
     if (view?.ace) {
       const { row, column } = view.ace.getCursorPosition()
-      return { ace: view.ace.session.doc.createAnchor(row, column) }
+      return { epoch, ace: view.ace.session.doc.createAnchor(row, column) }
     }
-    return { offset: view?.area?.selectionStart ?? 0 }
+    return { epoch, offset: view?.area?.selectionStart ?? 0 }
   }
   const { jodit } = surface
   const current: Range | null = range ?? jodit.s.range
-  if (current && jodit.editor.contains(current.startContainer)) return { range: current.cloneRange() }
-  const end: Range = jodit.editor.ownerDocument.createRange()
-  end.selectNodeContents(jodit.editor)
-  end.collapse(false)
-  return { range: end }
+  return { epoch, range: current && jodit.editor.contains(current.startContainer) ? current.cloneRange() : endOf(jodit.editor) }
 }
 
 export function insertImage(surface: Surface, url: string, anchor: Anchor) {
   const snippet = `<img src="${attributeText(url)}" alt="">`
+  // 内容整篇重写后记下的位置已经塌到文首，改插到文末。
+  const fresh = anchor.epoch === surface.epoch
   if (surface.mode === 'html') {
     const view = surface.source()
     if (!view) return
-    if (view.ace && anchor.ace) {
-      view.ace.session.insert(anchor.ace.getPosition(), snippet)
-      anchor.ace.detach()
-    } else if (view.ace) view.ace.insert(snippet)
+    if (fresh && view.ace && anchor.ace) view.ace.session.insert(anchor.ace.getPosition(), snippet)
     else {
-      const at = Math.min(anchor.offset ?? view.area!.value.length, view.area!.value.length)
+      const { length } = readSource(view)
+      const at = fresh ? Math.min(anchor.offset ?? length, length) : length
       editSource(view, [{ from: at, to: at, text: snippet }])
     }
+    anchor.ace?.detach()
     return surface.sourceChanged()
   }
   const { jodit } = surface
   const image: HTMLImageElement = jodit.createInside.element('img')
   image.setAttribute('src', url)
   image.setAttribute('alt', '')
-  const range = anchor.range && jodit.editor.contains(anchor.range.startContainer) ? anchor.range : anchorAt(surface).range!
+  const range = fresh && anchor.range && jodit.editor.contains(anchor.range.startContainer) ? anchor.range : endOf(jodit.editor)
   const selection = jodit.editor.ownerDocument.defaultView!.getSelection()!
   const atCaret = selection.rangeCount > 0 && selection.isCollapsed && selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset
   range.collapse(true)

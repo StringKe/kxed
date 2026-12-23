@@ -42,7 +42,8 @@ export function captureCommandDirtySnapshots(command: Command, root: HTMLElement
   const latestByPath = new Map<string, unknown>()
   for (let link: Command | undefined = command; link; link = link.next) {
     const updates: readonly WireUpdate[] = link.dispatch?.updates ?? []
-    for (const update of updates) latestByPath.set(update.path, update.value)
+    // 分片按序拼回整值，才能和控件当前值比对。
+    for (const update of updates) latestByPath.set(update.path, update.part?.index ? String(latestByPath.get(update.path)) + String(update.value) : update.value)
     if (latestByPath.size === 0) continue
     const raw = snapshotDirtyFields(resolveCommandScope(link, root), [...latestByPath.keys()])
     const intent = link.loading?.dataset?.livecellUpdate

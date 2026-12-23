@@ -100,7 +100,6 @@ function wiring(config: RichTextConfig, ctor: JoditStatic): Options {
       language: config.language,
       direction: config.dir,
       height: 480,
-      removeButtons: ['source'],
       showCharsCounter: false,
       showWordsCounter: false,
       saveModeInStorage: false,
@@ -117,7 +116,10 @@ function wiring(config: RichTextConfig, ctor: JoditStatic): Options {
 // 覆盖顺序：接线 -> 组件自带的处理函数 -> 预设 -> 应用与字段的选项。
 export function buildOptions(config: RichTextConfig, ctor: JoditStatic, own: Options): Options {
   const preset = config.preset === 'jodit' ? {} : preserve(config)
-  return merge(merge(merge(wiring(config, ctor), own), preset), atomize(config.options, ctor, ctor.defaultOptions) as Options)
+  const options = merge(merge(merge(wiring(config, ctor), own), preset), atomize(config.options, ctor, ctor.defaultOptions) as Options)
+  // 切换按钮只有 kxed 的一个，Jodit 自带的在任何一层配置下都不出现。
+  options.removeButtons = ctor.atom([...((options.removeButtons as string[] | undefined) ?? []), 'source'])
+  return options
 }
 
 declare global {
