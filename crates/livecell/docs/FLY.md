@@ -1228,6 +1228,7 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 将 `ExportAction::make()` 和 `ImportAction::make()` 加入 `actions()`。在账户插件的 `with_panels` 回调中注册面板，文件通过单独的 HTTP 路由传输。
 
 - 默认支持 CSV，使用 `CsvExportFormat` 和 `CsvImportFormat`。
+- 状态、布尔与图标列导出页面上的文字，没有登记叫法的取值导出原值。自定义列用 `TableColumn::state_labels()` 给出对照。
 - 开启 `spreadsheet-xlsx` 并注册 [SpreadsheetPlugin](../../plugins/docs/SPREADSHEET.md#与-fly-管理后台集成) 后，支持导出 XLSX，导入 XLSX、XLS 和 ODS，以及下载模板和失败行。
 - 用 `TransferRoute::with_formats` 或 `SpreadsheetPlugin::with_fly_formats` 注册自定义格式。
 - 两者默认在列表页头。链式调用 `.in_toolbar()`（如 `ExportAction::make().in_toolbar()`、`ExportAction::with_format("xlsx", "Excel").in_toolbar()`）后改放表格工具条右侧选项区，与列设置、刷新同排：

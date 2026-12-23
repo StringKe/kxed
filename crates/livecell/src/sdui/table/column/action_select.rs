@@ -277,6 +277,13 @@ impl TableColumn for ActionSelectColumn {
         names
     }
 
+    fn state_labels(&self, ctx: &ClosureCtx<'_>) -> Vec<(String, String)> {
+        self.resolved_options(ctx)
+            .into_iter()
+            .map(|option| (option.value.get(ctx), option.label.get(ctx)))
+            .collect()
+    }
+
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let ctx = cell.ctx();
         let state = cell.state();

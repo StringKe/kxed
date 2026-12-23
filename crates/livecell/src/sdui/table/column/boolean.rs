@@ -126,6 +126,12 @@ impl TableColumn for BooleanColumn {
         &self.column
     }
 
+    fn state_labels(&self, ctx: &ClosureCtx<'_>) -> Vec<(String, String)> {
+        [("true", true), ("1", true), ("false", false), ("0", false)]
+            .map(|(value, flag)| (value.to_owned(), self.resolve_label(flag, ctx)))
+            .into()
+    }
+
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let value = cell.value();
         if is_empty_value(value) {

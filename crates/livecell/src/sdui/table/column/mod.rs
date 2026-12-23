@@ -79,6 +79,11 @@ pub trait TableColumn: Send + Sync + 'static {
         None
     }
 
+    /// 取值到界面叫法的对照，导出据此写出与列表相同的文字；没有列出的取值按原值导出。
+    fn state_labels(&self, _ctx: &crate::sdui::ClosureCtx<'_>) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// 行内编辑关联的动作名。
     fn inline_action(&self) -> Option<&str> {
         None
@@ -114,6 +119,10 @@ impl TableColumn for Box<dyn TableColumn> {
 
     fn temporal_kind(&self) -> Option<crate::sdui::temporal::TemporalColumnKind> {
         (**self).temporal_kind()
+    }
+
+    fn state_labels(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> Vec<(String, String)> {
+        (**self).state_labels(ctx)
     }
 
     fn inline_action(&self) -> Option<&str> {

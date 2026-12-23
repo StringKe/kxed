@@ -3,6 +3,8 @@
 
 mod labels;
 #[cfg(test)]
+mod labels_tests;
+#[cfg(test)]
 mod tests;
 
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
@@ -17,6 +19,7 @@ use crate::sdui::temporal::TemporalColumnKind;
 use crate::sdui::{cell_text, Viewer};
 use futures_util::stream::{self, BoxStream, StreamExt};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub(crate) const MAX_EXPORT_ROWS: u64 = 10_000;
@@ -77,7 +80,20 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
     let table = resource.table_for(&state);
     let columns = Arc::new(table.visible_column_names(&request.viewer));
-    let temporal_kinds = Arc::new(table.visible_column_temporal_kinds(&request.viewer));
+    let temporal_kinds = Arc::new(table.map_visible_columns(
+        &request.viewer,
+        &request.language,
+        |column, _| column.temporal_kind(),
+    ));
+    let state_labels =
+        Arc::new(
+            table.map_visible_columns(&request.viewer, &request.language, |column, ctx| {
+                column
+                    .state_labels(ctx)
+                    .into_iter()
+                    .collect::<HashMap<_, _>>()
+            }),
+        );
     let export_tz = resolve_export_timezone(request.query.as_deref());
     let column_labels =
         labels::visible_column_labels(&table, &request.viewer, &request.language, columns.len());
@@ -121,6 +137,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         query,
         columns,
         temporal_kinds,
+        state_labels,
         export_tz,
         pending: Some(first),
         session: Some(session),
@@ -177,6 +194,7 @@ struct Pager<R> {
     query: TableQuery,
     columns: Arc<Vec<String>>,
     temporal_kinds: Arc<Vec<Option<TemporalColumnKind>>>,
+    state_labels: Arc<Vec<HashMap<String, String>>>,
     export_tz: ViewerTimezone,
     pending: Option<RecordPage>,
     session: Option<Box<dyn ExportSession>>,
@@ -221,6 +239,7 @@ impl<R: ResourceContract> Pager<R> {
                 &self.viewer,
                 &self.columns,
                 &self.temporal_kinds,
+                &self.state_labels,
                 &self.export_tz,
                 &page,
             )
@@ -272,6 +291,7 @@ async fn collect_rows<R: ResourceContract>(
     viewer: &Viewer,
     columns: &[String],
     temporal_kinds: &[Option<TemporalColumnKind>],
+    state_labels: &[HashMap<String, String>],
     export_tz: &ViewerTimezone,
     page: &RecordPage,
 ) -> Result<Vec<Vec<String>>, ResourceError> {
@@ -295,7 +315,14 @@ async fn collect_rows<R: ResourceContract>(
                 .enumerate()
                 .map(|(index, column)| {
                     let kind = temporal_kinds.get(index).copied().flatten();
-                    labels::format_export_cell(lookup(value, column), kind, export_tz)
+                    let cell = lookup(value, column);
+                    match state_labels
+                        .get(index)
+                        .and_then(|labels| labels.get(&cell_text(cell)))
+                    {
+                        Some(label) => kxed_utils::text::sanitize_spreadsheet_cell(label),
+                        None => labels::format_export_cell(cell, kind, export_tz),
+                    }
                 })
                 .collect()
         })

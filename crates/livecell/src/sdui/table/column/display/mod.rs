@@ -203,6 +203,13 @@ impl TableColumn for IconColumn {
         &self.column
     }
 
+    fn state_labels(&self, ctx: &ClosureCtx<'_>) -> Vec<(String, String)> {
+        self.labels
+            .iter()
+            .map(|(value, label)| (value.clone(), label.get(ctx)))
+            .collect()
+    }
+
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let state = cell.state();
         let icon = self

@@ -6,7 +6,7 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::{display_style, state_builders, StateDisplay};
-use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use std::collections::HashMap;
 
@@ -52,6 +52,17 @@ impl BadgeColumn {
 impl TableColumn for BadgeColumn {
     fn column(&self) -> &Column {
         &self.column
+    }
+
+    /// 文字由 `format_state_using` 按整行算出时没有固定对照，导出保留原值。
+    fn state_labels(&self, ctx: &ClosureCtx<'_>) -> Vec<(String, String)> {
+        if self.text.is_some() {
+            return Vec::new();
+        }
+        self.states
+            .iter()
+            .filter_map(|(value, state)| Some((value.clone(), state.label.as_ref()?.get(ctx))))
+            .collect()
     }
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
