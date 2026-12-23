@@ -49,7 +49,7 @@ export function field(name, { value = '', locked = '', config = {}, live = '', a
   const binding = live ? `data-livecell-model="field:${name}" data-livecell-events="${live}" data-livecell-debounce="0"` : `data-livecell-bind="field:${name}"`
   return `<div class="kxed-field" data-livecell-field="${name}" x-data="kxedRichtext()">
     <span id="${name}-label">${name}</span>
-    <div class="kxed-rich-text-editor" x-ref="root" data-kx-s="1" data-livecell-key="rich-text:${name}" data-kxed-richtext="${escaped(JSON.stringify(config_))}" data-kxed-richtext-attrs="${escaped(JSON.stringify({ 'aria-labelledby': `${name}-label`, ...aria }))}"${locked && ` data-kxed-richtext-locked="${locked}"`}${autofocus ? ' data-kxed-richtext-autofocus' : ''}>
+    <div class="kxed-rich-text-editor" x-ref="root" dir="ltr" data-kx-s="1" data-livecell-key="rich-text:${name}" data-kxed-richtext="${escaped(JSON.stringify(config_))}" data-kxed-richtext-attrs="${escaped(JSON.stringify({ 'aria-labelledby': `${name}-label`, ...aria }))}"${locked && ` data-kxed-richtext-locked="${locked}"`}${autofocus ? ' data-kxed-richtext-autofocus' : ''}>
       <input type="hidden" id="${name}-value" name="${name}" x-ref="value" data-kx-s="0" value="${escaped(value)}" ${binding} data-livecell-parts="${config_.maxBytes}" x-on:input="adopt()">
       <div class="kxed-rich-text-content" id="${name}" x-ref="mount" data-livecell-ignore data-livecell-key="rich-text-content:${name}"></div>
     </div>

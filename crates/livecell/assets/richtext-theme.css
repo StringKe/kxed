@@ -50,6 +50,23 @@
   background-color: var(--kxed-disabled);
 }
 
+/* Jodit 把正文的书写方向也写到对话框和表单上；它们属于界面，跟随所在页面。输入框里的文字按内容自己定方向。 */
+.jodit.jodit-dialog,
+:is(.jodit-box, .jodit.jodit-dialog) :is(.jodit-ui-form, .jodit-ui-input__input, .jodit-ui-text-area__input) {
+  direction: inherit !important;
+}
+
+:is(.jodit-box, .jodit.jodit-dialog) :is(.jodit-ui-input__input, .jodit-ui-text-area__input, .jodit-input) {
+  unicode-bidi: plaintext;
+}
+
+/* 预览区 Jodit 固定至少 800px 宽、靠一边放；改为占满对话框，两侧留白相同。 */
+.jodit-dialog .jodit__preview-box > iframe {
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+}
+
 /* 以下是 Jodit 写死了颜色的地方。它的样式表后加载，选择器带两层类才能盖过。 */
 :is(.jodit-box, .jodit.jodit-dialog) .jodit-popup__content {
   border: 1px solid var(--kxed-border);

@@ -4,7 +4,8 @@ import { emitInput, type AlpineMagics, type Component } from '../alpine'
 import type { RichTextConfig } from './config'
 import { Images } from './images'
 import { bindInput } from './input'
-import { loadEditor, type Jodit, type LoadedEditor } from './loader'
+import { faceInterface, scrollWhenCapped, sizeWhenShown } from './layout'
+import { loadEditor, type LoadedEditor } from './loader'
 import { media } from './media'
 import { anchorAt } from './mutate'
 import { buildOptions } from './options'
@@ -13,6 +14,7 @@ import { Surface, type Mode } from './surface'
 import { targetControl } from './targets'
 import { tidy } from './tidy'
 import { View } from './view'
+import { translateAce, translateTablePicker } from './wording'
 
 const SENDS_ON_LEAVE = '[data-livecell-events*="change"],[data-livecell-events*="blur"],[data-livecell-on-change],[data-livecell-on-blur]'
 
@@ -26,19 +28,6 @@ function characters(html: string): number {
   const content = fragment(html)
   for (const element of content.querySelectorAll('style,script')) element.remove()
   return Array.from((content.textContent ?? '').replace(/\s*\n\s*/g, '')).length
-}
-
-// 藏着时 Jodit 量到的尺寸是 0，写给编辑区正文的最小高度因此偏大，CSS 够不到 iframe 里面；显示出来时让它重算。
-// 重算会改被观察容器的高度，放到下一帧做，否则浏览器向 window 报 ResizeObserver loop 错误。
-function sizeWhenShown(jodit: Jodit) {
-  let hidden = true
-  const observer = new ResizeObserver(() => {
-    const height = jodit.container.offsetHeight
-    if (hidden && height) requestAnimationFrame(() => jodit.isDestructed || jodit.e.fire('resize'))
-    hidden = !height
-  })
-  observer.observe(jodit.container)
-  jodit.e.on('beforeDestruct', () => observer.disconnect())
 }
 
 const domReady = () => (document.readyState === 'loading' ? new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve())
@@ -185,10 +174,16 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     if (current !== generation) return jodit.destruct()
     jodit.ed.documentElement.lang = config.lang
     jodit.editor.dir = config.dir
+    faceInterface(jodit, host)
+    scrollWhenCapped(jodit)
+    translateTablePicker(jodit, config.language)
     surface = new Surface(jodit, mapping, {
       changed: save,
       blurred: left,
-      sourceReady: () => present(),
+      sourceReady: () => {
+        translateAce(surface?.source()?.ace, config.language)
+        present()
+      },
     })
     images = new Images(kxed, config, surface, status)
     surface.load(carrier.value)
@@ -273,6 +268,12 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   const reloaded = () => !!surface?.jodit.iframe && surface.jodit.iframe.contentDocument?.body !== surface.jodit.editor
 
   const sync = () => {
+    // 离开页面时字段先被移出文档，再收到这个事件；脱离文档的 iframe 建不出编辑器，只拆不建。清掉配置，字段若又放回来，下一次会重建。
+    if (!field.isConnected) {
+      unmount()
+      settings = ''
+      return
+    }
     // 字段外壳没有 key：前面的字段消失或所在行换了下标后，外壳连同本组件会被后一个字段沿用。
     if (part('root') !== host || host.dataset.kxedRichtext !== settings || reloaded()) {
       const interrupted = images?.busy ? config.target : ''

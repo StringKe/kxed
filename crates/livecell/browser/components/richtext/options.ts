@@ -1,5 +1,6 @@
 import type { LinkTargets, RichTextConfig } from './config'
 import type { JoditStatic } from './loader'
+import { dictionary } from './wording'
 
 type Options = Record<string, unknown>
 
@@ -98,6 +99,7 @@ function wiring(config: RichTextConfig, ctor: JoditStatic): Options {
   return merge(
     {
       language: config.language,
+      i18n: dictionary(config.language),
       direction: config.dir,
       height: 480,
       showCharsCounter: false,

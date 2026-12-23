@@ -37,12 +37,14 @@ export class Surface {
   // Jodit 序列化出来的内容 -> 它载入时的原文；撤销回到同一内容时逐字节还原。
   private readonly known = new Map<string, string>()
   private readonly bound = new WeakSet<object>()
+  private readonly direction: string
 
   constructor(
     readonly jodit: Jodit,
     readonly media: Media,
     private readonly events: SurfaceEvents,
   ) {
+    this.direction = jodit.o.direction
     this.keepSources()
     jodit.e.on('change', () => this.richChanged())
     jodit.e.on('sourceEditorReady', () => this.sourceReady())
@@ -83,6 +85,8 @@ export class Surface {
     if (mode === this.mode) return
     this.quietly(() => {
       if (mode === 'html') {
+        // 代码始终从左到右；Jodit 在正文从右到左时会给 Ace 设它没有加载的 rtl 选项，控制台报拼写警告。
+        this.jodit.o.direction = 'ltr'
         this.jodit.setMode(SOURCE)
         this.mode = mode
         this.fill()
@@ -90,6 +94,7 @@ export class Surface {
       }
       // Jodit 切回时按光标位置往源码里插标记；光标放在开头，标记不会落进标签或样式中间。
       this.source()?.ace?.moveCursorTo(0, 0)
+      this.jodit.o.direction = this.direction
       this.jodit.setMode(WYSIWYG)
       this.mode = mode
       this.show(this.stored)

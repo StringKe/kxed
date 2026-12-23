@@ -1278,6 +1278,12 @@
   - 字段在切换过去之前就建好时，编辑区此前只有一两百像素高，下面露出一块空白。现在高度由布局分配，显示时再让编辑器按实际尺寸重算。
   - 工具栏吸顶时停在后台页头下面，不再被盖住；手机宽度下，空编辑器的占位文字对齐正文区。
   - 配色拆到 `richtext-theme.css`，随 `RichText` 字段自动加载。
+- **富文本编辑器的界面方向、中文文案与滚动（`kxed-livecell`：`sdui`）**。
+  - 从右到左的语言页签里，此前整个编辑器界面跟着镜像。现在切换行、工具栏、弹层与字数跟随后台语言的方向，正文与占位文字仍按内容语言。HTML 代码框始终从左到右，控制台不再报 `rtl` 与 `rtlText` 拼写警告。
+  - 后台是简体中文时，图片、链接等弹层和代码框查找栏里剩下的英文都有译文。应用可以用 `options` 的 `i18n` 覆盖。
+  - `height` 为 `auto` 且设了 `maxHeight`，或 `auto` 高度下全屏时，正文可以滚动。
+  - 预览对话框里的正文占满宽度，不再偏向一边，窄屏不横向溢出。
+  - 离开编辑页时，每个编辑器不再向控制台报一条 `TypeError`。
 - **公网目标过滤覆盖重定向到的 IP 字面量（`kxed-plugins`：`http-client`）**。`only_public_targets()` 或 `http_client.only_public_targets` 配合 `RedirectPolicy::Limited` 时，此前只判断首个地址里的 IP 字面量，上游用 3xx 跳到内网 IP 会被跟随并拿到回包。现在每一跳都判断，被拒时返回与首个地址相同的 `PrivateTarget` 或 `PrivateUpstream`，不重试。其他重定向策略和没有打开过滤的请求行为不变。见[重定向与 SSRF](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)。
 - **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING.md#弹窗字段开始按记录校验)逐个走一遍。
 - **页头的 Record 动作文字读所属记录（`kxed-livecell`：`fly`）**。详情页和编辑页页头的动作，`label`、`color`、`popconfirm`、`disabled` 与弹窗标题里的 `ctx.get` 此前读页面 state，取不到记录字段，同一写法在列表行却正常。现在页头平铺、「更多」菜单与列表行取到同样的值，`ctx.record()` 也都可用。弹窗里的字段仍读自己的输入。

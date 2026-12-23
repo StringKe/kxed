@@ -167,6 +167,9 @@ fn the_editing_language_follows_the_localized_tab() {
         languages,
         [(json!("en"), json!("ltr")), (json!("ur"), json!("rtl"))]
     );
+    // 面板是从右到左的，编辑器界面仍跟随后台语言。
+    let (_, panel) = html.split_once(" dir=\"rtl\"").expect("the Urdu panel");
+    assert_eq!(attribute(panel, "dir").as_deref(), Some("ltr"));
 }
 
 #[test]

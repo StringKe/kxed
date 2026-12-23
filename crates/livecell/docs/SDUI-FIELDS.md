@@ -90,7 +90,7 @@ RichText::make("body")
 
 图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token。token 只能用 ASCII 字母、数字与 `/`、`.`、`-`、`_`，其他写法按上传失败处理。图片没处理完时，表单提交与带校验的动作会被拦下，状态行说明原因。
 
-正文超过[单条请求上限](LIVECELL.md#消息上限)时由浏览器分片提交，其他字段的上限不变，见[长字段分片](LIVECELL.md#72-字段值读写合同)。字段放在 `LocalizedTabs` 里时，编辑区的语言与书写方向跟随所在页签。
+正文超过[单条请求上限](LIVECELL.md#消息上限)时由浏览器分片提交，其他字段的上限不变，见[长字段分片](LIVECELL.md#72-字段值读写合同)。字段放在 `LocalizedTabs` 里时，编辑区的语言与书写方向跟随所在页签，工具栏与弹层的方向跟随后台语言。
 
 工具栏、状态栏、弹层与默认的代码框主题跟随后台的明暗主题，应用在 `options` 里另选的 Ace 主题保持原样。编辑区里正文的颜色与底色由 `content_css` 决定。
 
@@ -103,6 +103,8 @@ RichText::make("body")
 3. 字段级：`RichText::preset` 与 `RichText::options`。
 
 函数写不进 JSON。需要事件回调或自定义按钮时，应用加载自己的脚本，定义 `window.kxedRichTextSetup(options, field)`，在里面改 `options`。
+
+后台是简体中文时，框架补齐了 Jodit 词典里缺的译文。要改某一条，在 `options` 里写 `{"i18n": {"zh_cn": {"Title": "图片标题"}}}`，键是 Jodit 的英文原文。
 
 除 Jodit 自带的选项外，框架只加了一项：光标直接在 flex 或 grid 的格子里时，回车在格子里换行，不多出一格。`options` 里设 `"kxedCellBreak": false` 恢复 Jodit 的做法。
 

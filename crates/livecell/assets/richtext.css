@@ -136,6 +136,11 @@
   width: auto !important;
 }
 
+/* 代码不随正文的书写方向走。 */
+.kxed-richtext-body .jodit-source__mirror {
+  direction: ltr;
+}
+
 /* 工具栏吸顶时停在后台页头下面；弹窗与抽屉自己滚动，全屏时盖住页头，都贴顶。 */
 .kxed-panel .jodit_sticky:not(.jodit_fullsize) > .jodit-toolbar__box {
   top: var(--kxed-topbar-height);
