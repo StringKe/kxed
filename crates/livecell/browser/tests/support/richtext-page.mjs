@@ -72,8 +72,8 @@ export function componentPage(fields) {
   return `<main data-livecell-page="demo" data-livecell-revision="1">${component(fields)}</main>`
 }
 
-// 正文里的外站图片、视频与嵌入页被页面 CSP 挡下是预期内的：放行哪些来源由应用的安全策略决定。
-const BLOCKED_EXTERNAL = /(?:img|media|frame)-src https?:|(?:Loading the image|Loading media from|Framing) +'https?:|violates the following Content Security Policy.*img-src|Failed to load resource/
+// 正文里的外站图片、视频、嵌入页与内联脚本被页面 CSP 挡下是预期内的：放行哪些来源由应用的安全策略决定。
+const BLOCKED_EXTERNAL = /(?:img|media|frame)-src https?:|(?:Loading the image|Loading media from|Framing) +'https?:|violates the following Content Security Policy.*img-src|script-src-(?:attr|elem) inline|Executing inline (?:event handler|script) violates|Failed to load resource/
 
 // 用例结束时页面不能有 console 错误与 CSP 违规；expected 匹配被测失败路径必然留下的那一条。
 export async function within(browser, body, run, { files = {}, upload, imports, expected, ready = true, application = '', viewport, stall } = {}) {

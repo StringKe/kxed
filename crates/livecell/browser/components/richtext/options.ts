@@ -33,16 +33,18 @@ function preserve(config: RichTextConfig): Options {
       singleQuotesInFontFamily: false,
       safeLinksTarget: false,
       sandboxIframesInContent: false,
-      // 原厂值还会删 iframe、object、embed。
-      denyTags: 'script',
+      denyTags: false,
+      removeOnError: false,
+      removeEventAttributes: false,
+      safeJavaScriptLink: false,
+      convertUnsafeEmbeds: false,
     },
-    wrapNodes: { emptyBlockAfterInit: false, exclude: new Set(['hr', 'style', 'br', 'button', 'form', 'a', 'i', 'span', 'iframe', 'video', 'svg', 'center', 'img', 'details', 'figure', 'picture', 'audio', 'canvas', 'label']) },
     beautifyHTML: false,
     iframe: true,
     imageDefaultWidth: null,
     hidePoweredByJodit: true,
-    // 工具栏上的「关于」弹窗只介绍 Jodit。
-    disablePlugins: ['about'],
+    // about 是只介绍 Jodit 的弹窗；wrapNodes 给顶层裸文字套段落，会把「文字 <a> 文字」拆成几段。
+    disablePlugins: ['about', 'wrapNodes'],
     history: { timeout: 300 },
     sourceEditorCDNUrlsJS: config.assets.ace,
     beautifyHTMLCDNUrlsJS: config.assets.beautify,

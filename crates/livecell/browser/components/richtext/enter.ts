@@ -18,6 +18,16 @@ export function flowCell(range: Range, root: HTMLElement): Element | null {
   return null
 }
 
+// 空编辑区里直接打字会得到裸文字，先放一个空段落接住光标。
+export function startParagraph(root: HTMLElement, tag: string) {
+  if (root.firstChild) return
+  const doc = root.ownerDocument
+  const block = doc.createElement(tag)
+  block.append(doc.createElement('br'))
+  root.append(block)
+  if (doc.activeElement === root) doc.defaultView!.getSelection()!.collapse(block, 0)
+}
+
 export function breakInCell(range: Range, cell: Element) {
   const doc = cell.ownerDocument
   range.deleteContents()

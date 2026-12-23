@@ -29,7 +29,7 @@ const effective = (page) =>
       removeEventAttributes: o.cleanHTML.removeEventAttributes,
       safeJavaScriptLink: o.cleanHTML.safeJavaScriptLink,
       emptyBlockAfterInit: o.wrapNodes.emptyBlockAfterInit,
-      wraps: !o.wrapNodes.exclude.has('svg'),
+      wraps: ![...o.disablePlugins].includes('wrapNodes'),
       beautifyHTML: o.beautifyHTML,
       iframe: o.iframe,
       iframeStyle: o.iframeStyle,
@@ -49,10 +49,7 @@ const effective = (page) =>
 test('the preserve preset switches off the rewriting defaults and the jodit preset leaves them alone', async () => {
   await within(browser, formPage(field('body', { value: '<p>a</p>', config: { tools: null } })), async (page) => {
     const found = await effective(page)
-    for (const name of ['removeEmptyElements', 'fillEmptyParagraph', 'replaceOldTags', 'replaceNBSP', 'safeLinksTarget', 'sandboxIframesInContent', 'emptyBlockAfterInit', 'wraps', 'beautifyHTML', 'powered', 'about']) assert.equal(found[name], false, name)
-    assert.equal(found.denyTags, 'script')
-    assert.equal(found.removeEventAttributes, true)
-    assert.equal(found.safeJavaScriptLink, true)
+    for (const name of ['removeEmptyElements', 'fillEmptyParagraph', 'replaceOldTags', 'replaceNBSP', 'safeLinksTarget', 'sandboxIframesInContent', 'denyTags', 'removeEventAttributes', 'safeJavaScriptLink', 'wraps', 'beautifyHTML', 'powered', 'about']) assert.equal(found[name], false, name)
     assert.equal(found.iframe, true)
     assert.ok(found.iframeStyle.endsWith(CONTENT_CSS))
     assert.equal(found.imageDefaultWidth, null)
@@ -71,10 +68,34 @@ test('the preserve preset switches off the rewriting defaults and the jodit pres
   })
 })
 
+test('editing in rich text keeps scripts, handlers, embeds and bare text written in html', async () => {
+  const kept = '<div onclick="go()">box</div><script>go()</script><p><a href="javascript:go()">run</a></p><object data="/a.pdf"></object><embed src="/b.pdf">bare <a href="/x">link</a> text'
+  await within(browser, formPage(field('body', { value: `<p>a</p>${kept}` })), async (page) => {
+    await editable(page).locator('p').first().click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('b')
+    await carries(page, `<p>ab</p>${kept}`)
+  })
+})
+
+test('typing into an empty field starts a paragraph and focusing alone stores nothing', async () => {
+  await within(browser, formPage(field('body')), async (page) => {
+    await editable(page).click()
+    assert.equal(await carrier(page), '')
+    await page.keyboard.type('first')
+    await carries(page, '<p>first</p>')
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type('again')
+    await carries(page, '<p>again</p>')
+  })
+})
+
 test('every preset value and any other jodit option can be set by the application', async () => {
   const options = {
     cleanHTML: { removeEmptyElements: true, fillEmptyParagraph: true, replaceOldTags: { b: 'strong' }, replaceNBSP: true, safeLinksTarget: true, sandboxIframesInContent: true, denyTags: 'script,iframe', removeEventAttributes: false, safeJavaScriptLink: false },
     wrapNodes: { emptyBlockAfterInit: true, exclude: ['hr'] },
+    disablePlugins: ['about'],
     allowResizeTags: ['img'],
     beautifyHTML: true,
     iframeStyle: 'body{color:red}',

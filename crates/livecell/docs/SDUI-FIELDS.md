@@ -96,7 +96,7 @@ RichText::make("body")
 
 `options` 收 Jodit 的全部原生选项，框架只给默认值。三层按顺序叠加，后一层覆盖前一层：对象递归合并，数组与标量整个替换。
 
-1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，并隐藏 Jodit 标识与「关于」按钮，`JoditDefault` 是 Jodit 原厂默认。
+1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，包括自动套段落、去掉脚本与 `on*` 属性，并隐藏 Jodit 标识与「关于」按钮，`JoditDefault` 是 Jodit 原厂默认。
 2. 应用级：启动时用 `LivecellRuntime::set_rich_text_defaults` 登记一次。
 3. 字段级：`RichText::preset` 与 `RichText::options`。
 

@@ -1,4 +1,4 @@
-import { breakInCell, flowCell } from './enter'
+import { breakInCell, flowCell, startParagraph } from './enter'
 import { pastedFiles, type Images } from './images'
 import { anchorAt } from './mutate'
 import type { Surface } from './surface'
@@ -45,6 +45,10 @@ export function bindInput(context: InputContext) {
     target.addEventListener('drop', drop as EventListener, true)
   }
 
+  const enter = String(jodit.o.enter).toLowerCase()
+  if (enter !== 'br') {
+    for (const type of ['mousedown', 'focus', 'keydown']) jodit.editor.addEventListener(type, () => rich() && startParagraph(jodit.editor, enter), true)
+  }
   jodit.editor.addEventListener(
     'keydown',
     (event: KeyboardEvent) => {
