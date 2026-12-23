@@ -1,4 +1,4 @@
-//! 标题列取值为空的行：占位文字照常显示，行链接仍在，并带读屏读得出的名称。
+//! 标题列取值为空的行：占位文字照常显示，行链接或列自己的链接仍在，并带读屏读得出的名称。
 
 use super::support::{strip_kx_anchors, Render};
 use crate::sdui::table::column::{BooleanColumn, NumberColumn, TableColumn};
@@ -157,4 +157,66 @@ async fn only_the_title_column_carries_the_link() {
     .await;
     assert!(html.contains("href=\"/orders/7\">Ada</a>"), "{html}");
     assert_eq!(html.matches("<a ").count(), 1, "{html}");
+}
+
+/// 列自己的地址优先于行链接，与有取值时一致；没有行链接的表同样保留。
+#[tokio::test]
+async fn an_empty_title_keeps_the_link_of_its_own_column() {
+    let own = LINK.replace("/orders/7", "/players/9");
+    for with_row_link in [false, true] {
+        let build = |t: Table| if with_row_link { linked(t) } else { t };
+        let columns: Vec<(&str, Box<dyn TableColumn>)> = vec![
+            ("text", Box::new(TextColumn::make("v").url("/players/9"))),
+            (
+                "text html_with",
+                Box::new(TextColumn::make("v").html_with(|_, _| {}).url("/players/9")),
+            ),
+            ("badge", Box::new(BadgeColumn::make("v").url("/players/9"))),
+            (
+                "number",
+                Box::new(NumberColumn::make("v").url("/players/9")),
+            ),
+        ];
+        for (name, column) in columns {
+            let html = table(json!({"id": 7}), |t| build(t).column(column)).await;
+            assert_eq!(html.matches(own.as_str()).count(), 1, "{name}: {html}");
+            assert!(!html.contains("href=\"/orders/7\""), "{name}: {html}");
+        }
+        let filled = table(json!({"id": 7, "v": "Ada"}), |t| {
+            build(t).column(TextColumn::make("v").url("/players/9"))
+        })
+        .await;
+        assert!(filled.contains("href=\"/players/9\">Ada</a>"), "{filled}");
+        assert!(!filled.contains("Open row"), "{filled}");
+    }
+}
+
+#[tokio::test]
+async fn an_unusable_column_url_falls_back_to_the_row_link() {
+    for url in ["", "javascript:alert(1)"] {
+        let html = table(json!({"id": 7}), |t| {
+            linked(t).column(TextColumn::make("v").url(url))
+        })
+        .await;
+        assert!(html.contains(LINK), "{url}: {html}");
+        let bare = table(json!({"id": 7}), |t| {
+            t.column(TextColumn::make("v").url(url))
+        })
+        .await;
+        assert!(!bare.contains("<a "), "{url}: {bare}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_column_url_outside_the_title_stays_plain() {
+    let html = table(json!({"id": 7, "name": "Ada"}), |t| {
+        t.column(TextColumn::make("name"))
+            .column(TextColumn::make("v").url("/players/9"))
+    })
+    .await;
+    assert!(!html.contains("/players/9"), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-cell-empty\">—</span></td>"),
+        "{html}"
+    );
 }

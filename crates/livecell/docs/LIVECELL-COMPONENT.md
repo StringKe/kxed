@@ -559,7 +559,7 @@ column_builders!(InitialsColumn);
 | `value()` / `state()` / `number()` | 读取当前行该列原始值（支持 `team.name` 点号下钻）、文本化值或有限浮点数 |
 | `text()` / `display_text()` | `text()` 处理空值 placeholder。`display_text()` 叠加词数/字符截断与前后缀 |
 | `decorated_text(text)` / `decorated(body)` | 为格式化文本或自定义 HTML 节点统一套用列图标、跳转链接与复制按钮 |
-| `render_empty_link(text, sink)` | 本列是标题列且 `text` 为空时，写出占位文字与带名称的行链接并返回 `true`，此时 `cell` 直接返回。其他情况返回 `false` |
+| `render_empty_link(text, sink)` | 本列是标题列且 `text` 为空时，写出占位文字与带名称的链接并返回 `true`，此时 `cell` 直接返回。其他情况返回 `false` |
 | `key()` / `ctx()` | 当前行的稳定主键与以整行记录为根的 `ClosureCtx` |
 | `column_builders!(T)` / `column_common_builders!(T)` | 全套列配置宏，或去掉 `icon`/`color`/`size`/`weight` 的精简宏（均已含截断与复制宏 `column_text_builders!()`） |
 | `column_link_builders!(T)` / `column_edit_builders!(T)` | 链接列（`url`/`open_in_new_tab`）与行内编辑列（`disabled`/`debounce`，需 `edit` 成员）专用宏 |

@@ -151,6 +151,7 @@ fn cell(
     let mut prepared = PreparedColumn::new(chrome, *ctx, record, &frame.field_root)
         .with_row_title(row_title)
         .with_record_link(link)
+        .with_title(frame.stack_title() == Some(position))
         .with_row_editable(row_editable);
     if let Some(bindings) = frame.row_action_bindings() {
         prepared = prepared.with_row_action_bindings(bindings);

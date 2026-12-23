@@ -89,7 +89,7 @@ impl TableColumn for TextColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         if let Some(render) = &self.html_with {
-            if cell.has_active_record_link() {
+            if cell.has_title_link() {
                 let html = sink.capture(|s| render(cell.ctx(), s));
                 if !cell.render_empty_link(&html, sink) {
                     cell.decorated(PreEscaped(html), sink);
@@ -248,9 +248,9 @@ impl TableColumn for IconColumn {
             .iter()
             .find(|(value, _)| value == &state)
             .map(|(_, label)| label.get(cell.ctx()));
-        // 这个取值没有图标（例如布尔列的「否」）时格子留空，窄屏卡片据此整行省略，不留只有列名的空白；承接行链接的格子改出文字，否则这一行点不进去。
+        // 这个取值没有图标（例如布尔列的「否」）时格子留空，窄屏卡片据此整行省略，不留只有列名的空白；带链接的标题列改出文字，否则这一行点不进去。
         if glyph.as_str().is_empty() {
-            if cell.has_active_record_link() {
+            if cell.has_title_link() {
                 let text = custom.unwrap_or(state);
                 if !cell.render_empty_link(&text, sink) {
                     cell.decorated(text, sink);

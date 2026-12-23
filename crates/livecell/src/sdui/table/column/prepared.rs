@@ -5,7 +5,6 @@ use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
 use super::record_link::RecordLink;
 use crate::sdui::display::{empty_text, render_empty};
 use crate::sdui::i18n::MessageArg;
-use crate::sdui::panel::declare_skeleton;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::records::Record;
@@ -24,6 +23,7 @@ pub struct PreparedColumn<'a> {
     row_editable: bool,
     row_action_bindings: Option<&'a dyn RowActionBindings>,
     row_title: Option<&'a str>,
+    title: bool,
 }
 
 impl<'a> PreparedColumn<'a> {
@@ -44,12 +44,19 @@ impl<'a> PreparedColumn<'a> {
             row_editable: true,
             row_action_bindings: None,
             row_title: None,
+            title: false,
         }
     }
 
     /// 行标题（标题列的文本），行内控件的可访问名靠它区分是哪一行。
     pub const fn with_row_title(mut self, title: Option<&'a str>) -> Self {
         self.row_title = title;
+        self
+    }
+
+    /// 标记本格是标题列，空值时列自己的 `url` 才会保留。
+    pub(crate) const fn with_title(mut self, title: bool) -> Self {
+        self.title = title;
         self
     }
 
@@ -182,26 +189,9 @@ impl<'a> PreparedColumn<'a> {
 
     /// 按列的 `url` 把内容包成链接，没有列 URL 时依次尝试快捷筛选链接、单元格动作与整行点击行为。href 与 Redirect 走同一道 scheme 白名单，被拒的 URL 不渲染链接而是原样交回内容。
     pub fn linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
-        if let Some(url) = &self.column.url {
-            let url = url.get(&self.ctx);
-            if !url.is_empty() && crate::sdui::url::is_safe_href(&url) {
-                let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
-                let attrs = if self.column.open_in_new_tab {
-                    attrs
-                        .attr("href", url)
-                        .attr("target", "_blank")
-                        .attr("rel", "noopener noreferrer")
-                } else {
-                    declare_skeleton(attrs, self.column.skeleton)
-                        .data("livecell-navigate", "")
-                        .attr("href", url)
-                };
-                let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
-                sink.render(crate::view! {
-                    <a ..&attrs>{&body}</a>
-                });
-                return;
-            }
+        if let Some(link) = self.column_link() {
+            link.wrap(content, sink);
+            return;
         }
         if let Some(href) = &self.filter_url {
             if !href.is_empty() && crate::sdui::url::is_safe_href(href) {
@@ -240,6 +230,29 @@ impl<'a> PreparedColumn<'a> {
         self.record_linked(content, sink);
     }
 
+    /// 列自己的 `url` 在这一行的链接，地址为空或被拒时没有。
+    fn column_link(&self) -> Option<RecordLink> {
+        let url = self.column.url.as_ref()?.get(&self.ctx);
+        let link = RecordLink::url(&url, self.column.open_in_new_tab);
+        (!url.is_empty() && !link.is_empty()).then(|| link.with_skeleton(self.column.skeleton))
+    }
+
+    /// 标题列取值为空时要保留的入口，与有取值时同序：先列自己的 `url`，再整行点击行为。
+    fn title_link(&self) -> Option<RecordLink> {
+        self.title
+            .then(|| self.column_link())
+            .flatten()
+            .or_else(|| {
+                self.record_link
+                    .filter(|_| self.has_active_record_link())
+                    .cloned()
+            })
+    }
+
+    pub(super) fn has_title_link(&self) -> bool {
+        self.title_link().is_some()
+    }
+
     pub(super) fn has_filter_url(&self) -> bool {
         self.filter_url.is_some()
     }
@@ -249,15 +262,15 @@ impl<'a> PreparedColumn<'a> {
             .is_some_and(|link| self.column.record_link && !link.is_empty())
     }
 
-    /// 本格承接整行点击行为且 `text` 为空时，写出带可访问名的行链接并返回 true：占位文字仍是淡色，读屏读到的是行主键而不是一个符号。
+    /// 本格是标题列、有链接可用且 `text` 为空时，写出带可访问名的链接并返回 true，地址先取列自己的 `url`，再取整行点击行为。占位文字仍是淡色，读屏读到的是行主键而不是一个符号。
     /// 返回 false 时什么都没写，列照常渲染。自定义列在 `cell` 开头调用它，空值行才点得进去。
     pub fn render_empty_link(&self, text: &str, sink: &mut RenderSink<'_>) -> bool {
-        let Some(link) = self.record_link.filter(|_| self.has_active_record_link()) else {
-            return false;
-        };
         if !text.trim().is_empty() {
             return false;
         }
+        let Some(link) = self.title_link() else {
+            return false;
+        };
         let placeholder = self.column.placeholder.get(&self.ctx);
         // 列把占位设成空串时，没有文字的链接点不到。
         let placeholder = if placeholder.trim().is_empty() {
