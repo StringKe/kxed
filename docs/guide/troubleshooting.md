@@ -141,6 +141,7 @@
 | 409 `database_version_conflict` | 乐观锁检测到记录已被他人抢先修改或删除 | 客户端重新拉取最新记录与版本号后再提交（见 [乐观锁](05-database.md#事务第二个数据库与乐观锁)） |
 | 500 `database_connection_missing` | `ctx.db_of("name")` 指定的具名连接未配置 | 配置 `database.connections.<name>.url`（环境变量 `KXED__DATABASE__CONNECTIONS__<NAME>__URL`） |
 | 503 `database_busy` | 高并发下触发数据库死锁、锁超时或 SQLite `BUSY` | 改用 `ctx.transaction(3, ..)` 自动重放冲突事务（SQLite 写事务用 `begin_write`） |
+| 504 `database_connection_lost`，提交日志是 `kind="protocol"`、`error="invalid utf-8 sequence ..."` | 数据库回了错误报文，但文本不是 UTF-8，驱动读不出错误号；常见于 TiDB 写冲突带出索引键值 | 按业务键回查后再决定是否重发。根因与受影响的列类型见 [数据库错误](../../crates/plugins/docs/SEAORM.md#数据库错误) |
 | 500 `database_backend_unsupported` | 在 MySQL / TiDB 上调用了不支持的 `exec_with_returning` | 改为先执行 `exec` 再查询，或在事务内先查后改 |
 | `from_connection` 启动失败 | 外部传入的连接池与 `database.url` 指向不同实例，或缺少系统函数权限 | 确保两边直连同一台主库，PostgreSQL 补授 `pg_control_system()` 权限 |
 | PostgreSQL 缺 `pg_control_system` 权限 | 数据库收回了函数执行权限 | 请数据库管理员核对应用账号权限 |

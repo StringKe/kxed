@@ -2,6 +2,7 @@ mod cancel;
 mod cancellable;
 mod control;
 mod drain;
+mod failure;
 mod mysql_session;
 mod session;
 #[cfg(all(test, feature = "seaorm-mysql"))]
@@ -17,9 +18,10 @@ pub use timeout::{
     TransactionTimeoutOptions, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
 };
 
+use failure::Step;
 use kxed_core::AppErr;
 use sea_orm::{
-    DatabaseConnection, DatabaseTransaction, IsolationLevel, SqliteTransactionMode,
+    DatabaseConnection, DatabaseTransaction, DbErr, IsolationLevel, SqliteTransactionMode,
     TransactionOptions, TransactionTrait,
 };
 use std::collections::hash_map::RandomState;
@@ -43,6 +45,16 @@ pub async fn begin_transaction_with_options(
     db: &DatabaseConnection,
     options: TransactionOptions,
 ) -> Result<DatabaseTransaction, AppErr> {
+    open(db, options).await.map_err(|error| {
+        failure::report(Step::Begin, &error, false);
+        error.into()
+    })
+}
+
+async fn open(
+    db: &DatabaseConnection,
+    options: TransactionOptions,
+) -> Result<DatabaseTransaction, DbErr> {
     #[cfg(feature = "seaorm-mysql")]
     if sea_orm::ConnectionTrait::get_database_backend(db) == sea_orm::DbBackend::MySql
         && options.isolation_level == Some(IsolationLevel::ReadCommitted)
@@ -65,26 +77,29 @@ pub async fn begin_transaction_with_options(
                 }
                 // 本次借连/重连期间池已退回逐笔设置：空事务立即回滚并用完整隔离级别重新开启。
                 let _ = txn.rollback().await;
-                return Ok(db.begin_with_options(options).await?);
+                return db.begin_with_options(options).await;
             }
-            return Ok(db.begin_with_options(options).await.map_err(|error| {
+            return db.begin_with_options(options).await.map_err(|error| {
                 crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
-            })?);
+            });
         }
     }
-    Ok(db.begin_with_options(options).await?)
+    db.begin_with_options(options).await
 }
 
 pub(super) async fn begin_with_isolation(
     db: &DatabaseConnection,
     isolation_level: Option<IsolationLevel>,
 ) -> Result<DatabaseTransaction, AppErr> {
-    let options = TransactionOptions {
+    begin_transaction_with_options(db, immediate(isolation_level)).await
+}
+
+fn immediate(isolation_level: Option<IsolationLevel>) -> TransactionOptions {
+    TransactionOptions {
         isolation_level,
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
         ..TransactionOptions::default()
-    };
-    begin_transaction_with_options(db, options).await
+    }
 }
 
 /// 在单个事务内执行 `work` 并提交；遇到 503 `database_busy`（死锁、序列化冲突、锁等待、SQLite BUSY）时回滚并重放，最多尝试 `attempts` 次（`0` 按 1 次计），耗尽后返回末次错误。非冲突错误回滚后直接返回。
@@ -130,18 +145,46 @@ where
     let mut attempt = 1;
     let mut backoff = FIRST_BACKOFF;
     loop {
-        match once(db, &mut work).await {
-            Err(error) if error.code() == Some(BUSY) && attempt < attempts => {
-                let pause = jittered(backoff, attempt);
-                if deadline.is_some_and(|deadline| Instant::now() + pause >= deadline) {
-                    return Err(error);
-                }
-                tracing::debug!(attempt, "database transaction conflicted; replaying");
-                tokio::time::sleep(pause).await;
-                backoff = (backoff * 2).min(MAX_BACKOFF);
-                attempt += 1;
-            }
-            done => return done,
+        let Failed { error, database } = match once(db, &mut work).await {
+            Ok(value) => return Ok(value),
+            Err(failed) => failed,
+        };
+        let pause = (error.code() == Some(BUSY) && attempt < attempts)
+            .then(|| jittered(backoff, attempt))
+            .filter(|pause| deadline.is_none_or(|deadline| Instant::now() + *pause < deadline));
+        if let Some((step, cause)) = &database {
+            failure::report(*step, cause, pause.is_some());
+        }
+        let Some(pause) = pause else {
+            return Err(error);
+        };
+        tracing::debug!(attempt, "database transaction conflicted; replaying");
+        tokio::time::sleep(pause).await;
+        backoff = (backoff * 2).min(MAX_BACKOFF);
+        attempt += 1;
+    }
+}
+
+/// 一次尝试的失败；`database` 是开启或提交时的原始错误，是否重放定下来之后才知道按什么级别记。
+struct Failed {
+    error: AppErr,
+    database: Option<(Step, Box<DbErr>)>,
+}
+
+impl Failed {
+    fn database(step: Step, cause: DbErr) -> Self {
+        Self {
+            error: cause.clone().into(),
+            database: Some((step, Box::new(cause))),
+        }
+    }
+}
+
+impl From<AppErr> for Failed {
+    fn from(error: AppErr) -> Self {
+        Self {
+            error,
+            database: None,
         }
     }
 }
@@ -154,28 +197,33 @@ fn jittered(backoff: Duration, attempt: u32) -> Duration {
         .delay_for_attempt(0, unit)
 }
 
-async fn once<T, F, Fut>(db: &DatabaseConnection, work: &mut F) -> Result<T, AppErr>
+async fn once<T, F, Fut>(db: &DatabaseConnection, work: &mut F) -> Result<T, Failed>
 where
     F: FnMut(Arc<DatabaseTransaction>) -> Fut,
     Fut: Future<Output = Result<T, AppErr>>,
 {
-    let txn = Arc::new(begin_transaction(db).await?);
+    let txn = open(db, immediate(None))
+        .await
+        .map_err(|error| Failed::database(Step::Begin, error))?;
+    let txn = Arc::new(txn);
     let result = work(txn.clone()).await;
     let Ok(txn) = Arc::try_unwrap(txn) else {
-        return Err(AppErr::invariant(
-            "the transaction handle outlived the transaction closure",
-        ));
+        return Err(
+            AppErr::invariant("the transaction handle outlived the transaction closure").into(),
+        );
     };
     match result {
         Ok(value) => {
-            txn.commit().await?;
+            txn.commit()
+                .await
+                .map_err(|error| Failed::database(Step::Commit, error))?;
             Ok(value)
         }
         Err(error) => {
             if let Err(rollback) = txn.rollback().await {
                 super::cause::debug("database transaction rollback failed", &rollback);
             }
-            Err(error)
+            Err(error.into())
         }
     }
 }

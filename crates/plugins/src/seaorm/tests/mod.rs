@@ -29,6 +29,7 @@ mod prune;
 mod slow_statement;
 mod sqlite;
 mod statement_trace;
+mod transaction_log;
 
 #[cfg(feature = "seaorm-postgres")]
 pub(crate) const CONFIGURED_URL: &str = "postgres://alice:secret@localhost/example";

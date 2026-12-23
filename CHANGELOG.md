@@ -1272,6 +1272,8 @@
 
 ### 修复
 
+- **事务开启与提交失败记下数据库错误号（`kxed-plugins`：`seaorm`）**。此前提交失败归为 `database_busy`、`database_connection_lost` 或约束冲突时不写日志，归为 `database_failed` 时只有 SQLSTATE，事后分不清是哪种错误。现在记 `database transaction begin failed` / `database transaction commit failed`，字段与级别见 [事务与冲突重试](crates/plugins/docs/SEAORM.md#事务与冲突重试)。错误归类和重放条件不变；TiDB 错误报文含非 UTF-8 字节时仍归为 `database_connection_lost`，见 [数据库错误](crates/plugins/docs/SEAORM.md#数据库错误)。
+
 - **授权失效广播跳过总台本机 `local_slug`（`kxed-plugins`：`auth-sync`、`mesh`）**。`MeshClient` 新增 `local_slug()` 返回本机服务 `slug`；`AuthSyncHub::broadcast_invalidation` 组装目标对端集合时排除本机 `local_slug`，避免总台将自身清单落库到 `kxed_auth_manifests` 后每次广播都触发 `mesh peer <hub> is offline` 告警，同时完整保留本机清单记录与对所有真实 Spoke 的广播语义。
 
 - **CloudFront 租户与托管证书 XML 列表改为按 `<member>` 读写（`kxed-plugins`、`kxed`：`cloudfront`）**。`CreateDistributionTenant` / `UpdateDistributionTenant` 的 `Domains`、`Parameters` 请求以及 `DistributionTenant`（含 `ListDistributionTenants` 摘要）的 `Domains`、`Parameters` 和 `GetManagedCertificateDetails` 的 `ValidationTokenDetails` 响应在 AWS REST-XML 模型中均未指定自定义元素名、使用默认 `<member>`；原先按 `<DomainItem>`、`<DomainResult>`、`<Parameter>`、`<ValidationTokenDetail>` 读写会导致 `get_tenant` 读回空域名与空参数，继而 `modify_tenant` 提交空 `Domains` 被 CloudFront 拒绝（400 证书 SAN 不匹配）。现统一改为按 `<member>` 序列化与解析，保留 `Tags.Items`（`<Tag>`）、`DistributionTenantList`（`<DistributionTenantSummary>`）、`DnsConfigurationList`（`<DnsConfiguration>`）与 `Paths.Items`（`<Path>`）的显式元素名。

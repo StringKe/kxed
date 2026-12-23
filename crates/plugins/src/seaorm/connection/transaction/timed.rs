@@ -2,6 +2,7 @@ use super::begin_with_isolation;
 use super::cancel::{
     cleanup_leaked_handle, cleanup_transaction, cleanup_uncertain_commit, GuardedTxnOp,
 };
+use super::failure::{self, Step};
 use super::session::{prepare_session, RestoreError, SessionHandle, SessionRestore};
 use super::timeout::{
     RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
@@ -157,10 +158,13 @@ where
                 .await
             {
                 Ok(Ok(())) => Ok(value),
-                Ok(Err(error)) => Err(TimedTransactionError::Failed {
-                    error: error.into(),
-                    rollback: None,
-                }),
+                Ok(Err(error)) => {
+                    failure::report(Step::Commit, &error, false);
+                    Err(TimedTransactionError::Failed {
+                        error: error.into(),
+                        rollback: None,
+                    })
+                }
                 Err(_) => {
                     let rollback = RollbackHandle::spawn(cleanup_uncertain_commit(
                         db.clone(),

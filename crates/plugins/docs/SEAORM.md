@@ -230,6 +230,7 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 - **遇锁冲突与死锁自动重放**：遇到 503 `database_busy`（死锁、序列化冲突、锁等待超时或 SQLite `BUSY`/`LOCKED`）时自动回滚并以 `10ms × 2^(n-1)`（上限 160ms）随机抖动退避重放，最多尝试 `attempts` 次（越过 `ctx.deadline()` 不再重放；SQLite 自动以 `BEGIN IMMEDIATE` 开启写事务）。
 - **外部副作用后置**：重放会从头再次运行闭包，调用第三方 HTTP 或发送通知应放在 `transaction` 成功返回之后；需与数据库事务原子同提交的后台任务请调用 `.within(&txn)`。闭包结束时不得在外部残留持有 `txn` 引用。
+- **开启与提交失败的日志**：`database transaction begin failed` 与 `database transaction commit failed` 带 `kind`、`code`（SQLSTATE 或 SQLite 扩展码）和 `number`（MySQL/TiDB 错误号），不带 SQL、参数和服务端报文原文。马上重放的冲突与唯一键、外键冲突记 `debug`，其余记 `warn`。`begin_transaction*` 与 `transaction_for` 的失败用同样的消息。
 
 ### 带超时的事务取消与回滚确认
 
@@ -843,6 +844,8 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | 唯一约束冲突 / 外键约束冲突 | 409 `database_unique_violation` / `database_foreign_key_violation` | `Settled` |
 | 记录未找到 | 404 `not_found` | `Settled` |
 | 方言不支持的操作 / 其他数据库报错 | 500 `database_backend_unsupported` / `database_failed` | `Settled` / `Indeterminate` |
+
+已知限制：MySQL 协议的错误报文不是合法 UTF-8 时，`sqlx-mysql` 解不出错误号，只返回协议错误。语句与提交阶段按上表归为 504 `database_connection_lost`，本应重放的写冲突也不会重放。TiDB 的写冲突报文 `9007` 带索引键值，唯一索引用二进制列或 `utf8mb4_unicode_ci` 这类排序规则的字符串列时会出现；`utf8mb4_bin` 列不受影响。日志特征是 `kind="protocol"` 且 `error` 为 `invalid utf-8 sequence ...`。
 
 ## 后端
 

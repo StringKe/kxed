@@ -16,13 +16,13 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
-type Entry = (Level, BTreeMap<String, String>);
+pub(super) type Entry = (Level, BTreeMap<String, String>);
 
 #[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<Entry>>>);
+pub(super) struct Logs(Arc<Mutex<Vec<Entry>>>);
 
 impl Logs {
-    fn matching(&self, message: &str) -> Vec<Entry> {
+    pub(super) fn matching(&self, message: &str) -> Vec<Entry> {
         let entries = self.0.lock().unwrap();
         entries
             .iter()
