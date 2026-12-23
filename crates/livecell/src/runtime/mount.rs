@@ -221,7 +221,7 @@ impl LivecellRuntime {
             processed: Default::default(),
             retired: false,
             written_failure: None,
-            long: Default::default(),
+            long: crate::store::LongFields::new(self.inner.config.max_long_field_bytes),
             resync_fields: false,
             loads: Default::default(),
             reactive,

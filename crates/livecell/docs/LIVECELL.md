@@ -850,6 +850,7 @@ impl LiveComponent for Region {
 | `max_pages` / `max_pages_per_session` | `4096` / `32` | `max_topics_per_page` | `64` |
 | `max_dedup_events` / `max_processed_bytes` | `128` / `1 MiB` | `max_retired_events` / `max_replay_bytes` | `4096` / `64 MiB` |
 | `max_field_store_bytes` | `1 MiB` | `max_queued_commands_per_page` / `_per_session` | `8` / `32` |
+| `max_long_field_bytes` | `16 MiB` | | |
 | `command_timeout` / `drop_timeout` | `20 s` / `10 s` | `max_retiring_components` | `8192` |
 | `max_in_flight_upload_bytes` / `_uploads` | `256 MiB` / `128` | `max_pending_uploads_per_page` | `8` |
 | `max_notifications_per_session` / `notification_channel_capacity` | `128` / `128` | `max_session_push_bytes` / 接入节点 WS 回推常量 | `16 MiB` / `32 MiB` |
@@ -934,7 +935,7 @@ impl LiveComponent for Slugger {
   - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交 DOM 收集的绝对值。
   - 没有 `data-livecell-value` 的原生 `<select multiple>` 同样提交全部选中值的数组，没有选中时是空数组。服务端回推数组时多项都会选中。
   - 前三者经 `store::rendered::options` 登记可见选项，合并时保留未渲染成选项的已有引用值。
-- **长字段分片** 带 `data-livecell-parts="<字节上限>"` 的字段，取值装不进一条消息时拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。服务端按顺序暂存，收齐后才写入字段。动作调用在最后一片之后的消息里。顺序不对或累计超过字段上限时整条命令失败。这类字段的长度在 `max_field_store_bytes` 之外另计，目前只有 `RichText` 使用。恢复快照装不下的长正文不进快照。
+- **长字段分片** 带 `data-livecell-parts="<字节上限>"` 的字段，取值装不进一条消息时拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。服务端按顺序暂存，收齐后才写入字段。动作调用在最后一片之后的消息里。顺序不对或累计超过字段上限时整条命令失败。这类字段的长度在 `max_field_store_bytes` 之外另计，整页另计部分合计不超过 `LivecellLimits::max_long_field_bytes`（默认 16 MiB），超出的部分占 `max_field_store_bytes`，装不下时整条写入被拒。目前只有 `RichText` 使用。恢复快照装不下的长正文不进快照。
 - **服务端改写刚送达的字段** 组件在同一次动作里用 `EventCtx::write_field` 改写了本条消息送来的字段，或它的上层、下层路径，这次回执按整页同步。非 live 字段的隐藏载体（`type="hidden"` 加 `data-livecell-bind`）会换成服务端的值，即使改回的值与上次渲染相同；送出后用户又改过时保留浏览器里的值；回执带错误或校验错误时也先保留，下一次不带错误的整页渲染再同步。可见的输入框、选择框与勾选框仍显示用户输入的内容，要重置它们就换一个 form key。
 - **非 store 动作** `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作均在服务端按执行时刻的真实状态求值，并通过 `EventCtx::write_field` 写回。
 

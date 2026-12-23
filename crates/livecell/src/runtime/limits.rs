@@ -34,6 +34,8 @@ pub struct LivecellLimits {
     pub connection_idle_timeout: Duration,
     /// 每个 page 的 field store 序列化字节上限；会越过它的写入整条拒绝，store 不变。
     pub max_field_store_bytes: usize,
+    /// 每个 page 的长字段（分片送达的字段，如 `RichText`）在 `max_field_store_bytes` 之外可另占的字节总数。
+    pub max_long_field_bytes: usize,
     /// 单 page 同时在途的命令数（含持锁执行的一条），超出直接回 Busy，慢 page 的锁队列因此有界。
     pub max_queued_commands_per_page: usize,
     /// 单 session 全部 page 同时在途的命令数，计法同上。宿主的命令 task 名额全进程共用，这个上限让一个 session 的慢命令占不满它，同进程其他 session 的命令仍被接纳。
@@ -92,6 +94,7 @@ impl Default for LivecellLimits {
             sweep_interval: Duration::from_secs(30),
             connection_idle_timeout: Duration::from_secs(30),
             max_field_store_bytes: 1024 * 1024,
+            max_long_field_bytes: 16 * 1024 * 1024,
             max_queued_commands_per_page: 8,
             max_queued_commands_per_session: 32,
             command_timeout: Duration::from_secs(20),
@@ -161,6 +164,7 @@ impl LivecellLimits {
             ),
             ("max_session_push_bytes", self.max_session_push_bytes),
             ("max_field_store_bytes", self.max_field_store_bytes),
+            ("max_long_field_bytes", self.max_long_field_bytes),
             (
                 "max_queued_commands_per_page",
                 self.max_queued_commands_per_page,

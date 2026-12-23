@@ -1,5 +1,5 @@
 //! 长字段：取值装不进一条客户端消息、由浏览器分片送达的字段。分片在这里拼接与限长；
-//! 它们的字节在 field store 预算之外另计，上限是各字段声明的长度，其他字段的预算不变。
+//! 它们的字节在 field store 预算之外另计：单个字段不超过声明的长度，整页合计不超过 `max_long_field_bytes`，其他字段的预算不变。
 
 use super::budget::{charged_len, index};
 use super::rendered::{RenderedCollection, RenderedCollections, LONG_VALUES_KEY};
@@ -8,8 +8,9 @@ use crate::UpdatePart;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Default)]
 pub(crate) struct LongFields {
+    /// 本页长字段额外预算的总上限。
+    budget: usize,
     /// 路径形状（条目下标记作 `*`）到长度上限。渲染过的声明一直保留：值还在 store 里时，向导的其他步骤不能因它超出预算。
     declared: BTreeMap<String, usize>,
     partial: Option<Partial>,
@@ -32,6 +33,14 @@ pub(crate) enum PartError {
 }
 
 impl LongFields {
+    pub(crate) fn new(budget: usize) -> Self {
+        Self {
+            budget,
+            declared: BTreeMap::new(),
+            partial: None,
+        }
+    }
+
     /// 并入最近一次渲染的声明。
     pub(crate) fn adopt(&mut self, collections: &RenderedCollections) {
         if let Some(RenderedCollection::LongValues(fields)) = collections.get(LONG_VALUES_KEY) {
@@ -77,7 +86,7 @@ impl LongFields {
         Ok(None)
     }
 
-    /// 本次写入可用的 store 预算：`base` 加上长字段现有与即将写入的账面长度。
+    /// 本次写入可用的 store 预算：`base` 加上长字段现有与即将写入的账面长度，后者不超过页级总上限。
     pub(crate) fn store_limit(
         &self,
         store: &Value,
@@ -87,17 +96,17 @@ impl LongFields {
         if self.declared.is_empty() {
             return base;
         }
-        let mut limit = base;
+        let mut extra = 0usize;
         for (shape, max) in &self.declared {
             let segments: Vec<&str> = shape.split('.').collect();
-            limit = limit.saturating_add(held(store, &segments, *max));
+            extra = extra.saturating_add(held(store, &segments, *max));
         }
         if let Some((path, value)) = incoming {
             if let Some(max) = self.limit_of(path) {
-                limit = limit.saturating_add(counted(value, max));
+                extra = extra.saturating_add(counted(value, max));
             }
         }
-        limit
+        base.saturating_add(extra.min(self.budget))
     }
 
     fn limit_of(&self, path: &str) -> Option<usize> {
@@ -147,7 +156,7 @@ mod tests {
     use serde_json::json;
 
     fn declared(path: &str, limit: usize) -> LongFields {
-        let mut fields = LongFields::default();
+        let mut fields = LongFields::new(1024);
         fields.adopt(&BTreeMap::from([(
             LONG_VALUES_KEY.to_string(),
             RenderedCollection::LongValues(BTreeMap::from([(path.to_string(), limit)])),

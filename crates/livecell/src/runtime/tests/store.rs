@@ -297,3 +297,50 @@ async fn field_add_stops_at_the_array_item_limit() {
         Some(4096)
     );
 }
+
+/// 下标越界的写入会补齐数组，长字段的额外预算按页合计封顶，写再多行也不再放大。
+#[tokio::test]
+async fn long_fields_share_one_page_budget_however_many_rows_are_written() {
+    struct Rows;
+    impl LiveComponent for Rows {
+        async fn event(
+            &mut self,
+            _event: ComponentEvent,
+            _ctx: &mut EventCtx<'_>,
+        ) -> crate::LiveResult {
+            Ok(())
+        }
+
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::store::rendered::long_value("rows.0.body", 1024);
+            crate::PreEscaped("<form></form>")
+        }
+    }
+
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
+        max_field_store_bytes: 2048,
+        max_long_field_bytes: 4096,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.page("/rows", || Rows).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/rows", None, viewer.clone()).await.unwrap();
+    let mut written = 0;
+    for round in 0..16 {
+        let mut message = batch(&mounted, round);
+        message.updates = vec![ComponentUpdate {
+            path: format!("field:rows.{round}.body"),
+            value: json!("v".repeat(1000)),
+            part: None,
+        }];
+        let response = runtime.handle(message, &viewer).await.unwrap();
+        if let Some(error) = response.error {
+            assert_eq!(error.code, "resource_limit");
+            break;
+        }
+        written += 1;
+    }
+    assert!((4..8).contains(&written), "{written} rows were accepted");
+    assert!(store_len(&runtime, &mounted.page).await <= 2048 + 4096);
+}

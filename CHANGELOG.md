@@ -466,7 +466,7 @@
   - 样式：`content_css` 只作用在编辑区里。`TextEntry::rich_text(content_css, image_url)` 用同一份样式在详情页隔离展示。
   - 工具栏：`RichTextTool` 新增标题级别、下划线、颜色、背景色、字号、行距、对齐、表格、图片与清除格式。不调用 `toolbar` 时用 Jodit 原生工具栏。
   - `autofocus()` 在编辑器首次挂载时聚焦编辑区。
-- **长字段可以分片提交（`kxed-livecell`）**。`RichText::max_bytes` 默认 512 KiB，最大 1 MiB，超过单条请求上限时由浏览器拆成多条消息，其他字段的上限不变。客户端更新 `ComponentUpdate` 新增 `part: Option<UpdatePart>`，用字面量构造它的代码要补上 `part: None`。见[字段值读写合同](crates/livecell/docs/LIVECELL.md#72-字段值读写合同)。
+- **长字段可以分片提交（`kxed-livecell`）**。`RichText::max_bytes` 默认 512 KiB，最大 1 MiB，超过单条请求上限时由浏览器拆成多条消息，其他字段的上限不变。整页长字段在 `max_field_store_bytes` 之外另占的字节由新增的 `LivecellLimits::max_long_field_bytes` 封顶，默认 16 MiB，写全字段构造 `LivecellLimits` 的代码要补上它。客户端更新 `ComponentUpdate` 新增 `part: Option<UpdatePart>`，用字面量构造它的代码要补上 `part: None`。见[字段值读写合同](crates/livecell/docs/LIVECELL.md#72-字段值读写合同)。
 - **浏览器可以只上传文件、不写字段（`kxed-livecell`）**。`$kxed.request.uploadOnly(field, files, options)` 走同一个上传端点，返回 `{ token, name, content_type, size }` 数组，不发字段更新。鉴权、上传上下文、进度事件与重挂后的重试照常。见[接收上传文件](crates/livecell/docs/LIVECELL.md#接收上传文件)。
 - **组件可以拦住还有本地工作没结束的提交（`kxed-livecell`）**。组件在自己的状态元素上写 `data-kxed-pending`，表单提交与带 `data-livecell-validate` 的动作就不发请求，焦点移到该元素。不带校验的普通点击不受影响。富文本的图片上传与转存用它。
 - **后台导航条目显示待处理数量并实时提醒（`kxed-livecell`、`kxed`：`livecell-fly`）**。注册页面后接 `.badge(PanelBadge::count(..))`，按当前管理员取数，只为侧栏里可见的条目取数。见 [Fly 菜单角标与提醒](crates/livecell/docs/FLY.md#菜单角标与提醒)。
