@@ -38,7 +38,7 @@ impl UploadStore {
         // 客户端声明的 content type 不可信，只按文件头判定。
         let content_type =
             image_type(&request.bytes).ok_or("not a PNG, JPEG, GIF or WebP image")?;
-        // 正文里的图片 token 要过 RichText 的形状检查，首段不能带冒号。
+        // 正文里的图片写成 `media:<token>`，token 只能用小写字母、数字与 `/`、`.`、`-`、`_`。
         let token = if request.field == EDITOR_IMAGES {
             format!("editor/{}", self.next)
         } else {

@@ -190,6 +190,8 @@ impl LivecellRuntime {
                     collections: &mut Default::default(),
                     language: &language,
                     push_transport: chrome.push_transport,
+                    #[cfg(feature = "sdui")]
+                    rich_text: self.rich_text_settings(),
                 },
             );
             let assets = Assets::default()

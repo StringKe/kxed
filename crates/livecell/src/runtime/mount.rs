@@ -148,6 +148,8 @@ impl LivecellRuntime {
                     collections: &mut collections,
                     language: &language,
                     push_transport: chrome.push_transport,
+                    #[cfg(feature = "sdui")]
+                    rich_text: self.rich_text_settings(),
                 },
             );
             let assets = crate::Assets::default()
@@ -219,6 +221,7 @@ impl LivecellRuntime {
             processed: Default::default(),
             retired: false,
             written_failure: None,
+            long: Default::default(),
             resync_fields: false,
             loads: Default::default(),
             reactive,

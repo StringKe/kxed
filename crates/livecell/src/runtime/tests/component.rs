@@ -83,6 +83,7 @@ async fn structured_updates_and_calls_share_one_revision_and_render() {
     request.updates = vec![ComponentUpdate {
         path: "set".to_string(),
         value: json!(4),
+        part: None,
     }];
     request.calls = vec![ComponentCall {
         method: "increment".to_string(),

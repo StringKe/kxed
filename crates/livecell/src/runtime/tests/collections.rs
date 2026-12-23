@@ -84,6 +84,7 @@ fn update(path: &str, value: Value) -> Vec<ComponentUpdate> {
     vec![ComponentUpdate {
         path: path.to_string(),
         value,
+        part: None,
     }]
 }
 

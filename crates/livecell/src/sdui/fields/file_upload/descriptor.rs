@@ -194,26 +194,6 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     })
 }
 
-/// 只有 token、没有描述符的取值（例如文档里的图片）的提交面判定。形状、前缀与验签同 `entry`；
-/// 类型与体积只有带封条的 token 才签了进去，其余 token 的这两项由应用的验签回调把关。
-/// 封条前一段是签进引用的对象名，按扩展名写的 accept 项用它匹配；引用不带扩展名时这类项不命中。
-pub(in crate::sdui::fields) fn token_violation(
-    token: &str,
-    policy: &FilePolicy,
-) -> Option<&'static str> {
-    if !crate::upload::safe_token(token) || !issued(token, policy) {
-        return Some(INVALID);
-    }
-    if !sealed_token(token) {
-        return None;
-    }
-    let name = token.rsplit('/').nth(1).unwrap_or_default();
-    match crate::UploadTokenKey::metadata(token) {
-        Some((size, content_type)) => limit_violation(policy, &content_type, name, size),
-        None => Some(INVALID),
-    }
-}
-
 /// token 是否出自本应用：带签发前缀，并通过应用的验签或显式放行。
 fn issued(token: &str, policy: &FilePolicy) -> bool {
     if policy

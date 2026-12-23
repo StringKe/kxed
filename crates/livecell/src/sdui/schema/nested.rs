@@ -117,6 +117,13 @@ pub(crate) fn register_options(ctx: &ClosureCtx<'_>, name: &str, values: Vec<ser
     }
 }
 
+/// 字段 `name` 的取值可以分片送达，长度不超过 `max_bytes`。收集渲染不登记，理由同上。
+pub(crate) fn register_long_value(ctx: &ClosureCtx<'_>, name: &str, max_bytes: usize) {
+    if !collecting(ctx) {
+        crate::sdui::store::rendered::long_value(name, max_bytes);
+    }
+}
+
 /// 条目 `key` 可以经 `$field.duplicate` 复制，只复制 `fields` 这些相对路径。收集渲染不登记，理由同上。
 pub(crate) fn register_copies(ctx: &ClosureCtx<'_>, name: &str, key: &str, fields: Vec<String>) {
     if !collecting(ctx) {

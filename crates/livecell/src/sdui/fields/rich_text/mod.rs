@@ -1,48 +1,56 @@
-//! 富文本字段。字段值是文档 JSON，编辑能力来自浏览器端的 `kxedRichtext` 组件；服务端渲染工具栏、值载体与编辑器配置，提交时按同一份工具与协议校验文档。
+//! 富文本字段。字段值是 HTML 字符串，编辑器是浏览器端 `kxedRichtext` 组件里的 Jodit；服务端渲染值载体、编辑器配置与挂载位置。
 
-mod control;
-mod dropdown;
-mod image;
-mod panel;
-mod rule;
+mod config;
 mod tool;
-mod toolbar;
 
 #[cfg(test)]
 mod tests;
 
-pub use crate::sdui::rich_text::RichTextTool;
-pub use tool::RichTextToolGroup;
+pub use tool::RichTextTool;
 
-use super::file_upload::{IntoAccept, Limits, DEFAULT_IMAGE_MIME_TYPES};
-use crate::sdui::rich_text::{blank_value, RichTextRules};
+use super::file_upload::{IntoAccept, DEFAULT_IMAGE_MIME_TYPES};
+use super::pin_input::carrier::without_attrs;
+use crate::sdui::rich_text::RichTextPreset;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    nested::register_upload_context,
-    validation::is_empty_value,
+    nested::{register_long_value, register_upload_context},
+    validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
-use crate::sdui::{view, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
-use rule::Policy;
-use serde_json::Value;
+use crate::sdui::{view, Assets, AttrBag, AttrBagExt, RenderSink};
+use serde_json::{Map, Value};
 
-/// 富文本字段。取值是 Tiptap 文档 JSON，空白文档就是 `null`；浏览器送来的文档按 `toolbar` 放开的节点、标记与属性严格校验，表外的内容报字段错误。
-/// 读取与展示经 `RichTextDoc`，详情页用 `TextEntry::rich_text`。
-/// 取值是对象，`format_state_using` 与 `after_state_hydrated` 这两个文本钩子对它不生效；编辑区没有占位文字，`placeholder` 同样不生效。
+/// 长度规则的 key，`validation_messages` 可按它覆盖文案。
+const RULE_KEY: &str = "rich_text";
+
+/// 富文本字段。取值是 HTML 字符串，没有内容就是空串；框架不检查也不改写它，上传的图片在里面写成 `media:<token>`。
+/// 详情页用 `TextEntry::rich_text` 展示。编辑区没有占位文字，`placeholder` 不生效。
 pub struct RichText {
     pub(super) field: Field,
-    value: Closure<Value>,
-    policy: Policy,
+    value: Closure<String>,
+    preset: Option<RichTextPreset>,
+    options: Value,
+    tools: Option<Vec<RichTextTool>>,
+    max_bytes: usize,
+    content_css: Closure<String>,
+    link_targets: Option<LinkTargets>,
+    link_target_attribute: String,
+    image_url: Option<Closure<String>>,
+    accept: Closure<Vec<String>>,
+    image_max_size: Option<Closure<usize>>,
     image_context: Vec<(Closure<String>, Closure<String>)>,
-    target_label: Option<Closure<String>>,
-    link_label: Closure<String>,
-    unlink_label: Closure<String>,
-    url_label: Closure<String>,
-    url_placeholder: Closure<String>,
+    import_images: Closure<bool>,
 }
 
+type LinkTargets = (Closure<String>, Closure<Vec<(String, String)>>);
+
 impl RichText {
+    /// `max_bytes` 的默认值。
+    pub const DEFAULT_MAX_BYTES: usize = 512 * 1024;
+    /// `max_bytes` 能设到的最大值。
+    pub const MAX_BYTES: usize = 1024 * 1024;
+
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::RICH_TEXT);
         field.assets = Assets::default().styles([
@@ -50,69 +58,132 @@ impl RichText {
             crate::sdui::style!(file: "assets/richtext-body.css"),
         ]);
         field.wrapper_data = Closure::value("kxedRichtext()".to_string());
-        field.blank_value = Some(no_content);
         Self {
             field,
-            value: Closure::value(Value::Null),
-            policy: Policy {
-                tools: RichTextTool::DEFAULT.to_vec(),
-                protocols: lowercased(RichTextRules::DEFAULT_LINK_PROTOCOLS),
-                targets: None,
-                image_url: None,
-                limits: Limits {
-                    accept: Some(DEFAULT_IMAGE_MIME_TYPES.into_accept()),
-                    ..Limits::default()
-                },
-            },
+            value: Closure::value(String::new()),
+            preset: None,
+            options: Value::Null,
+            tools: None,
+            max_bytes: 0,
+            content_css: Closure::value(String::new()),
+            link_targets: None,
+            link_target_attribute: "data-link-target".to_string(),
+            image_url: None,
+            accept: DEFAULT_IMAGE_MIME_TYPES.into_accept(),
+            image_max_size: None,
             image_context: Vec::new(),
-            target_label: None,
-            link_label: crate::sdui::i18n::msg("sdui-richtext-link"),
-            unlink_label: crate::sdui::i18n::msg("sdui-richtext-unlink"),
-            url_label: crate::sdui::i18n::msg("sdui-richtext-url"),
-            url_placeholder: Closure::value("https://".to_string()),
+            import_images: Closure::value(false),
         }
-        .sync_rule()
+        .max_bytes(Self::DEFAULT_MAX_BYTES)
     }
 
-    /// store 没有取值时的初值：Tiptap 文档 JSON 或 `Value::Null`。
-    pub fn value(mut self, value: impl IntoClosure<Value>) -> Self {
-        self.value = value.into_closure();
+    closure_builders! {
+        /// store 没有取值时的初值，HTML 字符串。
+        value(html: String);
+        /// 正文样式文本，只作用在编辑区里。详情页把同一份传给 `TextEntry::rich_text`，两边看到的正文就一致。
+        content_css(css: String);
+    }
+
+    /// 本字段的配置预设，不设时用应用级的。
+    pub fn preset(mut self, preset: RichTextPreset) -> Self {
+        self.preset = Some(preset);
         self
     }
 
-    /// 工具集合，顺序即渲染顺序；允许的节点与标记由它推出，浏览器与服务端同一张表。传空切片时不渲染工具栏。
+    /// Jodit 原生选项，JSON 对象，叠加在预设与应用级选项之上：对象递归合并，数组与标量整个替换。
+    /// 函数类选项写不进 JSON，由应用脚本在 `window.kxedRichTextSetup(options, field)` 里设置。
+    pub fn options(mut self, options: Value) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// 工具栏只放这些常用工具，顺序即显示顺序；空切片不要工具栏。不调用时用 Jodit 原生工具栏。
     pub fn toolbar(mut self, tools: &[RichTextTool]) -> Self {
-        self.policy.tools = tools.to_vec();
-        self.sync_rule()
+        self.tools = Some(tools.to_vec());
+        self
     }
 
-    /// 链接允许的协议，不带冒号、大小写不敏感，浏览器与服务端各校验一次。默认 `http`、`https`、`mailto`。
-    pub fn link_protocols(mut self, protocols: &[&str]) -> Self {
-        self.policy.protocols = lowercased(protocols);
-        self.sync_rule()
+    /// 正文的长度上限，按 UTF-8 字节，超过 `MAX_BYTES` 时按 `MAX_BYTES`。只放宽这一个字段，消息装不下的正文分片送达。
+    pub fn max_bytes(mut self, bytes: usize) -> Self {
+        let limit = bytes.min(Self::MAX_BYTES);
+        self.max_bytes = limit;
+        self.field.rules.retain(|rule| rule.key() != RULE_KEY);
+        self.field
+            .rules
+            .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
+                let length = value.and_then(Value::as_str).map_or(0, str::len);
+                // 用户改不了的取值不拦，否则整张表单都保存不了。
+                if length > limit && !ctx.is_locked() {
+                    return Err(ctx.sdui("sdui-rule-richtext-too-long"));
+                }
+                Ok(())
+            }));
+        self
     }
 
-    /// 声明一类可选的链接目标：`label` 是这类目标的名称，`options` 是 (value, label)。
-    /// 声明后链接面板可在网址与目标之间二选一，选中的条目写成 `{target: value}`；不在选项里的目标校验不通过。
+    /// 声明一类可选的链接目标：`label` 是这类目标的名称，`options` 是 (value, label)。选中的 value 写进 `link_target_attribute` 指定的属性。
     pub fn link_targets(
         mut self,
         label: impl IntoClosure<String>,
         options: impl IntoClosure<Vec<(String, String)>>,
     ) -> Self {
-        self.target_label = Some(label.into_closure());
-        self.policy.targets = Some(options.into_closure());
-        self.sync_rule()
+        self.link_targets = Some((label.into_closure(), options.into_closure()));
+        self
     }
 
-    closure_builders! {
-        /// 链接面板的确认按钮文案。
-        link_label(label: String);
-        /// 链接面板的取消链接按钮文案。
-        unlink_label(label: String);
-        /// 链接面板里网址输入框的无障碍名称；声明了 `link_targets` 时也是下拉里代表「填网址」的那一项。
-        url_label(label: String);
-        /// 链接面板里网址输入框的 placeholder。
-        url_placeholder(placeholder: String);
+    /// 链接目标写到 `<a>` 的哪个属性，默认 `data-link-target`。
+    pub fn link_target_attribute(mut self, name: impl Into<String>) -> Self {
+        self.link_target_attribute = name.into();
+        self
+    }
+
+    /// 图片显示地址模板，必须恰好含一个 `{token}`，且是相对地址或 `http`、`https` 地址；不合规时按没声明处理。
+    /// 声明它才能插入本站图片。模板变化时浏览器会重建编辑器并清空撤销记录，不要写入随渲染变化的内容。
+    pub fn image_url(mut self, template: impl IntoClosure<String>) -> Self {
+        self.image_url = Some(template.into_closure());
+        self
+    }
+
+    /// 允许上传的图片类型，写法同 `FileUpload::accept`，默认 `DEFAULT_IMAGE_MIME_TYPES`。浏览器端据此过滤，应用在上传处理函数里判定实际内容。
+    pub fn image_accept(mut self, accept: impl IntoAccept) -> Self {
+        self.accept = accept.into_accept();
+        self
+    }
+
+    /// 单张图片的体积上限，单位字节。浏览器端据此过滤，服务端的上限由运行时配置与上传处理函数决定。
+    pub fn image_max_size_bytes(mut self, bytes: impl IntoClosure<usize>) -> Self {
+        self.image_max_size = Some(bytes.into_closure());
+        self
+    }
+
+    /// 附带服务端可信上传上下文键值，语义同 `FileUpload::upload_context`。
+    pub fn image_upload_context(
+        mut self,
+        key: impl IntoClosure<String>,
+        value: impl IntoClosure<String>,
+    ) -> Self {
+        self.image_context
+            .push((key.into_closure(), value.into_closure()));
+        self
+    }
+
+    /// 把正文里的外部图片转存成本站图片，默认不转存。地址交给 `UploadHandler::on_import` 登记的函数，没有登记时转存失败。
+    pub fn import_images(self) -> Self {
+        self.import_images_if(true)
+    }
+
+    /// 按条件决定是否转存外部图片。
+    pub fn import_images_if(mut self, import: impl IntoClosure<bool>) -> Self {
+        self.import_images = import.into_closure();
+        self
+    }
+
+    /// 可用的图片地址模板；没有声明或不合规时为 `None`。
+    fn image_template(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        let template = self.image_url.as_ref()?.get(ctx);
+        let usable = template.matches("{token}").count() == 1
+            && crate::sdui::url::is_safe_href(&template.replace("{token}", "x"));
+        usable.then_some(template)
     }
 
     pub(crate) fn render_with_context(
@@ -120,42 +191,25 @@ impl RichText {
         parent_ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let prepared = self.field.prepare(parent_ctx);
-        let value = self.value_text(&prepared);
-        let prepared = prepared.with_state(value.as_str());
+        let (prepared, value) = self.field.bind(&self.value, parent_ctx);
         let ctx = prepared.ctx();
-        let tools = self.policy.tools(&ctx);
-        let images = tools.contains(&RichTextTool::Image);
         let locked = if self.field.is_disabled(&ctx) {
             Some("disabled")
         } else {
             self.field.readonly.get(&ctx).then_some("readonly")
         };
-        if images && locked.is_none() && self.field.visible.get(&ctx) {
-            let target = prepared.wire_target(&prepared.name);
-            register_upload_context(&ctx, &target, &self.image_context);
+        if locked.is_none() && self.field.visible.get(&ctx) {
+            register_long_value(&ctx, &prepared.name, self.max_bytes);
+            if self.image_template(&ctx).is_some() {
+                let target = prepared.wire_target(&prepared.name);
+                register_upload_context(&ctx, &target, &self.image_context);
+            }
         }
         prepared.wrap_control(
             FieldChrome::Group,
-            |s| self.render_editor(&prepared, &ctx, &value, &tools, locked, s),
+            |s| self.render_editor(&prepared, &ctx, &value, locked, s),
             sink,
         );
-    }
-
-    /// 载体的文本：空白文档与 `null` 都是空串。文档不合规时原样写出，由编辑器锁定并说明，不在这里丢内容。
-    fn value_text(&self, prepared: &PreparedField<'_>) -> String {
-        let text = |value: &Value| {
-            if no_content(value) {
-                String::new()
-            } else {
-                value.to_string()
-            }
-        };
-        let ctx = prepared.ctx();
-        match ctx.get(&prepared.name) {
-            Some(value) => text(value),
-            None => text(&self.value.get(&ctx)),
-        }
     }
 
     fn render_editor(
@@ -163,22 +217,19 @@ impl RichText {
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         value: &str,
-        tools: &[RichTextTool],
-        locked: Option<&str>,
+        locked: Option<&'static str>,
         sink: &mut RenderSink<'_>,
     ) {
         crate::sdui::bundles::push_richtext(sink);
         let name = prepared.name.as_str();
-        let control = &prepared.control_attributes();
+        let control = prepared.control_attributes();
+        let settings = crate::sdui::rich_text::current();
         let mut attrs = AttrBag::new()
             .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
             .attr("x-ref", "root")
             .data("livecell-key", format!("rich-text:{name}"))
-            .data(
-                "kxed-richtext",
-                control::config(prepared, control, &self.policy, ctx),
-            )
-            .data("kxed-richtext-attrs", control::aria(prepared, control));
+            .data("kxed-richtext", self.config(prepared, ctx, &settings))
+            .data("kxed-richtext-attrs", aria(prepared, &control));
         if let Some(locked) = locked {
             attrs = attrs.data("kxed-richtext-locked", locked);
         }
@@ -186,33 +237,22 @@ impl RichText {
         if self.field.autofocus.get(ctx) {
             attrs = attrs.boolean("data-kxed-richtext-autofocus", true);
         }
-        let toolbar = &toolbar::Toolbar {
-            name,
-            tools,
-            locked: locked.is_some(),
-            ctx,
-        };
-        let images = tools.contains(&RichTextTool::Image);
+        // runtime 读值与恢复表单态只认 input、select、textarea，wire 契约因此都在这个载体上。
+        let carrier = AttrBag::new()
+            .id(format!("{name}-value"))
+            .merge(&without_attrs(
+                &control,
+                &["class", "placeholder", "autofocus"],
+            ))
+            .name(name)
+            .attr("type", "hidden")
+            .attr("value", value)
+            .data("livecell-parts", self.max_bytes.to_string())
+            .attr("x-ref", "value")
+            .attr("x-on:input", "adopt()");
         sink.render(view! {
             <div ..attrs>
-                {Lazy::new(|s| {
-                    control::render_value_input(prepared, control, value, s);
-                    if !tools.is_empty() {
-                        toolbar::render(toolbar, s);
-                    }
-                    if tools.contains(&RichTextTool::Link) {
-                        panel::render_link(self, ctx, s);
-                    }
-                    if images {
-                        panel::render_alt(ctx, s);
-                    }
-                    if tools.contains(&RichTextTool::Table) {
-                        panel::render_table(ctx, s);
-                    }
-                    if images && locked.is_none() {
-                        control::render_file_input(&self.policy, ctx, s);
-                    }
-                })}
+                <input ..carrier>
                 <div
                     class="kxed-rich-text-content"
                     id={name}
@@ -220,32 +260,21 @@ impl RichText {
                     data-livecell-ignore=""
                     data-livecell-key={format!("rich-text-content:{name}")}
                 ></div>
-                <div
-                    class="kxed-rich-text-status"
-                    x-ref="status"
-                    data-livecell-ignore=""
-                    data-livecell-key={format!("rich-text-status:{name}")}
-                    tabindex="-1"
-                ></div>
-                @if locked.is_none() {
-                    {Lazy::new(|s| panel::render_clear(ctx, s))}
-                }
             </div>
         });
     }
 }
 
-/// 空串、空对象这类通用空值也归成 `null`：准入规则不检查空值，不在这里归一就会原样进库，读取时解析失败。
-fn no_content(value: &Value) -> bool {
-    is_empty_value(Some(value)) || blank_value(value)
-}
-
-/// 协议名不区分大小写，浏览器端按小写比较。
-fn lowercased(protocols: &[&str]) -> Vec<String> {
-    protocols
+/// 可编辑元素由脚本创建，它的可访问名称、说明与校验状态收成一个 JSON 对象转交。
+fn aria(prepared: &PreparedField<'_>, control: &AttrBag) -> String {
+    let labelled = prepared.labelled(control.clone());
+    let aria: Map<String, Value> = labelled
+        .entries()
         .iter()
-        .map(|protocol| protocol.to_ascii_lowercase())
-        .collect()
+        .filter(|(name, _)| name.starts_with("aria-"))
+        .filter_map(|(name, value)| Some((name.to_string(), value.as_deref()?.into())))
+        .collect();
+    Value::Object(aria).to_string()
 }
 
 field_builders!(RichText);

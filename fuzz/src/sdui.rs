@@ -1,11 +1,11 @@
-//! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本、富文本文档 JSON、待清洗的 HTML 片段，以及表格游标分页回传的 cursor token。
+//! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本、待清洗的 HTML 片段，以及表格游标分页回传的 cursor token。
 
-use crate::markup::{check_markup, Whitelist, RICH_TEXT};
+use crate::markup::{check_markup, Whitelist};
 use kxed_livecell::sdui::{
     markdown_to_html, sanitize_html, MemoryRecords, RecordError, RecordPage, RecordSource,
-    RichTextDoc, RichTextRules, RichTextTool, SortDirection, TableGroup, TableQuery, TableSort,
+    SortDirection, TableGroup, TableQuery, TableSort,
 };
-use serde_json::{json, Value};
+use serde_json::json;
 use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
@@ -112,102 +112,6 @@ pub fn sdui_sanitize_html(data: &[u8]) -> bool {
     !cleaned.is_empty()
 }
 
-/// 首字节除以 3 的余数选规则：全部工具、默认工具、单个工具（商选是哪一个）。
-fn rich_text_rules(selector: u8) -> RichTextRules {
-    let mut tools = RichTextTool::DEFAULT.to_vec();
-    tools.push(RichTextTool::Image);
-    match selector % 3 {
-        0 => RichTextRules::all(),
-        1 => RichTextRules::new(RichTextTool::DEFAULT),
-        _ => RichTextRules::new(&[tools[usize::from(selector / 3) % tools.len()]]),
-    }
-}
-
-/// 首字节选规则，其余是文档 JSON。任意 JSON 只能得到一份文档或一个错误；得到的文档转出的 HTML 只含固定的标签与属性
-/// （文字已全部转义，多出来的 `<` 就是漏转义），链接协议落在白名单内，几个读取方法彼此一致。
-pub fn sdui_rich_text(data: &[u8]) -> bool {
-    let Some((&selector, json)) = data.split_first() else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_slice::<Value>(json) else {
-        return false;
-    };
-    let Ok(doc) = RichTextDoc::parse(&value, &rich_text_rules(selector)) else {
-        return false;
-    };
-    // 长度为奇数的 token 与目标解析不出地址，图片省略与链接只剩文字的两条路径都走得到。
-    let image_url = |token: &str| {
-        token
-            .len()
-            .is_multiple_of(2)
-            .then(|| format!("/media/{token}"))
-    };
-    let target_url = |target: &str| {
-        target
-            .len()
-            .is_multiple_of(2)
-            .then(|| format!("/go/{target}"))
-    };
-    let html = doc.to_html(&image_url, &target_url);
-    assert_eq!(html, doc.to_html(&image_url, &target_url));
-    check_markup(&html, &RICH_TEXT);
-    let plain = doc.plain_text();
-    let spaces_only = plain
-        .chars()
-        .all(|glyph| glyph.is_whitespace() || glyph == '\u{feff}');
-    assert_eq!(
-        doc.is_blank(),
-        doc.image_tokens().is_empty() && spaces_only,
-        "blank disagrees with the tokens and text of {value}"
-    );
-    assert!(
-        doc.char_count() <= plain.chars().count(),
-        "more characters than plain text in {value}"
-    );
-    true
-}
-
-/// 文字节点落在第 `depth` 层的文档：`doc` 是第 1 层，中间全是引用。
-fn nested_rich_text(depth: usize) -> Value {
-    let mut node = json!({"type": "paragraph", "content": [{"type": "text", "text": "x"}]});
-    for _ in 3..depth {
-        node = json!({"type": "blockquote", "content": [node]});
-    }
-    json!({"type": "doc", "content": [node]})
-}
-
-/// 每个种子以 `0` 开头选全部工具。超过解析器体积上限的样本比 libFuzzer 的输入上限还长，那条路径留给单元测试；
-/// 这里的长文本取一条客户端消息装得下的量级。
-fn rich_text_seeds() -> Vec<Vec<u8>> {
-    let link = |href: &str| {
-        json!({"type": "doc", "content": [{"type": "paragraph", "content": [
-            {"type": "text", "text": "x", "marks": [{"type": "link", "attrs": {"href": href}}]}
-        ]}]})
-    };
-    let mut seeds = vec![
-        include_str!("../../crates/livecell/src/sdui/rich_text/fixtures/all_tools.json").to_owned(),
-        "null".to_owned(),
-        r#"{"type":"doc","content":[{"type":"table"}]}"#.to_owned(),
-        r#"{"type":"doc","content":[{"type":"heading","attrs":{"level":"2"}}]}"#.to_owned(),
-    ];
-    seeds.extend(
-        [
-            nested_rich_text(RichTextRules::MAX_DEPTH),
-            nested_rich_text(RichTextRules::MAX_DEPTH + 1),
-            link("javascript:alert(1)"),
-            link("mailto:a@e.test"),
-            json!({"type": "doc", "content": [{"type": "codeBlock", "content": [
-                {"type": "text", "text": "<a>".repeat(20_000)}
-            ]}]}),
-        ]
-        .map(|value| value.to_string()),
-    );
-    seeds
-        .into_iter()
-        .map(|json| format!("0{json}").into_bytes())
-        .collect()
-}
-
 fn records() -> MemoryRecords {
     MemoryRecords::new([
         json!({"id": 1, "team": "red", "score": 3}),
@@ -289,9 +193,6 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "<a href=\"https://a\"><table><a href=\"https://b\">nested</a></table></a><svg><a href=\"javascript:1\">s</a></svg>",
     ] {
         seeds.push(("sdui_sanitize_html", html.as_bytes().to_vec()));
-    }
-    for seed in rich_text_seeds() {
-        seeds.push(("sdui_rich_text", seed));
     }
     for shape in [0b0_0110, 0b1_0011, 0b0_0000] {
         let first = load(shape, None).expect("the first page loads");

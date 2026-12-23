@@ -11,28 +11,45 @@ pub(crate) fn declared_length(headers: &HeaderMap) -> Option<usize> {
         .and_then(|value| value.trim().parse::<usize>().ok())
 }
 
+/// 转存请求与上传共用页面凭据头，没有文件名与类型。
+pub(crate) fn import_credentials(headers: &HeaderMap) -> Result<UploadCredentials, ()> {
+    page_credentials(headers, "import".to_string(), String::new())
+}
+
 pub(crate) fn upload_credentials(headers: &HeaderMap) -> Result<UploadCredentials, ()> {
-    let text = |name: &'static str| {
+    let name = percent_decode(required(headers, "x-kxed-upload-name")?)?;
+    let content_type = percent_decode(
         headers
-            .get(name)
+            .get("x-kxed-upload-type")
             .and_then(|value| value.to_str().ok())
-            .filter(|value| !value.is_empty())
-            .ok_or(())
-    };
+            .unwrap_or(""),
+    )?;
+    page_credentials(headers, name, content_type)
+}
+
+fn page_credentials(
+    headers: &HeaderMap,
+    name: String,
+    content_type: String,
+) -> Result<UploadCredentials, ()> {
+    let text = |header| required(headers, header);
     Ok(UploadCredentials {
         page: text("x-kxed-page")?.to_string(),
         connection: text("x-kxed-connection")?.to_string(),
         csrf: text("x-kxed-csrf")?.to_string(),
         revision: text("x-kxed-revision")?.parse().map_err(|_| ())?,
         field: percent_decode(text("x-kxed-upload-field")?)?,
-        name: percent_decode(text("x-kxed-upload-name")?)?,
-        content_type: percent_decode(
-            headers
-                .get("x-kxed-upload-type")
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or(""),
-        )?,
+        name,
+        content_type,
     })
+}
+
+fn required<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, ()> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .ok_or(())
 }
 
 /// header 里的百分号编码必须严格：拒绝 `%zz`、孤立 `%` 及非 UTF-8 字节。

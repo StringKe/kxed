@@ -10,7 +10,7 @@
 | 存储与外部读回 | Task 存储记录、`session_record`、`auth_stored_session`、`config_credentials`、`search_engine_reply` |
 | HTTP 与鉴权入口 | `http_host`、`canonical_path`、`forwarded_headers`、`forwarded_chain`、`maintenance_bypass`、`local_return_path`、`auth_jwt_claims`、`app_signed_token`、`webhook_signature` |
 | 连接、文件与查询 | 业务 TCP 切帧、`grpc_message_limit`、`object_range_header`、`object_image_variant`、`channel_request`、`task_cron_and_ids`、`seaorm_keyset_cursor`、`search_filter_literal` |
-| Livecell、SDUI 与 Fly | `livecell_relay_markup`、`fly_account_form`、`fly_record_key`、`fly_return_to`、`fly_import_csv`、`sdui_markdown`、`sdui_rich_text`、`sdui_sanitize_html`、`sdui_notification_payload`、`sdui_table_cursor`、`fly_table_cursor` |
+| Livecell、SDUI 与 Fly | `livecell_relay_markup`、`fly_account_form`、`fly_record_key`、`fly_return_to`、`fly_import_csv`、`sdui_markdown`、`sdui_sanitize_html`、`sdui_notification_payload`、`sdui_table_cursor`、`fly_table_cursor` |
 
 ## 命令
 
@@ -62,7 +62,7 @@
 
 | 被测对象 | 核心断言不变式 |
 | --- | --- |
-| 标记安检、富文本文档与 HTML 清洗 | `livecell_relay_markup` 接受片段无 NUL 且标签完全闭合（末尾拼 `<script>` 或事件属性必拒）；`sdui_markdown` 与 `sdui_sanitize_html` 仅留白名单标签属性、链接限 `http`/`https`/`mailto` 且二次清洗仍在白名单内；`sdui_rich_text` 任意 JSON 只得到文档或错误，文档转出的 HTML 仅含固定标签属性、两次转换逐字节相同，空白判定与图片 token、纯文字一致；`sdui_notification_payload` 仅放行有效封印或合规结构 |
+| 标记安检与 HTML 清洗 | `livecell_relay_markup` 接受片段无 NUL 且标签完全闭合（末尾拼 `<script>` 或事件属性必拒）；`sdui_markdown` 与 `sdui_sanitize_html` 仅留白名单标签属性、链接限 `http`/`https`/`mailto` 且二次清洗仍在白名单内；`sdui_notification_payload` 仅放行有效封印或合规结构 |
 | 表单、主键与 CSV 导入 | `fly_account_form` 拒绝码仅限 413/415/422；`fly_record_key` 解析与显示往返一致；`fly_import_csv` 拦截超 2MiB、超 1000 行、空/重列名与坏引号，成功时列名唯一且行号严格递增 |
 
 ## 崩溃处理

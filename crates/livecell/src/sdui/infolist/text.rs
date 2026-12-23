@@ -1,4 +1,4 @@
-//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML、Markdown 或富文本文档输出。
+//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML、Markdown 或富文本正文输出。
 
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
@@ -6,19 +6,13 @@ use super::InfolistEntry;
 use crate::sdui::display::{display_style, state_builders, StateDisplay};
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::truncate;
-use crate::sdui::{
-    push_style, sanitize_html, RenderSink, RenderSsr, RichTextDoc, RichTextRules, TimeDisplay,
-};
+use crate::sdui::{push_style, sanitize_html, RenderSink, RenderSsr, TimeDisplay};
 use serde_json::Value;
 use std::collections::HashMap;
 
-type Resolve = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
-
-/// `rich_text` 展示需要的三样：解析规则，以及把图片 token 与链接目标换成地址的函数。
 struct RichTextView {
-    rules: RichTextRules,
-    image_url: Resolve,
-    target_url: Resolve,
+    content_css: Closure<String>,
+    image_url: Closure<String>,
 }
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；除非显式调用 `html`，结果一律经 `Html::text` 转义。
@@ -87,19 +81,16 @@ impl TextEntry {
         self
     }
 
-    /// 把取值当作富文本文档渲染进 `.kxed-rich-text-body`，`RichText` 存下的字段在详情里用它展示；截断与前后缀对它不生效。
-    /// `rules` 传与字段相同的规则（没自定义协议就是 `RichTextRules::all()`），两个函数把图片 token 与链接目标换成地址。
-    /// 文档为空白或解析失败时显示空值占位。
+    /// 把取值当作 `RichText` 存下的 HTML 原样展示。正文放在 Shadow DOM 里，它的样式与页面互不影响；截断与前后缀对它不生效。
+    /// 两个参数与字段的 `content_css`、`image_url` 相同：正文样式文本，以及把 `media:<token>` 换成地址的模板。
     pub fn rich_text(
         mut self,
-        rules: RichTextRules,
-        image_url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
-        target_url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+        content_css: impl IntoClosure<String>,
+        image_url: impl IntoClosure<String>,
     ) -> Self {
         self.rich_text = Some(RichTextView {
-            rules,
-            image_url: Box::new(image_url),
-            target_url: Box::new(target_url),
+            content_css: content_css.into_closure(),
+            image_url: image_url.into_closure(),
         });
         self
     }
@@ -134,18 +125,20 @@ impl InfolistEntry for TextEntry {
 
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         if let Some(view) = &self.rich_text {
-            let doc = prepared
-                .resolved()
-                .and_then(|value| RichTextDoc::parse(&value, &view.rules).ok())
-                .filter(|doc| !doc.is_blank());
-            let Some(doc) = doc else {
-                prepared.placeholder(sink);
-                return;
+            let ctx = prepared.ctx();
+            let source = match &self.text {
+                Some(text) => text.get(ctx),
+                None => prepared.state(),
             };
-            let html = doc.to_html(&*view.image_url, &*view.target_url);
+            let html = crate::sdui::rich_text::media_urls(&source, &view.image_url.get(ctx));
+            let css = view.content_css.get(ctx);
+            crate::sdui::bundles::push_richtext(sink);
             push_style(sink, crate::sdui::style!(file: "assets/richtext-body.css"));
+            // 外框留在宿主外面：正文里的 `:host` 规则改得到宿主，改不到它。
             sink.render(crate::view! {
-                <div class="kxed-rich-text-body">{crate::PreEscaped(&html)}</div>
+                <div class="kxed-rich-html-frame">
+                    <kxed-rich-html data-css={&css} data-html={&html}></kxed-rich-html>
+                </div>
             });
             return;
         }

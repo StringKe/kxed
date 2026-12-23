@@ -36,6 +36,17 @@ pub struct ClientMessage {
 pub struct ComponentUpdate {
     pub path: String,
     pub value: Value,
+    /// 长字段的一片，`value` 是这一片的文本。声明了 `data-livecell-parts` 的字段才接受分片。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<UpdatePart>,
+}
+
+/// 同一路径按 `index` 从 0 连续发送，每片独占一条消息，发到 `count - 1` 时服务端拼接写入。
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatePart {
+    pub index: u32,
+    pub count: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -153,6 +164,16 @@ impl ClientMessage {
         }
         for update in &self.updates {
             validate_operation_name("update path", &update.path)?;
+            if let Some(part) = update.part {
+                let alone = self.updates.len() == 1 && self.calls.is_empty();
+                if self.kind != ClientKind::Event
+                    || !alone
+                    || part.index >= part.count
+                    || !update.value.is_string()
+                {
+                    return Err(ProtocolError::InvalidOperations);
+                }
+            }
         }
         for call in &self.calls {
             validate_operation_name("call method", &call.method)?;

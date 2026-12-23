@@ -2,6 +2,7 @@ mod event;
 mod failure;
 mod field_writes;
 mod notification;
+mod part;
 mod query;
 mod render_effect;
 
@@ -11,6 +12,7 @@ use super::{
 use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
 pub(super) use failure::WrittenFieldFailure;
 pub(super) use field_writes::write_fields;
+pub(super) use part::update_event;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;

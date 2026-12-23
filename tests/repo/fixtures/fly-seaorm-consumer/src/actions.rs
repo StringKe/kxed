@@ -48,6 +48,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
                     modal_field(&action.key(Some(&id.to_string())), "title")
                 ),
                 value: json!("  After action  "),
+                part: None,
             },
             ComponentUpdate {
                 path: format!(
@@ -55,6 +56,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
                     modal_field(&action.key(Some(&id.to_string())), "tenant")
                 ),
                 value: json!("foreign"),
+                part: None,
             },
         ],
         calls: vec![ComponentCall {

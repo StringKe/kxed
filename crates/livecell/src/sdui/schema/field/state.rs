@@ -79,9 +79,7 @@ impl Field {
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。`required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。不可见的字段不渲染，错误无处显示，因此不参与校验。
     pub fn validate(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let prepared = self.prepare(ctx);
-        let value = self
-            .known_option_value(prepared.ctx().get(&prepared.name), &prepared.ctx())
-            .filter(|value| !self.is_blank(value));
+        let value = self.known_option_value(prepared.ctx().get(&prepared.name), &prepared.ctx());
         let prepared = prepared.with_state(cell_text(value.as_ref()));
         let ctx = prepared.ctx();
         if !self.is_visible(&ctx) {
@@ -128,9 +126,7 @@ impl Field {
     /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：disabled 与 readonly 只是浏览器属性，攻击者去掉属性改值就能写进 store，因此默认排除；不可见字段里隐藏前写入的值同样默认排除。显式 `saved` 覆盖这三条。
     pub fn dehydrated(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Option<Value> {
         let prepared = self.prepare(ctx);
-        let value = self
-            .known_option_value(value, &prepared.ctx())
-            .filter(|value| !self.is_blank(value));
+        let value = self.known_option_value(value, &prepared.ctx());
         let value = value.as_ref();
         let prepared = prepared.with_state(cell_text(value));
         let ctx = prepared.ctx();
@@ -144,10 +140,6 @@ impl Field {
             Some(saved) => saved.get(ctx),
             None => self.is_visible(ctx) && !self.disabled.get(ctx) && !self.readonly.get(ctx),
         }
-    }
-
-    fn is_blank(&self, value: &Value) -> bool {
-        self.blank_value.is_some_and(|blank| blank(value))
     }
 
     /// 按 `option_values` 过滤 store 取值：单值不在选项里变成空串，数组只留选项里的项。没有声明时原样返回。

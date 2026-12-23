@@ -430,7 +430,7 @@ if !filters::validator().report(&self.form, ctx) {
 | 校验文案定制 | 占位 `:attribute` 依次取 `validation_attribute`、label、字段名。整条覆盖用 `Rule::message`，按键覆盖用 `Field::validation_message(Rule::key(), ...)` |
 | `Rule::regex` | 对齐浏览器 `v` flag 整串匹配子集并编译为线性时间自动机（无环视、反向引用与 `\b`。上限：pattern 512 字符、文本 4096 字符、自动机 256 KiB） |
 | `Validator` | `Validator::new().field(&x)` 逐个添加，或 `Validator::from_schema(schema)` 自动收集可见容器内全部字段（支持 `.without("name")` 与 `.schema(...)`，跳过 `visible(false)` 与 `$` 字段） |
-| `Dehydrator` | 脱水：`strip_characters` -> `trim` -> `transform` -> `dehydrate_state_using`，这几步只处理字符串，`RichText` 的文档原样通过，空白文档脱水成 `null`。水合：`after_state_hydrated` -> `format_state_using` |
+| `Dehydrator` | 脱水：`strip_characters` -> `trim` -> `transform` -> `dehydrate_state_using`，这几步只处理字符串，`RichText` 的 HTML 同样经过。水合：`after_state_hydrated` -> `format_state_using` |
 
 - **空值判定** 空值（缺席、`null`、纯空白串、空数组/对象。`false` 与 `0` 非空）仅触发 `required` 家族、`accepted`、`declined` 与 `custom`，其余规则直接放行。
 - **集合、复制与条目动作** 集合与选项（`bind_values`）优先取 `FieldView::merge` 合并值（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)）。`$field.duplicate` 仅复制已渲染子字段。`Repeater::item_actions(actions)` 支持在竖排、`table` 与 `simple` 三种模式下为每个条目渲染自定义行内动作，求值上下文作用域绑定到当前条目（对象数组用 `ctx.get("字段")`、一维数组用 `ctx.get(ctx.scope())` 读取当前条目）。只用 `items` 或 `items_with` 声明固定条目、没有 `schema`、`table`、`simple` 条目模板也没有 `add_action` 的 `Repeater` 不渲染「添加条目」键。

@@ -225,7 +225,7 @@ impl LocalizedTabs {
                 .slug(locale.code.clone())
                 .schema(schema);
             match kxed_i18n::Locale::parse(&locale.code) {
-                Ok(parsed) => tab.dir(parsed.direction().as_str()),
+                Ok(parsed) => tab.locale(parsed),
                 Err(_) => tab,
             }
         });

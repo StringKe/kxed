@@ -12,9 +12,18 @@ use kxed_livecell::{
 };
 use std::panic::AssertUnwindSafe;
 
+/// 转存请求的 JSON 只装一个地址。
+pub(super) const MAX_IMPORT_BODY_BYTES: usize = 32 * 1024;
+
+/// handler 段处理的内容：上传的字节，或要转存的地址。
+pub(super) enum Payload {
+    Bytes(Vec<u8>),
+    Url(String),
+}
+
 pub(super) struct HandlerRun {
     pub(super) credentials: UploadCredentials,
-    pub(super) bytes: Vec<u8>,
+    pub(super) payload: Payload,
     /// 字节预留与在途名额随 handler 留存到结束：请求先断开时 body 仍在 handler 手里，卡住的 handler 至多占满 max_in_flight_uploads，不占满命令共用的 task group。
     pub(super) reservation: UploadReservation,
     pub(super) written: WrittenSlot,
@@ -48,6 +57,17 @@ pub(super) async fn receive(
     Ok((Vec::from(bytes), reservation))
 }
 
+/// 转存请求体 `{"url": "..."}` 里的地址。
+pub(super) fn import_url(body: &[u8]) -> Result<String, Box<Response>> {
+    #[derive(serde::Deserialize)]
+    struct Import {
+        url: String,
+    }
+    serde_json::from_slice::<Import>(body)
+        .map(|import| import.url)
+        .map_err(|_| Box::new(runtime_error_response(RuntimeError::InvalidUpload)))
+}
+
 pub(super) async fn run_handler(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
@@ -60,15 +80,20 @@ pub(super) async fn run_handler(
     let work = async move {
         let HandlerRun {
             credentials,
-            bytes,
+            payload,
             reservation,
             written,
         } = run;
-        let handled = as_viewer(
-            &runtime,
-            &viewer,
-            runtime.upload_via_handler(credentials, bytes, &viewer),
-        );
+        let handled = as_viewer(&runtime, &viewer, async {
+            match payload {
+                Payload::Bytes(bytes) => {
+                    runtime
+                        .upload_via_handler(credentials, bytes, &viewer)
+                        .await
+                }
+                Payload::Url(url) => runtime.import_via_handler(credentials, url, &viewer).await,
+            }
+        });
         let outcome = AssertUnwindSafe(handled).catch_unwind().await;
         if let Ok(Ok(file)) = &outcome {
             if let Some(orphan) = written.adopt(file) {

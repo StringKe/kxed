@@ -275,8 +275,8 @@ impl Tabs {
             attrs = attrs.boolean("hidden", active != index);
         }
         attrs = attrs.role("tabpanel").aria("labelledby", &ids.tab);
-        if let Some(dir) = tab.dir {
-            attrs = attrs.attr("dir", dir);
+        if let Some(locale) = &tab.locale {
+            attrs = attrs.attr("dir", locale.direction().as_str());
         }
         if !self.persist {
             attrs = attrs
@@ -284,6 +284,10 @@ impl Tabs {
                 .attr("x-show", format!("active === {index}"));
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            let _language = tab
+                .locale
+                .clone()
+                .map(crate::sdui::rich_text::enter_language);
             tab.schema.get(ctx).render(ctx, s);
         });
         crate::view! {

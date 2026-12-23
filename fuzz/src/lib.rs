@@ -118,7 +118,6 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_livecell::sdui::fuzz_entry::notification_payload,
     ),
     ("sdui_query_text", text::sdui_query_text),
-    ("sdui_rich_text", sdui::sdui_rich_text),
     ("sdui_sanitize_html", sdui::sdui_sanitize_html),
     ("sdui_table_cursor", sdui::sdui_table_cursor),
     (

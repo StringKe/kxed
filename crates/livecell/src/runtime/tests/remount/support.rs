@@ -86,6 +86,7 @@ pub(super) fn field_update(path: &str, value: serde_json::Value) -> ComponentUpd
     ComponentUpdate {
         path: path.to_string(),
         value,
+        part: None,
     }
 }
 

@@ -74,7 +74,7 @@ pub use placeholder::Placeholder;
 pub use radio::{Radio, RadioOption};
 pub use rating::Rating;
 pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
-pub use rich_text::{RichText, RichTextTool, RichTextToolGroup};
+pub use rich_text::{RichText, RichTextTool};
 pub use secret::{SecretInput, SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER};
 pub use segmented::{SegmentedControl, SegmentedOption};
 pub use select::{Select, SelectOption};

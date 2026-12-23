@@ -156,6 +156,7 @@ async fn a_rejected_written_field_update_shows_the_field_message() {
     update.updates.push(ComponentUpdate {
         path: "field:title".to_string(),
         value: json!(""),
+        part: None,
     });
     let response = runtime.handle(update, &viewer).await.unwrap();
     assert_eq!(response.error, None);

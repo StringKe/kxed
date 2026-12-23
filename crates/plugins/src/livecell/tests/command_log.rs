@@ -168,6 +168,7 @@ async fn a_component_error_after_a_written_field_update_is_logged() {
         updates: vec![ComponentUpdate {
             path: "field:note".to_string(),
             value: json!("draft"),
+            part: None,
         }],
         ..message(mounted)
     })
@@ -193,6 +194,7 @@ async fn repeated_written_field_failures_are_logged_once_per_window() {
             updates: vec![ComponentUpdate {
                 path: "field:note".to_string(),
                 value: json!(index),
+                part: None,
             }],
             ..message(&mounted)
         };

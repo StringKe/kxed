@@ -1,12 +1,12 @@
 use super::failure::{
     add_field_error, field_limit_error, runtime_command_error, WrittenFieldFailure,
 };
-use super::{remember_processed, write_fields, Handled};
+use super::{part, remember_processed, write_fields, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::{FrameSink, LivecellRuntime, PageState, RuntimeError};
 use crate::{
-    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventCtx,
-    ServerMessage, Viewer, PROTOCOL_VERSION,
+    CommandError, ComponentOperation, DecodedMessage, Effect, EventCtx, ServerMessage, Viewer,
+    PROTOCOL_VERSION,
 };
 
 impl LivecellRuntime {
@@ -21,37 +21,16 @@ impl LivecellRuntime {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
+        let assembled = match part::collect(state, &message)? {
+            part::Parts::Pending => return self.acknowledge_part(message, state),
+            part::Parts::Complete(value) => Some(value),
+            part::Parts::Whole => None,
+        };
         let mut ctx = EventCtx::new(viewer)
             .with_language(self.inner.language(state.locale.clone()))
             .with_runner(self.procedure_runner())
             .with_frames(frames);
-        let mut operations = Vec::with_capacity(message.updates.len() + message.calls.len());
-        for update in &message.updates {
-            operations.push(ComponentEvent {
-                target: update.path.clone(),
-                payload: serde_json::json!({"value": update.value}),
-                operation: ComponentOperation::Update {
-                    value: update.value.clone(),
-                },
-            });
-        }
-        for call in &message.calls {
-            let payload = match call.params.as_slice() {
-                [] => serde_json::json!({}),
-                [payload] if call.metadata.is_null() || call.metadata == serde_json::json!({}) => {
-                    payload.clone()
-                }
-                _ => serde_json::json!({"params": call.params, "metadata": call.metadata}),
-            };
-            operations.push(ComponentEvent {
-                target: call.method.clone(),
-                payload,
-                operation: ComponentOperation::Call {
-                    params: call.params.clone(),
-                    metadata: call.metadata.clone(),
-                },
-            });
-        }
+        let operations = part::operations(&message, assembled);
         let event_started = std::time::Instant::now();
         let operation_count = operations.len();
         let calls = crate::runtime::trace::capture_call_names(&message.calls, |c| &c.method);

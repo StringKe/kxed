@@ -6,7 +6,9 @@ mod limits;
 mod stream;
 
 pub use ack::{command_ack_frame, is_command_ack_requested, probe_frame_id};
-pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate, DecodedMessage};
+pub use client::{
+    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, DecodedMessage, UpdatePart,
+};
 pub(crate) use effect::RESERVED_EFFECT_KINDS;
 pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
 pub use error::CommandError;

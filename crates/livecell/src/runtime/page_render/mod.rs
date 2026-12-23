@@ -46,6 +46,8 @@ pub(in crate::runtime) struct Snapshot<'a> {
     pub(in crate::runtime) collections: &'a mut RenderedCollections,
     pub(in crate::runtime) language: &'a crate::Language,
     pub(in crate::runtime) push_transport: Option<crate::PushTransport>,
+    #[cfg(feature = "sdui")]
+    pub(in crate::runtime) rich_text: std::sync::Arc<crate::sdui::rich_text::Settings>,
 }
 
 pub(in crate::runtime) struct RenderedPage {
@@ -70,7 +72,11 @@ pub(in crate::runtime) fn render_page<'a>(
         collections,
         language,
         push_transport,
+        #[cfg(feature = "sdui")]
+        rich_text,
     } = snapshot;
+    #[cfg(feature = "sdui")]
+    let _rich_text = crate::sdui::rich_text::enter_page(rich_text);
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
     let recovery_proof = std::sync::OnceLock::new();

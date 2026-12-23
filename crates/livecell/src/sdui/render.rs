@@ -78,7 +78,7 @@ pub fn render_with_assets(f: impl FnOnce(&mut RenderSink<'_>)) -> (String, kxed_
     (buf.into_string(), assets.finish())
 }
 
-fn asset_source_url(source: AssetSource) -> String {
+pub(crate) fn asset_source_url(source: AssetSource) -> String {
     match source {
         AssetSource::File {
             logical_path,

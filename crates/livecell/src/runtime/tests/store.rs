@@ -63,6 +63,7 @@ async fn field_writes_stop_growing_the_page_store_at_its_byte_budget() {
             .map(|n| ComponentUpdate {
                 path: format!("field:k{round}x{n}"),
                 value: value.clone(),
+                part: None,
             })
             .collect();
         let response = runtime.handle(message, &viewer).await.unwrap();
@@ -81,6 +82,7 @@ async fn field_writes_stop_growing_the_page_store_at_its_byte_budget() {
     again.updates = vec![ComponentUpdate {
         path: "field:overflow".to_string(),
         value: json!("x".repeat(60 * 1024)),
+        part: None,
     }];
     let response = runtime.handle(again, &viewer).await.unwrap();
     assert_eq!(response.error.unwrap().code, "resource_limit");
@@ -90,6 +92,7 @@ async fn field_writes_stop_growing_the_page_store_at_its_byte_budget() {
     shrink.updates = vec![ComponentUpdate {
         path: "field:k0x0".to_string(),
         value: json!(""),
+        part: None,
     }];
     let response = runtime.handle(shrink, &viewer).await.unwrap();
     assert_eq!(response.error, None);
@@ -139,6 +142,7 @@ async fn rewriting_a_just_delivered_field_syncs_the_whole_page() {
         message.updates = vec![ComponentUpdate {
             path: path.to_string(),
             value: json!(value),
+            part: None,
         }];
         message.calls = vec![ComponentCall {
             method: method.to_string(),
@@ -202,6 +206,7 @@ async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
         vec![ComponentUpdate {
             path: path.to_string(),
             value: json!("typed"),
+            part: None,
         }]
     };
     let call = |method: &str, params: &[&str]| {

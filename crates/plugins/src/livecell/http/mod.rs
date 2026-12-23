@@ -90,13 +90,31 @@ pub(super) fn router(
     {
         router = direct_routes(router, endpoint, &runtime, &slot, &upload_tasks);
     }
+    let import_runtime = upload_runtime.clone();
+    let import_slot = upload_slot.clone();
+    let import_tasks = upload_tasks.clone();
+    router = router.route(
+        &format!("{endpoint}/upload/import"),
+        post(move |ctx: AppCtx, request: Request| {
+            let runtime = import_runtime.clone();
+            let forward = import_slot.get();
+            let tasks = import_tasks.clone();
+            async move {
+                let incoming = upload::Incoming::Import;
+                upload::upload(runtime.as_ref(), forward, &tasks, ctx, request, incoming).await
+            }
+        }),
+    );
     router = router.route(
         &format!("{endpoint}/upload"),
         post(move |ctx: AppCtx, request: Request| {
             let runtime = upload_runtime.clone();
             let forward = upload_slot.get();
             let tasks = upload_tasks.clone();
-            async move { upload::upload(runtime.as_ref(), forward, &tasks, ctx, request).await }
+            async move {
+                let incoming = upload::Incoming::File;
+                upload::upload(runtime.as_ref(), forward, &tasks, ctx, request, incoming).await
+            }
         }),
     );
     router = router.route(&format!("{endpoint}/runtime.js"), get(assets::runtime));

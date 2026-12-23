@@ -276,21 +276,13 @@ fn editors(schema: Schema) -> Schema {
         .component(
             RichText::make("frozen_body")
                 .label("Announcement")
-                .value(announcement("Shipped"))
+                .value("<p>Shipped</p>")
                 .readonly(),
         )
         .component(
             RichText::make("archived_body")
                 .label("Archived announcement")
-                .value(announcement("Superseded"))
+                .value("<p>Superseded</p>")
                 .disabled(),
         )
-}
-
-/// 只有一段文字的富文本文档。
-fn announcement(text: &str) -> Value {
-    json!({
-        "type": "doc",
-        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
-    })
 }

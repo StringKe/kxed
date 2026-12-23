@@ -124,15 +124,16 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 
 在应用里搜索弹窗 schema 中的 `ctx.record()`，对每个动作各提交一次空值和一次正确值，再回查数据是否写入。
 
-## RichText 字段迁移（从 HTML 到文档 JSON）
+## RichText 字段迁移（从文档 JSON 到 HTML）
 
-`RichText` 的取值从 HTML 字符串换成[文档 JSON](../../crates/livecell/docs/SDUI-FIELDS.md#富文本文档)，编辑器换成 Tiptap。框架不读旧的 HTML 取值：编辑器遇到它会锁定编辑并提示，提交时服务端拒绝。
+`RichText` 的取值是 [HTML 字符串](../../crates/livecell/docs/SDUI-FIELDS.md#富文本正文)，编辑器是 Jodit。框架不读文档 JSON。`0.0.19-alpha` 及更早的标签存的就是 HTML，数据不用转换，从第 3 步开始；跟随主干用过文档 JSON 的应用从第 1 步开始。
 
-1. 把保存富文本的列改成 JSON 列，实体里的类型从 `String` 改成 `serde_json::Value`；继续用文本列时存 JSON 文本，读写各转换一次。读表单数据时按对象取值，不再按字符串取。
-2. 已有的 HTML 内容由应用自己转换成文档 JSON 后写回，转不了的置为 `null`。转换结果用 `RichTextDoc::parse(&value, &RichTextRules::all())` 核对。
-3. 改写编译不过的调用：`RichText::value` 传 `serde_json::Value`，`RichTextTool::Heading` 换成 `Heading2` 或 `Heading3`，删除对 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html` 的引用。
-4. 展示处把 `sanitize_html` 或 `TextEntry::html()` 换成 `RichTextDoc::to_html` 或 `TextEntry::rich_text`。
-5. 在应用里验证：打开已有记录能编辑并保存，详情页显示的内容与编辑器一致，旧取值没转换的记录显示锁定提示。
+1. 用升级前的版本把存量 JSON 转成 HTML：调用旧的 `RichTextDoc::to_html`，图片地址函数返回 `/kxed-media/<token>`，再把结果里的 `/kxed-media/` 替换成 `media:`。旧接口会丢掉不是 http 或站内路径的图片地址，所以不能直接返回 `media:`。
+2. 把列改成文本列，实体里的类型改成 `String`，空文档写空串。读表单数据时按字符串取值。
+3. 改写编译不过的调用：`RichText::value` 传字符串，`RichTextTool::Heading` 换成 `Heading2` 或 `Heading3`。删除 `RichTextTool::DEFAULT`、`link_protocols`、`image_verify_token`、`image_unverified_tokens`、`RichTextDoc`、`RichTextRules` 与 `Dehydrate.sanitize_html` 的引用。
+4. 展示处用 `TextEntry::rich_text(content_css, image_url)`。自己输出正文时，先把 `media:<token>` 换成真实地址。
+5. 正文可能来自不可信的人时，在保存或展示前自己处理。框架不过滤 `RichText` 的内容。
+6. 在应用里验证：打开已有记录，不改内容直接保存，数据库里的正文不变；再插入一张图片保存，详情页能显示。
 
 ## 部署前如何判断能否继续
 

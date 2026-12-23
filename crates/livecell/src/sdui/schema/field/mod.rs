@@ -111,8 +111,6 @@ pub struct Field {
     pub(crate) option_values: Option<Closure<Vec<String>>>,
     /// 选项类字段的取值与选项文字，派生详情据此显示文字而不是取值。不影响渲染、校验与提交面。
     pub(crate) option_labels: Option<Closure<Vec<(String, String)>>>,
-    /// 取值是对象的字段由它认出「没有内容」：校验与提交面把这样的取值当作没有值，`required` 与 `null` 因此照常生效。
-    pub(crate) blank_value: Option<fn(&serde_json::Value) -> bool>,
     pub slots: FieldSlots,
     pub(crate) after_label_component: Option<super::SchemaNode>,
     pub column_span: ColumnSpan,
@@ -190,7 +188,6 @@ impl Field {
             after_state_hydrated: None,
             option_values: None,
             option_labels: None,
-            blank_value: None,
             slots: FieldSlots::default(),
             after_label_component: None,
             column_span: ColumnSpan::default(),

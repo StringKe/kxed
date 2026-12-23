@@ -40,7 +40,7 @@ pub mod pagination;
 pub mod panel;
 mod render;
 pub mod resource;
-mod rich_text;
+pub(crate) mod rich_text;
 mod sanitize;
 pub mod schema;
 pub mod table;
@@ -93,8 +93,8 @@ pub use crate::{
     ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
     DecodedMessage, Dispatch, Document, DocumentError, DynView, Effect, EffectDelivery,
     EncodedResponse, EvalMode, EventCtx, FieldErrors, GlobalAttributes, HeadTag, HtmlBuffer,
-    HtmlElement, I18nError, Language, Layout, Lazy, LiveComponent, LiveError, LiveErrorKind,
-    LiveNotice, LiveResult, LiveResultExt, LiveStream, LiveTest, LivecellLimits,
+    HtmlElement, I18nError, ImportRequest, Language, Layout, Lazy, LiveComponent, LiveError,
+    LiveErrorKind, LiveNotice, LiveResult, LiveResultExt, LiveStream, LiveTest, LivecellLimits,
     LivecellMetricsSnapshot, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
     MountCtx, MountError, MountReason, MountedPage, NavigationAuthorizeRequest,
     NavigationAuthorizer, NavigationDecision, NoticeCopy, NotificationRecord, NotificationRenderer,
@@ -103,7 +103,7 @@ pub use crate::{
     PushTransport, QueryCtx, RelayFrame, RelayTarget, RemountReason, Remounted, RenderCtx,
     RenderOperation, RenderSink, RenderSsr, RenderSsrExt, RuntimeError, Script, ScriptOrder,
     ServerMessage, SessionFuture, SessionPush, SessionRelay, Slot, StreamAt, StreamItem,
-    StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadCtx, UploadHandler,
+    StreamSpec, Style, Text, TopicMessage, UpdatePart, UploadCredentials, UploadCtx, UploadHandler,
     UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, View,
     ViewAsset, Viewer, ViewerProfile, ViewerTenant, WarnWindow, ALPINE_VERSION, ASSET_VERSION,
     DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, DETACHED_PAGE,
@@ -157,10 +157,10 @@ pub use fields::{
     CodeEditor, CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
     FormEffect, GridDirection, Hidden, ImageUpload, IntoAccept, KeyValue, KeyValueEntry,
     MarkdownButton, MarkdownEditor, MoneyInput, NumberInput, Placeholder, Radio, RadioOption,
-    Repeater, RepeaterColumn, RepeaterItem, RichText, RichTextTool, RichTextToolGroup, SecretInput,
-    Select, SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker, Toggle,
-    ToggleButtonOption, ToggleButtons, TreeSelect, DEFAULT_IMAGE_MIME_TYPES,
-    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
+    Repeater, RepeaterColumn, RepeaterItem, RichText, RichTextTool, SecretInput, Select,
+    SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption,
+    ToggleButtons, TreeSelect, DEFAULT_IMAGE_MIME_TYPES, SECRET_EXISTING_SENTINEL,
+    SECRET_MASK_PLACEHOLDER,
 };
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
@@ -213,7 +213,7 @@ pub use render::{
 pub use resource::{
     page_message, render_form, Dashboard, FieldChange, FormChangeCtx, FormState, ResourcePage,
 };
-pub use rich_text::{RichTextDoc, RichTextError, RichTextErrorKind, RichTextRules};
+pub use rich_text::{RichTextDefaults, RichTextEdition, RichTextPreset};
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{

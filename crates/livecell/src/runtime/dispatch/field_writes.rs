@@ -16,6 +16,7 @@ pub(in crate::runtime) fn apply_operation(
     event: &mut ComponentEvent,
     limit: usize,
 ) -> Result<AppliedOperation, FieldLimit> {
+    let limit = page.store_limit(event, limit);
     let component = &page.component;
     let load = || component.schema_state();
     let base = crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
@@ -39,6 +40,7 @@ pub(in crate::runtime) fn apply_operation(
             Some(ComponentUpdate {
                 path: event.target.clone(),
                 value: value.clone(),
+                part: None,
             })
         }
         _ => None,
@@ -67,6 +69,7 @@ pub(in crate::runtime) fn write_fields(
             payload: serde_json::json!({"value": value}),
             operation: ComponentOperation::Update { value },
         };
+        let limit = page.store_limit(&event, limit);
         let component = &page.component;
         let load = || component.schema_state();
         let base = crate::store::CollectionBase::lazy(&load)

@@ -95,6 +95,7 @@ impl LiveTest<'_> {
         self.pending.push(ComponentUpdate {
             path: path.into(),
             value,
+            part: None,
         });
         self
     }

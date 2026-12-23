@@ -2,11 +2,9 @@
 
 use crate::sdui::ElementKind;
 
-/// 富文本槽位：`RICH_TEXT` 是可编辑元素，它由浏览器脚本创建，class 串经编辑器配置交给脚本；`RICH_TEXT_EDITOR` 是包住工具栏与编辑区的根元素。
+/// 富文本槽位：`RICH_TEXT` 是字段本身，`RICH_TEXT_EDITOR` 是组件在里面建编辑器的根元素。
 impl ElementKind {
     pub const RICH_TEXT: Self = Self::input_control("kxed-rich-text");
-    pub const RICH_TEXT_TOOLBAR: Self = Self::new("kxed-rich-text-toolbar");
-    pub const RICH_TEXT_BUTTON: Self = Self::new("kxed-rich-text-button");
     pub const RICH_TEXT_EDITOR: Self = Self::new("kxed-rich-text-editor");
 }
 

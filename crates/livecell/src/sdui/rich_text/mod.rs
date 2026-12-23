@@ -1,107 +1,192 @@
-//! 富文本文档：字段值与数据库 JSON 列共用的文档 JSON。`RichTextDoc::parse` 按白名单一次完成节点、标记、属性、链接协议与限额的校验，
-//! 通过后的文档按构造就在规则内，读取与转 HTML 不再重复判定。
+//! `RichText` 的应用级设置：预设、Jodit 选项与版本，以及字段与详情页共用的静态文件地址和 `media:` 换地址。
 
-mod error;
-mod html;
-mod node;
-mod parse;
-mod read;
+mod edition;
 #[cfg(test)]
 mod tests;
-mod tool;
 
-pub use error::{RichTextError, RichTextErrorKind};
-pub(crate) use read::blank_value;
-pub use tool::RichTextTool;
+pub(crate) use edition::editor_assets;
+pub use edition::RichTextEdition;
 
-use node::Block;
-use serde_json::Value;
+use crate::Locale;
+use serde_json::{Map, Value};
+use std::cell::RefCell;
+use std::sync::Arc;
 
-/// 文字颜色与背景色的档位名。文档只存档位名，具体颜色由展示方按自己的底色配。
-pub(crate) const COLORS: &[&str] = &["gray", "red", "orange", "green", "blue", "purple"];
-/// 字号档位，标准字号不写属性。
-pub(crate) const SIZES: &[&str] = &["small", "large", "huge"];
-/// 行距档位，标准行距不写属性。
-pub(crate) const LINE_HEIGHTS: &[&str] = &["compact", "relaxed", "loose"];
-
-/// 解析规则：由工具推出允许的节点、标记与属性，加链接协议白名单。
-#[derive(Clone, Debug)]
-pub struct RichTextRules {
-    tools: u32,
-    protocols: Vec<String>,
+/// 配置预设。应用级与字段级的 `options` 叠加在预设之上。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RichTextPreset {
+    /// 关掉 Jodit 会改写已有内容的默认行为。
+    #[default]
+    PreserveHtml,
+    /// Jodit 原厂默认。
+    JoditDefault,
 }
 
-impl RichTextRules {
-    /// 紧凑 JSON 序列化后的字节数上限。它只约束解析器的资源占用，字段提交、展示与数据库读取都受它限制。
-    pub const MAX_BYTES: usize = 256 * 1024;
-    /// 节点嵌套上限，`doc` 记第 1 层，文字节点也算一层。它只约束解析器的递归深度。
-    pub const MAX_DEPTH: usize = 12;
-    /// 一个字段值随单条客户端消息送达时的字节数上限，留 4 KiB 给消息信封。
-    pub(crate) const MAX_WIRE_BYTES: usize = crate::MAX_CLIENT_MESSAGE_BYTES - 4 * 1024;
-    pub const DEFAULT_LINK_PROTOCOLS: &'static [&'static str] = &["http", "https", "mailto"];
-
-    pub fn new(tools: &[RichTextTool]) -> Self {
-        Self {
-            tools: tools.iter().fold(0, |bits, tool| bits | tool.bit()),
-            protocols: Vec::new(),
-        }
-        .link_protocols(Self::DEFAULT_LINK_PROTOCOLS)
-    }
-
-    /// 全部工具。展示侧用它，字段后来收窄工具也不影响旧文档渲染。
-    pub fn all() -> Self {
-        Self {
-            tools: u32::MAX,
-            ..Self::new(&[])
+impl RichTextPreset {
+    pub(crate) const fn slug(self) -> &'static str {
+        match self {
+            Self::PreserveHtml => "preserve",
+            Self::JoditDefault => "jodit",
         }
     }
+}
 
-    /// 允许的链接协议，不带冒号，大小写不敏感。
-    pub fn link_protocols(mut self, protocols: &[&str]) -> Self {
-        self.protocols = protocols
-            .iter()
-            .map(|protocol| protocol.to_ascii_lowercase())
-            .collect();
-        self
-    }
+/// 整个应用的 `RichText` 默认值，经 `LivecellRuntime::set_rich_text_defaults` 登记。
+#[derive(Clone, Debug, Default)]
+pub struct RichTextDefaults {
+    pub preset: RichTextPreset,
+    /// Jodit 原生选项，是一个 JSON 对象；`Null` 表示没有。
+    pub options: Value,
+    pub edition: RichTextEdition,
+}
 
-    pub(super) const fn allows(&self, tool: RichTextTool) -> bool {
-        self.tools & tool.bit() != 0
-    }
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Settings {
+    pub defaults: RichTextDefaults,
+    /// 宿主挂载 Livecell 的路径；`None` 用缺省值。
+    pub endpoint: Option<String>,
+}
 
-    /// 链接地址的判定，浏览器端逐条相同：长度、不含空白与控制字符、带白名单内的协议，`http` 与 `https` 还要带主机部分。
-    /// 相对地址一律拒绝，站内链接走字段声明的目标。
-    pub(super) fn accepts_href(&self, href: &str) -> bool {
-        let blank = |glyph: char| glyph <= '\u{20}' || ('\u{7f}'..='\u{9f}').contains(&glyph);
-        if href.len() > MAX_HREF_BYTES || href.chars().any(blank) {
-            return false;
+impl Settings {
+    /// 配置 JSON 里的静态文件地址不经过响应的资产改写，这里换成宿主的挂载路径。
+    pub(crate) fn url(&self, asset: String) -> String {
+        match (
+            &self.endpoint,
+            asset.strip_prefix(crate::asset::DEFAULT_ENDPOINT),
+        ) {
+            (Some(endpoint), Some(rest)) if rest.starts_with("/assets/") => {
+                format!("{}{rest}", endpoint.trim_end_matches('/'))
+            }
+            _ => asset,
         }
-        let Some((scheme, rest)) = href.split_once(':') else {
-            return false;
+    }
+}
+
+impl crate::LivecellRuntime {
+    /// 启动时登记一次。`options` 不是对象、付费版或云端版配置不完整、主版本与自带的 Jodit 不一致时返回原因，应用应让启动失败。
+    pub fn set_rich_text_defaults(&self, defaults: RichTextDefaults) -> Result<(), String> {
+        if !matches!(defaults.options, Value::Null | Value::Object(_)) {
+            return Err("RichText options must be a JSON object".to_string());
+        }
+        defaults.edition.validate()?;
+        if matches!(defaults.edition, RichTextEdition::Cloud { .. }) {
+            tracing::info!(
+                target: "kxed::livecell",
+                "RichText cloud edition: the page security policy must allow scripts, styles, fonts and requests to https://cloud.xdsoft.net"
+            );
+        }
+        self.update_rich_text(|settings| settings.defaults = defaults);
+        Ok(())
+    }
+}
+
+/// 对象递归合并，数组与标量整个替换。
+pub(crate) fn merge_options(base: &Value, over: &Value) -> Value {
+    match (base, over) {
+        (_, Value::Null) => base.clone(),
+        (Value::Object(base), Value::Object(over)) => Value::Object(merge_objects(base, over)),
+        _ => over.clone(),
+    }
+}
+
+fn merge_objects(base: &Map<String, Value>, over: &Map<String, Value>) -> Map<String, Value> {
+    let mut merged = base.clone();
+    for (key, value) in over {
+        let next = match merged.get(key) {
+            Some(current @ Value::Object(_)) if value.is_object() => merge_options(current, value),
+            _ => value.clone(),
         };
-        let mut bytes = scheme.bytes();
-        let well_formed = bytes.next().is_some_and(|byte| byte.is_ascii_alphabetic())
-            && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'));
-        let scheme = scheme.to_ascii_lowercase();
-        if !well_formed || !self.protocols.contains(&scheme) {
-            return false;
+        merged.insert(key.clone(), next);
+    }
+    merged
+}
+
+/// 把正文里的 `media:<key>` 换成按模板给出的地址，其余逐字节不变；模板不含 `{token}` 时原样返回。
+pub(crate) fn media_urls(html: &str, template: &str) -> String {
+    const MARK: &str = "media:";
+    let Some((prefix, suffix)) = template.split_once("{token}") else {
+        return html.to_string();
+    };
+    let mut output = String::with_capacity(html.len());
+    let mut copied = 0;
+    for (start, _) in html.match_indices(MARK) {
+        // `social-media:` 这类更长的词不是占位地址。
+        let inside_word = html[..start]
+            .bytes()
+            .next_back()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
+        let rest = &html[start + MARK.len()..];
+        let length = rest
+            .bytes()
+            .take_while(|byte| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_digit()
+                    || matches!(byte, b'.' | b'_' | b'/' | b'-')
+            })
+            .count();
+        if inside_word || length == 0 || start < copied {
+            continue;
         }
-        !matches!(scheme.as_str(), "http" | "https")
-            || rest.strip_prefix("//").is_some_and(|host| !host.is_empty())
+        output.push_str(&html[copied..start]);
+        output.push_str(prefix);
+        output.push_str(&rest[..length]);
+        output.push_str(suffix);
+        copied = start + MARK.len() + length;
+    }
+    output.push_str(&html[copied..]);
+    output
+}
+
+#[derive(Default)]
+struct Scope {
+    settings: Option<Arc<Settings>>,
+    /// 外层 `LocalizedTabs` 页签的语言，编辑区文档按它设 `lang` 与方向。
+    language: Option<Locale>,
+}
+
+thread_local! {
+    static SCOPE: RefCell<Scope> = RefCell::new(Scope::default());
+}
+
+/// 渲染期间的作用域守卫，drop 时还原外层取值（渲染 panic 时同样）。
+pub(crate) struct Entered(Option<Scope>);
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        if let Some(previous) = self.0.take() {
+            SCOPE.with(|scope| *scope.borrow_mut() = previous);
+        }
     }
 }
 
-const MAX_HREF_BYTES: usize = 2048;
-
-/// 已按白名单校验的富文本文档。不透明，只能经 `parse` 得到。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RichTextDoc {
-    blocks: Vec<Block>,
+fn enter(change: impl FnOnce(&mut Scope)) -> Entered {
+    SCOPE.with(|scope| {
+        let mut scope = scope.borrow_mut();
+        let previous = Scope {
+            settings: scope.settings.clone(),
+            language: scope.language.clone(),
+        };
+        change(&mut scope);
+        Entered(Some(previous))
+    })
 }
 
-impl RichTextDoc {
-    /// 字段值与数据库 JSON 列的入口。`Value::Null` 得到空文档。
-    pub fn parse(value: &Value, rules: &RichTextRules) -> Result<Self, RichTextError> {
-        parse::parse(value, rules).map(|blocks| Self { blocks })
-    }
+pub(crate) fn enter_page(settings: Arc<Settings>) -> Entered {
+    enter(|scope| scope.settings = Some(settings))
+}
+
+pub(crate) fn enter_language(language: Locale) -> Entered {
+    enter(|scope| scope.language = Some(language))
+}
+
+/// 脱离 runtime 的直接渲染取缺省设置。
+pub(crate) fn current() -> Arc<Settings> {
+    SCOPE
+        .with(|scope| scope.borrow().settings.clone())
+        .unwrap_or_default()
+}
+
+pub(crate) fn content_language() -> Option<Locale> {
+    SCOPE.with(|scope| scope.borrow().language.clone())
 }

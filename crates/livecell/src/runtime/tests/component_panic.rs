@@ -58,6 +58,7 @@ async fn panics_once_and_retires(method: &str) {
         updates: vec![ComponentUpdate {
             path: "field:note".to_string(),
             value: json!("draft"),
+            part: None,
         }],
         calls: vec![ComponentCall {
             method: method.to_string(),

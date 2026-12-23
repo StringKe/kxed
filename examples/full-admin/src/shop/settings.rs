@@ -4,7 +4,6 @@ use super::entity::setting;
 use super::{now, Shop};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
-use kxed::serde_json::json;
 
 pub const SETTINGS_ID: i64 = 1;
 
@@ -13,11 +12,8 @@ pub fn defaults() -> setting::Model {
         id: SETTINGS_ID,
         shop_name: super::TENANT_NAME.to_owned(),
         service_phone: "400-820-1234".to_owned(),
-        notice: json!({"type": "doc", "content": [{"type": "paragraph", "content": [
-            {"type": "text", "text": "双十二预售", "marks": [{"type": "bold"}]},
-            {"type": "text", "text": "已开启，12 月 10 日前付款的订单 48 小时内发货。"},
-        ]}]})
-        .to_string(),
+        notice: "<p><strong>双十二预售</strong>已开启，12 月 10 日前付款的订单 48 小时内发货。</p>"
+            .to_string(),
         open_time: "09:00".to_owned(),
         close_time: "22:00".to_owned(),
         auto_cancel_minutes: 30,

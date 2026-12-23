@@ -49,7 +49,6 @@ bin = [
     { name = "sdui_markdown", path = "fuzz_targets/sdui_markdown.rs", test = false, doc = false, bench = false },
     { name = "sdui_notification_payload", path = "fuzz_targets/sdui_notification_payload.rs", test = false, doc = false, bench = false },
     { name = "sdui_query_text", path = "fuzz_targets/sdui_query_text.rs", test = false, doc = false, bench = false },
-    { name = "sdui_rich_text", path = "fuzz_targets/sdui_rich_text.rs", test = false, doc = false, bench = false },
     { name = "sdui_sanitize_html", path = "fuzz_targets/sdui_sanitize_html.rs", test = false, doc = false, bench = false },
     { name = "sdui_table_cursor", path = "fuzz_targets/sdui_table_cursor.rs", test = false, doc = false, bench = false },
     { name = "seaorm_keyset_cursor", path = "fuzz_targets/seaorm_keyset_cursor.rs", test = false, doc = false, bench = false },
@@ -102,7 +101,6 @@ livecell_client_message = 70000
 node_stat = 70000
 presence_peer_frame = 70000
 resident_wire = 70000
-sdui_rich_text = 70000
 sdui_table_cursor = 20000
 seaorm_keyset_cursor = 20000
 session_record = 20000

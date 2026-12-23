@@ -414,6 +414,7 @@ proptest! {
             updates: vec![ComponentUpdate {
                 path,
                 value: Value::String(val),
+                part: None,
             }],
             calls: Vec::new(),
             last_applied_seq: None,

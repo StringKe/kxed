@@ -8,6 +8,7 @@ use std::sync::Arc;
 type UploadFuture = Pin<Box<dyn Future<Output = LiveResult<UploadedFile>> + Send>>;
 type UploadDiscardFuture = Pin<Box<dyn Future<Output = LiveResult> + Send>>;
 type UploadFn = Arc<dyn Fn(UploadRequest, UploadCtx) -> UploadFuture + Send + Sync>;
+type ImportFn = Arc<dyn Fn(ImportRequest) -> UploadFuture + Send + Sync>;
 
 tokio::task_local! {
     static CURRENT_UPLOAD_CTX: UploadCtx;
@@ -37,6 +38,15 @@ pub struct UploadRequest {
     pub viewer: Viewer,
 }
 
+/// 请应用把一张外部图片下载并存下来。kxed 只转交地址：协议、主机、体积与内容类型都由应用在下载时判定。
+#[derive(Clone, Debug)]
+pub struct ImportRequest {
+    pub page: String,
+    pub field: String,
+    pub url: String,
+    pub viewer: Viewer,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct UploadedFile {
     pub token: String,
@@ -59,6 +69,7 @@ pub enum UploadLocality {
 #[derive(Clone)]
 pub struct UploadHandler {
     upload: UploadFn,
+    import: Option<ImportFn>,
     discard: Option<DiscardFn>,
     locality: UploadLocality,
 }
@@ -72,6 +83,7 @@ impl UploadHandler {
     {
         Self {
             upload: Arc::new(move |request, _context| Box::pin(handler(request))),
+            import: None,
             discard: None,
             locality: UploadLocality::Unspecified,
         }
@@ -85,9 +97,20 @@ impl UploadHandler {
     {
         Self {
             upload: Arc::new(move |request, context| Box::pin(handler(request, context))),
+            import: None,
             discard: None,
             locality: UploadLocality::Unspecified,
         }
+    }
+
+    /// 按地址转存外部图片，`RichText::import_images` 需要它。执行期间同样可读 [`current_upload_ctx`]，返回值与错误的处理和上传相同。
+    pub fn on_import<F, Fut>(mut self, import: F) -> Self
+    where
+        F: Fn(ImportRequest) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = LiveResult<UploadedFile>> + Send + 'static,
+    {
+        self.import = Some(Arc::new(move |request| Box::pin(import(request))));
+        self
     }
 
     pub fn locality(mut self, locality: UploadLocality) -> Self {
@@ -118,6 +141,17 @@ impl UploadHandler {
     ) -> LiveResult<UploadedFile> {
         let fut = (self.upload)(request, context.clone());
         CURRENT_UPLOAD_CTX.scope(context, fut).await
+    }
+
+    /// 没有注册 `on_import` 时为 `None`。
+    pub(crate) async fn import_with_context(
+        &self,
+        request: ImportRequest,
+        context: UploadCtx,
+    ) -> Option<LiveResult<UploadedFile>> {
+        let import = self.import.as_ref()?;
+        let future = import(request);
+        Some(CURRENT_UPLOAD_CTX.scope(context, future).await)
     }
 
     pub(crate) async fn discard(&self, file: UploadedFile, viewer: Viewer) -> LiveResult {

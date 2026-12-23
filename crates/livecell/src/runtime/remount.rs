@@ -1,13 +1,12 @@
+use super::dispatch::update_event;
 use super::mount::MountTurn;
 use super::{
     navigation_target, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError,
     DETACHED_PAGE,
 };
 use crate::{
-    ClientKind, ClientMessage, ComponentEvent, ComponentOperation, Effect, RenderOperation,
-    ServerMessage, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, Effect, RenderOperation, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
-use serde_json::json;
 use std::time::Instant;
 use tokio::sync::OwnedMutexGuard;
 
@@ -231,14 +230,9 @@ impl LivecellRuntime {
         state.ensure_live()?;
         let mut restored = 0;
         for update in &message.updates {
-            let mut event = ComponentEvent {
-                target: update.path.clone(),
-                payload: json!({"value": update.value}),
-                operation: ComponentOperation::Update {
-                    value: update.value.clone(),
-                },
-            };
+            let mut event = update_event(&update.path, update.value.clone());
             let page = &mut *state;
+            let limit = page.store_limit(&event, self.inner.config.max_field_store_bytes);
             // 数组快照按身份或指纹绑到新组件条目，无法绑定的整份丢弃并回退到新组件 state；下标脏路径按首屏渲染登记建立数组。
             let component = &page.component;
             let load = || component.schema_state();
@@ -247,7 +241,7 @@ impl LivecellRuntime {
             match crate::store::apply_field_operation_capped(
                 std::sync::Arc::make_mut(&mut page.field_store),
                 &mut page.store_bytes,
-                self.inner.config.max_field_store_bytes,
+                limit,
                 &mut event,
                 &base,
             ) {
@@ -298,6 +292,8 @@ impl LivecellRuntime {
                 collections: &mut collections,
                 language: &language,
                 push_transport: page_state.push_transport,
+                #[cfg(feature = "sdui")]
+                rich_text: self.rich_text_settings(),
             },
         );
         state.sensitive = known_sensitive;

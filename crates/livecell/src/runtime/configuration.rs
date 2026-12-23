@@ -63,6 +63,8 @@ impl LivecellRuntime {
                 pending_uploads: Mutex::new(upload::PendingUploads::default()),
                 notification_renderer: Mutex::new(NotificationRenderer::default()),
                 upload_handler: Mutex::new(None),
+                #[cfg(feature = "sdui")]
+                rich_text: Default::default(),
                 upload_store_degraded: AtomicBool::new(false),
                 i18n: Default::default(),
                 locale_cookie: Default::default(),
@@ -227,6 +229,37 @@ impl LivecellRuntime {
         future: F,
     ) -> F::Output {
         crate::live::within(self.procedure_runner(), viewer, future).await
+    }
+
+    /// 宿主挂载 Livecell 的路径：写进页面数据里的静态文件地址不经过响应的资产改写。
+    #[doc(hidden)]
+    pub fn set_asset_endpoint(&self, endpoint: &str) {
+        #[cfg(feature = "sdui")]
+        self.update_rich_text(|settings| settings.endpoint = Some(endpoint.to_string()));
+        #[cfg(not(feature = "sdui"))]
+        let _ = endpoint;
+    }
+
+    #[cfg(feature = "sdui")]
+    pub(crate) fn rich_text_settings(&self) -> Arc<crate::sdui::rich_text::Settings> {
+        self.inner
+            .rich_text
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    #[cfg(feature = "sdui")]
+    pub(crate) fn update_rich_text(
+        &self,
+        change: impl FnOnce(&mut crate::sdui::rich_text::Settings),
+    ) {
+        let mut settings = self
+            .inner
+            .rich_text
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        change(Arc::make_mut(&mut settings));
     }
 
     pub fn set_upload_handler(&self, handler: crate::UploadHandler) {

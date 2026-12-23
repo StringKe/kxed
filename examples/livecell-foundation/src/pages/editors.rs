@@ -18,9 +18,8 @@ const TOOLS: &[RichTextTool] = &[
     RichTextTool::Redo,
 ];
 
-/// 富文本正文：取值是文档 JSON，保存时按这里选的工具校验，没选的节点与标记一律被拒。
-/// 链接可以填网址，也可以选一个站内页面，后者只存页面的标识。图片经上传端点换成 token，文档里只存 token。
-/// 单用户演示只检查图片 token 的形状；多租户应用改用 `image_verify_token` 验签。
+/// 富文本正文：取值是 HTML 字符串，框架不检查也不改写它。
+/// 链接可以填网址，也可以选一个站内页面，后者只在 `data-page` 上存页面的标识。图片经上传端点换成 token，正文里写成 `media:<token>`。
 fn body() -> RichText {
     let pages = [("editors", "Editors"), ("widgets", "Widgets")]
         .map(|(value, label)| (value.to_string(), label.to_string()));
@@ -28,10 +27,10 @@ fn body() -> RichText {
         .label("Body")
         .toolbar(TOOLS)
         .link_targets("Page", pages.to_vec())
+        .link_target_attribute("data-page")
         .image_url(crate::upload::IMAGE_URL)
         .image_max_size_bytes(crate::upload::MAX_UPLOAD_BYTES)
-        .image_unverified_tokens()
-        .helper_text("Saved as a document JSON; images are stored as upload tokens")
+        .helper_text("Saved as HTML; uploaded images are stored as media:<token>")
 }
 
 /// 代码片段。首屏 `<code>` 是转义后的纯文本，上色由浏览器端 Prism 完成。

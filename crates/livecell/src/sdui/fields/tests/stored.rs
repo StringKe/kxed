@@ -58,10 +58,6 @@ fn flagged(html: &str) -> bool {
     control_tags(html).any(marked)
 }
 
-fn document(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
-}
-
 fn rows() -> Vec<(&'static str, Value, Render, Probe)> {
     let entry = KeyValueEntry::new("declared-k", DECLARED);
     let item =
@@ -123,8 +119,8 @@ fn rows() -> Vec<(&'static str, Value, Render, Probe)> {
         ),
         (
             "RichText",
-            document(STORED),
-            renderer(RichText::make("f").value(document(DECLARED))),
+            json!(STORED),
+            renderer(RichText::make("f").value(DECLARED)),
             Probe::Text(STORED, DECLARED),
         ),
         (

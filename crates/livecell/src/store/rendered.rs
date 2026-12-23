@@ -31,6 +31,8 @@ pub enum RenderedCollection {
     },
     /// 按上传目标键登记的控件级只读元数据，整组登记在 `:upload_contexts` 下供 `UploadHandler` 读取。
     UploadContexts(BTreeMap<String, BTreeMap<String, String>>),
+    /// 这次渲染出的可分片送达的字段与各自的长度上限，键是条目下标记作 `*` 的路径，整组登记在 `:long_values` 下。
+    LongValues(BTreeMap<String, usize>),
 }
 
 /// `Copies` 登记所在的路径后缀。
@@ -45,6 +47,8 @@ pub(crate) const DIRECT_UPLOADS_KEY: &str = ":direct_uploads";
 pub(crate) const UPLOAD_PAGE_KEY: &str = ":upload_page";
 /// `UploadContexts` 登记所在的键。
 pub(crate) const UPLOAD_CONTEXTS_KEY: &str = ":upload_contexts";
+/// `LongValues` 登记所在的键。
+pub(crate) const LONG_VALUES_KEY: &str = ":long_values";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -162,6 +166,14 @@ pub fn upload_context(target: &str, metadata: BTreeMap<String, String>) {
     );
 }
 
+/// 字段 `path` 的取值可以分片送达，长度不超过 `max_bytes`。
+pub fn long_value(path: &str, max_bytes: usize) {
+    register(
+        LONG_VALUES_KEY,
+        RenderedCollection::LongValues(BTreeMap::from([(shape(path), max_bytes)])),
+    );
+}
+
 /// 从最近一次渲染登记中拼出指定上传目标的 [`crate::UploadCtx`]。
 pub(crate) fn upload_context_of(
     collections: &RenderedCollections,
@@ -205,6 +217,13 @@ pub fn register(path: &str, collection: RenderedCollection) {
             return;
         };
         match (rendered.get_mut(path), &collection) {
+            (
+                Some(RenderedCollection::LongValues(fields)),
+                RenderedCollection::LongValues(more),
+            ) => {
+                fields.extend(more.iter().map(|(path, limit)| (path.clone(), *limit)));
+                return;
+            }
             (Some(RenderedCollection::Locked(paths)), RenderedCollection::Locked(more))
             | (
                 Some(RenderedCollection::DirectUploads(paths)),

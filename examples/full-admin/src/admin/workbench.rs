@@ -10,12 +10,12 @@ use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{
-    push_style, ClosureCtx, Color, Grid, Link, PageLanguage, PreEscaped, Progress, RenderSink,
-    RichTextDoc, RichTextRules, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt,
-    SchemaNode, Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
+    push_style, ClosureCtx, Color, Grid, Infolist, Link, PageLanguage, PreEscaped, Progress,
+    RenderSink, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, Stat,
+    TextEntry, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
 };
 use kxed::plugins::livecell::style;
-use kxed::serde_json::Value;
+use kxed::serde_json::{json, Value};
 use kxed::view::view;
 
 pub struct Workbench {
@@ -110,13 +110,12 @@ impl DashboardWidget for Notice {
     }
 
     fn build(&self, notice: Option<&String>) -> Block {
-        // 公告没有图片与站内目标，两个地址解析函数都不给地址。
-        let unresolved = |_: &str| -> Option<String> { None };
-        let notice_html = notice
-            .and_then(|notice| kxed::serde_json::from_str::<Value>(notice).ok())
-            .and_then(|doc| RichTextDoc::parse(&doc, &RichTextRules::all()).ok())
-            .map(|doc| doc.to_html(&unresolved, &unresolved))
-            .unwrap_or_default();
+        // 公告没有上传的图片，图片地址模板留空。
+        let notice = Infolist::make(json!({ "notice": notice })).entry(
+            TextEntry::make("notice")
+                .label("公告")
+                .rich_text(settings::NOTICE_CSS, ""),
+        );
         let links = [
             ("代客下单", place::PATH),
             ("新建商品", "/products/create"),
@@ -131,16 +130,14 @@ impl DashboardWidget for Notice {
             )
         });
         struct NoticeBody {
-            notice_html: String,
+            notice: Schema,
             shortcuts: Schema,
         }
         impl SchemaComponent for NoticeBody {
             fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-                let notice = PreEscaped(self.notice_html.as_str());
                 sink.render(view! {
                     <div class="kxed-widget-group board-notice">
-                        <p class="kxed-widget-group-label">"公告"</p>
-                        {notice}
+                        {self.notice.view_in(ctx)}
                     </div>
                     <div class="kxed-widget-group">
                         <p class="kxed-widget-group-label">"常用入口"</p>
@@ -159,7 +156,7 @@ impl DashboardWidget for Notice {
             "公告在店铺设置里维护",
             edit,
             NoticeBody {
-                notice_html,
+                notice: Schema::new().component(notice),
                 shortcuts: schema,
             },
         )

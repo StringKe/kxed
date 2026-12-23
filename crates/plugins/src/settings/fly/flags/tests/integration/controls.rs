@@ -66,10 +66,12 @@ async fn non_operators_are_denied_and_operators_can_toggle_and_audit() {
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("tenant:acme"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("dark-mode")])],
@@ -251,10 +253,12 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("tenant:beta-ops"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("dark-mode")])],

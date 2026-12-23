@@ -138,37 +138,6 @@ fn panel_defaults_applies_to_table_query_and_trims_inputs() {
 }
 
 #[test]
-fn trimming_leaves_rich_text_documents_untouched() {
-    let document = json!({"type": "doc", "content": [
-        {"type": "paragraph", "content": [
-            {"type": "text", "text": "hello "},
-            {"type": "text", "text": "a", "marks": [{"type": "bold"}]},
-            {"type": "text", "text": " "},
-            {"type": "text", "text": "b", "marks": [{"type": "bold"}]},
-        ]},
-        {"type": "codeBlock", "content": [{"type": "text", "text": "    let x = 1;\n"}]},
-    ]});
-    let mut payload = json!({
-        "title": "  News ",
-        "body": document,
-        "lines": [{"id": "a", "note": " x ", "body": document}],
-        "block": {"type": "doc", "note": " y "},
-    });
-    PanelDefaults::new()
-        .trim_text_inputs()
-        .normalize_json_text(&mut payload);
-    assert_eq!(
-        payload,
-        json!({
-            "title": "News",
-            "body": document,
-            "lines": [{"id": "a", "note": "x", "body": document}],
-            "block": {"type": "doc", "note": "y"},
-        })
-    );
-}
-
-#[test]
 fn viewer_timezone_validates_iana_and_round_trips_cookie() {
     assert!(ViewerTimezone::new("Asia/Shanghai").is_ok());
     assert!(ViewerTimezone::new("UTC").is_ok());

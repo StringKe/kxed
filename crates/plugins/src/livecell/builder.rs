@@ -69,6 +69,7 @@ impl LivecellPlugin {
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self.layout = self.layout.with_endpoint(self.endpoint.clone());
+        self.runtime.set_asset_endpoint(&self.endpoint);
         self
     }
 
@@ -164,6 +165,7 @@ impl LivecellPlugin {
             RouteInfo::http([Method::GET], format!("{endpoint}/stream")).long_lived(),
             RouteInfo::http([Method::POST], format!("{endpoint}/stream/rebind")),
             RouteInfo::http([Method::POST], format!("{endpoint}/upload")),
+            RouteInfo::http([Method::POST], format!("{endpoint}/upload/import")),
             RouteInfo::http([Method::POST], format!("{endpoint}/locale")),
             RouteInfo::http([Method::GET], format!("{endpoint}/runtime.js")),
             RouteInfo::http([Method::GET], format!("{endpoint}/style.css")),
@@ -237,6 +239,7 @@ mod tests {
             ("/live/stream", RouteKind::Http),
             ("/live/stream/rebind", RouteKind::Http),
             ("/live/upload", RouteKind::Http),
+            ("/live/upload/import", RouteKind::Http),
             ("/live/locale", RouteKind::Http),
             ("/live/runtime.js", RouteKind::Http),
             ("/live/style.css", RouteKind::Http),

@@ -25,7 +25,9 @@ const GROUPS: [(&str, &str); 4] = [
     ("stock", "库存"),
 ];
 
-/// 公告的工具栏。保存时按这几项校验文档，工作台按同一份文档渲染。
+/// 公告的正文样式，编辑区与工作台共用，两边看到的公告一致。
+pub const NOTICE_CSS: &str = "p, ul { margin: 0 0 8px } ul { padding-inline-start: 20px }";
+
 const NOTICE_TOOLS: &[RichTextTool] = &[
     RichTextTool::Bold,
     RichTextTool::Italic,
@@ -59,7 +61,7 @@ impl Settings {
         self.form.fill(json!({
             "shop_name": model.shop_name,
             "service_phone": model.service_phone,
-            "notice": kxed::serde_json::from_str::<Value>(&model.notice).unwrap_or(Value::Null),
+            "notice": model.notice,
             "open_time": model.open_time,
             "close_time": model.close_time,
             "auto_cancel_minutes": model.auto_cancel_minutes,
@@ -89,6 +91,7 @@ impl Settings {
                     RichText::make("notice")
                         .label("店铺公告")
                         .toolbar(NOTICE_TOOLS)
+                        .content_css(NOTICE_CSS)
                         .helper_text("显示在工作台顶部")
                         .column_span(2u16),
                 ),
@@ -169,11 +172,7 @@ impl Settings {
             id: crate::shop::settings::SETTINGS_ID,
             shop_name: text(data, "shop_name"),
             service_phone: text(data, "service_phone"),
-            notice: data
-                .get("notice")
-                .filter(|doc| !doc.is_null())
-                .map(Value::to_string)
-                .unwrap_or_default(),
+            notice: text(data, "notice"),
             open_time: text(data, "open_time"),
             close_time: text(data, "close_time"),
             auto_cancel_minutes: int(data, "auto_cancel_minutes"),

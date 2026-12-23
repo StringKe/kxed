@@ -95,23 +95,100 @@ async fn markdown_written_by_the_browser_never_becomes_markup_in_the_preview() {
 }
 
 #[tokio::test]
-async fn rich_text_returns_the_stored_document_only_as_an_escaped_attribute() {
+async fn rich_text_returns_the_stored_html_only_as_an_escaped_attribute() {
     let runtime = runtime();
     let mut page = runtime.test("/editors", Viewer::anonymous()).await.unwrap();
 
-    let text = json!({"type": "text", "text": "<img src=x onerror=alert(1)>"});
-    let document = json!({"type": "doc", "content": [{"type": "paragraph", "content": [text]}]});
-    let html = patch(&mut page, "field:note", document).await;
+    let html = patch(&mut page, "field:note", "<img src=x onerror=alert(1)>").await;
     let (_, carrier) = html
         .split_once("id=\"note-value\"")
         .expect("the value carrier");
     let (carrier, _) = carrier.split_once('>').expect("the carrier tag ends");
-    assert!(carrier.contains("{&quot;"), "{carrier}");
     assert!(
-        carrier.contains("&lt;img src=x onerror=alert(1)&gt;"),
+        carrier.contains("value=\"&lt;img src=x onerror=alert(1)&gt;\""),
         "{carrier}"
     );
     assert!(!html.contains("<img"), "{html}");
+}
+
+/// 按浏览器的做法逐条发送长字段的分片。
+struct Sender {
+    runtime: LivecellRuntime,
+    page: MountedPage,
+    revision: u64,
+    sent: u32,
+}
+
+impl Sender {
+    async fn send(
+        &mut self,
+        path: &str,
+        value: &str,
+        part: Option<UpdatePart>,
+    ) -> Result<ServerMessage, RuntimeError> {
+        self.sent += 1;
+        let message = ClientMessage {
+            version: PROTOCOL_VERSION,
+            connection: self.page.connection.clone(),
+            page: self.page.page.clone(),
+            guard: None,
+            csrf: self.page.csrf.clone(),
+            revision: self.revision,
+            event_id: format!("part-{}", self.sent),
+            kind: ClientKind::Event,
+            target: "$batch".to_string(),
+            payload: json!({}),
+            updates: vec![ComponentUpdate {
+                path: path.to_string(),
+                value: json!(value),
+                part,
+            }],
+            calls: Vec::new(),
+            last_applied_seq: None,
+        };
+        let response = self.runtime.handle(message, &Viewer::anonymous()).await?;
+        self.revision = response.revision;
+        Ok(response)
+    }
+}
+
+#[tokio::test]
+async fn a_long_body_arrives_in_parts_and_is_written_only_when_complete() {
+    let runtime = runtime();
+    let page = runtime
+        .mount("/editors", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let mut sender = Sender {
+        revision: page.revision,
+        runtime,
+        page,
+        sent: 0,
+    };
+    let chunk = "<p>正文</p>".repeat(3000);
+    let count = 12;
+    let part = |index| Some(UpdatePart { index, count });
+    for index in 0..count {
+        let response = sender
+            .send("field:note", &chunk, part(index))
+            .await
+            .unwrap();
+        assert_eq!(response.error, None);
+        let written = response.effects.iter().any(|effect| match effect {
+            Effect::Morph { html, .. } => {
+                html.matches("&lt;p&gt;正文&lt;/p&gt;").count() == 3000 * count as usize
+            }
+            _ => false,
+        });
+        assert_eq!(written, index + 1 == count, "part {index}");
+        assert!(written || response.effects.is_empty(), "part {index}");
+    }
+
+    let skipped = sender.send("field:note", &chunk, part(3)).await;
+    assert_eq!(skipped, Err(RuntimeError::InvalidMessage));
+    // 只有声明了长度的字段才收分片。
+    let plain = sender.send("field:snippet", &chunk, part(0)).await;
+    assert_eq!(plain, Err(RuntimeError::InvalidMessage));
 }
 
 struct ImagesPage;
@@ -122,6 +199,7 @@ impl LiveComponent for ImagesPage {
             RichText::make(name)
                 .toolbar(&[RichTextTool::Image])
                 .image_upload_context("site", "42")
+                .import_images()
         };
         (
             ctx.render(field("body").image_url("/media/{token}")),
@@ -129,6 +207,56 @@ impl LiveComponent for ImagesPage {
             ctx.render(field("gone").image_url("/media/{token}").hidden()),
         )
     }
+}
+
+fn credentials(page: &MountedPage, field: &str) -> UploadCredentials {
+    UploadCredentials {
+        page: page.page.clone(),
+        connection: page.connection.clone(),
+        csrf: page.csrf.clone(),
+        revision: page.revision,
+        field: field.to_string(),
+        name: "a.png".to_string(),
+        content_type: "image/png".to_string(),
+    }
+}
+
+fn stored(token: &str) -> UploadedFile {
+    UploadedFile {
+        token: token.to_string(),
+        name: "a.png".to_string(),
+        content_type: "image/png".to_string(),
+        size: 3,
+    }
+}
+
+#[tokio::test]
+async fn an_import_hands_the_address_and_field_context_to_the_application() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/images", || ImagesPage).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let page = runtime
+        .mount("/images", None, viewer.clone())
+        .await
+        .unwrap();
+    let import = || {
+        let url = "https://img.example/a.png".to_string();
+        runtime.import_via_handler(credentials(&page, "field:body"), url, &viewer)
+    };
+
+    let upload_only = || UploadHandler::new(|_| async { Ok(stored("upload.png")) });
+    runtime.set_upload_handler(upload_only());
+    assert_eq!(import().await, Err(RuntimeError::UploadUnavailable));
+
+    runtime.set_upload_handler(upload_only().on_import(|request| async move {
+        let context = kxed_livecell::current_upload_ctx().unwrap();
+        assert_eq!(request.field, "field:body");
+        assert_eq!(request.url, "https://img.example/a.png");
+        assert_eq!(request.viewer, Viewer::authenticated("alice"));
+        assert_eq!(context.metadata["site"], "42");
+        Ok(stored("import.png"))
+    }));
+    assert_eq!(import().await, Ok(stored("import.png")));
 }
 
 #[tokio::test]
@@ -139,14 +267,7 @@ async fn image_uploads_carry_the_declared_context_only_while_the_tool_is_usable(
     let log = seen.clone();
     runtime.set_upload_handler(UploadHandler::new_with_ctx(move |request, ctx| {
         log.lock().unwrap().push((request.field, ctx.metadata));
-        async {
-            Ok(UploadedFile {
-                token: "a.png".to_string(),
-                name: "a.png".to_string(),
-                content_type: "image/png".to_string(),
-                size: 3,
-            })
-        }
+        async { Ok(stored("a.png")) }
     }));
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
@@ -154,17 +275,8 @@ async fn image_uploads_carry_the_declared_context_only_while_the_tool_is_usable(
         .await
         .unwrap();
     for field in ["field:body", "field:plain", "field:gone"] {
-        let credentials = UploadCredentials {
-            page: mounted.page.clone(),
-            connection: mounted.connection.clone(),
-            csrf: mounted.csrf.clone(),
-            revision: mounted.revision,
-            field: field.to_string(),
-            name: "a.png".to_string(),
-            content_type: "image/png".to_string(),
-        };
         runtime
-            .upload(credentials, b"png".to_vec(), &viewer)
+            .upload(credentials(&mounted, field), b"png".to_vec(), &viewer)
             .await
             .unwrap();
     }

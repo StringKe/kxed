@@ -80,6 +80,7 @@ async fn query_is_read_only_and_keeps_the_revision() {
     query.updates.push(ComponentUpdate {
         path: "value".to_string(),
         value: json!(9),
+        part: None,
     });
     assert_eq!(
         runtime.handle(query, &viewer).await,

@@ -84,10 +84,12 @@ async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("tenant:injected"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("maintenance-banner")])],
@@ -195,10 +197,12 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("tenant:not-in-list"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("billing-v2")])],
@@ -219,10 +223,12 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("tenant:acme"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("billing-v2")])],
@@ -317,10 +323,12 @@ async fn async_scope_loader_fetches_options_renders_select_and_handles_errors() 
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("region:eu-west"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("regional-rollout")])],
@@ -408,10 +416,12 @@ async fn explicit_custom_scope_input_renders_text_input_and_accepts_manual_scope
             ComponentUpdate {
                 path: "field:scope".to_owned(),
                 value: json!("user:42"),
+                part: None,
             },
             ComponentUpdate {
                 path: "field:active".to_owned(),
                 value: json!(true),
+                part: None,
             },
         ],
         vec![call(SCOPE_SAVE, vec![json!("debug-trace")])],

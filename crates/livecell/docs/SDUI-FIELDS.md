@@ -4,9 +4,9 @@
 
 ## 编辑器字段
 
-`CodeEditor` 与 `MarkdownEditor` 提交字符串，`RichText` 提交[文档 JSON](#富文本文档)。只有页面渲染相应字段时才加载脚本。
+三种编辑器都提交字符串，`RichText` 的是 [HTML](#富文本正文)。只有页面渲染相应字段时才加载脚本。
 
-主包启用 `livecell-sdui` 后，可以用一个 `Schema` 排列三种编辑器。下面的程序直接生成首屏 HTML。放进 `LiveComponent` 时，在 `render` 里调用 `ctx.render(editors())`，让控件读取页面的字段状态。Tiptap 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
+主包启用 `livecell-sdui` 后，可以用一个 `Schema` 排列三种编辑器。下面的程序直接生成首屏 HTML。放进 `LiveComponent` 时，在 `render` 里调用 `ctx.render(editors())`，让控件读取页面的字段状态。Jodit 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
 
 <!-- 不编译：此示例使用主包的 livecell-sdui 特性，需在引用 kxed 的工程中运行。 -->
 ```rust,ignore
@@ -46,47 +46,18 @@ fn main() {
 
 | 字段 | 架构与常用配置 |
 | --- | --- |
-| `RichText` | `kxedRichtext` 组件用 Tiptap 3 编辑，脚本在单独的 `kxed-richtext.js` 里。取值经隐藏 input 以 JSON 上送（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。`toolbar` 从 `RichTextTool` 26 项里选，见[富文本文档](#富文本文档) |
+| `RichText` | 最上面一行切换「富文本」与「HTML」，下面一次只显示一种。`kxedRichtext` 组件在单独的 `kxed-richtext.js` 里，它再加载 Jodit。HTML 模式是 Jodit 自带的 Ace 代码框。配置见[富文本正文](#富文本正文) |
 | `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
 | `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，`min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条，开启后 `rows` 不生效。伸缩靠 CSS `field-sizing: content`，不跑测量脚本 |
 | `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
 
-### 富文本文档
+### 富文本正文
 
-`RichText` 的取值是 Tiptap 文档 JSON，根节点是 `doc`。只含段落、标题、引用、代码块与列表，且文字全是空白的文档按空值处理，提交后是 `null`。含图片或不认识的节点的文档不算空白，照常校验。数据库用 JSON 列保存它，读取时交给 `RichTextDoc::parse`。
+`RichText` 的取值是 HTML 字符串，没有内容就是空串，数据库用文本列保存。框架不检查、不清洗也不改写正文，只限制长度。正文来源不可信时，由应用在保存或展示前处理。
 
-`toolbar` 决定工具栏按钮，也决定文档里允许出现什么。浏览器与服务端读同一份工具表。`paragraph`、`text` 与 `hardBreak` 总是允许。
+本站图片在正文里写成 `media:<token>`。它可以出现在任意 URL 属性、`srcset` 与样式的 `url()` 里。展示前把它换成真实地址，按这个写法替换字符串即可，不必重新序列化 HTML。
 
-| `RichTextTool` | 放开的节点、标记或属性 |
-| --- | --- |
-| `Bold`、`Italic`、`Underline`、`Strike` | 标记 `bold`、`italic`、`underline`、`strike` |
-| `TextColor`、`Highlight`、`FontSize` | 标记 `textStyle` 的 `color`、`background`、`size`。一段文字最多一个 `textStyle`，至少带一个属性 |
-| `Link` | 标记 `link`，属性是 `href` 或 `target` 二选一 |
-| `Heading2`、`Heading3` | 节点 `heading`，`level` 为 2 或 3 |
-| `Quote`、`Code` | 节点 `blockquote`、`codeBlock` |
-| `BulletList`、`NumberList` | 节点 `bulletList`、`orderedList` 与 `listItem` |
-| `Table` | 节点 `table`、`tableRow`、`tableHeader`、`tableCell` |
-| `AlignLeft`、`AlignCenter`、`AlignRight`、`AlignJustify` | 段落与标题的 `attrs.textAlign`，每个工具只放开自己的取值 |
-| `LineHeight` | 段落与标题的 `attrs.lineHeight` |
-| `Image` | 节点 `image`，属性是 `token`、`alt`、`width`、`height`。声明了 `image_url` 才生效 |
-| `ClearFormat`、`Outdent`、`Indent`、`Undo`、`Redo` | 只对应编辑命令 |
-
-段落与标题的排版、文字样式存的是档位名，不是 CSS 值。具体颜色、字号与行距由展示方按自己的底色配，`to_html` 把档位名写进 `data-kxed-*` 属性，取值在 `richtext-body.css`。
-
-| 属性 | 写在哪 | 取值 |
-| --- | --- | --- |
-| `textAlign` | `paragraph`、`heading` 的 `attrs` | `left`、`center`、`right`、`justify` |
-| `lineHeight` | `paragraph`、`heading` 的 `attrs` | `compact`、`relaxed`、`loose` |
-| `color`、`background` | `textStyle` 的 `attrs` | `gray`、`red`、`orange`、`green`、`blue`、`purple` |
-| `size` | `textStyle` 的 `attrs` | `small`、`large`、`huge` |
-
-表格只能放在最外层，1 到 50 行、1 到 10 列，每行格子数相同。格子里只放段落，至少一个；格子、行与表格都没有属性，合并格子的 `colspan`、`rowspan` 与列宽 `colwidth` 都不在表内。编辑器粘贴时把合并格子拆成单格、把放不进格子的块改成段落、丢掉图片，超出上限的表格只保留文字；插入表格、Tab 加行与粘贴撑大表格都在上限处拦下。转 HTML 时表格包在 `data-kxed-table` 的 `div` 里，供横向滚动。
-
-默认工具栏是 `RichTextTool::DEFAULT`，即除 `Image` 外的 25 项。下面的字段只开一部分工具，链接可以选站内页面，图片走页面的上传处理器。
-
-工具栏按声明顺序渲染，相邻同组控件合成一组，history 组前插一段弹性留白。两个标题级别合进一个「正文与标题」下拉，下拉出现在先声明的那个标题的位置，只列放开的级别与「正文」。颜色、背景色、字号与行距各是一个下拉，第一项「默认」去掉对应属性。光标在表格里时工具栏下方出现表格面板：上方插入行、下方插入行、删除行、左侧插入列、右侧插入列、删除列、切换表头行与删除表格，到达行列上限或只剩一行一列时对应按钮禁用。清除格式去掉所选文字的加粗、倾斜、下划线、删除线与文字样式，以及所在段落的对齐与行距，保留链接与标题级别。
-
-<!-- 不编译：省略了 use 导入，图片地址与验签函数由应用提供。 -->
+<!-- 不编译：省略了 use 导入，图片地址由应用提供。 -->
 ```rust,ignore
 RichText::make("body")
     .label("正文")
@@ -97,57 +68,64 @@ RichText::make("body")
         RichTextTool::BulletList,
         RichTextTool::Image,
     ])
-    .link_targets("站内页面", vec![("game:1".to_string(), "首页".to_string())])
+    .link_targets("站内页面", vec![("home".to_string(), "首页".to_string())])
+    .link_target_attribute("data-page")
     .image_url("/media/{token}")
     .image_max_size_bytes(2_000_000)
-    .image_verify_token(|token, viewer| owns(token, viewer))
+    .content_css(ARTICLE_CSS)
 ```
 
 | 配置 | 行为 |
 | --- | --- |
-| `value(json)` | store 里没有取值时的初值，传文档 JSON 或 `Value::Null` |
-| `link_protocols(&["https"])` | 链接允许的协议，默认 `http`、`https`、`mailto`。相对地址一律被拒，站内链接用 `link_targets` |
-| `link_targets(label, options)` | 链接面板多一个下拉，选中的条目存成 `{"target": value}`，不存地址。不在选项里的目标校验不通过 |
-| `image_url(template)` | 图片显示地址模板，恰好含一个 `{token}`。地址要与页面同源，或在 CSP 的 `img-src` 里放行 |
-| `image_accept`、`image_max_size_bytes`、`image_upload_context` | 与 `FileUpload` 的 `accept`、`max_size_bytes`、`upload_context` 同义。类型默认是 JPEG、PNG、WebP 与 GIF |
-| `image_verify_token`、`image_unverified_tokens` | 与 `FileUpload` 的同名配置同义。两个都没声明时，带图片的正文一律被拒 |
+| `value(html)` | store 里没有取值时的初值 |
+| `toolbar(&[RichTextTool])` | 工具栏只放这些常用工具，按声明顺序。传空切片不要工具栏，不调用时用 Jodit 原生工具栏。它不限制正文里能出现什么 |
+| `preset`、`options` | 见[编辑器选项](#编辑器选项) |
+| `max_bytes(n)` | 正文长度上限，按 UTF-8 字节，默认 512 KiB，最大 1 MiB。超出时在字段上报错，规则的 key 是 `rich_text`，文案可以用 `validation_message` 覆盖 |
+| `content_css(css)` | 正文样式文本，只作用在编辑区里。根选择器写 `:host, body`，同一份文本就能同时用于编辑区和详情页 |
+| `link_targets(label, options)` | 链接面板多一个下拉，选中条目的 value 写到 `<a>` 的 `link_target_attribute` 属性上，默认 `data-link-target` |
+| `image_url(template)` | 图片显示地址模板，恰好含一个 `{token}`，声明它才能插入本站图片。地址要与页面同源，或在 CSP 的 `img-src` 里放行 |
+| `image_accept`、`image_max_size_bytes` | 浏览器端按类型与体积过滤，默认收 JPEG、PNG、WebP 与 GIF。实际内容由上传处理器判定 |
+| `image_upload_context` | 与 `FileUpload::upload_context` 同义 |
+| `import_images()` | 把正文里的外部图片转存成本站图片，要登记[转存函数](LIVECELL.md#转存外部图片) |
 
-图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token，文档里只存 token 与原始宽高。上传没结束时，表单提交与带校验的动作会被拦下，状态行说明原因。
+图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token。token 只能用小写字母、数字与 `/`、`.`、`-`、`_`，其他写法按上传失败处理。图片没处理完时，表单提交与带校验的动作会被拦下，状态行说明原因。
 
-提交时服务端按同一份工具、协议、目标与图片限制校验文档，被拒的文档在字段上报错。规则的 key 是 `rich_text`，文案可以用 `validation_message` 覆盖。
+正文超过[单条请求上限](LIVECELL.md#消息上限)时由浏览器分片提交，其他字段的上限不变，见[长字段分片](LIVECELL.md#72-字段值读写合同)。字段放在 `LocalizedTabs` 里时，编辑区的语言与书写方向跟随所在页签。
 
-| 限制 | 取值 |
-| --- | --- |
-| 嵌套层数 | `RichTextRules::MAX_DEPTH`，12 层，`doc` 算第 1 层 |
-| 解析器接受的文档体积 | `RichTextRules::MAX_BYTES`，256 KiB |
-| 一个字段一次上送的体积 | 比[单条请求上限](LIVECELL.md#消息上限)少 4 KiB。超出时状态行提示正文过长，这个取值装不进一条消息，删减后才能提交 |
+#### 编辑器选项
 
-存量取值不是合规文档时，编辑器锁定编辑并说明原因，不改写内容。工具栏收窄后，旧文档里还留着被去掉的节点，就是这种情况。
+`options` 收 Jodit 的全部原生选项，框架只给默认值。三层按顺序叠加，后一层覆盖前一层：对象递归合并，数组与标量整个替换。
 
-锁定不等于放行。这份取值照旧参加校验，`rich_text` 规则会拒绝它，同一张表单的其他字段也跟着保存不了。有两条出路：
+1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，`JoditDefault` 是 Jodit 原厂默认。
+2. 应用级：启动时用 `LivecellRuntime::set_rich_text_defaults` 登记一次。
+3. 字段级：`RichText::preset` 与 `RichText::options`。
 
-- 保留旧内容：把缺的工具加回 `toolbar`，或者先在数据侧转换文档。
-- 放弃旧内容：点状态行下的「清空内容」。取值变成 `null`，编辑器解除锁定，可以重新编写。
+函数写不进 JSON。需要事件回调或自定义按钮时，应用加载自己的脚本，定义 `window.kxedRichTextSetup(options, field)`，在里面改 `options`。
 
-字段声明了 `disabled` 或 `readonly` 时不出「清空内容」按钮。这两种字段的取值不进提交面，`rich_text` 规则也不检查它，不合规的存量取值不会挡住保存。显式写了 `saved(true)` 的字段照常检查。
-
-展示侧用 `RichTextDoc`。`RichTextRules::all()` 放开全部工具，字段后来收窄工具栏，旧文档照样能读。
-
-<!-- 不编译：省略了 use 导入，stored 是从数据库读出的 JSON。 -->
+<!-- 不编译：jodit-pro 的文件与授权码由应用提供。 -->
 ```rust,ignore
-let doc = RichTextDoc::parse(&stored, &RichTextRules::all())?;
-let summary = doc.plain_text();
-let html = doc.to_html(
-    &|token| Some(format!("/media/{token}")),
-    &|target| pages.get(target).cloned(),
-);
+runtime.set_rich_text_defaults(RichTextDefaults {
+    options: json!({"height": 480, "showCharsCounter": false}),
+    edition: RichTextEdition::Pro {
+        script: script!(file: "assets/jodit-pro.min.js"),
+        style: style!(file: "assets/jodit-pro.min.css"),
+        license: config.jodit_license.clone(),
+    },
+    ..RichTextDefaults::default()
+})?;
 ```
 
-`to_html` 的两个函数把图片 token 与链接目标换成地址。返回 `None` 或不安全的地址时，图片省略，链接只留文字。产物里的文字与属性值都已转义。详情页直接用 `TextEntry::rich_text(rules, image_url, target_url)`。`Infolist::from_schema` 派生的条目不知道这两个函数，`RichText` 字段要显式声明这一条。
+| `RichTextEdition` | 脚本来源 | 启动时核对 |
+| --- | --- | --- |
+| `Free`（默认） | kxed 自带的 Jodit | 无 |
+| `Pro { script, style, license }` | 应用随自己的静态文件分发 `jodit-pro`，必须用 `script!(file:)` 与 `style!(file:)` | 授权码非空、文件非空、主版本与自带的 Jodit 相同 |
+| `Cloud { key, version, timeout, fallback }` | 浏览器从 `cloud.xdsoft.net` 加载，CSP 要放行这个来源。超过 `timeout` 算失败，`fallback` 为真时改用自带的免费版 | key、版本与时长齐全、主版本与自带的 Jodit 相同 |
 
-书写方向按最外层的块逐块决定。编辑器与 `to_html` 都只在文档最外层的段落、标题、列表与引用上写 `dir="auto"`，浏览器取这一块里第一个有方向的字符：阿拉伯文、乌尔都文开头的块从右到左，列表符号、缩进与引用竖线也在右边，应用不用另写样式。列表项、嵌套列表与引用里的段落不写 `dir`，跟随所在的最外层块，所以一个列表或一段引用内部只有一个方向。代码块固定从左到右。
+核对不过时 `set_rich_text_defaults` 返回错误，应用应让启动失败。授权码与 key 会写进页面，浏览器能读到。三种版本用同一套配置，切换不改正文。
 
-解析失败返回 `RichTextError`，`kind()` 给出 `RichTextErrorKind`，`path()` 给出出错位置，写法与字段路径相同。
+#### 详情页展示
+
+`TextEntry::make("body").rich_text(ARTICLE_CSS, "/media/{token}")` 展示同一份正文，两个参数与字段的 `content_css`、`image_url` 相同。正文放在 Shadow DOM 里，它的样式与页面互不影响，外面再套一层框，正文里的 `position: fixed` 盖不住页面。`Infolist::from_schema` 派生的条目显示 HTML 源文本，`RichText` 字段要显式声明这一条。
 
 ### 输出过滤
 

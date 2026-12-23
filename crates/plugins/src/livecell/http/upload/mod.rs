@@ -23,11 +23,18 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 pub(super) use cleanup::UploadTasks;
 use cleanup::{Ticket, UploadCleanup};
-use handler::{receive, run_handler, HandlerRun};
-use headers::{declared_length, upload_credentials};
+use handler::{import_url, receive, run_handler, HandlerRun, Payload, MAX_IMPORT_BODY_BYTES};
+use headers::{declared_length, import_credentials, upload_credentials};
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
+
+/// 上传路由收到的是哪一种请求。
+#[derive(Clone, Copy)]
+pub(super) enum Incoming {
+    File,
+    Import,
+}
 
 pub(super) async fn upload(
     runtime: &LivecellRuntime,
@@ -35,10 +42,15 @@ pub(super) async fn upload(
     tasks: &UploadTasks,
     ctx: AppCtx,
     request: Request,
+    incoming: Incoming,
 ) -> axum::response::Response {
     let headers = request.headers().clone();
     let peer = peer_addr(request.extensions());
-    let credentials = match upload_credentials(&headers) {
+    let parsed = match incoming {
+        Incoming::File => upload_credentials(&headers),
+        Incoming::Import => import_credentials(&headers),
+    };
+    let credentials = match parsed {
         Ok(credentials) => credentials,
         Err(()) => return runtime_error_response(RuntimeError::InvalidUpload),
     };
@@ -64,16 +76,14 @@ pub(super) async fn upload(
         }
         None => None,
     };
-    let limit = runtime.config().max_upload_bytes;
+    let (limit, resource) = match incoming {
+        Incoming::File => (runtime.config().max_upload_bytes, "upload_bytes"),
+        Incoming::Import => (MAX_IMPORT_BODY_BYTES, "import_bytes"),
+    };
     // 申报大小是读字节前可判断的容量依据：缺 Content-Length 的分块上传先按 411 拒绝，超限按 413 拒绝。
     let declared = match declared_length(&headers) {
         Some(declared) if declared <= limit => declared,
-        Some(_) => {
-            return runtime_error_response(RuntimeError::ResourceLimit {
-                resource: "upload_bytes",
-                limit,
-            })
-        }
+        Some(_) => return runtime_error_response(RuntimeError::ResourceLimit { resource, limit }),
         None => {
             return AppErr::new(
                 StatusCode::LENGTH_REQUIRED,
@@ -88,6 +98,7 @@ pub(super) async fn upload(
         declared,
         request,
         admission,
+        incoming,
     };
     as_viewer(runtime, &request_viewer, async {
         let Some(forward) = forward else {
@@ -111,6 +122,17 @@ struct Body {
     declared: usize,
     request: Request,
     admission: Option<Admission>,
+    incoming: Incoming,
+}
+
+impl Body {
+    /// 写进存储的字节数上限：转存的文件体积由应用在下载时判定，这里没有申报值。
+    fn file_bytes(&self) -> usize {
+        match self.incoming {
+            Incoming::File => self.declared,
+            Incoming::Import => 0,
+        }
+    }
 }
 
 /// 外来 page 的上传三段式（plugins/livecell/engine/docs/LIVECELL.md 第 8.2 节）：owner 校验凭据并挂票据，本机执行 handler 写共享存储，最后回 owner 二次校验。
@@ -127,7 +149,7 @@ async fn forwarded_upload(
     };
     let auth = match serde_json::to_vec(&LcUploadAuth {
         credentials: LcUploadCredentials::from(&body.credentials),
-        size: body.declared,
+        size: body.file_bytes(),
         nonce: nonce.clone(),
         direct: false,
     }) {
@@ -189,16 +211,24 @@ async fn written(
         declared,
         request,
         admission,
+        incoming,
     } = body;
     let (bytes, reservation) = receive(runtime, request, declared, admission).await?;
-    // 浏览器申报的类型不可信：UploadHandler 拿到的是按内容判定的类型，与 `Multipart::next_part` 同一判定。
-    let credentials = UploadCredentials {
-        content_type: kxed_core::detect_mime(&bytes).to_owned(),
-        ..credentials
+    let (credentials, payload) = match incoming {
+        Incoming::Import => (credentials, Payload::Url(import_url(&bytes)?)),
+        // 浏览器申报的类型不可信：UploadHandler 拿到的是按内容判定的类型，与 `Multipart::next_part` 同一判定。
+        Incoming::File => {
+            let content_type = kxed_core::detect_mime(&bytes).to_owned();
+            let credentials = UploadCredentials {
+                content_type,
+                ..credentials
+            };
+            (credentials, Payload::Bytes(bytes))
+        }
     };
     let run = HandlerRun {
         credentials,
-        bytes,
+        payload,
         reservation,
         written: cleanup.written_slot(),
     };
@@ -277,7 +307,7 @@ async fn local_upload(
     request_viewer: &Viewer,
 ) -> axum::response::Response {
     let ticket = match runtime
-        .upload_authorize(&body.credentials, request_viewer, body.declared)
+        .upload_authorize(&body.credentials, request_viewer, body.file_bytes())
         .await
     {
         Ok(ticket) => ticket,

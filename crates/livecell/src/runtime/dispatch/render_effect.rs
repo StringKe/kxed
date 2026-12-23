@@ -32,6 +32,8 @@ impl LivecellRuntime {
                 collections: &mut collections,
                 language: &language,
                 push_transport: state.push_transport,
+                #[cfg(feature = "sdui")]
+                rich_text: self.rich_text_settings(),
             },
         );
         let render_us = crate::runtime::trace::elapsed_us(render_started);
