@@ -4,7 +4,7 @@ import { emitInput, type AlpineMagics, type Component } from '../alpine'
 import type { RichTextConfig } from './config'
 import { Images } from './images'
 import { bindInput } from './input'
-import { loadEditor, type LoadedEditor } from './loader'
+import { loadEditor, type Jodit, type LoadedEditor } from './loader'
 import { media } from './media'
 import { anchorAt } from './mutate'
 import { buildOptions } from './options'
@@ -26,6 +26,18 @@ function characters(html: string): number {
   const content = fragment(html)
   for (const element of content.querySelectorAll('style,script')) element.remove()
   return Array.from((content.textContent ?? '').replace(/\s*\n\s*/g, '')).length
+}
+
+// 藏着时 Jodit 量到的尺寸是 0，写给编辑区正文的最小高度因此偏大，CSS 够不到 iframe 里面；显示出来时让它重算。
+function sizeWhenShown(jodit: Jodit) {
+  let hidden = true
+  const observer = new ResizeObserver(() => {
+    const height = jodit.container.offsetHeight
+    if (hidden && height) jodit.e.fire('resize')
+    hidden = !height
+  })
+  observer.observe(jodit.container)
+  jodit.e.on('beforeDestruct', () => observer.disconnect())
 }
 
 const domReady = () => (document.readyState === 'loading' ? new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve())
@@ -194,6 +206,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     })
     // iframe 被挪动会重新载入成空白，编辑器要整个重建。
     jodit.iframe?.addEventListener('load', () => sync())
+    sizeWhenShown(jodit)
     present()
     view.setCount(characters(surface.stored))
     if (degraded) view.say(config.text.cloudFailed)

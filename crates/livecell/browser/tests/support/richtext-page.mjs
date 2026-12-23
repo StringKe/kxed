@@ -4,7 +4,7 @@ import { openPage } from './real-browser.mjs'
 
 // 富文本字段的 DOM 夹具：服务端只渲染值载体、挂载元素与配置，其余由组件建。
 const asset = (name) => readFileSync(new URL(`../../../assets/${name}`, import.meta.url))
-const HEAD = `<style>${['tokens', 'tokens-components', 'livecell', 'components', 'richtext', 'richtext-body'].map((name) => asset(name + '.css')).join('\n')}</style>`
+const HEAD = `<style>${['tokens', 'tokens-components', 'color', 'livecell', 'components', 'richtext', 'richtext-theme', 'richtext-body'].map((name) => asset(name + '.css')).join('\n')}</style>`
 const CAPABILITIES = { protocol: 1, transport: ['get', 'post'] }
 
 const vendor = (name) => ({ type: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: asset('vendor/' + name) })

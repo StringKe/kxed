@@ -1,0 +1,225 @@
+/* 编辑器跟随后台的明暗主题；弹层挂在 body 上，所以按 Jodit 自己的类选。Jodit 在 :root 上把这些变量互相引用时已经算定，引用到的每一个都要单独给值。 */
+.jodit-container,
+.jodit-box,
+.jodit-dialog {
+  --jd-color-white: var(--kxed-surface);
+  --jd-color-background-default: var(--kxed-surface);
+  --jd-color-panel: var(--kxed-surface);
+  --jd-color-background-light-gray: var(--kxed-subtle);
+  --jd-color-background-gray: var(--kxed-subtle);
+  --jd-color-background-gray-hover: var(--kxed-default-hover);
+  --jd-color-gray: var(--kxed-border);
+  --jd-color-gray-dark: var(--kxed-muted);
+  --jd-color-dark: var(--kxed-text);
+  --jd-color-default: var(--kxed-text);
+  --jd-color-text: var(--kxed-text);
+  --jd-color-icon: var(--kxed-text);
+  --jd-color-text-icons: var(--kxed-text);
+  --jd-color-label: var(--kxed-muted);
+  --jd-color-placeholder: var(--kxed-muted);
+  --jd-color-error: var(--kxed-danger-text);
+  --jd-color-red: var(--kxed-danger-text);
+  --jd-color-border: var(--kxed-border);
+  --jd-color-border-dark: var(--kxed-border-hover);
+  --jd-color-border-active: var(--kxed-border-hover);
+  --jd-color-border-selected: var(--kxed-primary);
+  --jd-color-separator: var(--kxed-border);
+  --jd-color-resizer: var(--kxed-border);
+  --jd-color-background-active: var(--kxed-primary);
+  --jd-color-background-progress: var(--kxed-primary);
+  --jd-color-background-selection: var(--kxed-primary-light);
+  --jd-color-background-selection-opacity50: var(--kxed-primary-light);
+  --jd-color-selection-area: var(--kxed-primary-light);
+  --jd-color-text-selection: var(--kxed-primary-light-color);
+  --jd-color-background-button-hover: var(--kxed-default-hover);
+  --jd-color-background-button-hover-opacity30: var(--kxed-default-hover);
+  --jd-color-button-background-hover: var(--kxed-default-hover);
+  --jd-color-button-background-hover-opacity40: color-mix(in srgb, var(--kxed-text) 12%, transparent);
+  --jd-color-button-background-hover-opacity60: color-mix(in srgb, var(--kxed-text) 18%, transparent);
+  --jd-color-source-area: var(--kxed-code-bg);
+  --jd-anl-color-new-line: var(--kxed-border);
+  --jd-tooltip-background-color: var(--kxed-tooltip-bg);
+  --jd-tooltip-color: var(--kxed-tooltip-fg);
+}
+
+/* 禁用时与 TextInput 同用 disabled 底色。 */
+.kxed-rich-text-editor[data-kxed-richtext-locked="disabled"] .jodit-container {
+  --jd-color-background-default: var(--kxed-disabled);
+  --jd-color-panel: var(--kxed-disabled);
+  --jd-color-background-gray: var(--kxed-disabled);
+  background-color: var(--kxed-disabled);
+}
+
+/* 以下是 Jodit 写死了颜色的地方。它的样式表后加载，选择器带两层类才能盖过。 */
+.jodit-box .jodit-popup__content {
+  border: 1px solid var(--kxed-border);
+}
+
+.jodit-dialog .jodit-dialog__panel {
+  background-color: var(--kxed-surface-elevated);
+}
+
+.jodit-dialog .jodit-dialog__header-button {
+  color: var(--kxed-text);
+}
+
+.jodit-box .jodit-ui-input__input,
+.jodit-box .jodit-ui-select__input,
+.jodit-box .jodit-ui-text-area__input,
+.jodit-box .jodit-input,
+.jodit-box .jodit-select,
+.jodit-box .jodit-textarea,
+.jodit-container .jodit-ui-search input,
+.jodit-box .jodit-color-picker input {
+  background-color: var(--kxed-surface);
+  color: var(--kxed-text);
+}
+
+.jodit-box .jodit-ui-input__input[disabled],
+.jodit-box .jodit-ui-select__input[disabled],
+.jodit-box .jodit-ui-text-area__input[disabled],
+.jodit-box .jodit-input[disabled],
+.jodit-box .jodit-select[disabled],
+.jodit-box .jodit-textarea[disabled] {
+  background-color: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+.jodit-box .jodit-ui-button_variant_default,
+.jodit-box .jodit-ui-button_variant_secondary,
+.jodit-box .jodit-ui-button_variant_default:hover:not([disabled]),
+.jodit-box .jodit-ui-button_variant_secondary:hover:not([disabled]),
+.jodit-box .jodit-form button {
+  background-color: var(--kxed-subtle);
+  color: var(--kxed-text);
+}
+
+.jodit-box .jodit-ui-button_variant_default svg,
+.jodit-box .jodit-ui-button_variant_secondary svg {
+  fill: var(--kxed-text);
+  stroke: var(--kxed-text);
+}
+
+.jodit-box .jodit-ui-button_variant_primary,
+.jodit-box .jodit-ui-button_variant_primary:hover:not([disabled]) {
+  background-color: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+/* 查找框的计数 Jodit 用边框色写字。 */
+.jodit-container .jodit-ui-search__counts {
+  color: var(--kxed-muted);
+}
+
+.jodit-box .jodit-form__inserter {
+  --jd-color-table-cell-background-hover: var(--kxed-primary-light);
+}
+
+.jodit-ui-messages .jodit-ui-message {
+  --jd-em-color-bg: var(--kxed-info-light);
+  --jd-em-color-border: var(--kxed-info-light);
+  --jd-em-color-color: var(--kxed-info-light-color);
+}
+
+.jodit-ui-messages .jodit-ui-message_variant_danger,
+.jodit-ui-messages .jodit-ui-message_variant_error {
+  --jd-em-color-bg: var(--kxed-danger-light);
+  --jd-em-color-border: var(--kxed-danger-light);
+  --jd-em-color-color: var(--kxed-danger-light-color);
+}
+
+.jodit-ui-messages .jodit-ui-message_variant_success {
+  --jd-em-color-bg: var(--kxed-success-light);
+  --jd-em-color-border: var(--kxed-success-light);
+  --jd-em-color-color: var(--kxed-success-light-color);
+}
+
+/* HTML 代码框。Jodit 默认的 Ace 主题只有深色一套，这里按后台主题重新给色；应用另选的 Ace 主题不受影响。 */
+.jodit-container .jodit-source__mirror {
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace-idle-fingers {
+  background-color: var(--kxed-code-bg);
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace-idle-fingers .ace_gutter {
+  background-color: var(--kxed-subtle);
+  color: var(--kxed-muted);
+}
+
+.jodit-container .ace-idle-fingers .ace_print-margin {
+  background-color: color-mix(in srgb, var(--kxed-text) 6%, transparent);
+}
+
+.jodit-container .ace-idle-fingers .ace_cursor {
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace-idle-fingers .ace_marker-layer .ace_selection {
+  background-color: var(--kxed-primary-light);
+}
+
+.jodit-container .ace-idle-fingers .ace_marker-layer .ace_active-line,
+.jodit-container .ace-idle-fingers .ace_gutter-active-line {
+  background-color: color-mix(in srgb, var(--kxed-text) 6%, transparent);
+}
+
+.jodit-container .ace-idle-fingers .ace_marker-layer .ace_bracket,
+.jodit-container .ace-idle-fingers .ace_marker-layer .ace_selected-word {
+  border-color: var(--kxed-border-hover);
+}
+
+.jodit-container .ace-idle-fingers .ace_invisible {
+  color: var(--kxed-placeholder);
+}
+
+.jodit-container .ace-idle-fingers .ace_meta,
+.jodit-container .ace-idle-fingers .ace_keyword {
+  color: light-dark(var(--kxed-grape-8), var(--kxed-grape-3));
+}
+
+.jodit-container .ace-idle-fingers .ace_meta.ace_tag,
+.jodit-container .ace-idle-fingers .ace_entity.ace_name {
+  color: light-dark(var(--kxed-blue-8), var(--kxed-blue-3));
+}
+
+.jodit-container .ace-idle-fingers .ace_constant,
+.jodit-container .ace-idle-fingers .ace_constant.ace_character,
+.jodit-container .ace-idle-fingers .ace_constant.ace_other,
+.jodit-container .ace-idle-fingers .ace_support.ace_constant,
+.jodit-container .ace-idle-fingers .ace_support.ace_function {
+  color: light-dark(var(--kxed-orange-9), var(--kxed-orange-3));
+}
+
+.jodit-container .ace-idle-fingers .ace_string,
+.jodit-container .ace-idle-fingers .ace_string.ace_regexp {
+  color: light-dark(var(--kxed-green-9), var(--kxed-green-3));
+}
+
+.jodit-container .ace-idle-fingers .ace_comment {
+  color: var(--kxed-muted);
+}
+
+.jodit-container .ace_search {
+  border-color: var(--kxed-border);
+  background-color: var(--kxed-surface-elevated);
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace_search .ace_search_field,
+.jodit-container .ace_search .ace_searchbtn {
+  border-color: var(--kxed-border);
+  background-color: var(--kxed-surface);
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace_search .ace_button {
+  color: var(--kxed-text);
+}
+
+.jodit-container .ace_search .ace_searchbtn:hover,
+.jodit-container .ace_search .ace_button:hover {
+  background-color: var(--kxed-default-hover);
+}

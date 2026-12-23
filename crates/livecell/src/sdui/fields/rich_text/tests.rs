@@ -244,7 +244,12 @@ fn the_field_loads_its_styles_and_component_but_not_the_editor() {
             _ => false,
         })
     };
-    for file in ["/richtext.css", "/richtext-body.css", "/kxed-richtext.js"] {
+    for file in [
+        "/richtext.css",
+        "/richtext-theme.css",
+        "/richtext-body.css",
+        "/kxed-richtext.js",
+    ] {
         assert!(loaded(file), "{file}: {assets:?}");
     }
     // Jodit 由组件按版本设置加载，页面不预先引入。

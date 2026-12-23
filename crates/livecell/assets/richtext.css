@@ -1,4 +1,4 @@
-/* 富文本字段外观。服务端给 .kxed-rich-text-editor 与挂载元素 .kxed-rich-text-content，里面的切换行、编辑区、状态、图片清单与字数由组件建；编辑器本身的样式是 jodit.min.css。 */
+/* 富文本字段外观。服务端给 .kxed-rich-text-editor 与挂载元素 .kxed-rich-text-content，里面的切换行、编辑区、状态、图片清单与字数由组件建；编辑器本身的样式是 jodit.min.css，配色在 richtext-theme.css。 */
 
 .kxed-rich-text-editor {
   display: grid;
@@ -83,9 +83,40 @@
   font-size: var(--kxed-font-size-sm);
 }
 
+/* 外框与圆角归 .kxed-rich-text-editor：内嵌编辑器和它的工具栏、状态栏都是直角。 */
 .kxed-richtext-body .jodit-container:not(.jodit_inline) {
+  display: flex;
+  flex-direction: column;
   border: 0;
   border-radius: 0;
+  background-color: var(--kxed-surface);
+}
+
+.kxed-richtext-body .jodit-container .jodit-toolbar__box,
+.kxed-richtext-body .jodit-container .jodit-status-bar {
+  border-radius: 0;
+}
+
+/* 高度交给 flex 分配。Jodit 写在元素上的像素值按当时量到的尺寸算，字段在隐藏页签或折叠区里建好时量到的是 0。 */
+.kxed-richtext-body .jodit-container:not(.jodit_inline) > * {
+  flex: none;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) > .jodit-jodit__workplace-slot_center_true {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-workplace {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-wysiwyg_iframe {
+  min-height: 100% !important;
+  max-height: 100% !important;
 }
 
 /* HTML 模式只剩代码框：工具栏与状态栏收起，容器高度不变，代码框撑满。 */
@@ -150,17 +181,4 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   text-align: end;
-}
-
-/* 编辑器跟随后台的明暗主题；弹层挂在 body 上，所以按 Jodit 自己的类选。 */
-.jodit-container,
-.jodit-box {
-  --jd-color-background-default: var(--kxed-surface);
-  --jd-color-panel: var(--kxed-surface);
-  --jd-color-border: var(--kxed-border);
-  --jd-color-text: var(--kxed-text);
-  --jd-color-icon: var(--kxed-text);
-  --jd-color-text-icons: var(--kxed-text);
-  --jd-color-label: var(--kxed-muted);
-  --jd-color-button-background-hover: var(--kxed-default-hover);
 }

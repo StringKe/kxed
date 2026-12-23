@@ -55,6 +55,7 @@ impl RichText {
         let mut field = Field::new(name, ElementKind::RICH_TEXT);
         field.assets = Assets::default().styles([
             crate::sdui::style!(file: "assets/richtext.css"),
+            crate::sdui::style!(file: "assets/richtext-theme.css"),
             crate::sdui::style!(file: "assets/richtext-body.css"),
         ]);
         field.wrapper_data = Closure::value("kxedRichtext()".to_string());
