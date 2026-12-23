@@ -15,7 +15,7 @@
 | 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
 | 后台自定义表单、分页和动作 | 弹窗里按 `ctx.record()` 显示的字段，提交时开始校验必填与格式，逐个提交一遍。重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
-| 表单里用了 `RichText` | 取值是 HTML 字符串，框架不再过滤内容。跟随主干用过文档 JSON 的应用先转换存量数据。再改 `value`、`RichTextTool::Heading` 和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html) |
+| 表单里用了 `RichText` | 取值是 HTML 字符串，框架不再过滤内容。跟随主干用过文档 JSON 的应用先转换存量数据，另接站内链接目标与旧版式样式。再改 `value`、`RichTextTool::Heading`、链接面板文案方法和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html) |
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
@@ -924,6 +924,7 @@
 - **`RichText` 的编辑器从 Trix 换成 Jodit，不再过滤 HTML（破坏性，`kxed-livecell`：`sdui`）**。迁移步骤见[RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html)。
   - 取值仍是 HTML 字符串，框架只限制长度，规则的 key 是 `rich_text`。正文来源不可信时由应用处理。
   - `RichTextTool::Heading` 拆成 `Heading2` 与 `Heading3`。删除 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html`。独立函数 `sanitize_html` 不变。
+  - 删除 `0.0.19-alpha` 公开的 `RichText::link_label`、`unlink_label`、`url_label` 与 `url_placeholder`，链接面板改用 Jodit 原生界面。
   - 跟随主干的应用另外要删掉文档 JSON 的接口：`RichTextDoc`、`RichTextRules`、`RichTextError`、`RichTextErrorKind`、`RichTextToolGroup`、`RichTextTool::DEFAULT`，以及 `RichText` 的 `link_protocols`、`image_verify_token` 与 `image_unverified_tokens`。
   - `sdui-richtext-*` 界面文案的 key 整体更换。自己覆盖文案目录的应用按 `zh-CN.ftl` 对齐。
   - DOM 不再有 `trix-editor` 与 `data-trix-*`，编辑区由 Jodit 建在 `.kxed-rich-text-content` 里。
