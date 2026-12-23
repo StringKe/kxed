@@ -1276,6 +1276,7 @@
 - **富文本编辑器跟随后台明暗主题，在隐藏的页签和折叠区里建好后高度正确（`kxed-livecell`：`sdui`）**。
   - 深色后台里工具栏与状态栏的四角和底部此前露浅色。现在外壳、下拉、弹层、对话框、输入框、查找框与 HTML 代码框（Jodit 默认的 Ace 主题）都取后台主题变量，应用另选的 Ace 主题与正文样式不受影响。
   - 字段在切换过去之前就建好时，编辑区此前只有一两百像素高，下面露出一块空白。现在高度由布局分配，显示时再让编辑器按实际尺寸重算。
+  - 工具栏吸顶时停在后台页头下面，不再被盖住；手机宽度下，空编辑器的占位文字对齐正文区。
   - 配色拆到 `richtext-theme.css`，随 `RichText` 字段自动加载。
 - **公网目标过滤覆盖重定向到的 IP 字面量（`kxed-plugins`：`http-client`）**。`only_public_targets()` 或 `http_client.only_public_targets` 配合 `RedirectPolicy::Limited` 时，此前只判断首个地址里的 IP 字面量，上游用 3xx 跳到内网 IP 会被跟随并拿到回包。现在每一跳都判断，被拒时返回与首个地址相同的 `PrivateTarget` 或 `PrivateUpstream`，不重试。其他重定向策略和没有打开过滤的请求行为不变。见[重定向与 SSRF](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)。
 - **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING.md#弹窗字段开始按记录校验)逐个走一遍。

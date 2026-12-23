@@ -130,6 +130,21 @@
   margin-inline: auto;
 }
 
+/* 占位文字挂在编辑区外层，手机宽度下跟着正文居中。 */
+.kxed-richtext[data-mode="rich"][data-width="phone"] .jodit-placeholder {
+  inset-inline: max(0px, calc((100% - var(--kxed-richtext-content-width, 390px)) / 2)) !important;
+  width: auto !important;
+}
+
+/* 工具栏吸顶时停在后台页头下面；弹窗与抽屉自己滚动，全屏时盖住页头，都贴顶。 */
+.kxed-panel .jodit_sticky:not(.jodit_fullsize) > .jodit-toolbar__box {
+  top: var(--kxed-topbar-height);
+}
+
+.kxed-panel :is(dialog, [role="dialog"]) .jodit_sticky > .jodit-toolbar__box {
+  top: 0;
+}
+
 /* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
 .kxed-richtext-status > span:not(:empty) {
   display: block;

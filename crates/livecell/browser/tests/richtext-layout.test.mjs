@@ -266,6 +266,9 @@ for (const mode of ['light', 'dark']) {
       await content.locator('img').dblclick()
       await page.locator('.jodit-dialog__panel:visible').waitFor()
       await audit('image properties')
+      await page.locator('.jodit-dialog__panel:visible').getByText('Advanced', { exact: true }).click()
+      const locked = await page.evaluate(() => [...document.querySelectorAll('.jodit-dialog input[disabled]')].filter((input) => input.offsetWidth).map((input) => getComputedStyle(input).backgroundColor))
+      assert.ok(locked.length > 0 && locked.every((color) => color !== 'rgb(240, 240, 240)'), JSON.stringify(locked))
       await page.keyboard.press('Escape')
       await content.locator('.card').click()
       await page.keyboard.press('ControlOrMeta+f')
@@ -290,3 +293,27 @@ for (const mode of ['light', 'dark']) {
     })
   })
 }
+
+test('the placeholder starts where the phone width text starts', async () => {
+  await within(browser, formPage(field('body', { value: '' })), async (page) => {
+    const placeholder = page.locator('.jodit-placeholder')
+    await placeholder.waitFor()
+    const [text, frame] = await Promise.all([placeholder.boundingBox(), page.locator('iframe.jodit-wysiwyg_iframe').boundingBox()])
+    assert.ok(text.x >= frame.x && text.x + text.width <= frame.x + frame.width + 1, JSON.stringify({ text, frame }))
+  })
+})
+
+test('the stuck toolbar sits below the panel top bar and at the edge inside a dialog', async () => {
+  const editor = field('body', { value: LONG, config: { options: { height: 1500 } } })
+  for (const [wrap, expected] of [
+    [(html) => `<div class="kxed-panel">${html}</div>`, 56],
+    [(html) => `<div class="kxed-panel"><div role="dialog">${html}</div></div>`, 0],
+  ]) {
+    await within(browser, formPage(wrap(editor)), async (page) => {
+      await page.evaluate(() => window.scrollTo(0, 400))
+      await page.locator('.jodit_sticky').waitFor()
+      const top = await page.evaluate(() => document.querySelector('.jodit-toolbar__box').getBoundingClientRect().top)
+      assert.ok(Math.abs(top - expected) < 2, String(top))
+    })
+  }
+})

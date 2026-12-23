@@ -51,7 +51,7 @@
 }
 
 /* 以下是 Jodit 写死了颜色的地方。它的样式表后加载，选择器带两层类才能盖过。 */
-.jodit-box .jodit-popup__content {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-popup__content {
   border: 1px solid var(--kxed-border);
 }
 
@@ -63,45 +63,45 @@
   color: var(--kxed-text);
 }
 
-.jodit-box .jodit-ui-input__input,
-.jodit-box .jodit-ui-select__input,
-.jodit-box .jodit-ui-text-area__input,
-.jodit-box .jodit-input,
-.jodit-box .jodit-select,
-.jodit-box .jodit-textarea,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-input__input,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-select__input,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-text-area__input,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-input,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-select,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-textarea,
 .jodit-container .jodit-ui-search input,
-.jodit-box .jodit-color-picker input {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-color-picker input {
   background-color: var(--kxed-surface);
   color: var(--kxed-text);
 }
 
-.jodit-box .jodit-ui-input__input[disabled],
-.jodit-box .jodit-ui-select__input[disabled],
-.jodit-box .jodit-ui-text-area__input[disabled],
-.jodit-box .jodit-input[disabled],
-.jodit-box .jodit-select[disabled],
-.jodit-box .jodit-textarea[disabled] {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-input__input[disabled],
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-select__input[disabled],
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-text-area__input[disabled],
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-input[disabled],
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-select[disabled],
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-textarea[disabled] {
   background-color: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
 }
 
-.jodit-box .jodit-ui-button_variant_default,
-.jodit-box .jodit-ui-button_variant_secondary,
-.jodit-box .jodit-ui-button_variant_default:hover:not([disabled]),
-.jodit-box .jodit-ui-button_variant_secondary:hover:not([disabled]),
-.jodit-box .jodit-form button {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_default,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_secondary,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_default:hover:not([disabled]),
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_secondary:hover:not([disabled]),
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-form button {
   background-color: var(--kxed-subtle);
   color: var(--kxed-text);
 }
 
-.jodit-box .jodit-ui-button_variant_default svg,
-.jodit-box .jodit-ui-button_variant_secondary svg {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_default svg,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_secondary svg {
   fill: var(--kxed-text);
   stroke: var(--kxed-text);
 }
 
-.jodit-box .jodit-ui-button_variant_primary,
-.jodit-box .jodit-ui-button_variant_primary:hover:not([disabled]) {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_primary,
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-ui-button_variant_primary:hover:not([disabled]) {
   background-color: var(--kxed-primary);
   color: var(--kxed-primary-fg);
 }
@@ -111,7 +111,7 @@
   color: var(--kxed-muted);
 }
 
-.jodit-box .jodit-form__inserter {
+:is(.jodit-box, .jodit.jodit-dialog) .jodit-form__inserter {
   --jd-color-table-cell-background-hover: var(--kxed-primary-light);
 }
 
