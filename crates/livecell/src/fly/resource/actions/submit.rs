@@ -31,8 +31,11 @@ impl ActionState {
         let record_snapshot = raw_id.and_then(|raw| self.record_values.get(raw));
         // `also_bulk` 的批量调用没有行键：显隐规则按选中的每一行判，开关动作不支持批量。
         let each_row = action.also_bulk && raw_id.is_none();
+        // 弹窗字段的显隐与校验也读这条记录，缺了会把用户填的值当成隐藏字段丢掉。
+        let needs_record =
+            !action.visibility_rules.is_empty() || action.effective_modal().is_some();
         if action.scope == ActionScope::Record
-            && ((!each_row && !action.visibility_rules.is_empty()) || action.toggle.is_some())
+            && ((!each_row && needs_record) || action.toggle.is_some())
             && record_snapshot.is_none()
         {
             return Err(Self::denied());
@@ -101,9 +104,9 @@ impl ActionState {
             (true, Some(record)) => {
                 let mut prefilled = FormState::scoped(modal_scope(key));
                 prefilled.fill(record.clone());
-                prefilled.submit(&validator, &dehydrator, ctx)
+                prefilled.submit_for_record(&validator, &dehydrator, Some(record), ctx)
             }
-            _ => form.submit(&validator, &dehydrator, ctx),
+            _ => form.submit_for_record(&validator, &dehydrator, record_snapshot, ctx),
         };
         let Some(mut data) = submitted else {
             return Ok(None);

@@ -183,10 +183,24 @@ impl FormState {
         dehydrator: &Dehydrator,
         ctx: &mut EventCtx<'_>,
     ) -> Option<Value> {
+        self.submit_for_record(validator, dehydrator, None, ctx)
+    }
+
+    /// 动作弹窗的提交：`record` 是服务端保存的所属记录，字段闭包读到的 `ClosureCtx::record` 与渲染时相同。
+    pub(crate) fn submit_for_record(
+        &self,
+        validator: &Validator,
+        dehydrator: &Dehydrator,
+        record: Option<&Value>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Option<Value> {
         let state = self.current(ctx.fields());
         let eval_state = self.evaluation_state(ctx.fields());
         let empty = BTreeMap::new();
-        let errors = validator.run_in(&Self::event_eval_ctx(&empty, &eval_state, ctx));
+        let errors = validator.run_in(&owned_by(
+            Self::event_eval_ctx(&empty, &eval_state, ctx),
+            record,
+        ));
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self
@@ -200,8 +214,15 @@ impl FormState {
         if !valid {
             return None;
         }
-        let eval_ctx = Self::event_eval_ctx(&empty, &eval_state, ctx);
+        let eval_ctx = owned_by(Self::event_eval_ctx(&empty, &eval_state, ctx), record);
         Some(dehydrator.apply_in(&state, &eval_ctx))
+    }
+}
+
+fn owned_by<'a>(ctx: ClosureCtx<'a>, record: Option<&'a Value>) -> ClosureCtx<'a> {
+    match record {
+        Some(record) => ctx.with_record(record),
+        None => ctx,
     }
 }
 

@@ -114,6 +114,16 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 3. 将注册调用由 `Panel::page_schema(path, label, ..)` 或 `Cluster::page_schema(..)` 改为 `Panel::fly_page(factory)`（需覆写路由时用 `Panel::fly_page_at(path, factory)`）或 `Cluster::fly_page(factory)`。
 4. 在应用里验证：有权限时导航与页面正常打开、窄屏下多列栅格自动折为单列，无权限时隐藏导航且直访返回 403。
 
+## 弹窗字段开始按记录校验
+
+`Record` 动作的弹窗里，`visible`、`required_if` 或选项读 `ctx.record()` 的字段，此前提交时读不到记录，值被丢弃，校验被跳过，页面仍提示成功。现在提交时读同一条记录，升级后要核对三件事：
+
+- 以前能提交的空值或错误格式会被拦下，并在弹窗里显示错误。
+- `run_action` 或 procedure 会收到这些字段的值。为绕开丢值写的兜底可以删掉。
+- 页面停留期间记录在服务端已不可用时，提交返回无权限，刷新后重试。
+
+在应用里搜索弹窗 schema 中的 `ctx.record()`，对每个动作各提交一次空值和一次正确值，再回查数据是否写入。
+
 ## RichText 字段迁移（从 HTML 到文档 JSON）
 
 `RichText` 的取值从 HTML 字符串换成[文档 JSON](../../crates/livecell/docs/SDUI-FIELDS.md#富文本文档)，编辑器换成 Tiptap。框架不读旧的 HTML 取值：编辑器遇到它会锁定编辑并提示，提交时服务端拒绝。

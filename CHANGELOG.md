@@ -13,7 +13,7 @@
 | 数据库超时后要重试写入 | 区分调用方已超时、服务端已回滚、连接已隔离。TiDB 会话退出后仍可能有残余锁，先按业务键回查 | [回滚验证](docs/guide/33-transaction-timeout.md)与[事务说明](crates/plugins/docs/SEAORM.md#事务与冲突重试) |
 | 总台换库、切换站点或调整角色 | 先核对两端是否都支持流式快照。仅支持单次调用时要同步升级。另查授权来源、清单注册、撤权与首位成员的初始角色 | [授权同步](crates/plugins/docs/AUTH-SYNC.md)与[后台权限](crates/livecell/docs/FLY.md) |
 | 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
-| 后台自定义表单、分页和动作 | 重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
+| 后台自定义表单、分页和动作 | 弹窗里按 `ctx.record()` 显示的字段，提交时开始校验必填与格式，逐个提交一遍。重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
 | 表单里用了 `RichText` | 取值从 HTML 字符串改为文档 JSON。旧取值在编辑器里被锁定，提交被拒。先转换存量数据，再改 `value`、`RichTextTool::Heading` 和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从-html-到文档-json) |
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
@@ -1273,6 +1273,7 @@
 
 ### 修复
 
+- **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING.md#弹窗字段开始按记录校验)逐个走一遍。
 - **页头的 Record 动作文字读所属记录（`kxed-livecell`：`fly`）**。详情页和编辑页页头的动作，`label`、`color`、`popconfirm`、`disabled` 与弹窗标题里的 `ctx.get` 此前读页面 state，取不到记录字段，同一写法在列表行却正常。现在页头平铺、「更多」菜单与列表行取到同样的值，`ctx.record()` 也都可用。弹窗里的字段仍读自己的输入。
 - **越权提交的审计不再记完整的令牌哈希（`kxed-livecell`：`fly`）**。记录键是令牌哈希时，`kind = denied` 的 `ids` 与 `subject_id` 此前原样写入。现在 40 位以上的十六进制和 43 位以上的 Base64 哈希只留前 12 个字符加 `…`；UUID、ULID 与数字 ID 不变。已有记录不回填。
 - **清理已完结的登出投递（`kxed-plugins`：`auth-oauth-provider`）**。`oauth-provider-cleanup` 此前不删登出投递，SQL 与内存存储里的记录只增不减。现在送达或最终失败满 7 天后删除，待投递的保留。Redis 存储靠键过期，不受影响。

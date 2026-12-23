@@ -1,5 +1,6 @@
 mod bindings;
 mod execution;
+mod modal_record;
 mod support;
 
 use super::*;
