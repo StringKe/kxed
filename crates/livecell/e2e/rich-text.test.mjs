@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { MODES, axe, launch, open, sentMessage, within } from './support.mjs'
+import { MODES, axe, launch, open, within } from './support.mjs'
 
-// /editors 的正文：真实渲染的字段、真实上传端点与服务端校验。编辑器自身的行为细节在 browser/tests/richtext-*.test.mjs。
+// /editors 的正文：真实渲染的字段、真实上传端点与服务端保存。编辑器自身的行为细节在 browser/tests/richtext-*.test.mjs。
 const [LIGHT] = MODES
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 let browser
@@ -15,55 +15,61 @@ afterAll(async () => {
   await browser?.close()
 })
 
-const text = (value, ...marks) => ({ type: 'text', text: value, ...(marks.length > 0 && { marks }) })
+const CARD = '<h2>Title</h2>\n<div style="display:flex"><div id="cell">left</div><i class="icon"></i></div>'
 
-test('headings, marks, an in-app link and an uploaded image are saved and stay editable after the re-render', async () => {
+test('html written in one mode is edited in the other, takes a pasted image and is shown after saving', async () => {
   const opened = await open(browser, '/editors', LIGHT)
   await within(opened, async (page) => {
     const field = page.locator('[data-livecell-field="body"]')
-    const editor = field.locator('.ProseMirror')
-    const tool = (name) => field.locator(`[data-kxed-richtext-tool="${name}"]`)
-    await editor.click()
-    await tool('block').click()
-    await field.getByRole('menuitemradio', { name: 'Heading 2', exact: true }).click()
-    await page.locator('.ProseMirror:focus').waitFor()
-    await page.waitForTimeout(50)
-    await page.keyboard.type('Title')
-    await page.keyboard.press('Enter')
-    await tool('bold').click()
-    await page.keyboard.type('bold')
-    await tool('bold').click()
-    await page.keyboard.type(' link')
-    for (let step = 0; step < 4; step += 1) await page.keyboard.press('Shift+ArrowLeft')
-    await tool('link').click()
-    await field.getByLabel('Page').selectOption('widgets')
-    await field.getByRole('button', { name: 'Link', exact: true }).last().click()
-    // 面板收起后的下一帧焦点才回到编辑区，ProseMirror 聚焦 20ms 后还会写回一次选区。
-    await page.locator('.ProseMirror:focus').waitFor()
-    await page.waitForTimeout(50)
-    await page.keyboard.press('ArrowRight')
-    await page.waitForTimeout(50)
-    await field.locator('input[type="file"]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
-    await page.waitForFunction(() => document.querySelector('.ProseMirror img[data-kxed-token]')?.naturalWidth === 1)
+    const mode = (name) => field.locator(`.kxed-richtext-tab[data-mode="${name}"]`)
+    const frame = field.locator('iframe.jodit-wysiwyg_iframe')
+    const code = field.locator('.ace_editor')
+    const stored = () => page.inputValue('#body-value')
+    const caretAtEnd = (selector) =>
+      frame.evaluate((node, target) => {
+        const doc = node.contentDocument
+        doc.body.focus()
+        doc.getSelection().selectAllChildren(doc.querySelector(target))
+        doc.getSelection().collapseToEnd()
+      }, selector)
+    const height = () => field.locator('.kxed-richtext-body').evaluate((node) => node.offsetHeight)
+    await frame.waitFor()
+    const rich = await height()
     assert.deepEqual(await axe(page, '[data-livecell-field="body"]'), [])
+
+    await mode('html').click()
+    await code.waitFor()
+    assert.equal(await frame.isVisible(), false)
+    assert.equal(await height(), rich)
+    await code.evaluate((node, html) => node.env.editor.setValue(html, 1), CARD)
+    await mode('rich').click()
+    await frame.waitFor()
+    assert.equal(await code.isVisible(), false)
+    assert.equal(await stored(), CARD)
+
+    await caretAtEnd('#cell')
+    await page.keyboard.type(' cell')
+    await frame.evaluate((node, base64) => {
+      const files = new DataTransfer()
+      files.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], 'dot.png', { type: 'image/png' }))
+      node.contentDocument.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: files }))
+    }, PNG.toString('base64'))
+    await field.locator('.kxed-richtext-image[data-state="ready"]').waitFor()
 
     await page.locator('[data-livecell-field="release_notes"] textarea').fill('Release notes')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('[data-editor-saves="1"]').waitFor()
+    assert.match(await stored(), /^<h2>Title<\/h2>\n<div style="display:flex"><div id="cell">left cell<img src="media:editor\/\d+" alt=""><\/div><i class="icon"><\/i><\/div>$/)
 
-    const message = await sentMessage(opened, (body) => body.includes('"save"') && body.includes('field:body'))
-    const saved = JSON.parse(message).updates.find((update) => update.path === 'field:body').value
-    const [heading, paragraph, image] = saved.content
-    assert.deepEqual(heading, { type: 'heading', attrs: { level: 2 }, content: [text('Title')] })
-    assert.deepEqual(paragraph, { type: 'paragraph', content: [text('bold', { type: 'bold' }), text(' '), text('link', { type: 'link', attrs: { target: 'widgets' } })] })
-    assert.match(image.attrs.token, /^editor\/\d+$/)
-    assert.deepEqual([image.type, image.attrs.width, image.attrs.height], ['image', 1, 1])
+    const shown = page.locator('kxed-rich-html')
+    assert.equal(await shown.locator('#cell').innerText(), 'left cell')
+    await page.waitForFunction(() => document.querySelector('kxed-rich-html').shadowRoot.querySelector('img').naturalWidth === 1)
 
-    await editor.locator('h2').click()
-    await page.keyboard.press('End')
+    // 保存后的渲染没有重建编辑器：接着打字，撤销只退这一次。
+    await caretAtEnd('h2')
     await page.keyboard.type('!')
-    assert.equal(await editor.locator('h2').innerText(), 'Title!')
-    await tool('undo').click()
-    assert.equal(await editor.locator('h2').innerText(), 'Title')
+    await page.waitForFunction(() => document.getElementById('body-value').value.startsWith('<h2>Title!</h2>'))
+    await field.locator('.jodit-toolbar-button_undo button').first().click()
+    await page.waitForFunction(() => document.getElementById('body-value').value.startsWith('<h2>Title</h2>'))
   })
 })

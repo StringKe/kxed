@@ -58,7 +58,7 @@ export function bindInput(context: InputContext) {
       event.preventDefault()
       event.stopImmediatePropagation()
       breakInCell(range, cell)
-      jodit.synchronizeValues()
+      jodit.setEditorValue()
     },
     true,
   )

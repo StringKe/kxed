@@ -248,10 +248,20 @@ for (const mode of ['rich', 'html']) {
         await rows(page).locator('button', { hasText: 'retry' }).click()
         await page.waitForFunction(() => document.querySelector('.kxed-richtext-image')?.dataset.state === 'failed')
         assert.equal(imported.length, 2)
-        await rows(page).locator('button', { hasText: 'remove' }).click()
+        // 刚打过字时 Jodit 的同步还在节流，删掉的图片不能被当成新的外部图片再下载一次。
+        if (mode === 'rich') await caret(page, 'p')
+        await page.evaluate(
+          (typing) => {
+            for (const text of typing) document.querySelector('iframe').contentDocument.execCommand('insertText', false, text)
+            Array.from(document.querySelectorAll('.kxed-richtext-image button')).at(-1).click()
+            document.getElementById('save').click()
+          },
+          mode === 'rich' ? 'bc' : '',
+        )
         await page.waitForFunction(() => !document.querySelector('.kxed-richtext-image'))
-        await carries(page, /^<p>a<\/p>$/)
-        await save(page)
+        await carries(page, mode === 'rich' ? '<p>abc</p>' : '<p>a</p>')
+        await page.waitForTimeout(300)
+        assert.equal(imported.length, 2)
         assert.equal(submitted(writes).length, 1)
       },
       { imports: rejected('cannot reach'), expected: /422/ },

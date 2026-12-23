@@ -75,6 +75,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   }
 
   function settle() {
+    surface?.flush()
     if (analysis !== undefined) analyze()
   }
 

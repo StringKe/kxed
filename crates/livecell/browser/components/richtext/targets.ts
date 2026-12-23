@@ -39,7 +39,7 @@ export function applyTarget(editor: Jodit, targets: LinkTargets, value: string |
     }
     editor.s.setCursorAfter(link)
   }
-  editor.synchronizeValues()
+  editor.setEditorValue()
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)

@@ -97,11 +97,17 @@ test('readonly and disabled text, markdown and rich text fields share one locked
     ]) {
       assert.equal(await background(name, shell), expected, `${name} shell background`)
     }
-    // 链接、撤销与重做也要锁住：富文本组件按命令可用性改写按钮的 disabled，锁定时不能被它改回可点。
-    for (const name of ['frozen_notes', 'archived_notes', 'frozen_body', 'archived_body']) {
-      const buttons = page.locator(`[data-livecell-field="${name}"] :is(.kxed-markdown-toolbar button, .kxed-rich-text-toolbar [data-kxed-richtext-tool])`)
+    for (const name of ['frozen_notes', 'archived_notes']) {
+      const buttons = page.locator(`[data-livecell-field="${name}"] .kxed-markdown-toolbar button`)
       assert.ok((await buttons.count()) > 0, `${name} renders its toolbar`)
       assert.equal(await buttons.evaluateAll((all) => all.every((button) => button.disabled && getComputedStyle(button).cursor === 'not-allowed')), true, `${name} toolbar buttons are locked`)
+    }
+    // 全选、全屏与打印不改内容，只读时 Jodit 让它们可用，这里只看会改内容的按钮。
+    for (const name of ['frozen_body', 'archived_body']) {
+      for (const tool of ['bold', 'link', 'undo', 'redo']) {
+        const button = page.locator(`[data-livecell-field="${name}"] .jodit-toolbar-button_${tool} button`).first()
+        assert.equal(await button.isDisabled(), true, `${name} ${tool} is locked`)
+      }
     }
     assert.equal(await page.locator('#frozen_code').evaluate((input) => input.readOnly && !input.disabled), true)
   })

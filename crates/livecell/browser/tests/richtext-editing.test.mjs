@@ -123,6 +123,19 @@ test('a value longer than one message is submitted in ordered parts that join to
   })
 })
 
+test('a save right after typing carries the last characters', async () => {
+  await within(browser, formPage(field('body', { value: '<p>a</p>' })), async (page, { writes }) => {
+    await caret(page, 'p')
+    await page.keyboard.type('bcd')
+    await page.evaluate(() => document.getElementById('save').click())
+    await page.waitForTimeout(250)
+    assert.deepEqual(
+      writes.map((write) => write.updates),
+      [[{ path: 'field:body', value: '<p>abcd</p>' }]],
+    )
+  })
+})
+
 test('a value over the field limit holds the submit and says why', async () => {
   await within(browser, formPage(field('body', { value: '', config: { maxBytes: 64 } })), async (page, { writes }) => {
     await toHtml(page)

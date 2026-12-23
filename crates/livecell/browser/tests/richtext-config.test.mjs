@@ -42,13 +42,14 @@ const effective = (page) =>
       spellcheck: jodit.editor.getAttribute('spellcheck'),
       resizable: [...o.allowResizeTags],
       powered: !!jodit.container.querySelector('.jodit-status-bar a[href*="xdsoft"]'),
+      about: !!jodit.container.querySelector('.jodit-toolbar-button_about'),
     }
   })
 
 test('the preserve preset switches off the rewriting defaults and the jodit preset leaves them alone', async () => {
-  await within(browser, formPage(field('body', { value: '<p>a</p>' })), async (page) => {
+  await within(browser, formPage(field('body', { value: '<p>a</p>', config: { tools: null } })), async (page) => {
     const found = await effective(page)
-    for (const name of ['removeEmptyElements', 'fillEmptyParagraph', 'replaceOldTags', 'replaceNBSP', 'safeLinksTarget', 'sandboxIframesInContent', 'emptyBlockAfterInit', 'wraps', 'beautifyHTML', 'powered']) assert.equal(found[name], false, name)
+    for (const name of ['removeEmptyElements', 'fillEmptyParagraph', 'replaceOldTags', 'replaceNBSP', 'safeLinksTarget', 'sandboxIframesInContent', 'emptyBlockAfterInit', 'wraps', 'beautifyHTML', 'powered', 'about']) assert.equal(found[name], false, name)
     assert.equal(found.denyTags, 'script')
     assert.equal(found.removeEventAttributes, true)
     assert.equal(found.safeJavaScriptLink, true)
@@ -59,8 +60,9 @@ test('the preserve preset switches off the rewriting defaults and the jodit pres
     assert.ok(found.ace.every((url) => url.startsWith('/vendor/')))
   })
   // 原厂默认的美化工具与 Ace 走 cdnjs，这里只看编辑区。
-  await within(browser, formPage(field('body', { value: '<p>a</p>', config: { preset: 'jodit' } })), async (page) => {
+  await within(browser, formPage(field('body', { value: '<p>a</p>', config: { preset: 'jodit', tools: null } })), async (page) => {
     const found = await effective(page)
+    assert.equal(found.about, true)
     for (const name of ['removeEmptyElements', 'fillEmptyParagraph', 'safeLinksTarget', 'beautifyHTML']) assert.equal(found[name], true, name)
     assert.deepEqual(found.replaceOldTags, { b: 'strong', i: 'em' })
     assert.equal(found.iframe, false)

@@ -97,6 +97,11 @@ export class Surface {
     this.commit(value === this.media.toDisplay(this.stored) ? this.stored : this.media.toStored(value))
   }
 
+  // Jodit 对连续输入节流，最后几个字晚约 300 毫秒才报出来；提交前让它立即报。
+  flush() {
+    if (this.mode === 'rich') this.jodit.setEditorValue()
+  }
+
   richChanged() {
     // 组字中的文字还没定下来，组字结束再写回。
     if (this.muted || this.composing || this.mode !== 'rich') return

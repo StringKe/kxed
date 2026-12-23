@@ -14,7 +14,7 @@ publish = false
 
 [dependencies]
 garde = { workspace = true, default-features = true, features = ["email", "url"] }
-kxed = { workspace = true, features = ["livecell-fly", "livecell-object-store", "security", "task-sqlite"] }
+kxed = { workspace = true, features = ["http-client", "livecell-fly", "livecell-object-store", "security", "task-sqlite"] }
 kxed-view.workspace = true
 
 [dev-dependencies]

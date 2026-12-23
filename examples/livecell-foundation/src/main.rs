@@ -11,6 +11,7 @@ mod upload;
 use kxed::axum::body::Bytes;
 use kxed::axum::extract::Path as RoutePath;
 use kxed::axum::http::{header, HeaderMap};
+use kxed::plugins::http_client::{HttpClient, HttpClientConfig};
 use kxed::plugins::livecell::{AssetSource, Layout, LivecellPlugin, Style};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -41,8 +42,9 @@ async fn main() -> kxed::Result<()> {
     );
     let app = plugin.app_ctx();
     let images = std::sync::Arc::new(std::sync::Mutex::new(upload::UploadStore::default()));
+    let http = HttpClient::new(&HttpClientConfig::default())?;
     let plugin = plugin
-        .with_upload_handler(upload::handler(images.clone()))
+        .with_upload_handler(upload::handler(images.clone(), http))
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
         .page("/b", move || PageB::new(app.clone()))?

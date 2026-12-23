@@ -1,4 +1,5 @@
 use kxed::axum::http::{header, HeaderName, StatusCode};
+use kxed::plugins::http_client::{HttpClient, HttpResponse};
 use kxed::plugins::livecell::{LiveError, UploadHandler, UploadRequest, UploadedFile};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -120,14 +121,42 @@ pub(crate) fn image(store: &Mutex<UploadStore>, token: &str) -> Result<ImageResp
     ))
 }
 
-pub(crate) fn handler(store: Arc<Mutex<UploadStore>>) -> UploadHandler {
-    UploadHandler::new(move |request| {
+pub(crate) fn handler(store: Arc<Mutex<UploadStore>>, http: HttpClient) -> UploadHandler {
+    let imported = store.clone();
+    // 地址来自用户输入，只允许公网目标。
+    let http = http.only_public_targets();
+    let upload = UploadHandler::new(move |request| {
         let store = store.clone();
         async move {
             store
                 .lock()
                 .expect("upload store")
                 .accept(request)
+                .map_err(LiveError::invalid)
+        }
+    });
+    upload.on_import(move |request| {
+        let (store, http) = (imported.clone(), http.clone());
+        async move {
+            let image = http
+                .get(&request.url)
+                .max_response_bytes(MAX_UPLOAD_BYTES)
+                .send()
+                .await
+                .and_then(HttpResponse::error_for_status)
+                .map_err(|_| LiveError::invalid("the image could not be downloaded"))?;
+            let downloaded = UploadRequest {
+                page: request.page,
+                field: request.field,
+                name: "import".to_string(),
+                content_type: String::new(),
+                bytes: image.bytes().to_vec(),
+                viewer: request.viewer,
+            };
+            store
+                .lock()
+                .expect("upload store")
+                .accept(downloaded)
                 .map_err(LiveError::invalid)
         }
     })

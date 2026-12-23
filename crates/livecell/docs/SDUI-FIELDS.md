@@ -96,11 +96,13 @@ RichText::make("body")
 
 `options` 收 Jodit 的全部原生选项，框架只给默认值。三层按顺序叠加，后一层覆盖前一层：对象递归合并，数组与标量整个替换。
 
-1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，`JoditDefault` 是 Jodit 原厂默认。
+1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，并隐藏 Jodit 标识与「关于」按钮，`JoditDefault` 是 Jodit 原厂默认。
 2. 应用级：启动时用 `LivecellRuntime::set_rich_text_defaults` 登记一次。
 3. 字段级：`RichText::preset` 与 `RichText::options`。
 
 函数写不进 JSON。需要事件回调或自定义按钮时，应用加载自己的脚本，定义 `window.kxedRichTextSetup(options, field)`，在里面改 `options`。
+
+除 Jodit 自带的选项外，框架只加了一项：光标直接在 flex 或 grid 的格子里时，回车在格子里换行，不多出一格。`options` 里设 `"kxedCellBreak": false` 恢复 Jodit 的做法。
 
 <!-- 不编译：jodit-pro 的文件与授权码由应用提供。 -->
 ```rust,ignore

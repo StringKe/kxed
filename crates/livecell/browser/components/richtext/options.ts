@@ -41,6 +41,8 @@ function preserve(config: RichTextConfig): Options {
     iframe: true,
     imageDefaultWidth: null,
     hidePoweredByJodit: true,
+    // 工具栏上的「关于」弹窗只介绍 Jodit。
+    disablePlugins: ['about'],
     history: { timeout: 300 },
     sourceEditorCDNUrlsJS: config.assets.ace,
     beautifyHTMLCDNUrlsJS: config.assets.beautify,

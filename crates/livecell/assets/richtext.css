@@ -160,6 +160,7 @@
   --jd-color-border: var(--kxed-border);
   --jd-color-text: var(--kxed-text);
   --jd-color-icon: var(--kxed-text);
+  --jd-color-text-icons: var(--kxed-text);
   --jd-color-label: var(--kxed-muted);
   --jd-color-button-background-hover: var(--kxed-default-hover);
 }

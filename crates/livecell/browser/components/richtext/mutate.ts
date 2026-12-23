@@ -62,7 +62,7 @@ export function insertImage(surface: Surface, url: string, anchor: Anchor) {
     selection.removeAllRanges()
     selection.addRange(range.cloneRange())
   }
-  jodit.synchronizeValues()
+  jodit.setEditorValue()
 }
 
 // 只认整个地址，不认别的地址里的同名片段。
@@ -98,7 +98,7 @@ export function replaceUrl(surface: Surface, from: string, to: string) {
     if (style?.includes('url(')) element.setAttribute('style', swapCss(style, from, to))
     if (element.localName === 'style') element.textContent = swapCss(element.textContent ?? '', from, to)
   }
-  jodit.synchronizeValues()
+  jodit.setEditorValue()
 }
 
 // 删掉引用这个地址的图片；背景图只去掉 url()，元素与文字保留。
@@ -128,5 +128,5 @@ export function removeUrl(surface: Surface, url: string) {
       )
     if (name === 'style') element.textContent = (element.textContent ?? '').replace(CSS_URL, (match, double, single, bare) => ((double ?? single ?? bare) === url ? 'none' : match))
   }
-  jodit.synchronizeValues()
+  jodit.setEditorValue()
 }

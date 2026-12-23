@@ -28,8 +28,8 @@ function inventory(page) {
         type: input.type,
         kxed: input.matches('[class*="kxed-"]'),
         visible: box.width > 0 && box.height > 0 && getComputedStyle(input).visibility !== 'hidden',
-        // 隐藏载体是 hidden 的 text input，富文本的图片选择框带 hidden 属性。
-        known: input.hidden || input.type === 'hidden',
+        // 隐藏载体是 hidden 的 text input，富文本的图片选择框带 hidden 属性，Jodit 工具栏里有一个不可见的焦点占位框。
+        known: input.hidden || input.type === 'hidden' || input.name.startsWith('jodit-toolbar-focus-helper'),
         html: input.outerHTML.slice(0, 160),
       }
     }),
