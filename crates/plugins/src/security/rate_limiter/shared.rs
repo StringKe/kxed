@@ -5,6 +5,7 @@ use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use fred::error::Error;
 use fred::interfaces::KeysInterface;
+use kxed_utils::log_gate::WarnWindow;
 use std::future::Future;
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ pub(super) struct SharedCounter {
     pool: RedisPool,
     key_prefix: String,
     timeout: Duration,
+    failures: WarnWindow,
 }
 
 impl SharedCounter {
@@ -22,6 +24,7 @@ impl SharedCounter {
             pool,
             key_prefix,
             timeout,
+            failures: WarnWindow::default(),
         }
     }
 
@@ -118,12 +121,24 @@ impl SharedCounter {
     ) -> Result<T, RateLimitError> {
         match tokio::time::timeout(self.timeout, operation).await {
             Ok(Ok(value)) => Ok(value),
-            Ok(Err(error)) => {
-                tracing::debug!(kind = error.kind().to_str(), "handler rate limit failed");
-                Err(RateLimitError::Unavailable)
-            }
-            Err(_) => Err(RateLimitError::Unavailable),
+            Ok(Err(error)) => Err(self.unavailable(error.kind().to_str())),
+            Err(_) => Err(self.unavailable("timeout")),
         }
+    }
+
+    /// 调用方只拿到 503，原因在这里说明；Redis 故障时每个请求都会走到，每分钟合并成一条。
+    fn unavailable(&self, reason: &'static str) -> RateLimitError {
+        if let Some(suppressed) = self.failures.admit() {
+            tracing::warn!(
+                target: "kxed::security",
+                event = "rate_limiter_unavailable",
+                reason,
+                timeout_ms = self.timeout.as_millis() as u64,
+                suppressed,
+                "business rate limiter could not reach Redis; requests are refused with 503"
+            );
+        }
+        RateLimitError::Unavailable
     }
 
     /// 返回（需要等待的微秒数, 理论到达时刻领先 Redis 当前时刻的微秒数）。
@@ -178,6 +193,27 @@ mod tests {
     use crate::security::shared_rate::rate_key_prefix;
     use kxed_core::crypto::AppConfig;
     use kxed_core::ConfigLoader;
+
+    /// 没有连上 Redis 的连接池：命令一直排队，等到期限。
+    #[tokio::test]
+    async fn an_unreachable_backend_is_reported_once_with_its_reason() {
+        use crate::redis::fred::prelude::{Config, Pool};
+
+        let pool = Pool::new(Config::default(), None, None, None, 1).unwrap();
+        let limiter = SharedCounter::new(pool, Duration::from_millis(5), "test:".into());
+        let (logs, _subscriber) = kxed_core::testing::CapturedLogs::install();
+        let quota = RateQuota::new("login", 5, 5);
+        for _ in 0..3 {
+            assert_eq!(
+                limiter.hit(&quota, "alice", 1).await,
+                Err(RateLimitError::Unavailable)
+            );
+        }
+        let warned = logs.containing("business rate limiter could not reach Redis");
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert_eq!(warned[0]["level"], "WARN");
+        assert_eq!(warned[0]["reason"], "timeout");
+    }
 
     fn load_app(slug: Option<&str>) -> std::sync::Arc<AppConfig> {
         let mut loader = ConfigLoader::testing();
