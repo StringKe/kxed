@@ -1273,6 +1273,7 @@
 
 ### 修复
 
+- **撤销关系的审计带上被撤销的上级（`kxed-plugins`：`auth-sql`、`auth-redis`）**。SQL 与 Redis 两种实体存储写 `edge_revoked` 时，`before` 此前为空，看不出撤销的是哪个角色或组。现在写入 `{ child, parent }`，与内存存储一致；已有记录不回填。
 - **命令进程不再读设置表来同步身份策略（`kxed-plugins`：`identity`）**。应用在自己的插件里调用 `sync_runtime_overrides_from_settings` 时，空库首次 `migrate up` 会先读还没建的设置表并记一条 42S02。现在命令进程调用它直接返回。
 - **内建过程的宽整数计数与时间戳声明上界（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。分页元数据、队列计数、请求记录计数与 `session.current.expires_at_unix_secs` 的 `u64` 字段加上 JS 安全上限 `2^53 - 1`，启动时不再为 `ops.*` 与 `session.current` 报宽整数告警；值仍是数字。
 - **WebSsr 启动校验与运行时初始化移出异步线程（`kxed-plugins`：`web_ssr`）**。`web_ssr` 目录校验与 JS 运行时初始化改走阻塞线程，启动阶段不再触发慢 poll。

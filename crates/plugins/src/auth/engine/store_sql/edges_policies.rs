@@ -152,7 +152,11 @@ impl SqlEntityStore {
         .map_err(|err| AuthzError::Unavailable(format!("revoke edge failed: {err}")))?;
 
         let change_event =
-            AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason).ok();
+            AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason)
+                .ok()
+                .map(|event| {
+                    event.with_before(serde_json::json!({ "child": child, "parent": parent }))
+                });
         if let Some(ref event) = change_event {
             self.record_change_on_conn(&tx, event).await?;
         }

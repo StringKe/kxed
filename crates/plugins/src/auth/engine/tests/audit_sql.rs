@@ -93,6 +93,31 @@ async fn sql_authz_audit_sink_persists_decisions_and_transactional_changes() {
 }
 
 #[tokio::test]
+async fn revoked_edge_audit_names_the_parent_that_was_removed() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let sink = Arc::new(SqlAuthzAuditSink::new(db.clone()));
+    sink.ensure_schema().await.unwrap();
+    let store = SqlEntityStore::new(db).with_sql_audit_sink(sink.clone());
+    store.ensure_schema().await.unwrap();
+
+    let admin = Actor::new("AdminUser", "root").unwrap();
+    let alice = EntityUid::new("AdminUser", "alice").unwrap();
+    let role = EntityUid::new("Role", "editor").unwrap();
+    let edge = StoredEdge::new(alice.clone(), role.clone(), &admin, "grant");
+    store.grant_edge(edge, &admin, "grant").await.unwrap();
+    store
+        .revoke_edge(&alice, &role, &admin, "revoke")
+        .await
+        .unwrap();
+
+    let changes = sink.query_changes(10).await.unwrap();
+    assert_eq!(changes[1].change_kind, AuthzChangeKind::EdgeRevoked);
+    let before = changes[1].before.as_ref().unwrap();
+    assert_eq!(before["parent"], serde_json::to_value(&role).unwrap());
+    assert_eq!(before["child"], serde_json::to_value(&alice).unwrap());
+}
+
+#[tokio::test]
 async fn sql_authz_audit_sink_bounded_queue_drops_when_full_and_shutdown_flushes() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
     let sink = SqlAuthzAuditSink::with_capacity(db, 1);

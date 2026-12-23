@@ -143,7 +143,9 @@ impl RedisEntityStore {
         if let Ok(event) =
             AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason)
         {
-            self.audit.record_change(event);
+            self.audit.record_change(
+                event.with_before(serde_json::json!({ "child": child, "parent": parent })),
+            );
         }
         Ok(())
     }
