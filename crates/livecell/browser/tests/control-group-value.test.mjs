@@ -35,22 +35,8 @@ test('controlGroupValue reads each control kind with its declared shape', () => 
     ['array select', [new FakeSelect(options, { livecellValue: 'array' })], ['a', 'c']],
     ['tags unique', [new FakeInput('text', 'a,b,a', false, { livecellValue: 'tags', livecellUnique: '' })], ['a', 'b']],
     ['multiple select', [new FakeSelect(options, {}, true)], ['a', 'c']],
-    ['json document', [new FakeInput('hidden', '{"type":"doc","content":[]}', false, { livecellValue: 'json' })], { type: 'doc', content: [] }],
-    ['empty json', [new FakeInput('hidden', '', false, { livecellValue: 'json' })], null],
-    ['broken json', [new FakeInput('hidden', '{"type":', false, { livecellValue: 'json' })], undefined],
   ]
   for (const [name, controls, expected] of cases) assert.deepEqual(controlGroupValue(controls), expected, name)
-})
-
-test('a json carrier takes an object or null and reads back the same value', () => {
-  globalThis.HTMLInputElement = FakeInput
-  globalThis.HTMLSelectElement = FakeSelect
-  const carrier = new FakeInput('hidden', '', false, { livecellValue: 'json' })
-  for (const value of [{ type: 'doc', content: [{ type: 'paragraph' }] }, null]) {
-    writeFieldValue([carrier], value)
-    assert.deepEqual(fieldValue(carrier), value)
-  }
-  assert.equal(carrier.value, '')
 })
 
 test('writeFieldValue selects options of a plain multiple select and round-trips through fieldValue', () => {

@@ -17,10 +17,9 @@ function resolveCommandScope(command: Command, root: HTMLElement | null): Parent
 function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((item, index) => sameValue(item, right[index]))
+    return left.length === right.length && left.every((item, index) => Object.is(item, right[index]))
   }
-  // json 载体每次读值都解析出一个新对象，按内容比。
-  return typeof left === 'object' && typeof right === 'object' && JSON.stringify(left) === JSON.stringify(right)
+  return false
 }
 
 function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown): boolean {

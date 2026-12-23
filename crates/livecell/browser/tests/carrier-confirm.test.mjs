@@ -10,18 +10,16 @@ afterAll(async () => {
   await browser?.close()
 })
 
-const doc = (text) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-
-// 三种非 live hidden 载体走同一条路：JSON 文档、标签、可搜索多选。edited 是载体文本，sent 是随动作送出的值。
+// 三种非 live hidden 载体走同一条路：文本、标签、可搜索多选。edited 是载体文本，sent 是随动作送出的值。
 const CARRIERS = [
-  { shape: 'json', initial: doc('one'), edited: doc('two'), sent: JSON.parse(doc('two')), later: doc('three'), laterSent: JSON.parse(doc('three')), replaced: doc('server') },
+  { shape: 'text', initial: '<p>one</p>', edited: '<p>two</p>', sent: '<p>two</p>', later: '<p>three</p>', laterSent: '<p>three</p>', replaced: '<p>server</p>' },
   { shape: 'tags', initial: 'a', edited: 'a,b', sent: ['a', 'b'], later: 'a,b,c', laterSent: ['a', 'b', 'c'], replaced: 'z' },
   { shape: 'array', initial: '1', edited: '1,2', sent: ['1', '2'], later: '1,2,3', laterSent: ['1', '2', '3'], replaced: '9' },
 ]
 
 async function carrierPage({ shape, initial }) {
   const render = (value, revision) => `<div id="lc-p" data-livecell-id="p" data-reply="${revision}"><form>
-      <input id="carrier" type="hidden" data-livecell-bind="field:body" data-livecell-value="${shape}" value="${value.replaceAll('"', '&quot;')}">
+      <input id="carrier" type="hidden" data-livecell-bind="field:body"${shape === 'text' ? '' : ` data-livecell-value="${shape}"`} value="${value}">
       <button id="save" type="button" data-livecell-click="save">保存</button>
     </form></div>`
   const body = `<main data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0" data-livecell-push="none">${render(initial, 0)}</main>`
@@ -105,14 +103,14 @@ test.each([
   ['validation errors', { effects: [{ kind: 'validation', errors: { body: ['too short'] } }] }],
   ['a command error', { error: { code: 'component_error', message: 'rejected', operation_index: 1, target: 'save' } }],
 ])('a response carrying %s leaves the submitted carrier as the user wrote it', async (_, failure) => {
-  const [json] = CARRIERS
-  const { close, edit, sent, save, value } = await carrierPage(json)
+  const [text] = CARRIERS
+  const { close, edit, sent, save, value } = await carrierPage(text)
   try {
-    await edit(json.edited)
+    await edit(text.edited)
     await save()
     const first = await sent()
-    await first.reply(json.initial, failure)
-    assert.equal(await value(), json.edited)
+    await first.reply(text.initial, failure)
+    assert.equal(await value(), text.edited)
   } finally {
     await close()
   }

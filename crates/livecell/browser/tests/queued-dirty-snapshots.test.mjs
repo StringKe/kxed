@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { captureCommandDirtySnapshots, getCommandDirtySnapshots } from '../client/dirty-snapshots.ts'
 import { PageSession } from '../client/page-session.ts'
 import { clearDirtyFields, isControlUnconfirmed, markControlDirty } from '../dom/form-dirty.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
@@ -151,30 +150,6 @@ test('#1.1 queued stale update does not confirm newer draft typed while queued o
   await settleFrames()
 
   assert.equal(isControlUnconfirmed(bodyEl), false)
-  clearDirtyFields()
-})
-
-test('a json carrier holding rows binds its draft only to the command that sends the same rows', () => {
-  clearDirtyFields()
-  const form = { tagName: 'FORM', querySelectorAll: () => [carrier] }
-  const carrier = {
-    tagName: 'INPUT',
-    type: 'hidden',
-    value: '[{"a":1},[2]]',
-    dataset: { livecellBind: 'field:rows', livecellValue: 'json' },
-    getAttribute: (name) => (name === 'data-livecell-bind' ? 'field:rows' : null),
-    closest: (sel) => (sel === 'form' ? form : null),
-  }
-  const root = { querySelectorAll: () => [form] }
-  markControlDirty(carrier)
-  const bound = (value) => {
-    const command = { kind: 'event', loading: null, dispatch: { updates: [{ path: 'field:rows', value }] } }
-    captureCommandDirtySnapshots(command, root)
-    return (getCommandDirtySnapshots(command) ?? []).map((snapshot) => snapshot.path)
-  }
-  assert.deepEqual(bound([{ a: 1 }, [2]]), ['field:rows'])
-  assert.deepEqual(bound([{ a: 1 }, [3]]), [])
-  assert.deepEqual(bound([{ a: 2 }, [2]]), [])
   clearDirtyFields()
 })
 

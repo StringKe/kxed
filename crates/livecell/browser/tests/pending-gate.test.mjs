@@ -78,7 +78,7 @@ test('a required hidden carrier sends focus to the editing area that shows its e
     <div data-livecell-field>
       <button id="bold" type="button">B</button>
       <div id="editor" contenteditable="true" data-livecell-invalid-for="body"></div>
-      <input id="body" type="hidden" data-livecell-bind="field:body" data-livecell-value="json" data-livecell-rules='${rules}'>
+      <input id="body" type="hidden" data-livecell-bind="field:body" data-livecell-rules='${rules}'>
       <p id="body-error" data-livecell-error-for="body" hidden></p>
     </div>
     <button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button>
@@ -90,7 +90,7 @@ test('a required hidden carrier sends focus to the editing area that shows its e
     assert.equal(await focused(page), 'editor')
     await page.evaluate(() => {
       const carrier = document.getElementById('body')
-      carrier.value = '{"type":"doc"}'
+      carrier.value = '<p>a</p>'
       carrier.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await page.click('#save')
