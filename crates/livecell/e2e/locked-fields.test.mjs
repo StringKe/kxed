@@ -105,8 +105,9 @@ test('readonly and disabled text, markdown and rich text fields share one locked
     // 全选、全屏与打印不改内容，只读时 Jodit 让它们可用，这里只看会改内容的按钮。
     for (const name of ['frozen_body', 'archived_body']) {
       for (const tool of ['bold', 'link', 'undo', 'redo']) {
-        const button = page.locator(`[data-livecell-field="${name}"] .jodit-toolbar-button_${tool} button`).first()
-        assert.equal(await button.isDisabled(), true, `${name} ${tool} is locked`)
+        // 工具栏建好后，Jodit 过一小会儿才把按钮状态刷成锁定。
+        const locked = page.locator(`[data-livecell-field="${name}"] .jodit-toolbar-button_${tool} button:disabled`).first()
+        await locked.waitFor({ timeout: 4_000 }).catch(() => assert.fail(`${name} ${tool} is locked`))
       }
     }
     assert.equal(await page.locator('#frozen_code').evaluate((input) => input.readOnly && !input.disabled), true)
