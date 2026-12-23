@@ -80,6 +80,7 @@ impl WidgetChrome {
         self
     }
 
+    #[cfg(feature = "fly")]
     pub(crate) fn heading_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         self.heading.as_ref().map(|heading| heading.get(ctx))
     }
