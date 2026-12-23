@@ -33,10 +33,15 @@ pub(super) struct QueueView {
     pub(super) name: String,
     paused: bool,
     paused_until: Option<String>,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     scheduled: u64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     queued: u64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     running: u64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     waiting: u64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     unfinished: u64,
 }
 

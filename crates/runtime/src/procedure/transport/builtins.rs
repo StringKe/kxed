@@ -16,6 +16,7 @@ pub struct SessionSnapshot {
     pub tenant: Option<String>,
     pub roles: Vec<String>,
     pub permissions: Vec<String>,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     pub expires_at_unix_secs: Option<u64>,
 }
 

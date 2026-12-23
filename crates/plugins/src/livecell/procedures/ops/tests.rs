@@ -444,3 +444,37 @@ async fn ops_requests_list_sorts_by_time_latency_and_statements_with_id_tie_brea
         .await
         .is_err());
 }
+
+#[test]
+fn builtin_procedures_declare_no_unbounded_wide_integers() {
+    use kxed_runtime::procedure::document::wide_integers;
+    let builtins = [
+        "session.current",
+        "upload.begin",
+        "task.status",
+        "task.cancel",
+    ];
+    let mut seen = Vec::new();
+    let mut wide = Vec::new();
+    for registration in kxed_runtime::procedure::procedures() {
+        let descriptor = registration.descriptor;
+        if descriptor.name.starts_with("ops.") || builtins.contains(&descriptor.name) {
+            seen.push(descriptor.name);
+            wide.extend(
+                wide_integers(descriptor)
+                    .into_iter()
+                    .map(|path| format!("{}:{path}", descriptor.name)),
+            );
+        }
+    }
+    for name in ["ops.queues.list", "ops.requests.find", "session.current"] {
+        assert!(
+            seen.contains(&name),
+            "builtin {name} is not registered: {seen:?}"
+        );
+    }
+    assert!(
+        wide.is_empty(),
+        "builtin procedures with wide int64 fields: {wide:?}"
+    );
+}

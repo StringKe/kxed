@@ -15,12 +15,17 @@ pub struct Collection<T> {
 #[serde(untagged)]
 pub enum PageMeta {
     Offset {
+        #[schema(maximum = 9_007_199_254_740_991_u64)]
         page: u64,
+        #[schema(maximum = 9_007_199_254_740_991_u64)]
         per_page: u64,
+        #[schema(maximum = 9_007_199_254_740_991_u64)]
         total: u64,
+        #[schema(maximum = 9_007_199_254_740_991_u64)]
         last_page: u64,
     },
     Cursor {
+        #[schema(maximum = 9_007_199_254_740_991_u64)]
         limit: u64,
         next_cursor: Option<String>,
         has_more: bool,

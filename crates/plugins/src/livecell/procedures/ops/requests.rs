@@ -23,8 +23,10 @@ pub(super) struct Target {
 #[derive(Serialize, Deserialize, kxed_core::utoipa::ToSchema)]
 pub(super) struct StatementView {
     sql: String,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     count: u64,
     elapsed_ms: f64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     failures: u64,
 }
 
@@ -45,10 +47,12 @@ pub(super) struct RequestView {
     status_class: String,
     started_at: String,
     elapsed_ms: f64,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     statement_count: u64,
     statement_elapsed_ms: f64,
     statements: Vec<StatementView>,
     logs: Vec<LogView>,
+    #[schema(maximum = 9_007_199_254_740_991_u64)]
     logs_omitted: u64,
 }
 
