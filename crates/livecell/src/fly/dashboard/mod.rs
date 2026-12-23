@@ -5,6 +5,7 @@ mod fetch;
 mod filters;
 mod hooks;
 mod page;
+mod slot;
 mod table_widget;
 mod table_widget_column;
 #[cfg(test)]

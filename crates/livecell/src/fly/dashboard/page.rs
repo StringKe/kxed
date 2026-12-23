@@ -1,16 +1,15 @@
-use super::fetch::{self, failure_state, read_failed, retry_index, Arrivals, Hosted, Loaded};
+use super::fetch::{self, retry_index, Arrivals, Hosted, Loaded, Outcome, Stage};
 use super::filters::{self, DashboardFilters, FilterBar, ACTION_FILTER_RESET};
 use super::hooks;
-use super::{DashboardContract, DashboardLoadCtx, ErasedWidget, Reading, WidgetData};
-use crate::fly::{i18n, ResourceError};
+use super::slot::Slot;
+use super::{DashboardContract, DashboardLoadCtx};
 use crate::sdui::{
     Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveError, LiveResult,
     MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, Style, TopicMessage, ViewState,
-    Viewer, WarnWindow, WidgetStatus,
+    Viewer, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
-use serde_json::json;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -29,74 +28,6 @@ pub const WIDGET_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 /// 一轮取数（mount、刷新或重试）从开始算起的缺省期限，到期时在途与还没开始的卡片一律显示加载超时。
 /// `Panel::dashboard` 注册的页面另以 Livecell `command_timeout` 的一半为上限，刷新与重试因此在命令期限之内回执。
 pub const WIDGET_ROUND_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// 数据源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
-static LOAD_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
-
-struct Slot {
-    widget: Arc<dyn ErasedWidget>,
-    data: Option<Reading>,
-    status: WidgetStatus,
-    /// 进入页面时排了后台取数、结果还没写入；刷新或重试先写入时，晚到的后台结果作废。
-    awaiting: bool,
-}
-
-impl Slot {
-    /// 刷新时依赖暂时故障或超时只把上一次的读数标成过期；无权与不存在是终局，读数随之撤下。
-    fn settle(&mut self, loaded: Loaded, language: &Language, index: usize) {
-        let (error, timed_out) = match loaded {
-            Loaded::Done(Ok(WidgetData {
-                value,
-                updated_at,
-                stale,
-            })) => {
-                let state = if value.is_some() {
-                    ViewState::Ready
-                } else {
-                    ViewState::Empty
-                };
-                self.data = value;
-                let status = WidgetStatus::new(state).with_stale(stale);
-                self.status = match updated_at {
-                    Some(time) => status.with_updated_at(time),
-                    None => status,
-                };
-                return;
-            }
-            Loaded::Done(Err(error)) => (error, false),
-            Loaded::TimedOut => (
-                ResourceError::failed("Dashboard widget load timed out"),
-                true,
-            ),
-        };
-        if read_failed(&error) {
-            if let Some(suppressed) = LOAD_FAILURES.admit() {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    %error,
-                    suppressed,
-                    "Fly dashboard widget failed to load"
-                );
-            }
-            if self.status.state == ViewState::Ready {
-                self.status.stale = true;
-                return;
-            }
-        }
-        self.data = None;
-        let state = if timed_out {
-            ViewState::Error(i18n::text(language, "fly-dashboard-timeout", &[]))
-        } else {
-            failure_state(&error, language)
-        };
-        self.status = match state {
-            ViewState::Error(_) => {
-                WidgetStatus::new(state).with_retry(ACTION_RETRY, vec![json!(index)])
-            }
-            state => WidgetStatus::new(state),
-        };
-    }
-}
 
 /// `Panel::dashboard` 注册的页面组件。进入页面时首屏先出加载态，各卡片在后台取数、取完逐卡写入；
 /// 刷新、筛选变更与重试在事件里取数，render 是同步的。
@@ -169,6 +100,7 @@ impl<D: DashboardContract> DashboardPage<D> {
         } else {
             None
         };
+        let began = Instant::now();
         let context = match context {
             Some(ctx) => ctx,
             None => {
@@ -182,9 +114,9 @@ impl<D: DashboardContract> DashboardPage<D> {
                         for index in picked {
                             let loaded = match &failure {
                                 Some(err) => Loaded::Done(Err(err.clone())),
-                                None => Loaded::TimedOut,
+                                None => Loaded::TimedOut(Stage::Context),
                             };
-                            self.slots[index].settle(loaded, &self.language, index);
+                            self.settle(index, Outcome::since(began, loaded));
                         }
                         return;
                     }
@@ -211,9 +143,13 @@ impl<D: DashboardContract> DashboardPage<D> {
             .buffer_unordered(D::load_concurrency().max(1))
             .collect()
             .await;
-        for (index, loaded) in outcomes {
-            self.slots[index].settle(loaded, &self.language, index);
+        for (index, outcome) in outcomes {
+            self.settle(index, outcome);
         }
+    }
+
+    fn settle(&mut self, index: usize, outcome: Outcome) {
+        self.slots[index].settle(outcome, &self.language, std::any::type_name::<D>(), index);
     }
 
     fn all(&self) -> Vec<usize> {
@@ -257,17 +193,17 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     /// 后台取数的结果逐卡写入；不是本页排下的、或已被刷新与重试取代的结果不重渲染。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
         let arrival = fetch::arrived(message).and_then(|index| {
-            let loaded = self
+            let outcome = self
                 .arrivals
                 .lock()
                 .expect("Fly dashboard arrivals")
                 .remove(&index)?;
-            Some((index, loaded))
+            Some((index, outcome))
         });
         match arrival {
-            Some((index, loaded)) if self.slots.get(index).is_some_and(|slot| slot.awaiting) => {
+            Some((index, outcome)) if self.slots.get(index).is_some_and(|slot| slot.awaiting) => {
                 self.slots[index].awaiting = false;
-                self.slots[index].settle(loaded, &self.language, index);
+                self.settle(index, outcome);
             }
             _ => ctx.skip_render(),
         }

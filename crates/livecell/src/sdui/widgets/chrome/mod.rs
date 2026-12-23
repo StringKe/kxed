@@ -80,6 +80,10 @@ impl WidgetChrome {
         self
     }
 
+    pub(crate) fn heading_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.heading.as_ref().map(|heading| heading.get(ctx))
+    }
+
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
         self

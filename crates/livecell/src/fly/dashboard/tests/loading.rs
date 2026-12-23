@@ -115,6 +115,53 @@ async fn a_card_past_the_load_deadline_shows_a_timeout_and_the_page_still_opens(
     assert!(card(html, "Revenue").contains(">¥10.00<"), "{html}");
 }
 
+/// 两块卡片都卡住，标题不同。
+struct TwoSlow;
+
+struct AlsoStuck;
+
+impl DashboardWidget for AlsoStuck {
+    type Data = ();
+    type Widget = StatWidget;
+
+    async fn load(&self, _viewer: &Viewer) -> Result<WidgetData<()>, ResourceError> {
+        std::future::pending().await
+    }
+
+    fn build(&self, _data: Option<&()>) -> StatWidget {
+        StatWidget::make().heading("Also slow")
+    }
+}
+
+impl DashboardContract for TwoSlow {
+    fn localized_label(_page: &impl PageLanguage) -> String {
+        "Overview".into()
+    }
+
+    fn widgets(&self) -> DashboardWidgets {
+        DashboardWidgets::new().widget(Stuck).widget(AlsoStuck)
+    }
+}
+
+/// 同一轮里两块卡片超时，两条日志各自说明是哪个应用的哪块卡片、卡在哪一步、等了多久；再次打开页面时并进窗口。
+#[tokio::test(start_paused = true)]
+async fn each_timed_out_card_is_logged_with_its_dashboard_heading_and_elapsed_time() {
+    let (logs, _subscriber) = kxed_core::testing::CapturedLogs::install();
+    let runtime = runtime_with(|| TwoSlow, open());
+    opened(&runtime).await;
+    opened(&runtime).await;
+    let mut logged = logs.containing("Fly dashboard widget failed to load");
+    logged.sort_by(|left, right| left["index"].cmp(&right["index"]));
+    let headings: Vec<_> = logged.iter().map(|event| &event["widget"]).collect();
+    assert_eq!(headings, ["Slow", "Also slow"], "{logged:?}");
+    for event in &logged {
+        assert!(event["dashboard"].ends_with("::TwoSlow"), "{event:?}");
+        assert_eq!(event["timed_out_in"], "load");
+        let elapsed: u128 = event["elapsed_ms"].parse().unwrap();
+        assert!(elapsed >= WIDGET_LOAD_TIMEOUT.as_millis(), "{event:?}");
+    }
+}
+
 /// 第 1 块卡住，其后排着比并发上限多一块的卡片。
 struct Queue;
 

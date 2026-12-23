@@ -21,11 +21,44 @@ pub(super) type ContextOutcome = Result<DashboardLoadCtx, Option<ResourceError>>
 /// 一块卡片一次取数的结局：`load` 的结果，或在期限内没有返回。
 pub(super) enum Loaded {
     Done(Result<WidgetData<Reading>, ResourceError>),
-    TimedOut,
+    TimedOut(Stage),
+}
+
+/// 超时那一刻卡在哪一步，只进日志：查询慢、整页上下文慢与排不上名额要改的地方不同。
+#[derive(Clone, Copy)]
+pub(super) enum Stage {
+    Context,
+    Queue,
+    Load,
+}
+
+impl Stage {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Context => "context",
+            Self::Queue => "queue",
+            Self::Load => "load",
+        }
+    }
+}
+
+/// 取数的结局与耗时；耗时从卡住的那一步开始算。
+pub(super) struct Outcome {
+    pub(super) loaded: Loaded,
+    pub(super) elapsed: Duration,
+}
+
+impl Outcome {
+    pub(super) fn since(began: Instant, loaded: Loaded) -> Self {
+        Self {
+            loaded,
+            elapsed: began.elapsed(),
+        }
+    }
 }
 
 /// 后台取数的结论放在这里，消息只带卡片序号：类型擦除后的读数不能序列化进 `TopicMessage`。
-pub(super) type Arrivals = Arc<Mutex<HashMap<usize, Loaded>>>;
+pub(super) type Arrivals = Arc<Mutex<HashMap<usize, Outcome>>>;
 
 const LOAD_KEY: &str = "$dashboard.load.";
 
@@ -37,20 +70,21 @@ pub(super) async fn fetch(
     context: &DashboardLoadCtx,
     limit: Duration,
     round: Instant,
-) -> Loaded {
+) -> Outcome {
     let started = Instant::now();
     if started >= round {
-        return Loaded::TimedOut;
+        return Outcome::since(started, Loaded::TimedOut(Stage::Queue));
     }
-    match timeout_at(
+    let loaded = match timeout_at(
         (started + limit).min(round),
         widget.load(viewer, filters, context),
     )
     .await
     {
         Ok(result) => Loaded::Done(result),
-        Err(_) => Loaded::TimedOut,
-    }
+        Err(_) => Loaded::TimedOut(Stage::Load),
+    };
+    Outcome::since(started, loaded)
 }
 
 pub(super) async fn load_context<D: DashboardContract>(
@@ -93,23 +127,24 @@ pub(super) fn schedule<D: DashboardContract>(
         let filters = Arc::clone(&filters);
         let arrivals = Arc::clone(arrivals);
         ctx.load_async(format!("{LOAD_KEY}{index}"), async move {
-            let outcome = shared_context
+            let began = Instant::now();
+            let context = shared_context
                 .get_or_init(|| load_context(&*contract, &viewer, &filters, round))
                 .await;
-            let loaded = match outcome {
+            let outcome = match context {
                 Ok(context) => match timeout_at(round, gate.acquire_owned()).await {
                     Ok(Ok(_permit)) => {
                         fetch(&*widget, &viewer, &filters, context, limit, round).await
                     }
-                    _ => Loaded::TimedOut,
+                    _ => Outcome::since(began, Loaded::TimedOut(Stage::Queue)),
                 },
-                Err(Some(error)) => Loaded::Done(Err(error.clone())),
-                Err(None) => Loaded::TimedOut,
+                Err(Some(error)) => Outcome::since(began, Loaded::Done(Err(error.clone()))),
+                Err(None) => Outcome::since(began, Loaded::TimedOut(Stage::Context)),
             };
             arrivals
                 .lock()
                 .expect("Fly dashboard arrivals")
-                .insert(index, loaded);
+                .insert(index, outcome);
         });
     }
 }

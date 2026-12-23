@@ -217,7 +217,7 @@ impl DashboardWidget for TenantOrders {
 | `Ok(WidgetData::empty())` | 渲染「暂无数据」空态，与真实的数值 `0` 明确区分 |
 | `Err`（`Denied` 或 `NotFound`） | 仅当前卡片显示无权或不存在状态，不渲染读数，也不提供重试按钮 |
 | `Err`（`Failed` 或 `Unconfirmed`） | 显示通用读取失败提示与单卡重试按钮（`ACTION_RETRY` / `$dashboard.retry`），内部错误仅记合并日志。刷新失败时保留旧读数并标过期 |
-| 单卡超过 `load_timeout()` 或整轮超过 `round_timeout()` | 显示「加载超时」与单卡重试按钮。刷新超时同样保留旧读数并标过期 |
+| 单卡超过 `load_timeout()` 或整轮超过 `round_timeout()` | 显示「加载超时」与单卡重试按钮。刷新超时同样保留旧读数并标过期。每张超时卡片记录 `warn`（`Fly dashboard widget failed to load`），字段 `dashboard`、`widget`（卡片标题）、`index`、`elapsed_ms`、`timed_out_in`（`context` / `queue` / `load`）与 `suppressed`，同一卡片 60 秒合并一条 |
 | `Err`（`Invalid` 或 `Conflict`） | 显示 `localized_message` 与重试按钮，撤下旧读数且不标过期 |
 
 首次打开和站内跳转先显示加载占位，随后通过 [load_async](LIVECELL.md#mount-期异步加载) 逐卡更新。重挂时先取数再出页。手动刷新后丢弃较早的返回值。

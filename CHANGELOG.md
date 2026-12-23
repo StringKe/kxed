@@ -1277,6 +1277,7 @@
 - **连接归还检查超时的错误说明更清楚（`kxed-plugins`：`seaorm`）**。`after_release` 超时文案改为说明服务端可能仍在执行调用方已放弃的语句，行为与关闭连接不变。
 - **后台任务缺失告警按真实积压判断（`kxed-plugins`：`auth-oauth-provider`）**。`server.role = "web"` 进程不再在启动时无条件提示跳过两项后台循环，改为按清理周期检查登出投递与过期记录积压，确有积压才记录 `warn`；与 `worker` 共享存储时不报。见 [OAuth Provider](crates/plugins/docs/OAUTH-PROVIDER.md)。
 - **业务限流器 Redis 不可用记带原因的合并告警（`kxed-plugins`：`security`）**。`RateLimiter` 因超时或报错返回 503 时记录 `rate_limiter_unavailable`，同类每小时一条，见 [请求安全](crates/plugins/docs/SECURITY.md)。
+- **Fly 仪表盘卡片加载超时日志带卡片名与耗时（`kxed-livecell`：`fly::dashboard`）**。每张超时卡片按 `dashboard`、`widget`、`index`、`elapsed_ms` 与 `timed_out_in` 记合并 `warn`，见 [Fly](crates/livecell/docs/FLY.md)。
 - **后台导出写出与列表相同的状态文字（`kxed-livecell`：`fly::resource`）**。
   - `BadgeColumn`、`BooleanColumn`、`IconColumn` 与 `ActionSelectColumn` 登记的取值叫法此前只用于页面，CSV 与 XLSX 写出 `active`、`true` 这类原值。现在按请求语言写出叫法。没登记的取值和由 `format_state_using` 逐行算出的文字仍导出原值。自定义列实现 `TableColumn::state_labels()` 即可。
   - 按原值解析导出文件的程序要改为读取接口，或改认新的文字。
