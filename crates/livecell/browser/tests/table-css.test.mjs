@@ -73,6 +73,16 @@ test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', asy
   })
 })
 
+test('横排详情里隐藏 label 的条目，值占满整行', async () => {
+  const label = (cls) => `<div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label ${cls}">目标</dt><dd class="kxed-infolist-entry-value">值</dd></div>`
+  const body = `<dl class="kxed-infolist kxed-infolist-horizontal" style="width:600px">${label('')}${label('kxed-sr-only')}</dl>`
+  await within(body, ['infolist', 'descriptions'], async (page) => {
+    const widths = await page.locator('dd').evaluateAll((nodes) => nodes.map((node) => [node.offsetWidth, node.parentElement.offsetWidth]))
+    assert.ok(widths[0][0] < widths[0][1], '有 label 时值让出 label 那一列')
+    assert.equal(widths[1][0], widths[1][1])
+  })
+})
+
 test('搜索框、筛选下拉和普通输入框共用边框色，展开筛选时保留焦点环', async () => {
   const body = `<input type="search" class="kxed-table-search"><div class="kxed-input-wrap"><input class="kxed-input"></div>
     <button class="kxed-light-filter-trigger" aria-expanded="false">等级</button>`
