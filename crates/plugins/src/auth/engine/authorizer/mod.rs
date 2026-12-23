@@ -4,6 +4,7 @@ mod batch;
 mod compile;
 mod eval;
 
+pub(crate) use self::compile::offload;
 use self::compile::{compile_and_validate, compile_and_validate_with_templates};
 use crate::auth::engine::ability_map::TokenAbilityMap;
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
@@ -163,7 +164,7 @@ impl CedarAuthorizer {
         self.compiled.read().authority_id.clone()
     }
 
-    /// 原子热替换策略集（经 Strict 校验通过后才切换，失败保持旧策略不变）。
+    /// 原子热替换策略集（经 Strict 校验通过后才切换，失败保持旧策略不变）。编译在调用线程上同步进行，策略多时放进 `spawn_blocking`。
     pub fn reload_policies(&self, policy_src: &str, revision: u64) -> Result<(), AuthzError> {
         let authority_id = self.authority_id();
         let next = self.prepare_policies(policy_src, authority_id, revision)?;
@@ -180,10 +181,12 @@ impl CedarAuthorizer {
         revision: u64,
     ) -> Result<(), AuthzError> {
         let authority_id = self.authority_id();
-        let next = self.prepare_policies_with_templates(
+        let next = compile_and_validate_with_templates(
+            &self.schema,
             policy_src,
             templates,
             links,
+            true,
             authority_id,
             revision,
         )?;
@@ -207,13 +210,9 @@ impl CedarAuthorizer {
             }
         }
         let authority_id = self.authority_id();
-        let prepared = self.prepare_policies_with_templates(
-            &combined,
-            &templates,
-            &links,
-            authority_id,
-            revision,
-        )?;
+        let prepared = self
+            .prepare_policies_with_templates(combined, templates, links, authority_id, revision)
+            .await?;
         self.publish_prepared_policies(prepared);
         Ok(())
     }
@@ -229,23 +228,27 @@ impl CedarAuthorizer {
     }
 
     /// 预编译并严格校验含 Cedar 策略模板与模板链接的策略集（不修改当前生效快照）。
-    pub(crate) fn prepare_policies_with_templates(
+    pub(crate) async fn prepare_policies_with_templates(
         &self,
-        policy_src: &str,
-        templates: &[StoredPolicyTemplate],
-        links: &[StoredTemplateLink],
+        policy_src: String,
+        templates: Vec<StoredPolicyTemplate>,
+        links: Vec<StoredTemplateLink>,
         authority_id: Option<String>,
         revision: u64,
     ) -> Result<CompiledPolicies, AuthzError> {
-        compile_and_validate_with_templates(
-            &self.schema,
-            policy_src,
-            templates,
-            links,
-            true,
-            authority_id,
-            revision,
-        )
+        let schema = self.schema.clone();
+        offload(move || {
+            compile_and_validate_with_templates(
+                &schema,
+                &policy_src,
+                &templates,
+                &links,
+                true,
+                authority_id,
+                revision,
+            )
+        })
+        .await
     }
 
     /// 原子发布已通过校验的预编译策略集。

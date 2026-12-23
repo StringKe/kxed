@@ -210,13 +210,17 @@ impl AuthSyncSpoke {
                 .or(authz_auth.as_deref())
                 .or(store_auth.as_deref())
                 .map(str::to_owned);
-            Some(self.authorizer.prepare_policies_with_templates(
-                &combined,
-                &templates,
-                &links,
-                target_auth,
-                delta.revision,
-            )?)
+            Some(
+                self.authorizer
+                    .prepare_policies_with_templates(
+                        combined,
+                        templates,
+                        links,
+                        target_auth,
+                        delta.revision,
+                    )
+                    .await?,
+            )
         } else {
             None
         };
@@ -260,13 +264,17 @@ impl AuthSyncSpoke {
                     .or(authz_auth.as_deref())
                     .or(store_auth.as_deref())
                     .map(str::to_owned);
-                prepared = Some(self.authorizer.prepare_policies_with_templates(
-                    &combined,
-                    &templates,
-                    &links,
-                    target_auth,
-                    delta.revision,
-                )?);
+                prepared = Some(
+                    self.authorizer
+                        .prepare_policies_with_templates(
+                            combined,
+                            templates,
+                            links,
+                            target_auth,
+                            delta.revision,
+                        )
+                        .await?,
+                );
             }
 
             if store_action != DeltaApplyAction::Noop {

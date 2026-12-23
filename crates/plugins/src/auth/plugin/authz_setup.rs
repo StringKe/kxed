@@ -101,7 +101,9 @@ impl AuthPlugin {
         }
 
         let (store, effective_sink) = self.resolve_entity_store_and_sink(ctx).await?;
-        let mut cedar = CedarAuthorizer::build(&registry, &policy_src, store)
+        let compile = move || CedarAuthorizer::build(&registry, &policy_src, store);
+        let mut cedar = crate::auth::engine::offload(compile)
+            .await
             .map_err(|err| PluginError::config(err.to_string()))?
             .with_audit_decisions(config.audit_decisions);
         if let Some(sink) = effective_sink {

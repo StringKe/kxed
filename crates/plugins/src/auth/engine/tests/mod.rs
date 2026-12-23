@@ -10,6 +10,7 @@ mod filter_sqlite;
 mod guardrails;
 mod hotpath_perf;
 mod multi_site_manifest;
+mod offload;
 mod pat_sync;
 mod schema_projection;
 mod support;

@@ -38,6 +38,17 @@ pub(super) fn load_policies_dir(dir: &Path) -> Result<String, AuthzError> {
     Ok(combined)
 }
 
+/// Cedar 的解析与 Strict 校验是纯计算，动作多的应用要几百毫秒，放到阻塞线程池，不占异步线程。
+pub(crate) async fn offload<T: Send + 'static>(
+    compile: impl FnOnce() -> Result<T, AuthzError> + Send + 'static,
+) -> Result<T, AuthzError> {
+    tokio::task::spawn_blocking(compile)
+        .await
+        .map_err(|error| {
+            AuthzError::Unavailable(format!("Cedar compilation did not finish: {error}"))
+        })?
+}
+
 pub(super) fn compile_and_validate(
     schema: &Schema,
     policy_src: &str,

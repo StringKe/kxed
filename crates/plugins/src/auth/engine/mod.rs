@@ -50,6 +50,7 @@ pub use audit_sql::authz_audit_migrations;
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use audit_sql::{AuthzAuditRow, SqlAuthzAuditSink, AUTHZ_AUDIT_LOG_TABLE};
+pub(crate) use authorizer::offload;
 pub use authorizer::CedarAuthorizer;
 pub use builtin_policies::{
     builtin_guardrail_policies, AUTH_ACTION_CHANGE_PASSWORD, AUTH_ACTION_DELETE_ACCOUNT,
