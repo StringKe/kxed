@@ -1274,6 +1274,7 @@
 ### 修复
 
 - **Web 进程之间互拨不再告警刷屏（`kxed-plugins`：`mesh`）**。部署拆角色后各 `web` 进程按 `[peers.*]` 互相拨出是正常拓扑，此前每次被拒与让步重拨都记 `warn`（`mutual dialing detected`）并每 30 秒兜底重拨。现在 Hello 能力位新增 `CAP_WORKERS_DIAL`（`web` 且不监听、配置了 `peers` 的进程带上），双方都带时只记 `debug`；真正的多余互拨仍按每 peer 每小时一条 `warn`。让步拨号器改为等该实例健康入站会话注销后再重试。见 [Mesh](crates/plugins/docs/MESH.md)。
+- **连接归还检查超时的错误说明更清楚（`kxed-plugins`：`seaorm`）**。`after_release` 超时文案改为说明服务端可能仍在执行调用方已放弃的语句，行为与关闭连接不变。
 - **后台导出写出与列表相同的状态文字（`kxed-livecell`：`fly::resource`）**。
   - `BadgeColumn`、`BooleanColumn`、`IconColumn` 与 `ActionSelectColumn` 登记的取值叫法此前只用于页面，CSV 与 XLSX 写出 `active`、`true` 这类原值。现在按请求语言写出叫法。没登记的取值和由 `format_state_using` 逐行算出的文字仍导出原值。自定义列实现 `TableColumn::state_labels()` 即可。
   - 按原值解析导出文件的程序要改为读取接口，或改认新的文字。

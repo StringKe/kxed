@@ -134,7 +134,7 @@ pub(crate) async fn bounded_release(
             closed("timeout");
             return Err(sea_orm::SqlxError::Io(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                "connection release check timed out",
+                format!("connection release check timed out after {limit:?}; the server is probably still running a statement its caller gave up on"),
             )));
         }
     };
