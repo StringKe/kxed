@@ -15,6 +15,11 @@ impl<'a> ClosureCtx<'a> {
         self
     }
 
+    /// 页头的 Record 动作与列表行同一求值根：`get` 与 `record` 都读这条记录，弹窗字段仍经 `for_page_scope` 读页面 store。
+    pub(crate) const fn for_action_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
+        self.for_record(record).with_record(record)
+    }
+
     pub(crate) const fn with_record_fallback(mut self) -> Self {
         self.record_fallback = true;
         self

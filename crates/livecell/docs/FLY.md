@@ -1181,7 +1181,7 @@ Select::make("role").options_with(|ctx| {
 
 | 入口 | 写法和行为 |
 | --- | --- |
-| 页头 | `Page` 动作在列表页头，`Record` 动作按记录显示在详情和编辑页头。开关动作不在页头显示 |
+| 页头 | `Page` 动作在列表页头，`Record` 动作按记录显示在详情和编辑页头，文字、颜色与确认提示里的 `ctx.get` 和列表行一样读这条记录。开关动作不在页头显示 |
 | 列表工具栏 | `ExportAction::make().in_toolbar()` 等 `Page` 动作移到工具栏。对其他作用域调用 `in_toolbar()` 会触发 panic |
 | 行内开关或选择器 | 用 `ActionToggleColumn` 或 `ActionSelectColumn` 绑定 `Record` 动作。`ActionState::table` 读取 `table.claimed_action_names()`，调用 `table.with_row_action_bindings(self.row_action_bindings())`，向列传递授权、显隐、禁用态及 `Direct`、`Popconfirm` 或 `Modal` 触发方式 |
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |

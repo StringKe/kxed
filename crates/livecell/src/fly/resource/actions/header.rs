@@ -39,7 +39,7 @@ impl ActionState {
         (!controls.is_empty()).then(|| Schema::new().components(controls))
     }
 
-    fn controls(
+    pub(super) fn controls(
         &self,
         record: Option<(&str, &Value)>,
         header: PageHeader,
@@ -141,18 +141,17 @@ pub(crate) fn pack_header_controls(
     menu_key: &str,
     inline_limit: usize,
 ) -> Vec<SchemaNode> {
-    let empty = ClosureCtx::empty();
     let (pinned, actions): (Vec<_>, Vec<_>) =
         actions.into_iter().partition(|(in_menu, _)| *in_menu);
     let (pinned_normal, pinned_danger): (Vec<HeaderControl>, Vec<HeaderControl>) = pinned
         .into_iter()
         .map(|(_, control)| control)
-        .partition(|control| !control.is_danger(&empty));
+        .partition(|control| !control.is_danger(eval_ctx));
     let has_pinned = !pinned_normal.is_empty() || !pinned_danger.is_empty();
     let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
         .into_iter()
         .map(|(_, control)| control)
-        .partition(|control| !control.is_danger(&empty));
+        .partition(|control| !control.is_danger(eval_ctx));
     let primary = header.primary.map(Link::button);
     let toggle = header.toggle.map(Link::button);
     let count = normal_actions.len()

@@ -191,11 +191,16 @@ impl Action {
         self
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn bound_record(&self) -> Option<Arc<Value>> {
+        self.record.clone()
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let bound;
         let ctx = match &self.record {
             Some(record) => {
-                bound = ctx.with_record(record);
+                bound = ctx.for_action_record(record);
                 &bound
             }
             None => ctx,

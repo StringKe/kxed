@@ -93,7 +93,7 @@ impl ToggleAction {
         let bound;
         let ctx = match &self.record {
             Some(record) => {
-                bound = ctx.with_record(record);
+                bound = ctx.for_action_record(record);
                 &bound
             }
             None => ctx,

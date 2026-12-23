@@ -1273,6 +1273,7 @@
 
 ### 修复
 
+- **页头的 Record 动作文字读所属记录（`kxed-livecell`：`fly`）**。详情页和编辑页页头的动作，`label`、`color`、`popconfirm`、`disabled` 与弹窗标题里的 `ctx.get` 此前读页面 state，取不到记录字段，同一写法在列表行却正常。现在页头平铺、「更多」菜单与列表行取到同样的值，`ctx.record()` 也都可用。弹窗里的字段仍读自己的输入。
 - **越权提交的审计不再记完整的令牌哈希（`kxed-livecell`：`fly`）**。记录键是令牌哈希时，`kind = denied` 的 `ids` 与 `subject_id` 此前原样写入。现在 40 位以上的十六进制和 43 位以上的 Base64 哈希只留前 12 个字符加 `…`；UUID、ULID 与数字 ID 不变。已有记录不回填。
 - **清理已完结的登出投递（`kxed-plugins`：`auth-oauth-provider`）**。`oauth-provider-cleanup` 此前不删登出投递，SQL 与内存存储里的记录只增不减。现在送达或最终失败满 7 天后删除，待投递的保留。Redis 存储靠键过期，不受影响。
 - **撤销关系的审计带上被撤销的上级（`kxed-plugins`：`auth-sql`、`auth-redis`）**。SQL 与 Redis 两种实体存储写 `edge_revoked` 时，`before` 此前为空，看不出撤销的是哪个角色或组。现在写入 `{ child, parent }`，与内存存储一致；已有记录不回填。

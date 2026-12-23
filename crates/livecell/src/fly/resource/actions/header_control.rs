@@ -42,20 +42,23 @@ impl HeaderControl {
 
     pub(crate) fn into_menu_item(self, ctx: &ClosureCtx<'_>) -> MenuItem {
         match self {
-            Self::Action(action) => MenuItem::action(*action),
-            Self::Popconfirm(pop, _) => {
-                MenuItem::popconfirm(pop.placement(OverlayPlacement::Start))
+            Self::Action(action) => {
+                let record = action.bound_record();
+                MenuItem::action(*action).for_record(record)
+            }
+            Self::Popconfirm(pop, record) => {
+                MenuItem::popconfirm(pop.placement(OverlayPlacement::Start)).for_record(record)
             }
             Self::Toggle(toggle, method, key, args, record) => {
                 let bound_ctx;
                 let eval_ctx = match &record {
                     Some(rec) => {
-                        bound_ctx = ctx.with_record(rec);
+                        bound_ctx = ctx.for_action_record(rec);
                         &bound_ctx
                     }
                     None => ctx,
                 };
-                match resolve_toggle_control(
+                let item = match resolve_toggle_control(
                     &toggle,
                     method,
                     key,
@@ -65,7 +68,8 @@ impl HeaderControl {
                 ) {
                     ResolvedControl::Action(action) => MenuItem::action(*action),
                     ResolvedControl::Popconfirm(pop) => MenuItem::popconfirm(*pop),
-                }
+                };
+                item.for_record(record)
             }
         }
     }
@@ -76,7 +80,7 @@ impl SchemaComponent for HeaderControl {
         match self {
             Self::Action(action) => action.render_schema(ctx, sink),
             Self::Popconfirm(pop, Some(record)) => {
-                let bound = ctx.with_record(record);
+                let bound = ctx.for_action_record(record);
                 pop.render_schema(&bound, sink);
             }
             Self::Popconfirm(pop, None) => pop.render_schema(ctx, sink),
@@ -84,7 +88,7 @@ impl SchemaComponent for HeaderControl {
                 let bound_ctx;
                 let eval_ctx = match record {
                     Some(rec) => {
-                        bound_ctx = ctx.with_record(rec);
+                        bound_ctx = ctx.for_action_record(rec);
                         &bound_ctx
                     }
                     None => ctx,

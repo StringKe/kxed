@@ -28,6 +28,7 @@ struct Submenu {
 pub struct MenuItem {
     kind: Kind,
     shortcut: Option<Closure<String>>,
+    record: Option<std::sync::Arc<serde_json::Value>>,
 }
 
 enum Piece {
@@ -40,7 +41,15 @@ impl MenuItem {
         Self {
             kind,
             shortcut: None,
+            record: None,
         }
+    }
+
+    /// 页头菜单里的 Record 动作按所属记录求值，不影响同一菜单的其他项。
+    #[cfg(feature = "fly")]
+    pub(crate) fn for_record(mut self, record: Option<std::sync::Arc<serde_json::Value>>) -> Self {
+        self.record = record;
+        self
     }
 
     /// 菜单项形态的 action：事件、参数、确认弹窗、`visible`、`authorize` 与 `disabled` 全部沿用。
@@ -133,6 +142,7 @@ impl MenuItem {
         Self {
             kind,
             shortcut: self.shortcut,
+            record: self.record,
         }
     }
 
@@ -157,10 +167,17 @@ impl MenuItem {
         Self {
             kind,
             shortcut: Some(shortcut),
+            record: self.record,
         }
     }
 
+    fn scoped<'b>(&'b self, ctx: &'b ClosureCtx<'_>) -> ClosureCtx<'b> {
+        let record = self.record.as_deref();
+        record.map_or(*ctx, |record| ctx.for_action_record(record))
+    }
+
     fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+        let ctx = &self.scoped(ctx);
         match &self.kind {
             Kind::Action(action) => action.is_danger(ctx),
             Kind::Link(link) => link.is_danger(ctx),
@@ -172,6 +189,7 @@ impl MenuItem {
     }
 
     fn render(&self, ctx: &ClosureCtx<'_>, id: &str, sink: &mut RenderSink<'_>) -> Option<Piece> {
+        let ctx = &self.scoped(ctx);
         let html = match &self.kind {
             Kind::Divider => return Some(Piece::Divider),
             Kind::Group(label, items) => return group(label, items, ctx, id, sink),
