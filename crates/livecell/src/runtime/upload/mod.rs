@@ -1,5 +1,5 @@
 use super::{opaque_token, LivecellRuntime, PageCell, RuntimeError};
-use crate::store::rendered::{allows_direct_upload, upload_context_of};
+use crate::store::rendered::{allows_direct_upload, allows_import, upload_context_of};
 use crate::{UploadCtx, UploadedFile, Viewer};
 use std::sync::Arc;
 
@@ -15,6 +15,14 @@ pub(super) use pending::PendingUploads;
 pub use pending::UploadCredentials;
 pub use token::UploadTokenKey;
 use validate::{validate_result, validate_upload, verify};
+
+/// 授权的用途。直传与转存另要求最近一次渲染为目标字段登记过。
+#[derive(Clone, Copy)]
+enum Grant {
+    Upload,
+    Direct,
+    Import,
+}
 
 impl LivecellRuntime {
     pub async fn upload(
@@ -37,7 +45,7 @@ impl LivecellRuntime {
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
         let context = self
-            .verify_bounded(&page, &credentials, viewer, false)
+            .verify_bounded(&page, &credentials, viewer, Grant::Upload)
             .await?;
         let uploaded = self
             .run_handler(&credentials, Payload::Bytes(bytes), viewer, context)
@@ -95,19 +103,25 @@ impl LivecellRuntime {
     }
 
     /// handler 之前的凭据与页面路径授权校验：不符的不排进慢 page 的锁队列，等页锁超过 `command_timeout` 回 Busy，宿主据此回带 `Retry-After` 的 503。
-    /// 不占每 page 的命令排队名额。`direct` 另要求最近一次渲染把这个字段登记为直传，未声明 `direct()` 的字段拿不到直传授权。
+    /// 不占每 page 的命令排队名额。直传与转存另要求最近一次渲染为这个字段登记过：未声明 `direct()`、
+    /// 未开启 `import_images()`、禁用、只读或没渲染出来的字段拿不到对应授权。
     async fn verify_bounded(
         &self,
         page: &PageCell,
         credentials: &UploadCredentials,
         viewer: &Viewer,
-        direct: bool,
+        grant: Grant,
     ) -> Result<UploadCtx, RuntimeError> {
         page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
         self.authorize_page(page, viewer).await?;
         let state = self.lock_bounded(page, &credentials.page).await?;
         verify(&state, credentials, viewer)?;
-        if direct && !allows_direct_upload(&state.collections, &credentials.field) {
+        let rendered = match grant {
+            Grant::Upload => true,
+            Grant::Direct => allows_direct_upload(&state.collections, &credentials.field),
+            Grant::Import => allows_import(&state.collections, &credentials.field),
+        };
+        if !rendered {
             return Err(RuntimeError::Forbidden);
         }
         let context = upload_context_of(&state.collections, page.route().0, &credentials.field);
@@ -147,7 +161,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
         size: usize,
     ) -> Result<u64, RuntimeError> {
-        self.authorize_ticket(credentials, viewer, size, None, false)
+        self.authorize_ticket(credentials, viewer, size, None, Grant::Upload)
             .await
     }
 
@@ -159,7 +173,19 @@ impl LivecellRuntime {
         viewer: &Viewer,
         nonce: Option<String>,
     ) -> Result<u64, RuntimeError> {
-        self.authorize_ticket(credentials, viewer, 0, nonce, true)
+        self.authorize_ticket(credentials, viewer, 0, nonce, Grant::Direct)
+            .await
+    }
+
+    /// 按地址转存的凭据校验：与 `upload_authorize` 相同，另要求最近一次渲染把字段登记为可转存
+    /// （可编辑且开启 `RichText::import_images()`）。`nonce` 用法同 `upload_authorize_with_nonce`。
+    pub async fn upload_authorize_import(
+        &self,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+        nonce: Option<String>,
+    ) -> Result<u64, RuntimeError> {
+        self.authorize_ticket(credentials, viewer, 0, nonce, Grant::Import)
             .await
     }
 
@@ -171,7 +197,7 @@ impl LivecellRuntime {
         size: usize,
         nonce: String,
     ) -> Result<u64, RuntimeError> {
-        self.authorize_ticket(credentials, viewer, size, Some(nonce), false)
+        self.authorize_ticket(credentials, viewer, size, Some(nonce), Grant::Upload)
             .await
     }
 
@@ -194,7 +220,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
         size: usize,
         nonce: Option<String>,
-        direct: bool,
+        grant: Grant,
     ) -> Result<u64, RuntimeError> {
         validate_upload(credentials, size, self.inner.config.max_upload_bytes)?;
         let page = self
@@ -205,7 +231,7 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_bounded(&page, credentials, viewer, direct)
+        self.verify_bounded(&page, credentials, viewer, grant)
             .await?;
         self.inner
             .pending_uploads

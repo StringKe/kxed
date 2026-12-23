@@ -24,6 +24,8 @@ pub enum RenderedCollection {
     Locked(BTreeSet<String>),
     /// 这次渲染出可用直传选择框的全部上传目标（浏览器在 `X-Kxed-Upload-Field` 里回传的原文），整组登记在 `:direct_uploads` 一个键下；直传授权只签给其中的目标。
     DirectUploads(BTreeSet<String>),
+    /// 这次渲染出开启了外部图片转存的可编辑字段（写法同 `DirectUploads`），整组登记在 `:import_uploads` 一个键下；转存授权只给其中的目标。
+    ImportUploads(BTreeSet<String>),
     /// 当前页面声明的上传来源资源与记录 ID，登记在 `:upload_page` 下。
     UploadPage {
         resource: Option<String>,
@@ -43,6 +45,8 @@ pub(crate) const OPTIONS_SUFFIX: &str = ":options";
 pub(crate) const LOCKED_KEY: &str = ":locked";
 /// `DirectUploads` 登记所在的键。
 pub(crate) const DIRECT_UPLOADS_KEY: &str = ":direct_uploads";
+/// `ImportUploads` 登记所在的键。
+pub(crate) const IMPORT_UPLOADS_KEY: &str = ":import_uploads";
 /// `UploadPage` 登记所在的键。
 pub(crate) const UPLOAD_PAGE_KEY: &str = ":upload_page";
 /// `UploadContexts` 登记所在的键。
@@ -144,6 +148,22 @@ pub(crate) fn allows_direct_upload(collections: &RenderedCollections, target: &s
     )
 }
 
+/// 上传目标 `target` 开启了外部图片转存，host 只为登记过的目标授权转存。
+pub fn import_upload(target: &str) {
+    register(
+        IMPORT_UPLOADS_KEY,
+        RenderedCollection::ImportUploads(BTreeSet::from([target.to_string()])),
+    );
+}
+
+/// 最近一次渲染是否为 `target` 登记过转存。
+pub(crate) fn allows_import(collections: &RenderedCollections, target: &str) -> bool {
+    matches!(
+        collections.get(IMPORT_UPLOADS_KEY),
+        Some(RenderedCollection::ImportUploads(targets)) if targets.contains(target)
+    )
+}
+
 /// 登记当前渲染页面所属的资源名与记录 ID（Fly 新建/编辑页自动调用）。
 pub fn upload_page(resource: Option<String>, record_id: Option<String>) {
     register(
@@ -209,7 +229,7 @@ pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
     })
 }
 
-/// 同一个键再次登记时覆盖，`Locked` 与 `DirectUploads` 例外：整组共用一个键，后到的并进已有的集合。
+/// 同一个键再次登记时覆盖，`Locked`、`DirectUploads` 与 `ImportUploads` 例外：整组共用一个键，后到的并进已有的集合。
 pub fn register(path: &str, collection: RenderedCollection) {
     RENDERED.with(|cell| {
         let mut cell = cell.borrow_mut();
@@ -228,6 +248,10 @@ pub fn register(path: &str, collection: RenderedCollection) {
             | (
                 Some(RenderedCollection::DirectUploads(paths)),
                 RenderedCollection::DirectUploads(more),
+            )
+            | (
+                Some(RenderedCollection::ImportUploads(paths)),
+                RenderedCollection::ImportUploads(more),
             ) => {
                 paths.extend(more.iter().cloned());
                 return;

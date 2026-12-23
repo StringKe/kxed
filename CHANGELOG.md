@@ -461,7 +461,7 @@
   - 选项：`RichText::options` 收 Jodit 的全部原生选项，`preset(RichTextPreset)` 选默认行为。`LivecellRuntime::set_rich_text_defaults(RichTextDefaults)` 登记应用级默认，页面脚本可以定义 `window.kxedRichTextSetup` 处理函数型选项。
   - 版本：`RichTextEdition` 有自带免费版 `Free`、应用自备文件的 `Pro` 与从厂商 CDN 加载的 `Cloud`。配置不完整或主版本不一致时登记失败。
   - 图片：声明 `RichText::image_url` 后，可以从按钮、粘贴和拖入插入图片，正文里存 `media:<token>`。`image_accept`、`image_max_size_bytes`、`image_upload_context` 与 `FileUpload` 的同名配置同义。
-  - 转存：`RichText::import_images()` 配合 `UploadHandler::on_import(ImportRequest)`，把正文里的外部图片换成本站图片。端点是 `POST {endpoint}/upload/import`，见[转存外部图片](crates/livecell/docs/LIVECELL.md#转存外部图片)。
+  - 转存：`RichText::import_images()` 配合 `UploadHandler::on_import(ImportRequest)`，把正文里的外部图片换成本站图片。端点是 `POST {endpoint}/upload/import`，只给本页渲染出的、可编辑且开启了转存的字段授权。自建宿主用 `LivecellRuntime::upload_authorize_import` 授权。见[转存外部图片](crates/livecell/docs/LIVECELL.md#转存外部图片)。
   - 链接目标：`RichText::link_targets(label, options)` 让链接面板多一个下拉，选中的标识写到 `link_target_attribute` 指定的属性上。
   - 样式：`content_css` 只作用在编辑区里。`TextEntry::rich_text(content_css, image_url)` 用同一份样式在详情页隔离展示。
   - 工具栏：`RichTextTool` 新增标题级别、下划线、颜色、背景色、字号、行距、对齐、表格、图片与清除格式。不调用 `toolbar` 时用 Jodit 原生工具栏。

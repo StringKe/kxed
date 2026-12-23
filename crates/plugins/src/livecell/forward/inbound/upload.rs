@@ -22,6 +22,10 @@ impl LivecellInbound {
             self.runtime
                 .upload_authorize_direct(&credentials, &viewer, Some(request.nonce))
                 .await?
+        } else if request.import {
+            self.runtime
+                .upload_authorize_import(&credentials, &viewer, Some(request.nonce))
+                .await?
         } else {
             self.runtime
                 .upload_authorize_with_nonce(&credentials, &viewer, request.size, request.nonce)

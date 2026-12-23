@@ -152,6 +152,7 @@ async fn forwarded_upload(
         size: body.file_bytes(),
         nonce: nonce.clone(),
         direct: false,
+        import: matches!(body.incoming, Incoming::Import),
     }) {
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
@@ -306,10 +307,19 @@ async fn local_upload(
     body: Body,
     request_viewer: &Viewer,
 ) -> axum::response::Response {
-    let ticket = match runtime
-        .upload_authorize(&body.credentials, request_viewer, body.file_bytes())
-        .await
-    {
+    let authorized = match body.incoming {
+        Incoming::File => {
+            runtime
+                .upload_authorize(&body.credentials, request_viewer, body.file_bytes())
+                .await
+        }
+        Incoming::Import => {
+            runtime
+                .upload_authorize_import(&body.credentials, request_viewer, None)
+                .await
+        }
+    };
+    let ticket = match authorized {
         Ok(ticket) => ticket,
         Err(RuntimeError::PageNotFound) => {
             return upload_gone_response(runtime, &body.credentials);

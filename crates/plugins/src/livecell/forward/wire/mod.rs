@@ -171,6 +171,9 @@ pub(crate) struct LcUploadAuth {
     /// 直传授权：owner 另核对字段声明了 `FileUpload::direct()`。
     #[serde(default)]
     pub direct: bool,
+    /// 转存授权：owner 另核对字段开启了 `RichText::import_images()`。
+    #[serde(default)]
+    pub import: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

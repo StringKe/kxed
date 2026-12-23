@@ -347,7 +347,7 @@ impl LiveComponent for Probe {
 
 #### 转存外部图片
 
-`RichText::import_images()` 让浏览器把正文里的外部图片地址逐个交给 `UploadHandler::on_import`。框架只核对登录、字段与并发，下载、体积上限和内网地址的拦截由应用的函数负责。没有登记这个函数时，转存请求失败，正文保留原地址。
+`RichText::import_images()` 让浏览器把正文里的外部图片地址逐个交给 `UploadHandler::on_import`。框架核对页凭据与并发，并且只给本页最近一次渲染里可编辑、开启了 `import_images()` 的字段授权：禁用、只读、没渲染出来或没开启的字段回 403。框架不要求登录，需要登录时由应用按 `request.viewer` 判断。下载、体积上限和内网地址的拦截也由应用的函数负责。没有登记这个函数时，转存请求失败，正文保留原地址。
 
 <!-- 不编译：下载与保存函数由应用实现。 -->
 ```rust,ignore
@@ -388,7 +388,7 @@ let handler = UploadHandler::new_with_ctx(|request, context| async move {
 | Fly 编辑页 | `resource` 为资源路由键，已加载记录的 ID 以字符串放在 `record_id` 中。普通组件未登记这些信息时两项均可为 `None` |
 | 本机找不到页面，例如页面由另一节点持有 | 默认上传流程传入 `UploadCtx::default()`。`path` 为空字符串，`resource` 和 `record_id` 为 `None`，`metadata` 为空。处理期间仍可能读到 `Some(UploadCtx::default())` |
 
-跨节点转发时，持有页面的节点负责授权和提交复核，[接入节点执行处理器](../../plugins/src/livecell/http/upload/handler.rs)。仅凭上传凭据有效，不能推断本机有页面上下文。若业务必须知道所属站点或记录，缺失时应停止保存，或通过可信的服务端数据重新确定归属并授权。自建转发适配器可通过 `upload_via_handler_with_context` 显式传入上下文，仍需完成授权和提交复核。
+跨节点转发时，持有页面的节点负责授权（上传 `upload_authorize`，转存 `upload_authorize_import`）和提交复核，[接入节点执行处理器](../../plugins/src/livecell/http/upload/handler.rs)。仅凭上传凭据有效，不能推断本机有页面上下文。若业务必须知道所属站点或记录，缺失时应停止保存，或通过可信的服务端数据重新确定归属并授权。自建转发适配器可通过 `upload_via_handler_with_context` 显式传入上下文，仍需完成授权和提交复核。
 
 可对照[控件登记](../src/sdui/fields/file_upload/render.rs)、[运行时查找与转发](../src/runtime/upload/mod.rs)、[处理器作用域](../src/upload.rs)和[上传上下文测试](../src/runtime/tests/upload.rs)。测试里的横幅编辑页能读到路径 `/admin/banners/99/edit`、资源 `banners`、记录 `99` 和站点 `42`。
 

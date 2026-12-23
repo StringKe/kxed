@@ -29,6 +29,7 @@ impl LiveComponent for Plain {
     }
 
     fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_livecell::store::rendered::import_upload("field:body");
         "plain"
     }
 }

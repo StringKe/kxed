@@ -4,7 +4,14 @@ use super::{RichText, RichTextTool};
 use crate::sdui::layouts::LocalizedTabs;
 use crate::sdui::rich_text::{enter_page, RichTextDefaults, RichTextPreset, Settings};
 use crate::sdui::schema::SchemaComponent;
-use crate::sdui::{AsField, ClosureCtx, RenderOperation, SchemaComponentExt, ViewAsset, Viewer};
+use crate::sdui::{
+    AsField, ClosureCtx, ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx,
+    RenderOperation, RenderSsr, SchemaComponentExt, SchemaRender, ViewAsset, Viewer,
+};
+use crate::{
+    ClientKind, ClientMessage, ComponentCall, LivecellRuntime, RuntimeError, UploadCredentials,
+    PROTOCOL_VERSION,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -242,4 +249,83 @@ fn the_field_loads_its_styles_and_component_but_not_the_editor() {
     }
     // Jodit 由组件按版本设置加载，页面不预先引入。
     assert!(!loaded("/jodit.min.js"), "{assets:?}");
+}
+
+struct Editors;
+
+impl LiveComponent for Editors {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(RichText::make("body").import_images()),
+            ctx.render(RichText::make("plain")),
+            ctx.render(RichText::make("off").import_images_if(false)),
+            ctx.render(RichText::make("closed").import_images().disabled()),
+            ctx.render(RichText::make("fixed").import_images().readonly()),
+        )
+    }
+}
+
+#[tokio::test]
+async fn an_import_is_granted_only_to_an_editable_field_that_asks_for_it() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/editors", || Editors).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/editors", None, viewer.clone())
+        .await
+        .unwrap();
+    let grant = |field: &str, revision: u64| {
+        let credentials = UploadCredentials {
+            page: mounted.page.clone(),
+            connection: mounted.connection.clone(),
+            csrf: mounted.csrf.clone(),
+            revision,
+            field: format!("field:{field}"),
+            name: "import".to_string(),
+            content_type: String::new(),
+        };
+        let (runtime, viewer) = (runtime.clone(), viewer.clone());
+        async move {
+            let ticket = runtime
+                .upload_authorize_import(&credentials, &viewer, None)
+                .await?;
+            runtime.upload_release(ticket);
+            Ok::<_, RuntimeError>(())
+        }
+    };
+    assert_eq!(grant("body", 0).await, Ok(()));
+    for field in ["plain", "off", "closed", "fixed", "absent"] {
+        assert_eq!(
+            grant(field, 0).await,
+            Err(RuntimeError::Forbidden),
+            "{field}"
+        );
+    }
+
+    let event = ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        guard: None,
+        csrf: mounted.csrf.clone(),
+        revision: 0,
+        event_id: "rerender".to_string(),
+        kind: ClientKind::Event,
+        target: "save".to_string(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: vec![ComponentCall {
+            method: "save".to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+        last_applied_seq: None,
+    };
+    let revision = runtime.handle(event, &viewer).await.unwrap().revision;
+    assert_eq!(revision, 1);
+    assert_eq!(grant("body", revision).await, Ok(()));
 }

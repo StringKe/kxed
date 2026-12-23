@@ -117,7 +117,7 @@ impl LivecellRuntime {
             .await
     }
 
-    /// 按地址转存的 handler 段，与 `upload_via_handler` 对应：凭据校验与二次校验仍由 `upload_authorize` 与 `upload_commit` 完成。
+    /// 按地址转存的 handler 段，与 `upload_via_handler` 对应：凭据校验与二次校验由 `upload_authorize_import` 与 `upload_commit` 完成。
     pub async fn import_via_handler(
         &self,
         credentials: UploadCredentials,

@@ -14,7 +14,7 @@ use crate::sdui::rich_text::RichTextPreset;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    nested::{register_long_value, register_upload_context},
+    nested::{register_import_upload, register_long_value, register_upload_context},
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
@@ -200,8 +200,11 @@ impl RichText {
         };
         if locked.is_none() && self.field.visible.get(&ctx) {
             register_long_value(&ctx, &prepared.name, self.max_bytes);
+            let target = prepared.wire_target(&prepared.name);
+            if self.import_images.get(&ctx) {
+                register_import_upload(&ctx, &target);
+            }
             if self.image_template(&ctx).is_some() {
-                let target = prepared.wire_target(&prepared.name);
                 register_upload_context(&ctx, &target, &self.image_context);
             }
         }

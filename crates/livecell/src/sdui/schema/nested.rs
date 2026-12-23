@@ -84,6 +84,13 @@ pub(crate) fn register_direct_upload(ctx: &ClosureCtx<'_>, target: &str) {
     }
 }
 
+/// 上传目标 `target` 开启了外部图片转存，host 只为它授权转存。收集渲染不登记，理由同上。
+pub(crate) fn register_import_upload(ctx: &ClosureCtx<'_>, target: &str) {
+    if !collecting(ctx) {
+        crate::sdui::store::rendered::import_upload(target);
+    }
+}
+
 /// 上传目标 `target` 附带服务端可信元数据，空键跳过，一条都没有时不登记。收集渲染不登记，理由同上。
 pub(crate) fn register_upload_context(
     ctx: &ClosureCtx<'_>,

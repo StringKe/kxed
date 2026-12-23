@@ -6,12 +6,15 @@ use axum::http::{header, Request, StatusCode};
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
 use kxed_core::Reject;
-use kxed_livecell::UploadCredentials;
+use kxed_livecell::{LiveError, UploadCredentials};
 use kxed_plugins::livecell::mesh::{
     InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, MeshInbound, OwnerId,
     PinnedTag,
 };
-use kxed_plugins::livecell::{LivecellInbound, Viewer};
+use kxed_plugins::livecell::{
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellInbound, RenderCtx, RenderSsr,
+    UploadHandler, UploadedFile, Viewer,
+};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -22,8 +25,9 @@ use tower::ServiceExt;
 const ACCESS: (PinnedTag, OwnerId) = ([0x31; 8], OwnerId::new(21));
 const OWNER: (PinnedTag, OwnerId) = ([0x32; 8], OwnerId::new(22));
 
-/// 每条 ask 都先交给 owner 执行，再对调用方回 Timeout：owner 已执行而回复在途丢失。
-struct LossyMesh {
+/// 每条 ask 都先交给 owner 执行。`lossy` 时对调用方回 Timeout：owner 已执行而回复在途丢失。
+pub(crate) struct LossyMesh {
+    lossy: bool,
     local: (PinnedTag, OwnerId),
     owner: OnceLock<Arc<LivecellInbound>>,
     delivered: AtomicUsize,
@@ -32,7 +36,12 @@ struct LossyMesh {
 
 impl LossyMesh {
     fn new(local: (PinnedTag, OwnerId)) -> Arc<Self> {
+        Self::build(local, true)
+    }
+
+    fn build(local: (PinnedTag, OwnerId), lossy: bool) -> Arc<Self> {
         Arc::new(Self {
+            lossy,
             local,
             owner: OnceLock::new(),
             delivered: AtomicUsize::new(0),
@@ -90,11 +99,15 @@ impl LivecellMesh for LossyMesh {
             self.delivered.fetch_add(1, Ordering::SeqCst);
         }
         let source = self.local.1;
+        let lossy = self.lossy;
         Box::pin(async move {
             if let Some(owner) = owner {
-                let _ = owner
+                let reply = owner
                     .on_ask_parts(MeshInbound::new(Some(source), header, payload))
                     .await;
+                if let (false, Ok(reply)) = (lossy, reply) {
+                    return Ok(reply);
+                }
             }
             Err(MeshAskError::Timeout)
         })
@@ -167,6 +180,78 @@ async fn a_ticket_whose_grant_was_lost_in_transit_is_released_by_its_nonce() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(access_mesh.delivered.load(Ordering::SeqCst) >= 2);
+
+    access.shutdown().await.expect("shutdown the access node");
+    owner.shutdown().await.expect("shutdown the owner");
+}
+
+/// 渲染出一个开启了转存的字段 `body`。
+struct Editor;
+
+impl LiveComponent for Editor {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_livecell::store::rendered::import_upload("field:body");
+        "editor"
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forwarded_import_is_granted_only_for_a_field_the_owner_rendered_for_it() {
+    let owner_plugin = plugin();
+    let owner_runtime = owner_plugin.runtime();
+    owner_runtime.page("/editor", || Editor).unwrap();
+    let mut owner = PluginHarness::new()
+        .state(InstalledLivecellMesh::new(LossyMesh::new(OWNER)))
+        .plugin(owner_plugin)
+        .boot()
+        .await
+        .expect("boot the owner");
+    let inbound = owner.require_state::<LivecellInbound>().unwrap();
+    let page = owner_runtime
+        .mount("/editor", None, Viewer::anonymous())
+        .await
+        .expect("mount the editor page on the owner");
+
+    let access_mesh = LossyMesh::build(ACCESS, false);
+    assert!(access_mesh.owner.set(inbound).is_ok());
+    let handler = UploadHandler::new(|_| async { Err(LiveError::internal("not an upload")) })
+        .on_import(|request| async move {
+            Ok(UploadedFile {
+                token: "images/a.png".to_string(),
+                name: request.field,
+                content_type: "image/png".to_string(),
+                size: 1,
+            })
+        });
+    let mut access = PluginHarness::new()
+        .state(InstalledLivecellMesh::new(access_mesh))
+        .plugin(plugin().with_upload_handler(handler))
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot the access node");
+    let router = access.http().unwrap();
+
+    for (field, status) in [
+        ("field%3Aother", StatusCode::FORBIDDEN),
+        ("field%3Abody", StatusCode::OK),
+    ] {
+        let body = r#"{"url":"https://img.example/a.png"}"#;
+        let request = Request::post("/_livecell/upload/import")
+            .header("x-kxed-page", &page.page)
+            .header("x-kxed-connection", &page.connection)
+            .header("x-kxed-csrf", &page.csrf)
+            .header("x-kxed-revision", page.revision.to_string())
+            .header("x-kxed-upload-field", field)
+            .header(header::CONTENT_LENGTH, body.len().to_string())
+            .body(Body::from(body))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status, "{field}");
+    }
 
     access.shutdown().await.expect("shutdown the access node");
     owner.shutdown().await.expect("shutdown the owner");

@@ -55,6 +55,13 @@ async fn an_import_uses_the_upload_credentials_tickets_and_reply() {
         }
     }
 
+    let mut unlisted = import(&page, r#"{"url":"https://img.example/a.png"}"#);
+    unlisted
+        .headers_mut()
+        .insert("x-kxed-upload-field", "field%3Aother".parse().unwrap());
+    let refused = uploads.router.clone().oneshot(unlisted).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+
     let mut forged = page.clone();
     forged[2] = "forged".to_string();
     let refused = send(&forged, r#"{"url":"https://img.example/a.png"}"#)

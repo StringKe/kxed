@@ -211,6 +211,7 @@ async fn authorized(
         size: 0,
         nonce: nonce.clone(),
         direct: true,
+        import: false,
     })
     .map_err(|_| retry_after(StatusCode::SERVICE_UNAVAILABLE))?;
     // owner 签下的票据由 cleanup 在返回时按 nonce 归还，回复丢失时同样如此。
