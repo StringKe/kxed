@@ -151,9 +151,11 @@ where
         let labels = HttpRequestLabels {
             method: request.method().clone(),
             route: request.extensions().get::<MatchedPath>().cloned(),
+            inner_route: kxed_core::MatchedRouteSlot::default(),
             business: !operations,
             client_ip: source,
         };
+        request.extensions_mut().insert(labels.inner_route.clone());
         let span = http_span(
             &request_id,
             labels.method.as_str(),

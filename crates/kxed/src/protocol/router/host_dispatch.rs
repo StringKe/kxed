@@ -8,7 +8,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use futures_util::future::BoxFuture;
 use kxed_core::{
-    claims_reserved_http_path, parse_authority as parse_core_authority, TrustedForwardedHost,
+    claims_reserved_http_path, parse_authority as parse_core_authority, report_matched_route,
+    TrustedForwardedHost,
 };
 use kxed_web_site::HostCaptures;
 use parking_lot::Mutex;
@@ -170,11 +171,11 @@ impl HostDispatch {
     ) -> Option<Self> {
         let hosts: HashMap<String, AxumRouter> = exact
             .into_iter()
-            .map(|(host, router)| (host, router.with_state(())))
+            .map(|(host, router)| (host, report_matched_route(router.with_state(()))))
             .collect();
         let mut patterns: Vec<(HostPatternMatcher, AxumRouter)> = patterns
             .into_iter()
-            .map(|(matcher, router)| (matcher, router.with_state(())))
+            .map(|(matcher, router)| (matcher, report_matched_route(router.with_state(()))))
             .collect();
         patterns.sort_by_key(|(matcher, _)| Reverse(matcher.literal_count()));
         (!hosts.is_empty() || !patterns.is_empty()).then(|| Self {
@@ -190,7 +191,7 @@ impl HostDispatch {
             return default;
         }
         AxumRouter::new().fallback_service(HostDispatchService {
-            default: default.with_state(()),
+            default: report_matched_route(default.with_state(())),
             hosts: self.hosts,
             patterns: self.patterns,
         })

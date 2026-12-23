@@ -5,6 +5,7 @@ mod departure;
 mod handler_panic;
 mod http_listeners;
 mod management;
+mod matched_route;
 mod read_deadline;
 mod reserved;
 mod routes;
@@ -35,6 +36,7 @@ pub use http_listeners::{
     ExtraHttpListeners, HttpListenerBindPolicy, HttpListenerService, RegisteredHttpListener,
 };
 pub use management::ManagementRoutes;
+pub use matched_route::{report_matched_route, MatchedRouteSlot};
 pub use read_deadline::{read_before_deadline, READ_DEADLINE_RECHECK};
 pub(crate) use reserved::panic_message;
 pub use reserved::{catch_route_conflict, claims_reserved_http_path};

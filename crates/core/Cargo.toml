@@ -20,7 +20,7 @@ sea-orm = ["dep:sea-orm"]
 testing = ["dep:http-body"]
 
 [dependencies]
-axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri", "multipart"] }
+axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri", "matched-path", "multipart"] }
 base64 = { workspace = true, default-features = true }
 bitflags = { workspace = true }
 blake3 = { workspace = true }

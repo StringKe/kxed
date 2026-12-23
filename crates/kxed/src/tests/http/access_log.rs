@@ -4,6 +4,7 @@ use super::request_log::{get, logging_runtime};
 use super::shutdown::serve_http_as;
 use super::*;
 use crate::logging::{filtered_layers, LogFormat};
+use crate::protocol::HostDispatch;
 use crate::server::HttpListener;
 use parking_lot::Mutex;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -96,8 +97,14 @@ async fn requests_logged(directives: &str, access_log: bool) -> Vec<serde_json::
         ..TransportLimits::default()
     })
     .await;
-    let orders =
-        || AxumRouter::new().route("/orders/{id}", axum::routing::get(|| async { "order" }));
+    // 业务端口经域名分发才匹配到路由，日志仍要写出模板。
+    let orders = || {
+        let tree =
+            AxumRouter::new().route("/orders/{id}", axum::routing::get(|| async { "order" }));
+        HostDispatch::from_trees([(String::from("other.example"), AxumRouter::new())], [])
+            .expect("a host tree")
+            .wrap(tree)
+    };
     let business = serve_http_as(&runtime, orders(), HttpListener::Business).await;
     let operations = serve_http_as(&runtime, orders(), HttpListener::Operations).await;
     for addr in [business, business, operations] {

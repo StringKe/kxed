@@ -238,3 +238,42 @@ async fn invalid_with_host_fails_boot() {
         .await;
     assert!(result.is_err());
 }
+
+/// 后台域名的页面在 fallback 之后才匹配，准入层要能读到它的路由模板，否则访问日志与慢 poll 只剩 `unmatched`。
+#[tokio::test]
+async fn pages_behind_hosts_report_their_route_template_to_admission() {
+    let livecell = LivecellPlugin::new()
+        .with_hosts(["admin.example.com"])
+        .page("/", || AdminHome)
+        .unwrap();
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .plugin(livecell)
+        .boot_http(
+            Router::new().route("/api/{name}", get(|| async { "pong" })),
+            None,
+        )
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    for (host, path, expected) in [
+        ("admin.example.com", "/", Some("/")),
+        ("admin.example.com", "/api/ping", Some("/api/{name}")),
+        ("www.example.com", "/api/ping", Some("/api/{name}")),
+        ("www.example.com", "/missing", None),
+    ] {
+        let slot = kxed_core::MatchedRouteSlot::default();
+        let request = axum::http::Request::builder()
+            .uri(path)
+            .header(axum::http::header::HOST, host)
+            .extension(slot.clone())
+            .body(axum::body::Body::empty())
+            .unwrap();
+        tower::ServiceExt::oneshot(router.clone(), request)
+            .await
+            .unwrap();
+        let route = slot.get().map(axum::extract::MatchedPath::as_str);
+        assert_eq!(route, expected, "{host}{path}");
+    }
+    running.shutdown().await.unwrap();
+}

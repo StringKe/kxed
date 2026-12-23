@@ -1276,6 +1276,7 @@
 - **命令进程不再读设置表来同步身份策略（`kxed-plugins`：`identity`）**。应用在自己的插件里调用 `sync_runtime_overrides_from_settings` 时，空库首次 `migrate up` 会先读还没建的设置表并记一条 42S02。现在命令进程调用它直接返回。
 - **内建过程的宽整数计数与时间戳声明上界（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。分页元数据、队列计数、请求记录计数与 `session.current.expires_at_unix_secs` 的 `u64` 字段加上 JS 安全上限 `2^53 - 1`，启动时不再为 `ops.*` 与 `session.current` 报宽整数告警；值仍是数字。
 - **WebSsr 启动校验与运行时初始化移出异步线程（`kxed-plugins`：`web_ssr`）**。`web_ssr` 目录校验与 JS 运行时初始化改走阻塞线程，启动阶段不再触发慢 poll。
+- **按域名分发的请求在日志与指标里带真实路由（`kxed-core`、`kxed-plugins`、`kxed`）**。`LivecellPlugin::with_hosts` 与 `Router::host` 下的请求，访问日志、慢请求日志、慢 poll 日志与耗时直方图的 `route` 此前一律是 `unmatched`，现在是内层匹配到的路由模板。按 `route="unmatched"` 写的看板与告警要核对。
 - **Web 进程之间互拨不再告警刷屏（`kxed-plugins`：`mesh`）**。部署拆角色后各 `web` 进程按 `[peers.*]` 互相拨出是正常拓扑，此前每次被拒与让步重拨都记 `warn`（`mutual dialing detected`）并每 30 秒兜底重拨。现在 Hello 能力位新增 `CAP_WORKERS_DIAL`（`web` 且不监听、配置了 `peers` 的进程带上），双方都带时只记 `debug`；真正的多余互拨仍按每 peer 每小时一条 `warn`。让步拨号器改为等该实例健康入站会话注销后再重试。见 [Mesh](crates/plugins/docs/MESH.md)。
 - **连接归还检查超时的错误说明更清楚（`kxed-plugins`：`seaorm`）**。`after_release` 超时文案改为说明服务端可能仍在执行调用方已放弃的语句，行为与关闭连接不变。
 - **后台任务缺失告警按真实积压判断（`kxed-plugins`：`auth-oauth-provider`）**。`server.role = "web"` 进程不再在启动时无条件提示跳过两项后台循环，改为按清理周期检查登出投递与过期记录积压，确有积压才记录 `warn`；与 `worker` 共享存储时不报。见 [OAuth Provider](crates/plugins/docs/OAUTH-PROVIDER.md)。

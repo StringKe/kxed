@@ -18,6 +18,8 @@ pub use kxed_core::AppCtx;
 pub(crate) struct HttpRequestLabels {
     pub(crate) method: axum::http::Method,
     pub(crate) route: Option<axum::extract::MatchedPath>,
+    /// 按 Host 分发的内层路由树匹配后回填，外层没有匹配时用它。
+    pub(crate) inner_route: kxed_core::MatchedRouteSlot,
     /// 业务端口上的非运维请求；探针、抓取与管理端口的请求不写访问日志与慢请求日志。
     pub(crate) business: bool,
     /// 准入时按 `trusted_proxy` 还原的来源，访问日志用；运维请求不算。
@@ -28,6 +30,7 @@ impl HttpRequestLabels {
     pub(crate) fn route(&self) -> &str {
         self.route
             .as_ref()
+            .or_else(|| self.inner_route.get())
             .map_or(UNMATCHED_ROUTE, axum::extract::MatchedPath::as_str)
     }
 }

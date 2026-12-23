@@ -131,7 +131,8 @@ pub(crate) fn mount_hosts(
         return fallback;
     }
     // `livecell` 已套用 CSP/cookie layer；在此后挂 `fallback_service(fallback)` 可让未命中路径原样回退主路由，不被 Livecell CSP 污染。
-    let admin = livecell.fallback_service(fallback.clone());
+    let fallback = kxed_core::report_matched_route(fallback);
+    let admin = kxed_core::report_matched_route(livecell).fallback_service(fallback.clone());
     Router::new().fallback_service(HostLivecellService {
         hosts: Arc::new(hosts),
         endpoint: Arc::from(endpoint.trim_end_matches('/')),

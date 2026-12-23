@@ -116,8 +116,8 @@ pub use serde_json as __serde_json;
 #[doc(hidden)]
 pub use transport::{
     catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook, is_message_too_big,
-    is_peer_departure, read_before_deadline, take_handler_panic_location, within_handler,
-    within_handler_future, CaughtPanic, READ_DEADLINE_RECHECK,
+    is_peer_departure, read_before_deadline, report_matched_route, take_handler_panic_location,
+    within_handler, within_handler_future, CaughtPanic, MatchedRouteSlot, READ_DEADLINE_RECHECK,
 };
 pub use transport::{
     catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ChannelParams,
