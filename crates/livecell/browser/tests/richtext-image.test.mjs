@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser } from './support/real-browser.mjs'
-import { alertLine, carriedDoc, caretAt, DOC_END, DOC_START, docOf, editable, field, fieldRequest, formPage, IMAGE_FILE, imeKey, paragraph, PNG, reads, selectAll, toolButton, transfer, within } from './support/richtext-page.mjs'
+import { aceValue, alertLine, carrier, carries, caret, editable, field, formPage, IMAGE_FILE, PNG, rows, tab, toHtml, toolButton, toRich, transfer, uploaded, within } from './support/richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -11,263 +11,292 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const TOKEN = 'uploads/2026/cover.png'
-const SRC = `/media/${TOKEN}`
-const files = { [SRC]: IMAGE_FILE }
-const stored = (route) => route.fulfill({ json: { token: TOKEN, name: 'cover.png', content_type: 'image/png', size: PNG.length } })
-const image = (attrs = {}) => ({ type: 'image', attrs: { token: TOKEN, alt: '', width: 1, height: 1, ...attrs } })
-const images = async (page) => ((await carriedDoc(page))?.content ?? []).filter((node) => node.type === 'image')
-const fileInput = (page) => page.locator('[x-ref="file"]')
-const picked = { name: 'cover.png', mimeType: 'image/png', buffer: PNG }
-const transferred = { files: [{ name: 'cover.png', type: 'image/png', body: PNG }] }
-const shown = (page) => page.waitForFunction(() => document.querySelector('.ProseMirror img[data-kxed-token]')?.naturalWidth === 1)
-const blobUrls = (page) => page.evaluate(() => document.documentElement.outerHTML.includes('blob:'))
+const KEY = 'dev/articles/image/1.png'
+const SHOWN = `/media/${KEY}`
+const file = { name: 'cover.png', type: 'image/png', body: PNG }
+const DATA = `data:image/png;base64,${PNG.toString('base64')}`
+const EXTERNAL = 'https://cdn.example.com/a.png?w=1&h=2'
+const ok = { upload: uploaded(KEY), imports: uploaded(KEY) }
+const rejected = (message) => (route) => route.fulfill({ status: 422, json: { error: 'rejected', message } })
+
+const save = async (page) => {
+  await page.click('#save')
+  await page.waitForTimeout(250)
+}
+const submitted = (writes) => writes.filter((write) => write.calls?.length)
+
+// 代码框里的光标处插入，与用户敲字、粘贴文字产生的改动相同。
+const insert = (page, text) =>
+  page.evaluate((added) => {
+    const { editor } = document.querySelector('.ace_editor').env
+    editor.focus()
+    editor.navigateFileEnd()
+    editor.insert(added)
+  }, text)
 
 const ENTRIES = {
-  button: async (page) => {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), toolButton(page, 'image').click()])
-    await chooser.setFiles(picked)
+  'paste in the editor': async (page) => {
+    await caret(page, 'p')
+    await page.evaluate(() => document.querySelector('iframe').contentDocument.getSelection().collapseToEnd())
+    await transfer(page, 'paste', { files: [file] })
   },
-  // 浏览器「复制图片」同时给出文件与指向原站的 HTML，要取文件。
-  paste: (page) => transfer(page, 'paste', { ...transferred, html: '<img src="https://example.com/x.png">' }),
-  drop: (page) => transfer(page, 'drop', transferred),
+  'drop in the editor': async (page) => transfer(page, 'drop', { files: [file] }),
+  'choose in the image dialog': async (page) => {
+    await caret(page, 'p')
+    await toolButton(page, 'image').click()
+    await page.locator('.jodit-popup input[type="file"]').setInputFiles({ name: file.name, mimeType: file.type, buffer: PNG })
+  },
+  'paste in the code box': async (page) => {
+    await toHtml(page)
+    await insert(page, '')
+    await transfer(page, 'paste', { files: [file] }, 'body', true)
+  },
+  'drop in the code box': async (page) => {
+    await toHtml(page)
+    await insert(page, '')
+    await transfer(page, 'drop', { files: [file] }, 'body', true)
+  },
 }
 
 for (const [entry, add] of Object.entries(ENTRIES)) {
-  test(`${entry}: one upload request puts the stored image into the document`, async () => {
+  test(`${entry}: the file is uploaded once and stored as media:<key>`, async () => {
     await within(
       browser,
-      formPage(field('body')),
-      async (page, { writes, uploads }) => {
-        await caretAt(page, DOC_END)
+      formPage(field('body', { value: '<p>text</p>' })),
+      async (page, { uploads, writes }) => {
         await add(page)
-        await shown(page)
-        assert.deepEqual(await images(page), [image()])
-        assert.equal(await editable(page).locator('img[data-kxed-token]').getAttribute('src'), SRC)
+        await carries(page, new RegExp(`<img src="media:${KEY}" alt="">`))
         assert.equal(uploads.length, 1)
         assert.equal(decodeURIComponent(uploads[0]['x-kxed-upload-field']), 'field:body')
-        assert.equal(writes.length, 0, 'the field itself is not written')
+        assert.ok(!(await carrier(page)).includes('data:'))
+        assert.equal(await rows(page).getAttribute('data-state'), 'ready')
+        await save(page)
+        assert.equal(submitted(writes).length, 1)
       },
-      { files, upload: stored },
+      ok,
     )
   })
 }
 
-const item = (...content) => ({ type: 'listItem', content })
-const bullets = (...items) => ({ type: 'bulletList', content: items })
-const [first, second] = ['a.png', 'b.png'].map((token) => image({ token }))
-const EMPTY_BLOCKS = {
-  'the empty document': ['', docOf(first, second, paragraph('x'))],
-  'an empty paragraph after text': [docOf(paragraph('text'), paragraph()), docOf(paragraph('text'), first, second, paragraph('x'))],
-  'an empty list item': [docOf(bullets(item(paragraph('A')), item(paragraph()))), docOf(bullets(item(paragraph('A')), item(paragraph('x'), first, second)))],
-}
+test('an image moves between media:<key> in storage and the real address in both editors without drift', async () => {
+  const stored = `<div style="background: url('media:${KEY}')"><img src="media:${KEY}" srcset="media:${KEY} 1x, media:${KEY} 2x" alt=""></div><p><a href="https://other.example/media/${KEY}">out</a></p>`
+  await within(browser, formPage(field('body', { value: stored })), async (page) => {
+    assert.equal(await editable(page).locator('img').getAttribute('src'), SHOWN)
+    await toHtml(page)
+    const shown = await aceValue(page)
+    assert.equal(shown, stored.replaceAll(`media:${KEY}`, SHOWN).replace(`https://other.example${SHOWN}`, `https://other.example/media/${KEY}`))
+    await insert(page, '<p>more</p>')
+    await carries(page, stored + '<p>more</p>')
+    await toRich(page)
+    await caret(page, 'div + p + p')
+    await page.keyboard.type('!')
+    await carries(page, /<p>more!<\/p>$/)
+    const value = await carrier(page)
+    assert.equal(value.split(`media:${KEY}`).length, 5)
+    assert.ok(value.includes(`https://other.example/media/${KEY}`))
+  })
+})
 
-for (const [place, [value, expected]] of Object.entries(EMPTY_BLOCKS)) {
-  test(`images put into ${place} keep their order and typing goes on next to them`, async () => {
-    const tokens = ['a.png', 'b.png']
+test('data: images pasted as markup or typed into the code box are uploaded', async () => {
+  for (const enter of [
+    async (page) => {
+      await caret(page, 'p')
+      await transfer(page, 'paste', { html: `<p>x<img src="${DATA}"></p>` })
+      // Jodit 粘贴 HTML 时先询问保留格式与否。
+      await page
+        .locator('.jodit-dialog button', { hasText: /keep/i })
+        .click({ timeout: 2_000 })
+        .catch(() => {})
+    },
+    async (page) => {
+      await toHtml(page)
+      await insert(page, `<img src="${DATA}">`)
+      await toRich(page)
+    },
+  ]) {
     await within(
       browser,
-      formPage(field('body', { value })),
-      async (page) => {
-        await caretAt(page, DOC_END)
-        await transfer(page, 'paste', { files: [...transferred.files, ...transferred.files] })
-        await page.waitForFunction(() => document.querySelectorAll('.ProseMirror img[data-kxed-token]').length === 2)
-        await page.keyboard.type('x')
-        assert.deepEqual(await carriedDoc(page), expected)
+      formPage(field('body', { value: '<p>a</p>' })),
+      async (page, { uploads }) => {
+        await enter(page)
+        await carries(page, new RegExp(`src="media:${KEY}"`))
+        assert.equal(uploads.length, 1)
+        assert.ok(!(await carrier(page)).includes('data:'))
       },
-      {
-        files: { '/media/a.png': IMAGE_FILE, '/media/b.png': IMAGE_FILE },
-        upload: (route) => route.fulfill({ json: { token: tokens.shift(), name: 'cover.png', content_type: 'image/png', size: PNG.length } }),
+      ok,
+    )
+  }
+})
+
+test('external images are imported by address from either mode', async () => {
+  const markup = `<img src="${EXTERNAL.replaceAll('&', '&amp;')}" alt="">`
+  for (const enter of [
+    async (page) => {
+      await caret(page, 'p')
+      await transfer(page, 'paste', { html: markup })
+      await page
+        .locator('.jodit-dialog button', { hasText: /keep/i })
+        .click({ timeout: 2_000 })
+        .catch(() => {})
+    },
+    async (page, imported) => {
+      await toHtml(page)
+      await insert(page, markup)
+      await page.waitForTimeout(400)
+      assert.equal(imported.length, 0, 'a half typed address is left alone')
+      await toRich(page)
+    },
+  ]) {
+    await within(
+      browser,
+      formPage(field('body', { value: '<p>a</p>' })),
+      async (page, { imported }) => {
+        await enter(page, imported)
+        await carries(page, new RegExp(`src="media:${KEY}"`))
+        assert.deepEqual(
+          imported.map((request) => request.url),
+          [EXTERNAL],
+        )
+        assert.equal(decodeURIComponent(imported[0].headers['x-kxed-upload-field']), 'field:body')
       },
+      ok,
+    )
+  }
+})
+
+test('an external image that was already stored is only imported when the form is saved', async () => {
+  const stored = `<p>a</p><img src="${EXTERNAL.replaceAll('&', '&amp;')}" alt="">`
+  await within(
+    browser,
+    formPage(field('body', { value: stored })),
+    async (page, { imported, writes }) => {
+      await toHtml(page)
+      await toRich(page)
+      await page.waitForTimeout(300)
+      assert.equal(imported.length, 0)
+      assert.equal(await carrier(page), stored)
+      await save(page)
+      await carries(page, new RegExp(`src="media:${KEY}"`))
+      assert.equal(imported.length, 1)
+      assert.equal(submitted(writes).length, 0, 'the blocked save did not go out')
+      await save(page)
+      assert.equal(submitted(writes).length, 1)
+    },
+    ok,
+  )
+})
+
+test('a running upload holds the submit until it lands', async () => {
+  const gate = Promise.withResolvers()
+  await within(
+    browser,
+    formPage(field('body', { value: '<p>a</p>' })),
+    async (page, { writes }) => {
+      await transfer(page, 'drop', { files: [file] })
+      await page.locator('.kxed-richtext-status [role="status"]', { hasText: 'imageUploading' }).waitFor()
+      await save(page)
+      assert.equal(submitted(writes).length, 0)
+      gate.resolve()
+      await carries(page, new RegExp(`src="media:${KEY}"`))
+      await save(page)
+      assert.equal(submitted(writes).length, 1)
+    },
+    {
+      upload: async (route) => {
+        await gate.promise
+        return uploaded(KEY)(route)
+      },
+    },
+  )
+})
+
+for (const mode of ['rich', 'html']) {
+  test(`${mode} mode: a failed upload holds the submit, shows the reason and can be retried`, async () => {
+    await within(
+      browser,
+      formPage(field('body', { value: '<p>a</p>' })),
+      async (page, { writes, uploads }) => {
+        if (mode === 'html') await toHtml(page)
+        await transfer(page, 'drop', { files: [file] }, 'body', mode === 'html')
+        await alertLine(page).filter({ hasText: 'unfinishedImages' }).waitFor()
+        assert.match(await rows(page).textContent(), /imageFailed.*quota full/)
+        await save(page)
+        assert.equal(submitted(writes).length, 0)
+        await rows(page).locator('button', { hasText: 'retry' }).click()
+        await carries(page, new RegExp(`src="media:${KEY}"`))
+        assert.equal(uploads.length, 2)
+        await save(page)
+        assert.equal(submitted(writes).length, 1)
+      },
+      { upload: (route, count) => (count === 1 ? rejected('quota full')(route) : uploaded(KEY)(route)), expected: /422/ },
+    )
+  })
+
+  test(`${mode} mode: a failed import can be retried or its image removed`, async () => {
+    const stored = `<p>a</p>`
+    await within(
+      browser,
+      formPage(field('body', { value: stored })),
+      async (page, { writes, imported }) => {
+        await toHtml(page)
+        await insert(page, `<img src="https://cdn.example.com/broken.png" alt="">`)
+        await (mode === 'html' ? page.locator('#save').focus() : toRich(page))
+        await alertLine(page).filter({ hasText: 'unfinishedImages' }).waitFor()
+        assert.match(await rows(page).textContent(), /imageFailed.*cannot reach/)
+        await save(page)
+        assert.equal(submitted(writes).length, 0)
+        await rows(page).locator('button', { hasText: 'retry' }).click()
+        await page.waitForFunction(() => document.querySelector('.kxed-richtext-image')?.dataset.state === 'failed')
+        assert.equal(imported.length, 2)
+        await rows(page).locator('button', { hasText: 'remove' }).click()
+        await page.waitForFunction(() => !document.querySelector('.kxed-richtext-image'))
+        await carries(page, /^<p>a<\/p>$/)
+        await save(page)
+        assert.equal(submitted(writes).length, 1)
+      },
+      { imports: rejected('cannot reach'), expected: /422/ },
     )
   })
 }
 
-test('typing into a field that loaded with the focus keeps the image its content ends with', async () => {
-  await within(
-    browser,
-    formPage(field('body', { value: docOf(paragraph('text'), image()), autofocus: true })),
-    async (page) => {
-      await page.locator('.ProseMirror:focus').waitFor()
-      await page.waitForTimeout(50)
-      await page.keyboard.type('x')
-      assert.deepEqual(await carriedDoc(page), docOf(paragraph('textx'), image()))
-    },
-    { files },
-  )
-})
-
-test('an image that finishes after the focus left a blur-bound field is still sent', async () => {
-  const gate = Promise.withResolvers()
-  await within(
-    browser,
-    formPage(field('body', { value: docOf(paragraph('text')), live: 'blur' }) + '<input id="next" aria-label="Next">'),
-    async (page, { writes }) => {
-      await caretAt(page, DOC_START)
-      await transfer(page, 'paste', transferred)
-      await page.focus('#next')
-      assert.equal(writes.length, 0)
-      const request = fieldRequest(page)
-      gate.resolve()
-      await request
-      assert.deepEqual(writes[0].updates, [{ path: 'field:body', value: await carriedDoc(page) }])
-      assert.equal((await images(page)).length, 1)
-    },
-    {
-      files,
-      upload: async (route) => {
-        await gate.promise
-        return stored(route)
-      },
-    },
-  )
-})
-
-test('the form waits for a running upload and moves the focus to its status line', async () => {
-  const gate = Promise.withResolvers()
-  await within(
-    browser,
-    formPage(field('body', { value: docOf(paragraph('text')) })),
-    async (page, { writes }) => {
-      await fileInput(page).setInputFiles(picked)
-      await reads(page.locator('.kxed-rich-text-status [role="status"]'), 'Uploading image')
-      assert.equal(await blobUrls(page), false)
-      await page.click('#save')
-      assert.equal(await page.evaluate(() => document.activeElement.className), 'kxed-rich-text-status')
-      assert.equal(writes.length, 0)
-      gate.resolve()
-      await shown(page)
-      await reads(page.locator('.kxed-rich-text-status [role="status"]'), '')
-      assert.equal(await blobUrls(page), false)
-      await Promise.all([fieldRequest(page), page.click('#save')])
-      const sent = writes[0].updates.find((update) => update.path === 'field:body')?.value
-      assert.deepEqual(
-        sent.content.filter((node) => node.type === 'image'),
-        [image()],
-      )
-    },
-    {
-      files,
-      upload: async (route) => {
-        await gate.promise
-        return stored(route)
-      },
-    },
-  )
-})
-
-test('a failed upload is reported and leaves the document alone', async () => {
-  const value = docOf(paragraph('text'))
-  const replies = [
-    { status: 422, json: { error: { code: 'rejected', message: 'Too wide' } } },
-    { status: 400, json: {} },
-  ]
-  await within(
-    browser,
-    formPage(field('body', { value })),
-    async (page, { uploads }) => {
-      for (const message of ['Too wide', 'Upload failed']) {
-        await fileInput(page).setInputFiles(picked)
-        await reads(alertLine(page), message)
-        assert.deepEqual(await carriedDoc(page), value)
-      }
-      assert.equal(uploads.length, 2)
-    },
-    { upload: (route) => route.fulfill(replies.shift()), expected: /status of 4(00|22)/ },
-  )
-})
-
 test('files of the wrong type or size are refused before any request', async () => {
-  await within(browser, formPage(field('body', { config: { maxBytes: PNG.length } })), async (page, { uploads }) => {
-    const refused = [
-      [{ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }, 'File type not supported'],
-      [{ ...picked, buffer: Buffer.concat([PNG, PNG]) }, 'File too large'],
-      [{ ...picked, buffer: Buffer.from('not a png') }, 'File type not supported'],
-    ]
-    for (const [file, message] of refused) {
-      await fileInput(page).setInputFiles(file)
-      await reads(alertLine(page), message)
-    }
+  await within(browser, formPage(field('body', { value: '<p>a</p>', config: { imageMaxBytes: 8 } })), async (page, { uploads }) => {
+    await transfer(page, 'drop', { files: [file] })
+    await alertLine(page).filter({ hasText: 'tooLarge' }).waitFor()
+    await transfer(page, 'drop', { files: [{ name: 'a.txt', type: 'text/plain', body: Buffer.from('a') }] })
+    await alertLine(page).filter({ hasText: 'unsupported' }).waitFor()
     assert.equal(uploads.length, 0)
-    assert.equal(await carriedDoc(page), null)
+    assert.equal(await carrier(page), '<p>a</p>')
   })
 })
 
-test('the alternative text of a selected image is written to its node', async () => {
-  const size = { width: 120, height: 120 }
+test('replacing an image uploads the chosen file in its place', async () => {
+  const other = 'dev/articles/image/2.png'
   await within(
     browser,
-    formPage(field('body', { value: docOf(paragraph('text'), image(size)) })),
-    async (page, { writes }) => {
-      await shown(page)
-      await editable(page).locator('img[data-kxed-token]').click()
-      const alt = page.locator('[x-ref="imageAlt"]')
-      await alt.waitFor({ state: 'visible' })
-      await alt.fill('A red door')
-      for (const key of ['Enter', 'Escape']) {
-        await imeKey(alt, key)
-        assert.equal(await alt.isVisible(), true, key)
-      }
-      await alt.press('Enter')
-      await alt.waitFor({ state: 'hidden' })
-      assert.deepEqual(await carriedDoc(page), docOf(paragraph('text'), image({ ...size, alt: 'A red door' })))
-      assert.equal(writes.length, 0)
-    },
-    { files },
-  )
-})
-
-test('an upload that finishes while the link panel is open keeps what was typed there', async () => {
-  const gate = Promise.withResolvers()
-  await within(
-    browser,
-    formPage(field('body', { value: docOf(paragraph('text')) })),
+    formPage(field('body', { value: `<p>a</p><img src="media:${KEY}" alt="keep">` })),
     async (page) => {
-      await caretAt(page, DOC_START)
-      await fileInput(page).setInputFiles(picked)
-      await selectAll(page)
-      await toolButton(page, 'link').click()
-      const url = page.locator('[x-ref="linkUrl"]')
-      await url.fill('https://example.com/a')
-      gate.resolve()
-      await shown(page)
-      assert.equal(await url.isVisible(), true)
-      assert.equal(await url.inputValue(), 'https://example.com/a')
+      await tab(page, 'rich').focus()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows(page).locator('button', { hasText: 'replace' }).click()])
+      await chooser.setFiles({ name: file.name, mimeType: file.type, buffer: PNG })
+      await carries(page, `<p>a</p><img src="media:${other}" alt="keep">`)
     },
-    {
-      files,
-      upload: async (route) => {
-        await gate.promise
-        return stored(route)
-      },
-    },
+    { upload: uploaded(other), files: { [`/media/${other}`]: IMAGE_FILE } },
   )
 })
 
-test('pasted images with a forged token or without a size are dropped before they load', async () => {
-  const forged = [
-    ['../admin/logout', 'width="1" height="1"'],
-    ['/admin/logout', 'width="1" height="1"'],
-    ['a%2f..%2fb', 'width="1" height="1"'],
-    ['javascript:alert(1)', 'width="1" height="1"'],
-    [TOKEN, ''],
-    [TOKEN, 'width="0" height="70000"'],
-  ]
-  await within(browser, formPage(field('body')), async (page) => {
-    await caretAt(page, DOC_END)
-    const html = forged.map(([token, size]) => `<img data-kxed-token="${token}" ${size}>`).join('')
-    await transfer(page, 'paste', { html: `<p>before</p>${html}<p>after</p>` })
-    assert.deepEqual(await carriedDoc(page), docOf(paragraph('before'), paragraph('after')))
-    assert.equal(await editable(page).locator('img[src]').count(), 0)
-  })
-})
-
-test('pasted images from other sites are dropped', async () => {
-  await within(browser, formPage(field('body')), async (page, { uploads }) => {
-    await caretAt(page, DOC_END)
-    await transfer(page, 'paste', { html: '<p>before</p><img src="https://example.com/x.png"><p>after</p>' })
-    assert.deepEqual(await carriedDoc(page), docOf(paragraph('before'), paragraph('after')))
-    assert.equal(await editable(page).locator('img[src]').count(), 0)
-    assert.equal(uploads.length, 0)
-  })
+test('a submit right after an address is typed into the code box is held', async () => {
+  await within(
+    browser,
+    formPage(field('body', { value: '<p>a</p>' })),
+    async (page, { writes }) => {
+      await toHtml(page)
+      await insert(page, `<img src="${EXTERNAL}">`)
+      await page.evaluate(() => document.getElementById('save').click())
+      await page.waitForTimeout(250)
+      assert.equal(submitted(writes).length, 0)
+      await carries(page, new RegExp(`src="media:${KEY}"`))
+    },
+    ok,
+  )
 })

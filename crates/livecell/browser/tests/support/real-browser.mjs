@@ -50,7 +50,7 @@ export async function launchBrowser() {
 
 // files 是额外的同源资源（路径 -> { type, body, status }）；head 在三份脚本之前插入，application 在 Alpine 之后。
 // richtext 另加载富文本 bundle：它带着整个编辑器，打包慢，只有用到的页面才要。
-export async function openPage(browser, body, { head = '', application = '', files = {}, viewport, init, runtime = true, richtext = false } = {}) {
+export async function openPage(browser, body, { head = '', application = '', files = {}, viewport, init, runtime = true, richtext = false, stall } = {}) {
   const beforeAlpine = richtext ? [...BEFORE_ALPINE_BUNDLES, RICHTEXT_BUNDLE] : BEFORE_ALPINE_BUNDLES
   const context = await browser.newContext(viewport ? { viewport } : {})
   const page = await context.newPage()
@@ -81,7 +81,9 @@ export async function openPage(browser, body, { head = '', application = '', fil
     if (path === '/') return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': PAGE_CSP }, body: html })
     return route.fulfill({ status: 404, body: '' })
   })
-  await page.goto(ORIGIN + '/')
+  // 匹配 stall 的请求永远不回应，用来走超时路径。
+  if (stall) await page.route(stall, () => {})
+  await page.goto(ORIGIN + '/', stall ? { waitUntil: 'domcontentloaded' } : {})
   if (runtime) await page.waitForFunction(() => window.$kxed !== undefined)
   await nextFrame(page)
   return {

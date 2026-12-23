@@ -94,6 +94,8 @@ export interface KxedRequestBrowser {
   // 把文件传到上传端点并返回签发结果，不向任何字段写值；field 只用来挑登记的上传目标。
   // 逐个上传，第一个失败就 reject；已成功的文件没有归还接口，调用方一次只传一个文件。
   uploadOnly(field: string, files: FileList | readonly File[], options?: KxedUploadOnlyOptions): Promise<KxedUploadedFile[]>
+  // 请服务端把一张外部图片下载并存下来，返回形状与上传相同；不向任何字段写值。
+  importImage(field: string, url: string, options?: { signal?: AbortSignal }): Promise<KxedUploadedFile>
 }
 
 export interface KxedWaiter {

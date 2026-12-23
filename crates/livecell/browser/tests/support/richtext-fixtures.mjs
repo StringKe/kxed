@@ -1,0 +1,23 @@
+// 编辑器来回切换用的 20 组 HTML；最后一组是必须被去掉的脚本与事件。
+export default {
+  'flex 卡片': '<div class="card" style="display: flex; gap: 12px; padding: 16px; background: linear-gradient(90deg, #ff512f, #dd2476); border-radius: 12px; color: #fff;"><div style="flex: 1;"><h3>Bonus</h3><p>Get 100%</p></div><div style="width: 80px;">Right</div></div>',
+  'grid 布局': '<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;"><div style="background: #eee;">A</div><div style="background: #ddd;">B</div><div style="background: #ccc;">C</div></div>',
+  绝对定位: '<div style="position: relative; height: 120px;"><span style="position: absolute; right: 8px; bottom: 8px; transform: rotate(-5deg);">HOT</span></div>',
+  'div 里直接写字': '<div>plain text in div<div>nested</div>tail</div>',
+  合并单元格表格: '<table style="border-collapse: collapse; width: 100%;"><caption>Odds</caption><colgroup><col style="width: 30%;"><col></colgroup><thead><tr><th colspan="2" scope="col">Head</th></tr></thead><tbody><tr><td rowspan="2" style="background: #ff0;">A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>',
+  'style 标签': '<style>.promo { color: red; } @media (max-width: 400px) { .promo { font-size: 12px; } }</style><p class="promo">styled</p>',
+  语义标签: '<section><header><h1>T</h1></header><article><p>x</p></article><aside>side</aside><footer>f</footer></section>',
+  折叠与图注: '<details open=""><summary>Q</summary><p>A</p></details><figure><img src="https://xdsoft.net/jodit/files/th.jpg" alt="x" width="200" height="100"><figcaption>cap</figcaption></figure>',
+  svg: '<p><svg width="24" height="24" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="#f00"></path></svg></p>',
+  '视频与 iframe': '<video controls="" width="320" poster="https://example.com/p.jpg"><source src="https://example.com/a.mp4" type="video/mp4"></video><iframe src="https://www.youtube.com/embed/abc" width="320" height="180" allowfullscreen=""></iframe>',
+  按钮与表单: '<button type="button" class="btn" style="padding: 8px;">Play</button><form action="/x"><input type="text" name="q" value="1"><select><option value="1">a</option></select></form>',
+  'b/i/font 旧写法': '<p><b>b</b> <i>i</i> <font color="#ff0000" size="5">f</font> <strike>s</strike> <center>c</center></p>',
+  '空 div 与空 span': '<div class="spacer" style="height: 40px;"></div><p>a<span class="icon"></span>b</p><p></p><i class="fa fa-star"></i>',
+  '注释与 data 属性': '<!-- block:start --><div data-id="7" id="box" aria-label="b" hidden="">x</div><!-- block:end -->',
+  空格与零宽: '<p>a&nbsp;&nbsp;b  c</p><p>\u0915\u094D\u200D\u0937 \u0646\u0645\u200C\u0627</p><pre>  line1\n    line2</pre>',
+  RTL: '<div dir="rtl" lang="ur"><p>\u06CC\u06C1 \u0627\u0631\u062F\u0648 \u06C1\u06D2</p></div>',
+  链接包图片与块: '<a href="https://example.com/?a=1&amp;b=2" target="_blank" rel="noopener"><div><img src="https://xdsoft.net/jodit/files/th.jpg" alt=""><p>t</p></div></a>',
+  列表嵌套: '<ol start="3" type="a"><li>a<ul style="list-style: square;"><li>b</li></ul></li><li><p>c</p></li></ol>',
+  'CSS 变量与 !important': '<div style="--c: #f00; color: var(--c) !important; width: calc(100% - 20px); background: url(&quot;https://example.com/a.png&quot;) center / cover no-repeat;">v</div>',
+  'script 与 onclick': '<p onclick="window.__x=1">p</p><script>window.__pwn=1</script><img src="x" onerror="window.__pwn2=1"><a href="javascript:alert(1)">j</a>',
+}

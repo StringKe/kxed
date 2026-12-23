@@ -1,6 +1,5 @@
-/* 富文本字段外观。DOM 是 .kxed-rich-text-editor 依次放 .kxed-rich-text-toolbar、.kxed-rich-text-panel（链接、替代文字与表格操作）、.kxed-rich-text-content、.kxed-rich-text-status 与内容不受支持时才显示的 .kxed-rich-text-clear；可编辑元素 .ProseMirror 由脚本建在 .kxed-rich-text-content 里，正文排版在 richtext-body.css。 */
+/* 富文本字段外观。服务端给 .kxed-rich-text-editor 与挂载元素 .kxed-rich-text-content，里面的切换行、编辑区、状态、图片清单与字数由组件建；编辑器本身的样式是 jodit.min.css。 */
 
-/* 不用 overflow: hidden 裁圆角：工具栏按钮的 Tooltip 要伸出外框；里面各层都不铺底色，直角不露出来。 */
 .kxed-rich-text-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -17,273 +16,150 @@
   opacity: 0.6;
 }
 
-.kxed-rich-text-editor[data-kxed-richtext-locked="disabled"] .ProseMirror {
-  cursor: not-allowed;
+.kxed-rich-text-content,
+.kxed-richtext,
+.kxed-richtext-body {
+  min-width: 0;
 }
 
-.kxed-rich-text-toolbar {
+.kxed-richtext-bar,
+.kxed-richtext-tools,
+.kxed-richtext-tabs,
+.kxed-richtext-image,
+.kxed-richtext-image-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
+}
+
+.kxed-richtext-bar {
+  justify-content: space-between;
   padding: var(--kxed-space-2);
   border-bottom: 1px solid var(--kxed-border);
 }
 
-/* 直接子元素是按钮，或包着触发键与面板的 .kxed-menu。组不裁切溢出，下拉与说明才能伸出工具栏，两端按钮自己带圆角。 */
-.kxed-rich-text-group {
-  display: inline-flex;
-  align-items: center;
+.kxed-richtext-tab,
+.kxed-richtext-button {
+  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-}
-
-.kxed-rich-text-group > .kxed-menu {
-  display: inline-flex;
-}
-
-.kxed-rich-text-group > :not(:first-child) {
-  border-inline-start: 1px solid var(--kxed-border);
-}
-
-.kxed-rich-text-group > .kxed-rich-text-button:first-child,
-.kxed-rich-text-group > :first-child > .kxed-rich-text-button {
-  border-start-start-radius: var(--kxed-radius);
-  border-end-start-radius: var(--kxed-radius);
-}
-
-.kxed-rich-text-group > .kxed-rich-text-button:last-child,
-.kxed-rich-text-group > :last-child > .kxed-rich-text-button {
-  border-start-end-radius: var(--kxed-radius);
-  border-end-end-radius: var(--kxed-radius);
-}
-
-.kxed-rich-text-spacer {
-  flex: 1 1 auto;
-}
-
-.kxed-rich-text-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
-  padding: 0 var(--kxed-space-2);
-  border: 0;
-  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 1;
+  font-size: var(--kxed-font-size-sm);
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-@media (width < 36rem) {
-  .kxed-rich-text-button {
-    min-width: var(--kxed-control-height-sm);
-    height: var(--kxed-control-height-sm);
-  }
-}
-
-.kxed-rich-text-button > svg {
-  width: var(--kxed-icon-size-md);
-  height: var(--kxed-icon-size-md);
-  flex-shrink: 0;
-}
-
-.kxed-rich-text-button:hover:not([disabled]) {
+.kxed-richtext-tab:hover:not([disabled]),
+.kxed-richtext-button:hover:not([disabled]) {
   background: var(--kxed-default-hover);
 }
 
-.kxed-rich-text-button:focus-visible {
+.kxed-richtext-tab:focus-visible,
+.kxed-richtext-button:focus-visible,
+.kxed-richtext-status:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-.kxed-rich-text-button:is([aria-pressed="true"], [data-kxed-active]) {
+.kxed-richtext-tab[aria-selected="true"],
+.kxed-richtext-button[aria-pressed="true"] {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
 }
 
-/* 宽度固定，换块类型时后面的按钮不跟着移动。 */
-.kxed-rich-text-block {
-  justify-content: space-between;
-  min-width: 7rem;
+.kxed-richtext[data-mode="html"] .kxed-richtext-button[data-width],
+.kxed-richtext-button[hidden],
+.kxed-richtext-notice:empty,
+.kxed-richtext-images:empty {
+  display: none;
+}
+
+.kxed-richtext-notice {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-border);
   font-size: var(--kxed-font-size-sm);
 }
 
-.kxed-rich-text-chevron {
-  display: inline-flex;
-  margin-inline-start: var(--kxed-space-1);
+.kxed-richtext-body .jodit-container:not(.jodit_inline) {
+  border: 0;
+  border-radius: 0;
 }
 
-.kxed-rich-text-chevron > svg {
-  width: var(--kxed-icon-size-xs);
-  height: var(--kxed-icon-size-xs);
+/* HTML 模式只剩代码框：工具栏与状态栏收起，容器高度不变，代码框撑满。 */
+.kxed-richtext[data-mode="html"] .jodit-toolbar__box,
+.kxed-richtext[data-mode="html"] .jodit-status-bar {
+  display: none;
 }
 
-.kxed-rich-text-check {
-  display: inline-flex;
-  margin-inline-start: auto;
-  visibility: hidden;
+.kxed-richtext[data-mode="rich"][data-width="phone"] .jodit-wysiwyg_iframe {
+  max-width: var(--kxed-richtext-content-width, 390px);
+  margin-inline: auto;
 }
 
-.kxed-rich-text-option[aria-checked="true"] > .kxed-rich-text-check {
-  visibility: visible;
+/* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
+.kxed-richtext-status > span:not(:empty) {
+  display: block;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
 }
 
-.kxed-rich-text-check > svg {
-  width: var(--kxed-icon-size-sm);
-  height: var(--kxed-icon-size-sm);
-}
-
-/* 颜色取自 richtext-body.css 里正文用的那两个变量；默认项没有变量，文字颜色显示正文色，背景色显示空框。 */
-.kxed-rich-text-swatch {
-  flex-shrink: 0;
-  width: var(--kxed-icon-size-sm);
-  height: var(--kxed-icon-size-sm);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-rich-text-ink, var(--kxed-text));
-}
-
-.kxed-rich-text-swatch[data-kxed-text-background] {
-  background: var(--kxed-rich-text-tint, transparent);
-}
-
-.kxed-rich-text-button[disabled] {
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-rich-text-panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--kxed-space-2);
-  padding: var(--kxed-space-2);
-  border-bottom: 1px solid var(--kxed-border);
-}
-
-.kxed-rich-text-panel > :is(input, select) {
-  flex: 1 1 auto;
-  width: auto;
-  min-height: var(--kxed-control-height-xs);
-  padding: 0 var(--kxed-input-px-xs);
-  border: 1px solid var(--kxed-control-border);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  font-size: var(--kxed-font-size-xs);
-}
-
-/* 面板里的下拉不套画箭头的外壳，箭头用浏览器自带的。 */
-.kxed-rich-text-panel > select {
-  flex: 0 1 auto;
-  appearance: auto;
-}
-
-.kxed-rich-text-panel > :is(input, select):focus {
-  border-color: var(--kxed-ring);
-}
-
-.kxed-rich-text-panel > :is(input, select):disabled {
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-}
-
-.kxed-rich-text-panel-error {
-  flex-basis: 100%;
+.kxed-richtext-alert {
   color: var(--kxed-danger-text);
-  font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-rich-text-status {
+.kxed-richtext-images {
+  display: grid;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-border);
+  list-style: none;
+}
+
+.kxed-richtext-thumbnail {
+  width: var(--kxed-control-height-lg);
+  height: var(--kxed-control-height-lg);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-default-hover);
+  object-fit: cover;
+}
+
+.kxed-richtext-image-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--kxed-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-richtext-image-state {
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-rich-text-status:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset-inset);
-}
-
-/* 两行文字常驻 DOM，读屏才会播报后来写进去的内容；没有文字时不占高度。 */
-.kxed-rich-text-status > :not(:empty) {
-  display: block;
-  padding: var(--kxed-space-1) var(--kxed-space-3) var(--kxed-space-2);
-}
-
-.kxed-rich-text-status > [role="alert"] {
+.kxed-richtext-image[data-state="failed"] .kxed-richtext-image-state {
   color: var(--kxed-danger-text);
 }
 
-/* 外观用通用 Button 的；这里只管它在外框网格里靠起始侧、与状态文字对齐，不被拉成整行。 */
-.kxed-rich-text-clear {
-  justify-self: start;
-  margin: 0 var(--kxed-space-3) var(--kxed-space-2);
+.kxed-richtext-count {
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  text-align: end;
 }
 
-/* 以下取自 @tiptap/core 的 style.ts：编辑器不注入样式表，编辑行为依赖的规则由这里提供。white-space 必须保留空格，否则连续输入的空格会丢。 */
-.kxed-rich-text-content > .ProseMirror {
-  position: relative;
-  min-height: var(--kxed-editor-min-height);
-  max-height: var(--kxed-editor-max-height);
-  overflow-y: auto;
-  padding: var(--kxed-space-2) var(--kxed-space-3);
-  color: inherit;
-  white-space: pre-wrap;
-  white-space: break-spaces;
-  font-variant-ligatures: none;
-  outline: none;
-}
-
-.kxed-rich-text-content .ProseMirror [contenteditable="false"] {
-  white-space: normal;
-}
-
-.kxed-rich-text-content .ProseMirror-selectednode {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-/* 跨格选中时浏览器自己的选区被隐藏，选中的格子靠底色认出来。 */
-.kxed-rich-text-content .selectedCell {
-  background: var(--kxed-primary-light);
-}
-
-.kxed-rich-text-content img.ProseMirror-separator {
-  display: inline;
-  width: 0;
-  height: 0;
-  margin: 0;
-  border: 0;
-}
-
-.kxed-rich-text-content .ProseMirror-gapcursor {
-  display: none;
-  position: absolute;
-  margin: 0;
-  pointer-events: none;
-}
-
-.kxed-rich-text-content .ProseMirror-gapcursor::after {
-  content: "";
-  display: block;
-  position: absolute;
-  top: calc(-1 * var(--kxed-space-half));
-  width: var(--kxed-space-5);
-  border-top: 1px solid var(--kxed-text);
-}
-
-.kxed-rich-text-content .ProseMirror-focused .ProseMirror-gapcursor {
-  display: block;
-}
-
-.kxed-rich-text-content .ProseMirror-hideselection *::selection {
-  background: transparent;
-}
-
-.kxed-rich-text-content .ProseMirror-hideselection * {
-  caret-color: transparent;
+/* 编辑器跟随后台的明暗主题；弹层挂在 body 上，所以按 Jodit 自己的类选。 */
+.jodit-container,
+.jodit-box {
+  --jd-color-background-default: var(--kxed-surface);
+  --jd-color-panel: var(--kxed-surface);
+  --jd-color-border: var(--kxed-border);
+  --jd-color-text: var(--kxed-text);
+  --jd-color-icon: var(--kxed-text);
+  --jd-color-label: var(--kxed-muted);
+  --jd-color-button-background-hover: var(--kxed-default-hover);
 }

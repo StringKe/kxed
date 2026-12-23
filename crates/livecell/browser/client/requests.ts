@@ -72,6 +72,10 @@ export class KxedRequests implements KxedRequestBrowser {
     return this.uploadOnlyOnce(field, files, options, true)
   }
 
+  importImage(field: string, url: string, options: { signal?: AbortSignal } = {}) {
+    return this.importOnce(field, url, options.signal, true)
+  }
+
   abortUploads() {
     this.generation += 1
     this.uploads?.stop()
@@ -119,6 +123,30 @@ export class KxedRequests implements KxedRequestBrowser {
     }
   }
 
+  private async importOnce(field: string, url: string, signal: AbortSignal | undefined, allowRetry: boolean): Promise<KxedUploadedFile> {
+    if (!field) throw new Error('Livecell upload field is required')
+    const page = this.host.currentPage()
+    this.refreshUploadDeadlines()
+    try {
+      await this.loadingUploads(page)
+      const file = await this.uploadTransport().importUrl(field, url, signal)
+      if (page !== this.host.currentPage()) throw new Error('Livecell upload aborted: the page changed')
+      return file
+    } catch (error) {
+      if (allowRetry && (await this.remounted(error, signal, page))) return this.importOnce(field, url, signal, false)
+      throw error
+    }
+  }
+
+  // 上传分包已经在时返回 null：调用方不多等一拍，请求在同一个任务里发出。
+  private loadingUploads(page: string): Promise<void> | null {
+    if (this.uploads || window.Kxed?.createUploadTransport) return null
+    const generation = this.generation
+    return ensureBundle('upload').then(() => {
+      if (generation !== this.generation || page !== this.host.currentPage()) throw new Error('Livecell upload aborted')
+    })
+  }
+
   private startUpload(field: string, files: FileList | readonly File[]): File[] {
     if (!field) throw new Error('Livecell upload field is required')
     const selected = Array.from(files)
@@ -132,11 +160,8 @@ export class KxedRequests implements KxedRequestBrowser {
   // 传完一个就记进 uploaded，中途失败时调用方仍知道哪些已经落到服务端。
   private async transferFiles(field: string, selected: File[], uploaded: KxedUploadedFile[], options: KxedUploadOnlyOptions, page: string) {
     const samePage = () => page === this.host.currentPage()
-    if (!this.uploads && !window.Kxed?.createUploadTransport) {
-      const generation = this.generation
-      await ensureBundle('upload')
-      if (generation !== this.generation || !samePage()) throw new Error('Livecell upload aborted')
-    }
+    const loading = this.loadingUploads(page)
+    if (loading) await loading
     const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
     const transport = this.uploadTransport()
     for (const file of selected) {

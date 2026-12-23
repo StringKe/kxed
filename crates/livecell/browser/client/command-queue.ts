@@ -35,6 +35,9 @@ export class CommandQueue {
         return
       }
       this.latestByTarget.set(this.key(command), command)
+    } else {
+      // 不能合并的命令之后，同目标的新值不得并进它前面排着的那一条。
+      this.latestByTarget.delete(this.key(command))
     }
     this.queued.push(command)
     loading(command.loading, true)

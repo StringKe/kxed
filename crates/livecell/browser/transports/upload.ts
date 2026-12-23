@@ -92,6 +92,17 @@ export class UploadTransport {
     return decodeUploadedFile(await this.retrying(signal, () => this.attempt(completePath, field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
   }
 
+  // 服务端按地址下载图片：响应与中转上传同形，拒绝文案同样来自应用。
+  async importUrl(field: string, url: string, signal: AbortSignal | undefined): Promise<KxedUploadedFile> {
+    return decodeUploadedFile(
+      await this.retrying(signal, () => {
+        const { request, revision } = this.open('/upload/import', field)
+        request.setRequestHeader('Content-Type', 'application/json')
+        return this.send<string>(request, signal, this.deadlines().responseMs, JSON.stringify({ url }), 'Livecell image import failed', undefined, (resolve, reject) => this.loaded(request, revision, true, resolve, reject))
+      }),
+    )
+  }
+
   private async retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
     let waited = 0
     let resent = false
@@ -156,8 +167,8 @@ export class UploadTransport {
     return AbortSignal.any([this.stopper.signal, ...extra, ...(signal ? [signal] : [])])
   }
 
-  // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
-  private async attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
+  // 打开一个带页面凭据与字段名的 POST；revision 是发出时的版本，409 时据它判断页面是否已推进。
+  private open(path: string, field: string): { request: XMLHttpRequest; revision: string } {
     const root = document.querySelector<HTMLElement>('[data-livecell-page]')
     if (!root) throw new Error('Missing Livecell page root')
     const endpoint = root.dataset.livecellEndpoint || ''
@@ -170,13 +181,30 @@ export class UploadTransport {
     const request = new XMLHttpRequest()
     request.open('POST', path.startsWith('/upload') ? endpoint + path : path)
     request.withCredentials = true
-    if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
     request.setRequestHeader('X-Kxed-Page', page)
     request.setRequestHeader('X-Kxed-Connection', connection)
     request.setRequestHeader('X-Kxed-Csrf', csrf)
     request.setRequestHeader('X-Kxed-Revision', revision)
     if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
     request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
+    return { request, revision }
+  }
+
+  private loaded(request: XMLHttpRequest, revision: string, rejectable: boolean, resolve: (value: string) => void, reject: (error: unknown) => void) {
+    if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
+    const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
+    if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
+    if (request.status < 200 || request.status >= 300) {
+      const error = responseError(request, rejectable)
+      return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
+    }
+    resolve(request.responseText)
+  }
+
+  // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
+  private async attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
+    const { request, revision } = this.open(path, field)
+    if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
     request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
     request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
     for (const [name, value] of Object.entries(extra)) request.setRequestHeader(name, value)
@@ -188,16 +216,7 @@ export class UploadTransport {
     }
     const first = progress ? this.deadlines().idleMs : this.deadlines().responseMs
     const track = progress && ((arm: (ms: number) => void) => this.track(request, field, file, progress, arm))
-    return this.send<string>(request, signal, first, body, 'Livecell upload failed', track, (resolve, reject) => {
-      if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
-      const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
-      if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
-      if (request.status < 200 || request.status >= 300) {
-        const error = responseError(request, progress !== undefined)
-        return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
-      }
-      resolve(request.responseText)
-    })
+    return this.send<string>(request, signal, first, body, 'Livecell upload failed', track, (resolve, reject) => this.loaded(request, revision, progress !== undefined, resolve, reject))
   }
 
   // 空闲期限、取消与监听清理的共用部分；调用方只提供请求、请求体和对 load 的解释。

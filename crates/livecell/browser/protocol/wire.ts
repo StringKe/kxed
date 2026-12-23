@@ -4,6 +4,8 @@ export type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop' | 
 export interface WireUpdate {
   path: string
   value: unknown
+  // 长字段的一片：同一路径按 index 从 0 连续发送，发到 count - 1 时服务端拼接写入。
+  part?: { index: number; count: number }
 }
 
 export interface WireCall {

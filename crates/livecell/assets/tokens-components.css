@@ -190,8 +190,4 @@
   --kxed-number-chevron-xl: 1.25rem;
   --kxed-popconfirm-min-width: 15rem;
   --kxed-slider-mark-size: 0.375rem;
-  /* 富文本字号档位相对周围文字缩放。 */
-  --kxed-rich-text-size-small: 0.85em;
-  --kxed-rich-text-size-large: 1.25em;
-  --kxed-rich-text-size-huge: 1.5em;
 }

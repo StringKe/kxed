@@ -2,7 +2,7 @@ import { prepareCarriers } from '../assets/builtin'
 import { KxedCommandError, reportError } from '../client/errors'
 import type { RestoreLimits } from '../client/page-restore'
 import type { CommandTag, KxedResult, WireUpdate } from '../protocol'
-import { batchBytes, batchLimits, splitBatch } from './batch-split'
+import { batchBytes, batchLimits, longPaths, splitBatch } from './batch-split'
 import { blockedByPending } from './busy-state'
 import type { ClientValidation } from './client-validation'
 import { confirmDirtyFields, DeferredFields, snapshotDirtyFields } from './deferred-fields'
@@ -174,7 +174,7 @@ export class KxedInteractions {
     // 动作自带这次写入：再回传已乐观写好的控件值，服务端会在它上面把 toggle 切回去。
     if (op) values.delete(FIELD_PREFIX + op.path)
     const updates = [...values].map(([path, value]) => ({ path, value }))
-    const batches = splitBatch(updates, params, metadata, this.limits)
+    const batches = splitBatch(updates, params, metadata, this.limits, longPaths(scope))
     if (!batches) {
       op?.fail()
       return this.tooLarge(trigger, updates.length + 1, batchBytes(updates, params, metadata))

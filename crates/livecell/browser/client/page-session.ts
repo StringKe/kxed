@@ -22,7 +22,7 @@ import { switchLocale } from './locale'
 import { fallbackNavigation } from './nav-fallback'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
-import { batchLimits } from '../dom/batch-split'
+import { batchLimits, splitBatch } from '../dom/batch-split'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
 import { createSessionTransports } from './session-transports'
@@ -206,7 +206,14 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   update(scope: string, target: string, value: unknown, loading: HTMLElement, tag?: CommandTag) {
     const raw = loading?.dataset?.livecellTransport
     const transport = raw === 'websocket' || raw === 'post' ? raw : 'auto'
-    return this.pump.enqueue({ scope, target, payload: EMPTY, kind: 'event', loading, replace: true, operation: 'batch', dispatch: { kind: 'event', transport, updates: [{ path: target, value }], calls: [] }, optimistic: tag && [tag], preferredTransport: transport })
+    const long = loading?.dataset?.livecellParts !== undefined
+    const batches = (long && splitBatch([{ path: target, value }], [], {}, this.interactions.limits, new Set([target]))?.filter((batch) => batch.length > 0)) || [[{ path: target, value }]]
+    // 拆开的长值不能按目标合并：后一次写入只替换整条命令，会留下半截的片。
+    const command = batches.reduceRight<Command | undefined>(
+      (next, updates) => ({ scope, target, payload: EMPTY, kind: 'event', loading, replace: batches.length === 1, operation: 'batch', dispatch: { kind: 'event', transport, updates, calls: [] }, optimistic: next ? undefined : tag && [tag], preferredTransport: transport, next }),
+      undefined,
+    )
+    return this.pump.enqueue(command!)
   }
 
   // source 是被点的链接：跨页导航时它决定占位形状，也是侧栏与顶栏乐观切换当前项的依据。
