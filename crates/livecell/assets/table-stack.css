@@ -105,9 +105,15 @@
   .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> input[type="checkbox"]) {
     position: absolute;
     inset-block-start: var(--kxed-space-3);
-    inset-inline-end: var(--kxed-space-4);
+    inset-inline: auto var(--kxed-space-4) !important;
+    z-index: 1;
     width: auto;
     min-width: 0;
+  }
+
+  /* 有选择框的卡片，空值标题铺满的点击区与焦点框让出右上角，不与选择框相叠。 */
+  .kxed-table[data-stack="narrow"] .kxed-table-row:has(> .kxed-table-cell > input[type="checkbox"]) .kxed-table-empty-link::after {
+    inset-inline-end: var(--kxed-space-6);
   }
 
   .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> .kxed-table-row-actions) {

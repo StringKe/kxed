@@ -2,7 +2,7 @@
 
 use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
 use crate::sdui::schema::ElementKind;
-use crate::sdui::table::inline::inline_button_attrs;
+use crate::sdui::table::inline::{inline_button_attrs, EMPTY_LINK};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 
@@ -52,7 +52,7 @@ impl RecordLink {
         self.wrap_named(None, content, sink);
     }
 
-    /// `name` 是链接或按钮的可访问名，内容自己读得出名称时传 `None`。
+    /// `name` 是空值占位的链接或按钮的可访问名，这时点击区铺满整格；内容自己读得出名称时传 `None`。
     pub(super) fn wrap_named(
         &self,
         name: Option<&str>,
@@ -60,7 +60,7 @@ impl RecordLink {
         sink: &mut RenderSink<'_>,
     ) {
         let named = |attrs: AttrBag| match name {
-            Some(name) => attrs.aria("label", name),
+            Some(name) => attrs.class(EMPTY_LINK).aria("label", name),
             None => attrs,
         };
         if let Some(url) = &self.url {

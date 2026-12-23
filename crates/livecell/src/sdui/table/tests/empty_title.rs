@@ -12,7 +12,7 @@ use crate::sdui::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const LINK: &str = "<a class=\"kxed-link\" aria-label=\"Open row: 7\" data-livecell-navigate=\"\" href=\"/orders/7\"><span class=\"kxed-cell-empty\">—</span></a>";
+const LINK: &str = "<a class=\"kxed-link kxed-table-empty-link\" aria-label=\"Open row: 7\" data-livecell-navigate=\"\" href=\"/orders/7\"><span class=\"kxed-cell-empty\">—</span></a>";
 
 async fn table(record: Value, build: impl FnOnce(Table) -> Table) -> String {
     let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(vec![record])));
@@ -114,6 +114,7 @@ async fn a_text_computed_from_an_empty_value_keeps_its_own_link_name() {
     .await;
     assert!(html.contains("href=\"/orders/7\">匿名</a>"), "{html}");
     assert!(!html.contains("Open row"), "{html}");
+    assert!(!html.contains("kxed-table-empty-link"), "{html}");
 }
 
 /// 有取值但没有图标的格子承接行链接时写出取值的叫法；不承接时仍然留空。
@@ -144,6 +145,7 @@ async fn a_row_action_on_an_empty_title_is_a_named_button() {
     let tag = &html[html[..at].rfind("<button").unwrap()..];
     let tag = &tag[..tag.find('>').unwrap()];
     assert!(tag.contains("aria-label=\"Open row: 7\""), "{html}");
+    assert!(tag.contains("kxed-table-empty-link"), "{html}");
 }
 
 #[tokio::test]
@@ -219,4 +221,16 @@ async fn an_empty_column_url_outside_the_title_stays_plain() {
         html.contains("<span class=\"kxed-cell-empty\">—</span></td>"),
         "{html}"
     );
+}
+
+/// 非标题的布尔列自带地址时空值仍是链接，但点击区只有占位符号，不铺满整格。
+#[tokio::test]
+async fn an_empty_link_outside_the_title_does_not_fill_its_cell() {
+    let html = table(json!({"id": 7, "name": "Ada"}), |t| {
+        t.column(TextColumn::make("name"))
+            .column(BooleanColumn::make("v").url("/players/9"))
+    })
+    .await;
+    assert!(html.contains("href=\"/players/9\""), "{html}");
+    assert!(!html.contains("kxed-table-empty-link"), "{html}");
 }

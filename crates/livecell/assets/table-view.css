@@ -111,6 +111,14 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 [dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
 [dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
 
+/* 标题列的空值占位只有一个符号宽：点击区与焦点框由链接（或行动作按钮）的伪元素铺满整格，占位文字、列宽与行高不变。定位容器是单元格，:where 不加特异度，固定列仍是 sticky；按钮自身不能定位或位移，否则伪元素会缩回按钮大小，加载圈因此按弹性布局的静态位置居中。 */
+:where(.kxed-table-cell:has(.kxed-table-empty-link)) { position: relative; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link { position: static; transform: none !important; outline: none; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link::before { inset: auto; margin: 0; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link::after { content: ""; position: absolute; inset: 0; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link:focus-visible::after { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-table-cell:has(.kxed-table-empty-link) > button.kxed-table-tree-toggle { position: relative; z-index: 1; }
+
 /* 刷新遮罩：保留上一页数据，只盖一层半透明面。服务端在取数中渲染时写 aria-busy，浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。遮罩常驻且透明，往返超过 delay-busy 才淡入，结束时立即消失，短请求不闪。 */
 .kxed-table-scroll::after {
   content: "";
@@ -176,6 +184,8 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 @media (width < 36rem) {
   .kxed-table :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { position: static; }
   .kxed-table :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after { content: none; }
+  /* 空值占位铺满整格要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
+  .kxed-table .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) { position: relative; inset: auto !important; z-index: auto; }
 }
 
 /* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */

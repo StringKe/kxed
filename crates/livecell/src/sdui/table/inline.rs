@@ -5,6 +5,9 @@ use crate::sdui::{AttrBag, AttrBagExt};
 
 pub(crate) const INLINE_ACTION: &str = "kxed-table-inline-action";
 
+/// 标题列空值占位的链接或按钮，点击区铺满整格。
+pub(crate) const EMPTY_LINK: &str = "kxed-table-empty-link";
+
 pub(crate) fn inline_button_attrs() -> AttrBag {
     Size::CompactXs
         .apply(AttrBag::new())
