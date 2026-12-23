@@ -1273,6 +1273,7 @@
 
 ### 修复
 
+- **越权提交的审计不再记完整的令牌哈希（`kxed-livecell`：`fly`）**。记录键是令牌哈希时，`kind = denied` 的 `ids` 与 `subject_id` 此前原样写入。现在 40 位以上的十六进制和 43 位以上的 Base64 哈希只留前 12 个字符加 `…`；UUID、ULID 与数字 ID 不变。已有记录不回填。
 - **清理已完结的登出投递（`kxed-plugins`：`auth-oauth-provider`）**。`oauth-provider-cleanup` 此前不删登出投递，SQL 与内存存储里的记录只增不减。现在送达或最终失败满 7 天后删除，待投递的保留。Redis 存储靠键过期，不受影响。
 - **撤销关系的审计带上被撤销的上级（`kxed-plugins`：`auth-sql`、`auth-redis`）**。SQL 与 Redis 两种实体存储写 `edge_revoked` 时，`before` 此前为空，看不出撤销的是哪个角色或组。现在写入 `{ child, parent }`，与内存存储一致；已有记录不回填。
 - **命令进程不再读设置表来同步身份策略（`kxed-plugins`：`identity`）**。应用在自己的插件里调用 `sync_runtime_overrides_from_settings` 时，空库首次 `migrate up` 会先读还没建的设置表并记一条 42S02。现在命令进程调用它直接返回。

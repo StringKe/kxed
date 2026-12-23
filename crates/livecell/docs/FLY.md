@@ -916,7 +916,7 @@ let presenter = AuditLogPresenter::new()
 | 字段 | 内容 |
 | --- | --- |
 | `subject` / `action` | 资源的 `label` 与被拒的操作：`delete`、`update`、`create`、`view`、`edit`、`restore`、转移的授权名或动作名，超出列宽时截断 |
-| `subject_id` / `tenant_id` | 第一个记录标识与查看者租户 |
+| `subject_id` / `tenant_id` | 第一个记录标识与查看者租户。标识是令牌哈希（40 位以上十六进制或 43 位以上 Base64）时只记前 12 个字符加 `…`，`ids` 同样处理 |
 | 操作者 | 与 `FlyRecordAudit` 相同。模拟登录时记真实操作者 |
 | `changes` | `ids`（最多 100 个，每个最多 128 字节）、`ids_truncated`、`suppressed`、`request_id` |
 
