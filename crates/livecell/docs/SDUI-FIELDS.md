@@ -88,7 +88,7 @@ RichText::make("body")
 | `image_upload_context` | 与 `FileUpload::upload_context` 同义 |
 | `import_images()` | 把正文里的外部图片转存成本站图片，要登记[转存函数](LIVECELL.md#转存外部图片) |
 
-图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token。token 只能用小写字母、数字与 `/`、`.`、`-`、`_`，其他写法按上传失败处理。图片没处理完时，表单提交与带校验的动作会被拦下，状态行说明原因。
+图片经[上传处理器](LIVECELL.md#接收上传文件)换成 token。token 只能用 ASCII 字母、数字与 `/`、`.`、`-`、`_`，其他写法按上传失败处理。图片没处理完时，表单提交与带校验的动作会被拦下，状态行说明原因。
 
 正文超过[单条请求上限](LIVECELL.md#消息上限)时由浏览器分片提交，其他字段的上限不变，见[长字段分片](LIVECELL.md#72-字段值读写合同)。字段放在 `LocalizedTabs` 里时，编辑区的语言与书写方向跟随所在页签。
 

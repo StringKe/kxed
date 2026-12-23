@@ -120,9 +120,7 @@ pub(crate) fn media_urls(html: &str, template: &str) -> String {
         let length = rest
             .bytes()
             .take_while(|byte| {
-                byte.is_ascii_lowercase()
-                    || byte.is_ascii_digit()
-                    || matches!(byte, b'.' | b'_' | b'/' | b'-')
+                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'/' | b'-')
             })
             .count();
         if inside_word || length == 0 || start < copied {

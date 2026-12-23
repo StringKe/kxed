@@ -256,3 +256,16 @@ async fn oversized_stored_objects_are_refused_before_reading_bytes() {
     let error = uploads.get(&token, &anonymous()).await.unwrap_err();
     assert_eq!(error.kind(), LiveErrorKind::Invalid);
 }
+
+#[cfg(feature = "livecell-sdui")]
+#[tokio::test]
+async fn a_token_with_an_uppercase_file_name_resolves_in_a_rich_text_body() {
+    use kxed_livecell::sdui::{Infolist, TextEntry};
+    let file = uploads().put(request("IMG_0001.JPG", b"x")).await.unwrap();
+    let body = format!("<img src=\"media:{}\">", file.token);
+    let html = Infolist::make(serde_json::json!({ "body": body }))
+        .entry(TextEntry::make("body").rich_text("", "/media/{token}?v=1"))
+        .render_to_string();
+    let whole = format!("src=&quot;/media/{}?v=1&quot;", file.token);
+    assert!(html.contains(&whole), "{html}");
+}
