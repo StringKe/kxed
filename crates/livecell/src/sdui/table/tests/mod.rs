@@ -8,6 +8,7 @@ mod column_settings;
 mod cursor;
 mod date_presets;
 mod derived;
+mod empty_title;
 mod filter_bar;
 mod filter_custom;
 mod filter_keys;

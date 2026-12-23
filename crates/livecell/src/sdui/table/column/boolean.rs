@@ -135,6 +135,9 @@ impl TableColumn for BooleanColumn {
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let value = cell.value();
         if is_empty_value(value) {
+            if cell.render_empty_link("", sink) {
+                return;
+            }
             cell.decorated(
                 Lazy(|sink: &mut RenderSink<'_>| render_empty_cell(sink)),
                 sink,

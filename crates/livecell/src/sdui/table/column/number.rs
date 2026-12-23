@@ -134,6 +134,9 @@ impl TableColumn for NumberColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number() else {
+            if cell.render_empty_link(&cell.state(), sink) {
+                return;
+            }
             cell.decorated(cell.display_text(), sink);
             return;
         };

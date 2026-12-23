@@ -77,11 +77,14 @@ impl TableColumn for DateColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let raw_state = cell.state();
-        if raw_state.is_empty() && self.text.is_none() {
+        let custom_text = self.text.as_ref().map(|text| text.get(cell.ctx()));
+        if cell.render_empty_link(custom_text.as_deref().unwrap_or(&raw_state), sink) {
+            return;
+        }
+        if raw_state.is_empty() && custom_text.is_none() {
             cell.decorated(cell.display_text(), sink);
             return;
         }
-        let custom_text = self.text.as_ref().map(|text| text.get(cell.ctx()));
         let display = self
             .format
             .display(cell.ctx(), cell.value(), &raw_state, custom_text);

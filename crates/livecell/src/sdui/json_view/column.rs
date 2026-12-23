@@ -38,7 +38,11 @@ impl TableColumn for JsonColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         match cell.value() {
-            None | Some(serde_json::Value::Null) => sink.buf.push_escaped(&cell.text()),
+            None | Some(serde_json::Value::Null) => {
+                if !cell.render_empty_link("", sink) {
+                    sink.buf.push_escaped(&cell.text());
+                }
+            }
             Some(value) => render_json_in(value, &self.view, cell.ctx(), sink),
         }
     }

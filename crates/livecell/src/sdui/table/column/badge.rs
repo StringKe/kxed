@@ -68,13 +68,17 @@ impl TableColumn for BadgeColumn {
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let state = cell.state();
         let display = self.states.get(&state);
-        let text = match &self.text {
-            Some(text) => cell.decorated_text(&text.get(cell.ctx())),
+        let raw = match &self.text {
+            Some(text) => text.get(cell.ctx()),
             None => match display.and_then(|item| item.label.as_ref()) {
-                Some(label) => cell.decorated_text(&label.get(cell.ctx())),
-                None => cell.display_text(),
+                Some(label) => label.get(cell.ctx()),
+                None => state.clone(),
             },
         };
+        if cell.render_empty_link(&raw, sink) {
+            return;
+        }
+        let text = cell.decorated_text(&raw);
         // 空值不套药丸：一个空药丸看起来像一处渲染故障，占位文本按普通文本出。
         if state.is_empty() {
             cell.decorated(text, sink);

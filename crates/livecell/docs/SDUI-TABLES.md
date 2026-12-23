@@ -381,7 +381,7 @@ Table::make(state)
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../browser/extensions/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
 - **单元格操作** 点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。
-- **标题列** `record_url` 与 `record_action` 的入口只落在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。
+- **标题列** `record_url` 与 `record_action` 的入口只落在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。标题列取值为空时显示占位文字并保留入口，读屏读到的是行主键。
 - **跳转和动作** `record_url` 优先于 `record_action` 与 `record_arguments`。站内跳转用 `record_skeleton(RouteSkeleton)` 或 `record_skeleton_by(|ctx| ..)` 声明骨架。可编辑列、动作列和快捷筛选列默认关闭 `record_link`。
 - **展示单元格优先级** 先看 `.url(..)`（可配 `.open_in_new_tab()`、`.skeleton(..)`），再看 `.quick_filter()`、`.filter_link(key)` 或 `.filter_link_value(key, value)`，然后看 `.action(name)` 与 `.action_arguments(args)`（默认 `[row_key]`），最后用记录链接。快捷筛选须声明对应能力，筛选值不能为空。
 - **固定列与滚动**

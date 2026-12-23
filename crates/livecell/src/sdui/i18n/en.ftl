@@ -130,6 +130,7 @@ sdui-table-forbidden = Access denied
 sdui-toggle-on = On
 sdui-toggle-off = Off
 sdui-table-select-row = Select row
+sdui-table-open-row = Open row: { $key }
 sdui-table-reorder-row = Reorder row
 sdui-table-resize-column = Resize column: { $column }
 sdui-filters = Filters

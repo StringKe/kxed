@@ -20,6 +20,7 @@ mod measure;
 mod money;
 mod number;
 mod prepared;
+mod record_link;
 #[cfg(test)]
 mod tests;
 
@@ -52,7 +53,8 @@ pub(crate) use group::ColumnGroupMeta;
 pub use measure::{ProgressColumn, RatingColumn};
 pub use money::MoneyColumn;
 pub use number::NumberColumn;
-pub use prepared::{PreparedColumn, RecordLink};
+pub use prepared::PreparedColumn;
+pub use record_link::RecordLink;
 
 use crate::sdui::RenderSink;
 use serde_json::Value;

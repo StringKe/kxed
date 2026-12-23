@@ -89,6 +89,13 @@ impl TableColumn for TextColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         if let Some(render) = &self.html_with {
+            if cell.has_active_record_link() {
+                let html = sink.capture(|s| render(cell.ctx(), s));
+                if !cell.render_empty_link(&html, sink) {
+                    cell.decorated(PreEscaped(html), sink);
+                }
+                return;
+            }
             cell.decorated(
                 Lazy(|sink: &mut RenderSink<'_>| render(cell.ctx(), sink)),
                 sink,
@@ -96,7 +103,10 @@ impl TableColumn for TextColumn {
             return;
         }
         if let Some(html) = &self.html {
-            cell.decorated(html.get(cell.ctx()), sink);
+            let html = html.get(cell.ctx());
+            if !cell.render_empty_link(html.as_str(), sink) {
+                cell.decorated(html, sink);
+            }
             return;
         }
         if self.text.is_none() && !self.raw_bool {
@@ -113,16 +123,22 @@ impl TableColumn for TextColumn {
         if self.text.is_none() && !self.badge {
             if let Some(serde_json::Value::String(text)) = cell.value() {
                 if !text.is_empty() && self.column.is_plain_text() {
-                    cell.decorated_str(text.as_str(), sink);
+                    if !cell.render_empty_link(text, sink) {
+                        cell.decorated_str(text.as_str(), sink);
+                    }
                     return;
                 }
             }
         }
-        let text = match &self.text {
-            Some(text) => cell.decorated_text(&text.get(cell.ctx())),
-            None => cell.display_text(),
+        let raw = match &self.text {
+            Some(text) => text.get(cell.ctx()),
+            None => cell.state(),
         };
-        // 空值只出淡色占位符：不装进胶囊（整列灰胶囊比空白更吵），也不包链接与复制键，占位符不该是蓝色可点的。
+        if cell.render_empty_link(&raw, sink) {
+            return;
+        }
+        let text = cell.decorated_text(&raw);
+        // 空值只出淡色占位符：不装进胶囊（整列灰胶囊比空白更吵），也不包列自己的链接与复制键。
         if self.text.is_none() && cell.state().trim().is_empty() {
             render_empty(text.as_str(), sink);
         } else if self.badge {
@@ -219,20 +235,29 @@ impl TableColumn for IconColumn {
             .map(|(_, icon)| icon)
             .or(self.fallback.as_ref());
         let Some(icon) = icon else {
+            if cell.render_empty_link(&state, sink) {
+                return;
+            }
             cell.decorated(cell.display_text(), sink);
             return;
         };
-        // 这个取值没有图标（例如布尔列的「否」）时格子留空，窄屏卡片据此整行省略，不留只有列名的空白。
         let glyph = icon.get(cell.ctx());
-        if glyph.as_str().is_empty() {
-            return;
-        }
         // 图标常包在行链接里成为它唯一的名称，只读取值会让读屏软件念出孤零零的 true。
         let custom = self
             .labels
             .iter()
             .find(|(value, _)| value == &state)
             .map(|(_, label)| label.get(cell.ctx()));
+        // 这个取值没有图标（例如布尔列的「否」）时格子留空，窄屏卡片据此整行省略，不留只有列名的空白；承接行链接的格子改出文字，否则这一行点不进去。
+        if glyph.as_str().is_empty() {
+            if cell.has_active_record_link() {
+                let text = custom.unwrap_or(state);
+                if !cell.render_empty_link(&text, sink) {
+                    cell.decorated(text, sink);
+                }
+            }
+            return;
+        }
         let value = custom.clone().unwrap_or_else(|| cell.text());
         let label = format!("{}: {value}", self.column.header_label(cell.ctx()));
         let glyph_ref = &glyph;

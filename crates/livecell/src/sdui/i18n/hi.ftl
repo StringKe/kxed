@@ -130,6 +130,7 @@ sdui-table-forbidden = पहुंच अस्वीकृत
 sdui-toggle-on = चालू
 sdui-toggle-off = बंद
 sdui-table-select-row = पंक्ति चुनें
+sdui-table-open-row = पंक्ति खोलें: { $key }
 sdui-table-reorder-row = पंक्ति का क्रम बदलें
 sdui-table-resize-column = कॉलम की चौड़ाई बदलें: { $column }
 sdui-filters = फ़िल्टर

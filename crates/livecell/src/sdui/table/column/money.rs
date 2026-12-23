@@ -100,6 +100,9 @@ impl TableColumn for MoneyColumn {
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let display = self.display.read().expect("money display lock");
         let amount = display.value_view(cell.ctx(), cell.value(), |text| cell.decorated_text(text));
+        if amount.is_none() && cell.render_empty_link(&cell.state(), sink) {
+            return;
+        }
         let fallback = amount.is_none().then(|| cell.display_text());
         cell.decorated((amount, fallback), sink);
     }

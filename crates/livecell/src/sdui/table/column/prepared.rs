@@ -2,88 +2,16 @@
 
 use super::action_binding::RowActionBindings;
 use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
-use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
+use super::record_link::RecordLink;
+use crate::sdui::display::{empty_text, render_empty};
+use crate::sdui::i18n::MessageArg;
+use crate::sdui::panel::declare_skeleton;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::records::Record;
 use crate::sdui::value::cell_text;
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
-
-/// 整行点击行为。URL 优先于动作：能写成地址的行为要保持可分享、可回退、可粘贴。
-#[derive(Clone, Debug, Default)]
-pub struct RecordLink {
-    url: Option<String>,
-    action: Option<String>,
-    params: Option<String>,
-    open_in_new_tab: bool,
-    skeleton: Option<RouteSkeleton>,
-}
-
-impl RecordLink {
-    pub(crate) fn with_skeleton(mut self, skeleton: Option<RouteSkeleton>) -> Self {
-        self.skeleton = skeleton;
-        self
-    }
-
-    /// URL 走与列 `url` 相同的 scheme 白名单，被拒时这一行退回没有整行行为。
-    pub fn url(url: &str, open_in_new_tab: bool) -> Self {
-        Self {
-            url: crate::sdui::url::is_safe_href(url).then(|| url.to_string()),
-            action: None,
-            params: None,
-            open_in_new_tab,
-            skeleton: None,
-        }
-    }
-
-    /// 一次 wire 动作，参数通常是这一行的主键。
-    pub fn action(action: impl Into<String>, params: &[Value]) -> Self {
-        Self {
-            url: None,
-            action: Some(action.into()),
-            params: serde_json::to_string(params).ok(),
-            open_in_new_tab: false,
-            skeleton: None,
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.action.is_none()
-    }
-
-    pub fn wrap(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
-        if let Some(url) = &self.url {
-            let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
-            let attrs = if self.open_in_new_tab {
-                attrs
-                    .attr("href", url)
-                    .attr("target", "_blank")
-                    .attr("rel", "noopener noreferrer")
-            } else {
-                declare_skeleton(attrs, self.skeleton)
-                    .data("livecell-navigate", "")
-                    .attr("href", url)
-            };
-            let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
-            sink.render(crate::view! {
-                <a ..&attrs>{&body}</a>
-            });
-            return;
-        }
-        let Some(action) = &self.action else {
-            content.render_to(sink);
-            return;
-        };
-        let attrs = inline_button_attrs()
-            .data("livecell-click", action)
-            .data("livecell-params", self.params.clone().unwrap_or_default());
-        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
-        sink.render(crate::view! {
-            <button ..&attrs>{&body}</button>
-        });
-    }
-}
 
 /// 一次单元格渲染的已解析态。`new` 保持四参数签名，整行点击行为用 `with_record_link` 追加，自定义列的 `cell` 实现因此不需要改动。
 pub struct PreparedColumn<'a> {
@@ -319,6 +247,34 @@ impl<'a> PreparedColumn<'a> {
     pub(super) fn has_active_record_link(&self) -> bool {
         self.record_link
             .is_some_and(|link| self.column.record_link && !link.is_empty())
+    }
+
+    /// 本格承接整行点击行为且 `text` 为空时，写出带可访问名的行链接并返回 true：占位文字仍是淡色，读屏读到的是行主键而不是一个符号。
+    /// 返回 false 时什么都没写，列照常渲染。自定义列在 `cell` 开头调用它，空值行才点得进去。
+    pub fn render_empty_link(&self, text: &str, sink: &mut RenderSink<'_>) -> bool {
+        let Some(link) = self.record_link.filter(|_| self.has_active_record_link()) else {
+            return false;
+        };
+        if !text.trim().is_empty() {
+            return false;
+        }
+        let placeholder = self.column.placeholder.get(&self.ctx);
+        // 列把占位设成空串时，没有文字的链接点不到。
+        let placeholder = if placeholder.trim().is_empty() {
+            empty_text()
+        } else {
+            placeholder.as_str()
+        };
+        let name = self.ctx.sdui_with(
+            "sdui-table-open-row",
+            &[("key", MessageArg::Text(self.key().to_string()))],
+        );
+        link.wrap_named(
+            Some(&name),
+            crate::Lazy::new(|s: &mut RenderSink<'_>| render_empty(placeholder, s)),
+            sink,
+        );
+        true
     }
 
     fn record_linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {

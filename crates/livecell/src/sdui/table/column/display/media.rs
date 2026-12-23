@@ -61,6 +61,9 @@ impl TableColumn for ImageColumn {
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留 alt 文本。
         if source.is_empty() || !crate::sdui::url::is_safe_href(&source) {
+            if cell.render_empty_link("", sink) {
+                return;
+            }
             cell.decorated(cell.column().placeholder.get(cell.ctx()), sink);
             return;
         }
@@ -128,7 +131,9 @@ impl TableColumn for ColorColumn {
             None => cell.state(),
         };
         let Some(color) = css_color(&raw) else {
-            sink.buf.push_escaped(&cell.text());
+            if !cell.render_empty_link(&cell.state(), sink) {
+                sink.buf.push_escaped(&cell.text());
+            }
             return;
         };
         let attrs = AttrBag::new()

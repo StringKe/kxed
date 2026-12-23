@@ -59,6 +59,9 @@ impl TableColumn for ProgressColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number() else {
+            if cell.render_empty_link(&cell.state(), sink) {
+                return;
+            }
             cell.decorated(cell.display_text(), sink);
             return;
         };
@@ -129,6 +132,9 @@ impl TableColumn for RatingColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number().filter(|_| self.stars > 0) else {
+            if cell.render_empty_link(&cell.state(), sink) {
+                return;
+            }
             cell.decorated(cell.display_text(), sink);
             return;
         };

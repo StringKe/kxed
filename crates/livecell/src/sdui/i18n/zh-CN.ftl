@@ -130,6 +130,7 @@ sdui-table-forbidden = 无权访问
 sdui-toggle-on = 开
 sdui-toggle-off = 关
 sdui-table-select-row = 选择行
+sdui-table-open-row = 打开这一行：{ $key }
 sdui-table-reorder-row = 调整行顺序
 sdui-table-resize-column = 调整列宽：{ $column }
 sdui-filters = 筛选
