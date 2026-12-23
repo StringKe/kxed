@@ -1,5 +1,5 @@
 use super::{media_urls, RichTextDefaults, RichTextEdition};
-use crate::sdui::{Infolist, TextEntry};
+use crate::sdui::{ClosureCtx, Infolist, TextEntry};
 use crate::LivecellRuntime;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -95,5 +95,31 @@ fn the_detail_entry_hands_the_html_to_a_shadow_host_inside_a_frame() {
     assert!(
         render(json!({})).contains("data-html=\"\""),
         "an empty body still renders the host"
+    );
+}
+
+#[test]
+fn the_detail_entry_declares_the_body_language_and_direction_only_when_set() {
+    let render = |entry: TextEntry| {
+        Infolist::make(json!({"body": "<p>x</p>", "locale": "ur"}))
+            .entry(entry.rich_text("", ""))
+            .render_to_string()
+    };
+    let plain = render(TextEntry::make("body"));
+    assert!(plain.contains("<kxed-rich-html data-css"), "{plain}");
+
+    let declared = render(
+        TextEntry::make("body")
+            .content_language(|ctx: &ClosureCtx<'_>| {
+                ctx.get("locale")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .content_direction("rtl"),
+    );
+    assert!(
+        declared.contains("<kxed-rich-html lang=\"ur\" dir=\"rtl\" data-css"),
+        "{declared}"
     );
 }

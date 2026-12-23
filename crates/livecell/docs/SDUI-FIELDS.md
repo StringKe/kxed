@@ -129,6 +129,8 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 
 `TextEntry::make("body").rich_text(ARTICLE_CSS, "/media/{token}")` 展示同一份正文，两个参数与字段的 `content_css`、`image_url` 相同。正文放在 Shadow DOM 里，它的样式与页面互不影响，外面再套一层框，正文里的 `position: fixed` 盖不住页面。`Infolist::from_schema` 派生的条目显示 HTML 源文本，`RichText` 字段要显式声明这一条。
 
+正文的语言与页面不同时，用 `content_language("ur")` 与 `content_direction("rtl")` 声明，两者分别写到正文宿主元素的 `lang` 与 `dir` 上，都接受读记录的闭包。不设时不输出，沿用页面的语言与方向。
+
 ### 输出过滤
 
 - **HTML 白名单** `sanitize_html`、`TextEntry::html()`、`Select::option_html()` 经 ammonia 仅留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`（`a` 限安全协议并剥离样式与脚本）。

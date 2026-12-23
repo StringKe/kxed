@@ -463,7 +463,7 @@
   - 图片：声明 `RichText::image_url` 后，可以从按钮、粘贴和拖入插入图片，正文里存 `media:<token>`。`image_accept`、`image_max_size_bytes`、`image_upload_context` 与 `FileUpload` 的同名配置同义。
   - 转存：`RichText::import_images()` 配合 `UploadHandler::on_import(ImportRequest)`，把正文里的外部图片换成本站图片。端点是 `POST {endpoint}/upload/import`，只给本页渲染出的、可编辑且开启了转存的字段授权。自建宿主用 `LivecellRuntime::upload_authorize_import` 授权。见[转存外部图片](crates/livecell/docs/LIVECELL.md#转存外部图片)。
   - 链接目标：`RichText::link_targets(label, options)` 让链接面板多一个下拉，选中的标识写到 `link_target_attribute` 指定的属性上。
-  - 样式：`content_css` 只作用在编辑区里。`TextEntry::rich_text(content_css, image_url)` 用同一份样式在详情页隔离展示。
+  - 样式：`content_css` 只作用在编辑区里。`TextEntry::rich_text(content_css, image_url)` 用同一份样式在详情页隔离展示，`TextEntry::content_language` 与 `content_direction` 声明正文的语言与方向。
   - 工具栏：`RichTextTool` 新增标题级别、下划线、颜色、背景色、字号、行距、对齐、表格、图片与清除格式。不调用 `toolbar` 时用 Jodit 原生工具栏。
   - `autofocus()` 在编辑器首次挂载时聚焦编辑区。
 - **长字段可以分片提交（`kxed-livecell`）**。`RichText::max_bytes` 默认 512 KiB，最大 1 MiB，超过单条请求上限时由浏览器拆成多条消息，其他字段的上限不变。整页长字段在 `max_field_store_bytes` 之外另占的字节由新增的 `LivecellLimits::max_long_field_bytes` 封顶，默认 16 MiB，写全字段构造 `LivecellLimits` 的代码要补上它。恢复快照超过 `max_store_bytes` 时先去掉长字段，其他字段照常可恢复。客户端更新 `ComponentUpdate` 新增 `part: Option<UpdatePart>`，用字面量构造它的代码要补上 `part: None`。见[字段值读写合同](crates/livecell/docs/LIVECELL.md#72-字段值读写合同)。

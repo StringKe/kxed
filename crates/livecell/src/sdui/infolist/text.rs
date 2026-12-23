@@ -25,6 +25,8 @@ pub struct TextEntry {
     html: bool,
     markdown: bool,
     rich_text: Option<RichTextView>,
+    content_language: Option<Closure<String>>,
+    content_direction: Option<Closure<String>>,
     viewer_time_zone: bool,
     raw_bool: bool,
     states: HashMap<String, StateDisplay>,
@@ -41,6 +43,8 @@ impl TextEntry {
             html: false,
             markdown: false,
             rich_text: None,
+            content_language: None,
+            content_direction: None,
             viewer_time_zone: false,
             raw_bool: false,
             states: HashMap::new(),
@@ -95,6 +99,18 @@ impl TextEntry {
         self
     }
 
+    /// `rich_text` 正文的语言（BCP 47 标签，如 `ur`），写到正文宿主元素的 `lang` 上；不设时不写。
+    pub fn content_language(mut self, language: impl IntoClosure<String>) -> Self {
+        self.content_language = Some(language.into_closure());
+        self
+    }
+
+    /// `rich_text` 正文的书写方向（`ltr`、`rtl` 或 `auto`），写到正文宿主元素的 `dir` 上；不设时不写。
+    pub fn content_direction(mut self, direction: impl IntoClosure<String>) -> Self {
+        self.content_direction = Some(direction.into_closure());
+        self
+    }
+
     /// 把取值当作 Markdown 渲染，与 `MarkdownEditor` 预览同一套排版；`MarkdownEditor` 存下的字段在详情里用它展示，截断与前后缀对它不生效。
     pub fn markdown(mut self) -> Self {
         self.markdown = true;
@@ -132,12 +148,19 @@ impl InfolistEntry for TextEntry {
             };
             let html = crate::sdui::rich_text::media_urls(&source, &view.image_url.get(ctx));
             let css = view.content_css.get(ctx);
+            let lang = self.content_language.as_ref().map(|lang| lang.get(ctx));
+            let dir = self.content_direction.as_ref().map(|dir| dir.get(ctx));
             crate::sdui::bundles::push_richtext(sink);
             push_style(sink, crate::sdui::style!(file: "assets/richtext-body.css"));
             // 外框留在宿主外面：正文里的 `:host` 规则改得到宿主，改不到它。
             sink.render(crate::view! {
                 <div class="kxed-rich-html-frame">
-                    <kxed-rich-html data-css={&css} data-html={&html}></kxed-rich-html>
+                    <kxed-rich-html
+                        lang={lang.as_deref()}
+                        dir={dir.as_deref()}
+                        data-css={&css}
+                        data-html={&html}
+                    ></kxed-rich-html>
                 </div>
             });
             return;
