@@ -472,7 +472,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围 `> 0` 且 `<= 1h`；读取完整请求体的总时限 |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围 `> 0` 且 `<= 1h`；向客户端写响应的空闲超时 |
 | `server.http.handler_timeout` | `KXED__SERVER__HTTP__HANDLER_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`；业务 handler 返回响应头的时限（不含读请求体耗时），超时返回 504 并断开连接、累加 `kxed_http_handler_timeout_total`；不得小于 Livecell 的 `command_timeout` 加 100ms |
-| `server.http.access_log.enabled` | `KXED__SERVER__HTTP__ACCESS_LOG__ENABLED` | `true`；为每个业务请求打印一条 `target: "kxed::access"` 的访问日志（探针与 `/metrics` 不打） |
+| `server.http.access_log.enabled` | `KXED__SERVER__HTTP__ACCESS_LOG__ENABLED` | `true`；为每个业务请求打印一条 `target: "kxed::access"` 的访问日志（探针与 `/metrics` 不打），`route` 是路由模板，没有匹配时为 `unmatched` |
 | `server.http.slow_request_threshold` | `KXED__SERVER__HTTP__SLOW_REQUEST_THRESHOLD` | `0s`（关闭），范围 `1ms..=60s`；耗时超过此阈值的业务请求打印 WARN 慢请求日志（同一路由每 10 秒最多打一条） |
 | `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；设为 `true` 允许绑定非回环地址时不注册 `SecurityPlugin`（启动仍会打印 warn，详见 [SECURITY.md](../../SECURITY.md)） |
 | `server.http.listeners.<name>.bind` | `KXED__SERVER__HTTP__LISTENERS__<NAME>__BIND` | 无默认回退；名称限 `[a-z0-9_]`（1..=64 字符），供 `App::http_listener` 或插件 `register_http_listener` 绑定独立 HTTP 端口，代码 `HttpListenerService::with_bind_addr` 优先 |
@@ -480,7 +480,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空（默认与 HTTP 共用端口升级连接） |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s..=24h`；超时无入站帧关闭连接，服务端每 `min(15s, read_idle_timeout / 4)` 自动发 Ping 保活 |
 | `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；配置路径后，就绪时将各监听器实际绑定的端口与 PID 以 JSON 原子写入该文件（适合绑 `:0` 随机端口时由 `AddrFile::read` 读回） |
-| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时累加 `kxed_handler_slow_polls_total{surface}` 并记录 `warn`，日志带 `surface`、`handler`（如 `plugin/<插件>/<任务>`、`plugin/<插件>/<阶段>`、`http <方法> <路由>`、任务与常驻实体名）和耗时，定位卡住异步线程的同步调用 |
+| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时累加 `kxed_handler_slow_polls_total{surface}` 并记录 `warn`，日志带 `surface`、`handler`（插件写 `<插件>/<任务或阶段>`，HTTP 写路由模板，其余写任务、事件或常驻实体名）与 `elapsed_ms`，定位卡住异步线程的同步调用 |
 | `server.http.grpc.streaming` | `KXED__SERVER__HTTP__GRPC__STREAMING` | `false`；开启后流式 gRPC 请求不受单次 `handler_timeout`、`body_timeout` 与总 `max_body_bytes` 限制，要求开启 `server.http.h2.enabled = true` |
 | `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 `1..=1073741824`；gRPC 单条消息体积上限（非流式超限回 413，流式超限回 `grpc-status: 8`） |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；业务具名 TCP 监听器的默认地址（未调 `App::tcp` 注册时不绑定） |

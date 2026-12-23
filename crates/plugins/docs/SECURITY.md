@@ -235,7 +235,7 @@ Redis 报错或超过 `backend_timeout` 时按 `security.rate_limit.on_backend_f
 - `local`（默认）：退回本进程内同额度的 GCRA 限流器继续处理请求，累计 `kxed_security_rate_backend_fallback_total` 并在 60s 抑制窗口内记录带原因的 `warn`；
 - `reject`：故障关闭，返回 503 `rate_limit_unavailable` 与 `Retry-After: 1`，累计 `kxed_security_reject_total{reason="rate_backend"}`。
 
-连续 3 次 Redis 失败或超时后自动打开短路冷却窗口（5s），窗口内所有请求直接走本地/拒绝策略不再逐个叠加 `backend_timeout`，到期由单个请求试探恢复；恢复后在 60s 抑制窗口内记录恢复 `warn` 并重新共享计数。登录、验证码、二步验证等防爆破限流经业务 `RateLimiter` / `IdentityRateLimiter` / OTP 独立路径执行，**保持严格 fail-closed，不随 `on_backend_failure` 放宽**。业务 `RateLimiter` 因 Redis 超时或报错返回 503 时记录一条带原因的 `warn`（`kxed::security`，`event="rate_limiter_unavailable"`，字段 `reason`、`timeout_ms`、`suppressed`），同类每小时合并一条。
+连续 3 次 Redis 失败或超时后自动打开短路冷却窗口（5s），窗口内所有请求直接走本地/拒绝策略不再逐个叠加 `backend_timeout`，到期由单个请求试探恢复；恢复后在 60s 抑制窗口内记录恢复 `warn` 并重新共享计数。登录、验证码、二步验证等防爆破限流经业务 `RateLimiter` / `IdentityRateLimiter` / OTP 独立路径执行，**保持严格 fail-closed，不随 `on_backend_failure` 放宽**。业务 `RateLimiter` 因 Redis 超时或报错返回 503 时记录一条带原因的 `warn`（`kxed::security`，`event="rate_limiter_unavailable"`，字段 `reason`、`timeout_ms`、`suppressed`），60 秒内合并成一条。
 
 用 `config check` 核对 `backend`、`requests_per_second`、`burst` 和 `routes` 的[集群一致性](../../../docs/reference/CONFIGURATION.md#集群一致键)。
 

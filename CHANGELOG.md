@@ -1278,12 +1278,12 @@
 - **WebSsr 启动校验与运行时初始化移出异步线程（`kxed-plugins`：`web_ssr`）**。`web_ssr` 目录校验与 JS 运行时初始化改走阻塞线程，启动阶段不再触发慢 poll。
 - **按域名分发的请求在日志与指标里带真实路由（`kxed-core`、`kxed-plugins`、`kxed`）**。`LivecellPlugin::with_hosts` 与 `Router::host` 下的请求，访问日志、慢请求日志、慢 poll 日志与耗时直方图的 `route` 此前一律是 `unmatched`，现在是内层匹配到的路由模板。按 `route="unmatched"` 写的看板与告警要核对。
 - **静态账户页的 `TimeDisplay` 在浏览器换算时区（`kxed-livecell`：`sdui`）**。静态文档不加载核心 runtime，此前 `TimeDisplay` 的正文停在 UTC。现在 `kxed-ui-extras.js` 在页面解析完仍没有 runtime 时自行换算一次。
-- **Web 进程之间互拨不再告警刷屏（`kxed-plugins`：`mesh`）**。部署拆角色后各 `web` 进程按 `[peers.*]` 互相拨出是正常拓扑，此前每次被拒与让步重拨都记 `warn`（`mutual dialing detected`）并每 30 秒兜底重拨。现在 Hello 能力位新增 `CAP_WORKERS_DIAL`（`web` 且不监听、配置了 `peers` 的进程带上），双方都带时只记 `debug`；真正的多余互拨仍按每 peer 每小时一条 `warn`。让步拨号器改为等该实例健康入站会话注销后再重试。见 [Mesh](crates/plugins/docs/MESH.md)。
+- **Web 进程之间互拨不再告警刷屏（`kxed-plugins`：`mesh`）**。部署拆角色后各 `web` 进程按 `[peers.*]` 互相拨出是正常拓扑，此前每次被拒与让步重拨都记 `warn`（`mutual dialing detected`）并每 30 秒兜底重拨。现在 Hello 能力位新增 `CAP_WORKERS_DIAL`（`web` 角色、配置了 `peers` 且没有开启 `mesh.listen_in_worker` 的进程带上），双方都带时只记 `debug`；真正的多余互拨仍按每 peer 每小时一条 `warn`。让步拨号器改为等该实例健康入站会话注销后再重试。见 [Mesh](crates/plugins/docs/MESH.md)。
 - **连接归还检查超时的错误说明更清楚（`kxed-plugins`：`seaorm`）**。`after_release` 超时文案改为说明服务端可能仍在执行调用方已放弃的语句，行为与关闭连接不变。
 - **后台任务缺失告警按真实积压判断（`kxed-plugins`：`auth-oauth-provider`）**。`server.role = "web"` 进程不再在启动时无条件提示跳过两项后台循环，改为按清理周期检查登出投递与过期记录积压，确有积压才记录 `warn`；与 `worker` 共享存储时不报。见 [OAuth Provider](crates/plugins/docs/OAUTH-PROVIDER.md)。
-- **业务限流器 Redis 不可用记带原因的合并告警（`kxed-plugins`：`security`）**。`RateLimiter` 因超时或报错返回 503 时记录 `rate_limiter_unavailable`，同类每小时一条，见 [请求安全](crates/plugins/docs/SECURITY.md)。
+- **业务限流器 Redis 不可用记带原因的合并告警（`kxed-plugins`：`security`）**。`RateLimiter` 因超时或报错返回 503 时记录 `rate_limiter_unavailable`，60 秒内合并成一条，见 [请求安全](crates/plugins/docs/SECURITY.md)。
 - **Fly 仪表盘卡片加载超时日志带卡片名与耗时（`kxed-livecell`：`fly::dashboard`）**。每张超时卡片按 `dashboard`、`widget`、`index`、`elapsed_ms` 与 `timed_out_in` 记合并 `warn`，见 [Fly](crates/livecell/docs/FLY.md)。
-- **慢 poll 日志带上处理函数名与耗时（`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`）**。`kxed_handler_slow_polls_total` 对应的 `warn` 新增 `handler` 字段（`plugin/<插件>/<任务或阶段>`、`http <方法> <路由>`、WebSocket 事件、任务、常驻实体、命令与 mailbox 名）与耗时，限频按处理器分开；说明见 [配置参考](docs/reference/CONFIGURATION.md)。
+- **慢 poll 日志带上处理函数名与耗时（`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`）**。`kxed_handler_slow_polls_total` 对应的 `warn` 新增 `handler` 字段：插件任务与生命周期阶段写 `<插件>/<任务或阶段>`，HTTP 写路由模板，其余写任务、事件、常驻实体或命令的名字。限频按 `handler` 分开；说明见 [配置参考](docs/reference/CONFIGURATION.md)。
 - **授权引擎 Cedar 编译不再占异步线程（`kxed-plugins`：`auth`）**。启动装配、从存储重载与同步 Spoke 热重载改走 `spawn_blocking`（同步 `reload_policies*` 仍在调用线程编译），见 [授权](crates/plugins/docs/AUTH.md)。
 - **后台导出写出与列表相同的状态文字（`kxed-livecell`：`fly::resource`）**。
   - `BadgeColumn`、`BooleanColumn`、`IconColumn` 与 `ActionSelectColumn` 登记的取值叫法此前只用于页面，CSV 与 XLSX 写出 `active`、`true` 这类原值。现在按请求语言写出叫法。没登记的取值和由 `format_state_using` 逐行算出的文字仍导出原值。自定义列实现 `TableColumn::state_labels()` 即可。
