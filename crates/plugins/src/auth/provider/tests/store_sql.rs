@@ -1,6 +1,9 @@
 use super::support::{basic_auth, build_harness, send_form, send_get};
 use crate::auth::oauth::pkce_s256_challenge;
-use crate::auth::provider::{OAuthProviderStore, OAuthProviderTables, SqlOAuthProviderStore};
+use crate::auth::provider::{
+    LogoutDeliveryJob, LogoutDeliveryStatus, MemoryOAuthProviderStore, OAuthProviderStore,
+    OAuthProviderTables, SqlOAuthProviderStore,
+};
 use crate::seaorm::SqlDialect;
 use axum::http::header::LOCATION;
 use axum::http::StatusCode;
@@ -293,4 +296,56 @@ async fn sql_store_evolves_legacy_clients_table_and_preserves_secret_hash() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// 完结满 7 天的登出投递随过期记录清掉；刚完结的留着排查，没投出去的无论多久都不能删。
+#[tokio::test]
+async fn cleanup_removes_only_logout_deliveries_finished_long_ago() {
+    let sql = SqlOAuthProviderStore::new(Database::connect("sqlite::memory:").await.unwrap());
+    sql.ensure_schema().await.unwrap();
+    let stores: [Arc<dyn OAuthProviderStore>; 2] =
+        [Arc::new(sql), Arc::new(MemoryOAuthProviderStore::new())];
+    let now = 1_766_000_000;
+    let day = 86_400;
+    for store in stores {
+        for (jti, status, at) in [
+            (
+                "old-delivered",
+                LogoutDeliveryStatus::Delivered,
+                now - 8 * day,
+            ),
+            ("old-failed", LogoutDeliveryStatus::Failed, now - 8 * day),
+            (
+                "new-delivered",
+                LogoutDeliveryStatus::Delivered,
+                now - 6 * day,
+            ),
+            ("old-pending", LogoutDeliveryStatus::Pending, now - 30 * day),
+        ] {
+            store
+                .enqueue_logout_delivery(LogoutDeliveryJob {
+                    jti: jti.into(),
+                    client_id: "web-app".into(),
+                    backchannel_logout_uri: "https://app.example.com/logout".into(),
+                    subject: "emp_1".into(),
+                    sid: None,
+                    extra_claims: serde_json::Map::new(),
+                    status,
+                    attempts: 1,
+                    next_attempt_at: at,
+                    last_error: None,
+                })
+                .await
+                .unwrap();
+        }
+        assert_eq!(store.purge_expired_batch(now, 10).await.unwrap(), 2);
+        assert_eq!(store.purge_expired_batch(now, 10).await.unwrap(), 0);
+        let pending = store.due_logout_deliveries(now, 10).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].jti, "old-pending");
+        assert_eq!(
+            store.purge_expired_batch(now + 2 * day, 10).await.unwrap(),
+            1
+        );
+    }
 }

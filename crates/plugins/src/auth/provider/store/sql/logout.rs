@@ -1,5 +1,6 @@
 use super::clients::{from_json, to_json};
 use super::{next_snowflake_id, row_ts, ts_val, unavailable};
+use crate::auth::provider::store::FINISHED_LOGOUT_RETENTION_SECS;
 use crate::auth::provider::{
     LogoutDeliveryJob, LogoutDeliveryStatus, OAuthProviderError, OAuthProviderTables,
 };
@@ -194,7 +195,7 @@ pub(super) async fn purge_expired(
     Ok(total)
 }
 
-/// 每张表在独立短事务中至多按主键删除 `batch_limit` 条过期记录。
+/// 每张表在独立短事务中至多按主键删除 `batch_limit` 条过期记录与留存期满的已完结登出投递。
 pub(super) async fn purge_expired_batch(
     db: &DatabaseConnection,
     tables: &OAuthProviderTables,
@@ -204,12 +205,23 @@ pub(super) async fn purge_expired_batch(
     let limit = batch_limit.clamp(1, DEFAULT_PURGE_BATCH_LIMIT);
     let mut total = 0_u64;
     for table in [&tables.auth_codes, &tables.tokens, &tables.device_codes] {
-        total += purge_table_once(db, table, before, limit).await?;
+        total += purge_table_once(db, table, "expires_at < ?", before, limit).await?;
+    }
+    // 投递完结时 `next_attempt_at` 写的是完结时刻，条件走 `(status, next_attempt_at)` 索引。
+    for finished in ["status = 'delivered'", "status = 'failed'"] {
+        total += purge_table_once(
+            db,
+            &tables.logout_deliveries,
+            &format!("{finished} AND next_attempt_at < ?"),
+            before.saturating_sub(FINISHED_LOGOUT_RETENTION_SECS),
+            limit,
+        )
+        .await?;
     }
     Ok(total)
 }
 
-/// 与清理同一个条件，每张表至多读一行。
+/// 只看会过期的三张表，每张至多读一行；已完结的登出投递留得久，不用来判断清理有没有在跑。
 pub(super) async fn has_expired(
     db: &DatabaseConnection,
     tables: &OAuthProviderTables,
@@ -237,6 +249,7 @@ pub(super) async fn has_expired(
 async fn purge_table_once(
     db: &DatabaseConnection,
     table: &str,
+    condition: &str,
     before: i64,
     limit: usize,
 ) -> Result<u64, OAuthProviderError> {
@@ -244,7 +257,7 @@ async fn purge_table_once(
     let txn = db.begin().await.map_err(unavailable)?;
     let select = statement(
         backend,
-        &format!("SELECT id FROM {table} WHERE expires_at < ? LIMIT ?"),
+        &format!("SELECT id FROM {table} WHERE {condition} LIMIT ?"),
         vec![ts_val(before), Value::from(limit as i64)],
     );
     let rows = txn.query_all_raw(select).await.map_err(unavailable)?;

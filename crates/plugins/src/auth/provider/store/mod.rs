@@ -13,6 +13,9 @@ mod sql;
 mod tables;
 
 pub use memory::MemoryOAuthProviderStore;
+
+/// 已投递或已放弃的登出投递留 7 天供排查，之后随过期记录一起清理。
+pub(super) const FINISHED_LOGOUT_RETENTION_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(any(
     feature = "auth-redis",
     all(feature = "auth-oauth-provider", feature = "redis")
@@ -325,10 +328,10 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         Box::pin(async { Ok(false) })
     }
 
-    /// 清理已过期的授权码、令牌与设备码记录（供后台 janitor 周期调用）。
+    /// 清理已过期的授权码、令牌与设备码，以及完结满 7 天的登出投递（供后台 janitor 周期调用）。
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64>;
 
-    /// 单批清理已过期的授权码、令牌与设备码记录（每张表至多删除 `batch_limit` 条），防止大表长事务锁表。
+    /// 单批清理，范围同 `purge_expired`（每张表至多删除 `batch_limit` 条），防止大表长事务锁表。
     fn purge_expired_batch<'a>(
         &'a self,
         before: i64,

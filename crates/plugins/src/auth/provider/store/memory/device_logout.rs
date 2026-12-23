@@ -1,4 +1,5 @@
 use super::{State, SLOW_DOWN_INCREMENT_SECS};
+use crate::auth::provider::store::FINISHED_LOGOUT_RETENTION_SECS;
 use crate::auth::provider::{
     DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob, LogoutDeliveryStatus, StoredDeviceCode,
 };
@@ -297,6 +298,21 @@ fn purge_locked(state: &mut State, before: i64, limit: usize) -> u64 {
         .collect();
     for key in dev_keys {
         if state.device_codes.remove(&key).is_some() {
+            removed += 1;
+        }
+    }
+    let finished_before = before.saturating_sub(FINISHED_LOGOUT_RETENTION_SECS);
+    let finished: Vec<String> = state
+        .logout_jobs
+        .iter()
+        .filter(|(_, job)| {
+            job.status != LogoutDeliveryStatus::Pending && job.next_attempt_at < finished_before
+        })
+        .take(limit)
+        .map(|(jti, _)| jti.clone())
+        .collect();
+    for jti in finished {
+        if state.logout_jobs.remove(&jti).is_some() {
             removed += 1;
         }
     }
