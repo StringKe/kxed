@@ -2445,17 +2445,12 @@ export type PageLinks = {
 
 /** 页码分页给总数与最后一页；游标分页不数总数，只给下一页游标与是否还有。 */
 export type PageMeta = {
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   last_page: number
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   page: number
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   per_page: number
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   total: number
 } | {
   has_more: boolean
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   limit: number
   next_cursor?: string | null
 }
@@ -2464,7 +2459,6 @@ export type Priority = "normal" | "rush"
 
 /** 当前身份与授权快照，供 desktop 本机执行复用；不返回 token 本身。 */
 export type SessionSnapshot = {
-  /** int64：超过 2^53 的值在 JS 里会丢精度 */
   expires_at_unix_secs?: number | null
   guard: string
   permissions: Array<string>
