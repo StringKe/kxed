@@ -1273,6 +1273,7 @@
 
 ### 修复
 
+- **公网目标过滤覆盖重定向到的 IP 字面量（`kxed-plugins`：`http-client`）**。`only_public_targets()` 或 `http_client.only_public_targets` 配合 `RedirectPolicy::Limited` 时，此前只判断首个地址里的 IP 字面量，上游用 3xx 跳到内网 IP 会被跟随并拿到回包。现在每一跳都判断，被拒时返回与首个地址相同的 `PrivateTarget` 或 `PrivateUpstream`，不重试。其他重定向策略和没有打开过滤的请求行为不变。见[重定向与 SSRF](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)。
 - **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING.md#弹窗字段开始按记录校验)逐个走一遍。
 - **页头的 Record 动作文字读所属记录（`kxed-livecell`：`fly`）**。详情页和编辑页页头的动作，`label`、`color`、`popconfirm`、`disabled` 与弹窗标题里的 `ctx.get` 此前读页面 state，取不到记录字段，同一写法在列表行却正常。现在页头平铺、「更多」菜单与列表行取到同样的值，`ctx.record()` 也都可用。弹窗里的字段仍读自己的输入。
 - **越权提交的审计不再记完整的令牌哈希（`kxed-livecell`：`fly`）**。记录键是令牌哈希时，`kind = denied` 的 `ids` 与 `subject_id` 此前原样写入。现在 40 位以上的十六进制和 43 位以上的 Base64 哈希只留前 12 个字符加 `…`；UUID、ULID 与数字 ID 不变。已有记录不回填。

@@ -1,6 +1,8 @@
 mod multipart;
 mod pool;
 mod redirect;
+#[cfg(test)]
+mod redirect_tests;
 mod request;
 mod response;
 mod target_label;

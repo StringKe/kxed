@@ -98,6 +98,13 @@ impl ClientPoolCache {
         Ok(client)
     }
 
+    /// 用例放入带解析覆盖的客户端，之后同一 key 的请求复用它。
+    #[cfg(test)]
+    pub(super) fn seed(&self, key: ClientPoolKey, client: reqwest::Client) {
+        let mut guard = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        guard.push_back((key, client));
+    }
+
     #[cfg(test)]
     pub(super) fn cached_len(&self) -> usize {
         self.entries.lock().unwrap_or_else(|e| e.into_inner()).len()
@@ -135,7 +142,7 @@ pub(super) fn build_default_pair(
         .with_user_agent(user_agent);
     let make = || {
         let builder =
-            client_builder(&options).redirect(RedirectPolicy::SameOrigin.to_reqwest_policy());
+            client_builder(&options).redirect(RedirectPolicy::SameOrigin.to_reqwest_policy(false));
         #[cfg(feature = "testing")]
         if http2_prior_knowledge {
             return builder.http2_prior_knowledge();
@@ -156,15 +163,33 @@ fn build_variant(
     key: &ClientPoolKey,
     target: &str,
 ) -> Result<reqwest::Client, HttpClientError> {
+    let builder = variant_builder(user_agent, key, target)?;
+    #[cfg(feature = "testing")]
+    let builder = if http2_prior_knowledge {
+        builder.http2_prior_knowledge()
+    } else {
+        builder
+    };
+    builder
+        .build()
+        .map_err(|err| HttpClientError::InvalidRequest {
+            target: target.to_owned(),
+            reason: format!("could not build outbound http client variant: {err}"),
+        })
+}
+
+/// 变体池的构造步骤；单独成函数供用例在同一份配置上追加按名解析覆盖。
+pub(super) fn variant_builder(
+    user_agent: &str,
+    key: &ClientPoolKey,
+    target: &str,
+) -> Result<reqwest::ClientBuilder, HttpClientError> {
     let options = OutboundHttpOptions::default()
         .with_connect_timeout(key.connect_timeout)
         .with_user_agent(user_agent)
         .with_protocol_retry(key.protocol_retry);
-    let mut builder = client_builder(&options).redirect(key.redirect.to_reqwest_policy());
-    #[cfg(feature = "testing")]
-    if http2_prior_knowledge {
-        builder = builder.http2_prior_knowledge();
-    }
+    let redirect = key.redirect.to_reqwest_policy(key.public_only);
+    let mut builder = client_builder(&options).redirect(redirect);
     if key.public_only {
         builder = builder.dns_resolver(PublicOnly).no_proxy();
     } else if key.no_proxy {
@@ -177,12 +202,7 @@ fn build_variant(
             })?;
         builder = builder.proxy(proxy);
     }
-    builder
-        .build()
-        .map_err(|err| HttpClientError::InvalidRequest {
-            target: target.to_owned(),
-            reason: format!("could not build outbound http client variant: {err}"),
-        })
+    Ok(builder)
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use super::targets;
 use reqwest::redirect::{Action, Attempt, Policy};
 
 /// 重定向链上的一跳最多跟随的次数，与浏览器的量级相同。
@@ -11,15 +12,22 @@ pub enum RedirectPolicy {
     SameOrigin,
     /// 不跟随任何 3xx 重定向，原样返回给调用方。
     None,
-    /// 最多跟随指定跳数的重定向（配合 `only_public_targets` 时每跳仍走公网 DNS 校验）。
+    /// 最多跟随指定跳数的重定向（配合 `only_public_targets` 时每跳都要求公网目标）。
     Limited(usize),
 }
 
 impl RedirectPolicy {
-    pub(super) fn to_reqwest_policy(self) -> Policy {
+    /// IP 字面量不经 resolver，仅限公网时跨源的下一跳要在这里判定；`SameOrigin` 不换 host，首个地址的判定已覆盖。
+    pub(super) fn to_reqwest_policy(self, public_only: bool) -> Policy {
         match self {
             Self::SameOrigin => Policy::custom(same_origin),
             Self::None => Policy::none(),
+            Self::Limited(max) if public_only => {
+                Policy::custom(move |attempt| match targets::check_literal(attempt.url()) {
+                    Ok(()) => Policy::limited(max).redirect(attempt),
+                    Err(rejected) => attempt.error(rejected),
+                })
+            }
             Self::Limited(max) => Policy::limited(max),
         }
     }

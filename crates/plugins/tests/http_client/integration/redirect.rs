@@ -5,6 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::CallFailure;
+use kxed_plugins::http_client::RedirectPolicy;
 use std::time::Duration;
 
 const QUICK: Duration = Duration::from_millis(500);
@@ -35,6 +36,20 @@ async fn a_same_origin_redirect_is_followed() {
         .await
         .unwrap();
     assert_eq!(rate["usd"], 7.1);
+}
+
+/// 没有打开公网过滤时，`Limited` 照旧跨源跟到内网地址。
+#[tokio::test]
+async fn a_limited_redirect_without_the_public_filter_reaches_loopback() {
+    let internal = Upstream::answering(StatusCode::OK, "metadata").await;
+    let base = redirector(internal.url("/latest/meta-data")).await;
+    let body = client(QUICK)
+        .get(&format!("{base}/away"))
+        .redirect(RedirectPolicy::Limited(3))
+        .receive_text()
+        .await
+        .unwrap();
+    assert_eq!((body.as_str(), internal.hits()), ("metadata", 1));
 }
 
 #[tokio::test]

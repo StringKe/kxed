@@ -1,4 +1,4 @@
-//! `only_public_targets()` 与 `http_client.only_public_targets` 的地址判定：域名在建连用的 resolver 里判定，解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录因此无效；IP 字面量不经 resolver，由发出前判定。
+//! `only_public_targets()` 与 `http_client.only_public_targets` 的地址判定：域名在建连用的 resolver 里判定，解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录因此无效；IP 字面量不经 resolver，首个地址在发出前判定，重定向的下一跳由重定向策略判定。
 
 use kxed_utils::net::{is_public_unicast, strip_ipv6_brackets};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -6,9 +6,9 @@ use std::net::{IpAddr, SocketAddr};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// 目标 host 解析到了非公网地址，请求没有发出。
+/// 目标 host 是或解析到了非公网地址，发往它的请求没有发出。
 #[derive(Debug, thiserror::Error)]
-#[error("{host} resolves to a non-public address")]
+#[error("{host} is not a public target")]
 pub(crate) struct NotPublic {
     host: String,
 }
@@ -42,7 +42,16 @@ pub(super) fn literal_is_public(url: &reqwest::Url) -> bool {
     host.parse::<IpAddr>().ok().is_none_or(is_public)
 }
 
-/// 失败链上有 [`NotPublic`]：resolver 拒绝了目标。
+/// 与 [`literal_is_public`] 同一判定，拒绝时给出能被 [`rejected`] 认出的错误。
+pub(super) fn check_literal(url: &reqwest::Url) -> Result<(), NotPublic> {
+    if literal_is_public(url) {
+        return Ok(());
+    }
+    let host = url.host_str().unwrap_or_default().to_owned();
+    Err(NotPublic { host })
+}
+
+/// 失败链上有 [`NotPublic`]：resolver 或重定向策略拒绝了目标。
 pub(super) fn rejected(error: &reqwest::Error) -> bool {
     let mut source = std::error::Error::source(error);
     while let Some(cause) = source {

@@ -131,11 +131,13 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 解析结果中只要有一个非公网地址，请求就会失败。客户端用已检查的地址直连，忽略环境代理。显式调用被拒时返回 422，仅全局配置 `http_client.only_public_targets = true` 触发时返回 500。
 
+重定向的每一跳按同一规则判定。域名在建连时检查解析结果。IP 字面量在跟随前检查，IPv6、IPv4 映射地址和十进制等写法按实际指向的地址判断。下一跳被拒时，内网请求不发出，返回的错误类型与首个地址被拒相同，不会重试。没有跟随的 3xx 仍原样返回。
+
 | 选项 | 行为 |
 | --- | --- |
 | `RedirectPolicy::SameOrigin` | 默认最多跟随 10 跳。对照上一跳检查同源，另外允许同主机默认端口从 HTTP 升级为 HTTPS |
 | `RedirectPolicy::None` | 不跟随重定向，使用 `send()` 读取 3xx 与 `Location` |
-| `RedirectPolicy::Limited(n)` | 限制跳数，可跨源。处理不可信地址时保留公网目标检查 |
+| `RedirectPolicy::Limited(n)` | 限制跳数，可跨源。处理不可信地址时同时调用 `only_public_targets()`，每一跳都要求公网目标 |
 | `proxy(url)` | 指定 HTTP 或 HTTPS 代理。非法地址、同时要求 `no_proxy()` 或仅限公网目标时直接拒绝 |
 
 客户端根据代理地址、是否跳过系统代理、建连超时、重定向、协议重试策略和公网限制复用连接池。切换到 `ProtocolRetryPolicy::Never` 后不会误用默认策略的连接池。参见[连接池选项](../src/http_client/client/pool.rs)和[重定向测试](../tests/http_client/integration/redirect.rs)。
