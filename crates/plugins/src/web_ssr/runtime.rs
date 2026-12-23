@@ -194,7 +194,14 @@ impl QuickJsSsrPool {
         };
         let (workers, bundle) = match &stack_exec {
             Some(exec) => exec.run(init).await??,
-            None => init.await?,
+            None => {
+                let handle = tokio::runtime::Handle::current();
+                tokio::task::spawn_blocking(move || handle.block_on(init))
+                    .await
+                    .map_err(|err| {
+                        WebSsrError::Runtime(format!("create runtime failed: {err}"))
+                    })??
+            }
         };
         Ok(Self {
             workers: WorkerPool::new(workers, stack_exec),

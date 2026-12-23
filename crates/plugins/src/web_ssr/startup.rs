@@ -46,7 +46,10 @@ pub(crate) async fn build_runtime_and_state(
         .unwrap_or("http://127.0.0.1");
     let origin = validate_origin(origin_raw).map_err(|err| PluginError::config(err.to_string()))?;
 
-    let verified = verify_dist_artifacts(&dir)
+    let verify_dir = dir.clone();
+    let verified = tokio::task::spawn_blocking(move || verify_dist_artifacts(&verify_dir))
+        .await
+        .map_err(|err| PluginError::message(format!("web_ssr startup verify failed: {err}")))?
         .map_err(|err| PluginError::message(format!("web_ssr startup verify failed: {err}")))?;
 
     let resolved = config.resolve_limits(inputs.limits);

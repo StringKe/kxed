@@ -302,3 +302,13 @@ async fn anonymous_cache_control_applies_selectively_across_ssr_responses() {
     assert_eq!(cfg_resp.headers()[CACHE_CONTROL], "public, max-age=120");
     cfg_running.shutdown().await.expect("shutdown");
 }
+
+/// 不用独立大栈线程时，脚本编译曾在启动线程上一次 poll 做完；第一次 poll 必须让出线程。
+#[tokio::test]
+async fn starting_the_pool_does_not_compile_on_the_async_thread() {
+    let source = String::from("export async function render() { return {}; }");
+    let start = QuickJsSsrPool::new_with_stack_mode(source, 1, 64 << 20, 512 << 10, false);
+    let mut start = std::pin::pin!(start);
+    assert!(futures_util::poll!(start.as_mut()).is_pending());
+    start.await.unwrap();
+}
