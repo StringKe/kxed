@@ -93,7 +93,7 @@ curl -fsS -w '\n' http://127.0.0.1:8080/hello
 | `multipart` | 导出流式上传提取器 `kxed::http::extract::Multipart`（与 `object-store` 同开时 `FilePart` 额外提供 `store`，见 [Multipart 上传](../core/src/handler/multipart/README.md) 与 [object-store README](../plugins/docs/OBJECT-STORE.md)） |
 | `procedure-client` | 在 `kxed::procedure` 下导出 Rust 远程路由类型 `Placement` 与 `RpcRouter` |
 | `otel` | 经 OTLP/HTTP 导出链路追踪、HTTP 指标与日志（`telemetry.*`）；独立程序调用 `kxed::logging::init()` 时须保留返回的 `LogGuard` 直至退出 |
-| `testing` | 导出免开公网端口的测试工具 `kxed::testing::{PluginHarness, TestApp, TestTcp, TestUdp, TestWs}` 与 `kxed::testing::reqwest` |
+| `testing` | 导出免开公网端口的测试工具 `kxed::testing::{PluginHarness, TestApp, TestTcp, TestUdp, TestWs, CapturedLogs}` 与 `kxed::testing::reqwest` |
 | `debug-bar` | 由调试插件收集请求及各插件的记录。接入前检查授权和脱敏设置 |
 
 任务持久化按后端选择 `task-sqlite`、`task-postgres`、`task-mysql`、`task-redis` 或 `task-redis-tls`。数据库访问、登录和应用层缓存各自使用独立特性，见[插件清单](../plugins/docs/README.md)。

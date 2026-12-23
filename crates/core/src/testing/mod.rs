@@ -14,7 +14,7 @@ pub use error::PluginHarnessError;
 pub use limits::{
     geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE,
 };
-pub use log_capture::pin_callsite_interest;
+pub use log_capture::{pin_callsite_interest, CapturedLogs};
 pub use return_paths::HOSTILE_RETURN_PATHS;
 pub use running::RunningPluginHarness;
 

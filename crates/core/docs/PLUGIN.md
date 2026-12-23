@@ -526,7 +526,7 @@ ctx.spawn_batch_worker("mail-dispatch", options, |batch| async move {
 
 ## 11. 用 `PluginHarness` 测试
 
-`kxed_core::testing::PluginHarness`（facade 同名重导出）驱动真实的 `PluginManager` 依赖图、健康状态与逆序清理，返回的 `RunningPluginHarness` 必须显式调用 `.shutdown().await`（漏调会在 `Drop` 时 panic，消息是 `RunningPluginHarness must be shut down explicitly`）：
+`kxed_core::testing::PluginHarness`（facade 同名重导出）驱动真实的 `PluginManager` 依赖图、健康状态与逆序清理；要断言日志字段用 `kxed_core::testing::CapturedLogs::install()`，它在当前线程收下事件并按消息子串取字段。返回的 `RunningPluginHarness` 必须显式调用 `.shutdown().await`（漏调会在 `Drop` 时 panic，消息是 `RunningPluginHarness must be shut down explicitly`）：
 
 ```rust
 use kxed_core::testing::PluginHarness;

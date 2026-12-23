@@ -556,7 +556,7 @@ flowchart LR
 
 #### 测试套件（`testing` feature）
 
-开启 `testing` feature 后，门面公开插件级 `PluginHarness`、恶意跳转测试集 `HOSTILE_RETURN_PATHS` 与全栈 `TestApp`：
+开启 `testing` feature 后，门面公开插件级 `PluginHarness`、当前线程日志捕获 `CapturedLogs`、恶意跳转测试集 `HOSTILE_RETURN_PATHS` 与全栈 `TestApp`：
 
 - **测试配置**　`TestApp::start(app)` 默认使用 `kxed::testing::config()`，隔离本地配置文件和环境变量，监听端口设为 `127.0.0.1:0`。仅启用 `task-sqlite` 时，测试配置才把任务库的默认文件改成内存 SQLite。需复用配置目录时用 `ephemeral(loader)`。
 - **HTTP 客户端与链式断言**：支持 `get`/`post`/`put`/`patch`/`delete` 及 `*_json`，提供匿名 `client()`、自动签发真实令牌的 `acting_as*` 与自动维护 Cookie 和同源 `Origin` 的 `session_client()`。`TestResponse` 内置 `assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`assert_see`、`assert_dont_see` 与 `assert_redirect`。

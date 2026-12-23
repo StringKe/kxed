@@ -24,6 +24,7 @@
 
 ### 新增
 
+- **测试可捕获当前线程日志（`kxed-core`：`testing`）**。新增 `CapturedLogs::install()` 与 `containing(text)`，按消息子串取事件的字段，供断言慢 poll、限流与仪表盘告警的日志字段。
 - **默认记录投影可以带上详情读取的表单外字段（`kxed-livecell`：`fly::resource`）**。
   - `ResourceContract` 新增 `detail_fields()`：自定义 `detail()` 读取、又不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认 `record_value` 一并带上。此前这些字段被投影悄悄去掉，详情显示空值或否定值。用法见 [Fly 手册](crates/livecell/docs/FLY.md)。
 - **后台可以统一设置保存后进详情与空值文字（`kxed-livecell`：`fly::panel`）**。
