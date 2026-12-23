@@ -19,7 +19,7 @@
 .kxed-resource-page-headings {
   display: grid;
   flex: 1 1 16rem;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(min-content, 1fr);
   align-items: center;
   gap: var(--kxed-space-1) var(--kxed-space-3);
   min-width: 0;
