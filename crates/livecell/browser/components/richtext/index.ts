@@ -29,11 +29,12 @@ function characters(html: string): number {
 }
 
 // 藏着时 Jodit 量到的尺寸是 0，写给编辑区正文的最小高度因此偏大，CSS 够不到 iframe 里面；显示出来时让它重算。
+// 重算会改被观察容器的高度，放到下一帧做，否则浏览器向 window 报 ResizeObserver loop 错误。
 function sizeWhenShown(jodit: Jodit) {
   let hidden = true
   const observer = new ResizeObserver(() => {
     const height = jodit.container.offsetHeight
-    if (hidden && height) jodit.e.fire('resize')
+    if (hidden && height) requestAnimationFrame(() => jodit.isDestructed || jodit.e.fire('resize'))
     hidden = !height
   })
   observer.observe(jodit.container)

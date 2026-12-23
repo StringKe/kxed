@@ -75,9 +75,12 @@ export function componentPage(fields) {
 // 正文里的外站图片、视频、嵌入页与内联脚本被页面 CSP 挡下是预期内的：放行哪些来源由应用的安全策略决定。
 const BLOCKED_EXTERNAL = /(?:img|media|frame)-src https?:|(?:Loading the image|Loading media from|Framing) +'https?:|violates the following Content Security Policy.*img-src|script-src-(?:attr|elem) inline|Executing inline (?:event handler|script) violates|Failed to load resource/
 
-// 用例结束时页面不能有 console 错误与 CSP 违规；expected 匹配被测失败路径必然留下的那一条。
+// 只派发到 window 的错误（ResizeObserver 回调里改了被观察的尺寸）控制台不打印，应用的错误监控却收得到。
+const reportWindowErrors = () => addEventListener('error', (event) => console.error(`window error: ${event.message}`))
+
+// 用例结束时页面不能有 console 错误、window 错误事件与 CSP 违规；expected 匹配被测失败路径必然留下的那一条。
 export async function within(browser, body, run, { files = {}, upload, imports, expected, ready = true, application = '', viewport, stall } = {}) {
-  const opened = await openPage(browser, body, { head: HEAD, richtext: true, application, viewport, stall, files: { ...VENDOR_FILES, '/custom': { type: 'application/json', body: JSON.stringify(CAPABILITIES) }, ...files } })
+  const opened = await openPage(browser, body, { head: HEAD, richtext: true, application, viewport, stall, init: reportWindowErrors, files: { ...VENDOR_FILES, '/custom': { type: 'application/json', body: JSON.stringify(CAPABILITIES) }, ...files } })
   const { page } = opened
   const writes = []
   const uploads = []
