@@ -5,6 +5,8 @@ mod inbound;
 mod outbound;
 
 pub(crate) use dialer::spawn_peer_dialers;
+#[cfg(test)]
+pub(crate) use dialer::wait_duplicate_direction;
 pub(crate) use driver::run_session;
 #[cfg(test)]
 pub(crate) use inbound::dispatch_frame;

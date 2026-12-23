@@ -186,7 +186,7 @@ dial_mode = "all"
 WebSocket 升级完成后，双方在 `mesh.handshake_timeout` 窗口内交换协议 v2 `HelloFrame`（`MESH_PROTOCOL_VERSION = 2`，MAC 密钥派生上下文 `"kxed-mesh-v2-hello-mac"`），字段包含：
 
 - **身份与代次**：`protocol_version`、`app_slug`、`instance_id`、`boot_id`（进程启动生成的 16 字节随机标识）、`dial_slot`（出站拨号泳道号 `Option<u32>`，入站为 `None`）、`conn_epoch`（同一泳道单调递增的连接代次）。
-- **能力与鉴权**：`capabilities`（`CAP_E2E_SUPPORTED = 1 << 0`、`CAP_E2E_REQUIRED = 1 << 1`）、`timestamp_ms`、16 字节随机 `nonce` 与 32 字节 `blake3` keyed-MAC。
+- **能力与鉴权**：`capabilities`（`CAP_E2E_SUPPORTED = 1 << 0`、`CAP_E2E_REQUIRED = 1 << 1`、`CAP_WORKERS_DIAL = 1 << 2`）、`timestamp_ms`、16 字节随机 `nonce` 与 32 字节 `blake3` keyed-MAC。`CAP_WORKERS_DIAL` 只用于互拨判定，不参与 E2E 协商：`web` 角色、未开启 `mesh.listen_in_worker` 且配置了 `peers` 的进程会在 Hello 中带上它。
 
 握手校验依次执行：
 
@@ -223,7 +223,7 @@ WebSocket 升级完成后，双方在 `mesh.handshake_timeout` 窗口内交换�
 | 多连接池化与 0ms 幽灵淘汰 | 同 `(peer_slug, instance_id, boot_id)` | 不同 `dial_slot` 并存（如 `connections = 4`），对外聚合为 1 个实例；同 `dial_slot` 闪断重连且 `conn_epoch` 更高时 0ms 原子淘汰旧非排水会话（计 `kxed_mesh_sessions_evict_total{reason="slot_reconnect"}`），绝不强杀已标记 `draining` 的会话；`conn_epoch` 不高于现存连接时拒绝并回 `HelloRejectCode::StaleEpoch` |
 | 固定 `instance_id` 进程重启 `<= 1.5s` 探活接管 | 同 `(peer_slug, instance_id)`、新 `boot_id`，旧会话失活 | 注册表返回 `NeedProbe`；锁外向旧会话代表连接发送高位标记（`1 << 63`）即时探活 `Ping`，限时 `min(handshake_timeout / 2, 1.5s)`；旧连接关闭或超时未回 `Pong` 即淘汰旧 `boot_id` 全部会话（计 `reason="ghost_incarnation"`）并由新会话接管 |
 | 双活误配 `InstanceIdConflict`（First-Live-Wins） | 同 `(peer_slug, instance_id)`、新 `boot_id`，旧会话探活回复 `Pong` | 原实例确认为活体，保留先到连接；后到连接收到 `HelloRejectCode::InstanceIdConflict` 与 `MeshError::InstanceIdConflict`（`mesh_instance_id_conflict`），出站不重置退避并记录 `ERROR` 日志 |
-| 双向互拨确定性 Tie-Break | 同 `(peer_slug, instance_id, boot_id)` 同时存在入站与出站非排水连接 | 按 `(app_slug, instance_id, boot_id)` 字典序确定胜出方向：本端键小于对端键保留 `Outbound`，否则保留 `Inbound`；主动淘汰劣势旧连接（`reason="duplicate_direction"`）并对劣势新连接回 `HelloRejectCode::DuplicateDirection`（`MeshError::DuplicateDirection` / `mesh_direction_conflict`）；让步拨号器在本地存在健康入站连接时挂起等待入站注销事件（30 秒兜底巡检），避免连接风暴与互踢死锁 |
+| 双向互拨确定性 Tie-Break | 同 `(peer_slug, instance_id, boot_id)` 同时存在入站与出站非排水连接 | 按 `(app_slug, instance_id, boot_id)` 字典序确定胜出方向：本端键小于对端键保留 `Outbound`，否则保留 `Inbound`；主动淘汰劣势旧连接（`reason="duplicate_direction"`）并对劣势新连接回 `HelloRejectCode::DuplicateDirection`（`MeshError::DuplicateDirection` / `mesh_direction_conflict`）；让步拨号器在本地存在健康入站连接时挂起等待该实例的健康入站会话注销，避免连接风暴与互踢死锁。双方都带 `CAP_WORKERS_DIAL` 时互拨是预期行为，只记 `debug`（`role_capabilities`），不再告警；否则每 peer 每小时记一条 `warn`（`mutual dialing detected`），滚动升级期间旧版对端按这一规则收敛 |
 
 ## 五类通信语义、定向路由与在线视图
 

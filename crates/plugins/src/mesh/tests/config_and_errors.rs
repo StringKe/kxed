@@ -257,6 +257,7 @@ fn error_codes_and_failure_classes_are_strict() {
         (
             MeshError::DuplicateDirection {
                 peer: "billing".to_owned(),
+                instance_id: "billing-1".into(),
             },
             "mesh_direction_conflict",
             FailureClass::NotExecuted,

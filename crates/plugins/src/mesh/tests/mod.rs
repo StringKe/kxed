@@ -2,6 +2,7 @@ mod config_and_errors;
 mod frame_limit;
 mod hello_and_e2e;
 mod invariants;
+mod mutual_dialing;
 mod peer_acl;
 mod property;
 #[cfg(all(feature = "mesh", feature = "security"))]

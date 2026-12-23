@@ -92,17 +92,15 @@ pub(crate) async fn run_session(
                 return Err(MeshError::AuthFailed { reason });
             }
             RegisterAttempt::DuplicateDirection => {
-                let peer = session.peer_slug().to_owned();
-                let reason = format!(
-                    "duplicate connection direction detected for `{peer}`/`{}`",
-                    session.instance_id()
-                );
-                tracing::warn!(
-                    target: "kxed::mesh",
-                    peer = %peer,
-                    instance_id = %session.instance_id(),
-                    direction = direction.as_label(),
-                    "mutual dialing detected; suppressing redundant direction (remove one side's [peers.*] entry)"
+                let peer = String::from(session.peer_slug());
+                let instance_id = String::from(session.instance_id());
+                let reason =
+                    format!("duplicate connection direction detected for `{peer}`/`{instance_id}`");
+                ctx.registry.report_mutual_dialing(
+                    &peer,
+                    &instance_id,
+                    outcome.capabilities,
+                    direction,
                 );
                 handshake::reject_post_handshake(
                     &mut writer,
@@ -112,7 +110,7 @@ pub(crate) async fn run_session(
                     &reason,
                 )
                 .await;
-                return Err(MeshError::DuplicateDirection { peer });
+                return Err(MeshError::DuplicateDirection { peer, instance_id });
             }
             RegisterAttempt::NeedProbe {
                 conflicting_boot_id,
@@ -174,7 +172,14 @@ pub(crate) async fn run_session(
         writer_closed,
     ));
 
-    let result = drive_reader(reader, outcome.decoder, &session, &ctx).await;
+    let result = drive_reader(
+        reader,
+        outcome.decoder,
+        outcome.capabilities,
+        &session,
+        &ctx,
+    )
+    .await;
 
     session.shared.closed.cancel();
     ctx.registry.unregister(session.session_id());
@@ -232,6 +237,7 @@ async fn drive_writer(
 async fn drive_reader(
     mut reader: TransportReader,
     mut decoder: FrameDecoder,
+    peer_capabilities: u64,
     session: &PeerSession,
     ctx: &SessionContext,
 ) -> Result<(), MeshError> {
@@ -269,10 +275,19 @@ async fn drive_reader(
                                 "result" => handshake::reject_metric_label(code)
                             )
                             .increment(1);
+                            if code == HelloRejectCode::DuplicateDirection {
+                                ctx.registry.report_mutual_dialing(
+                                    session.peer_slug(),
+                                    session.instance_id(),
+                                    peer_capabilities,
+                                    session.direction(),
+                                );
+                            }
                             return Err(handshake::map_hello_reject(
                                 code,
                                 reason,
                                 session.peer_slug(),
+                                session.instance_id(),
                                 &ctx.local_instance_id,
                             ));
                         }

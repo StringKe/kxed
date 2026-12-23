@@ -1,3 +1,4 @@
+mod mutual;
 mod routing;
 
 use crate::mesh::replay::ReplayWindow;
@@ -50,6 +51,7 @@ pub(crate) struct MeshRegistry {
     inbound_connections: Arc<AtomicUsize>,
     drain_notify: Arc<Notify>,
     inbound_unregistered: Arc<Notify>,
+    mutual: mutual::MutualDialing,
     replay: ReplayWindow,
     sessions: RwLock<HashMap<u64, PeerSession>>,
 }
@@ -70,6 +72,7 @@ impl MeshRegistry {
             inbound_connections: Arc::new(AtomicUsize::new(0)),
             drain_notify: Arc::new(Notify::new()),
             inbound_unregistered: Arc::new(Notify::new()),
+            mutual: mutual::MutualDialing::new(),
             replay: ReplayWindow::new(),
             sessions: RwLock::new(HashMap::new()),
         }
@@ -91,9 +94,12 @@ impl MeshRegistry {
         Arc::clone(&self.inbound_unregistered)
     }
 
-    pub(crate) fn has_healthy_inbound(&self, slug: &str) -> bool {
+    pub(crate) fn has_healthy_inbound(&self, slug: &str, instance_id: &str) -> bool {
         self.sessions.read().values().any(|s| {
-            s.peer_slug() == slug && s.direction() == MeshDirection::Inbound && !s.is_draining()
+            s.peer_slug() == slug
+                && s.instance_id() == instance_id
+                && s.direction() == MeshDirection::Inbound
+                && !s.is_draining()
         })
     }
 

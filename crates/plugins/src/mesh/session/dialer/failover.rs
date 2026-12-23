@@ -159,9 +159,14 @@ pub(super) async fn drive_failover_dialer(
                                 tried_after_last_healthy += 1;
                             }
                         }
-                        Err(MeshError::DuplicateDirection { .. }) => {
-                            if wait_duplicate_direction(&shared.registry, &shared.peer_name, &stop)
-                                .await
+                        Err(MeshError::DuplicateDirection { instance_id, .. }) => {
+                            if wait_duplicate_direction(
+                                &shared.registry,
+                                &shared.peer_name,
+                                &instance_id,
+                                &stop,
+                            )
+                            .await
                             {
                                 backoff = base_backoff;
                                 yielded_duplicate = true;

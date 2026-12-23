@@ -275,7 +275,7 @@ fn tls_client_config_builds_default_and_rejects_bad_pem() {
     ));
 }
 
-fn make_test_session(
+pub(super) fn make_test_session(
     registry: &MeshRegistry,
     id: u64,
     slug: &str,

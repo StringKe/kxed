@@ -13,6 +13,7 @@ pub(super) struct HandshakeOutcome {
     pub(super) boot_id: [u8; 16],
     pub(super) dial_slot: Option<u32>,
     pub(super) conn_epoch: u64,
+    pub(super) capabilities: u64,
     pub(super) encoder: FrameEncoder,
     pub(super) decoder: FrameDecoder,
 }
@@ -22,6 +23,7 @@ pub(super) fn map_hello_reject(
     code: HelloRejectCode,
     reason: String,
     peer_slug: &str,
+    peer_instance_id: &str,
     local_instance_id: &str,
 ) -> MeshError {
     match code {
@@ -38,18 +40,10 @@ pub(super) fn map_hello_reject(
                 instance_id: local_instance_id.to_owned(),
             }
         }
-        HelloRejectCode::DuplicateDirection => {
-            tracing::warn!(
-                target: "kxed::mesh",
-                peer = %peer_slug,
-                instance_id = %local_instance_id,
-                reason = %reason,
-                "mesh handshake rejected: duplicate direction (mutual dialing detected)"
-            );
-            MeshError::DuplicateDirection {
-                peer: peer_slug.to_owned(),
-            }
-        }
+        HelloRejectCode::DuplicateDirection => MeshError::DuplicateDirection {
+            peer: String::from(peer_slug),
+            instance_id: String::from(peer_instance_id),
+        },
         HelloRejectCode::PeerNotAllowed => MeshError::PeerNotAllowed {
             peer: peer_slug.to_owned(),
         },
@@ -103,7 +97,8 @@ pub(super) async fn perform_handshake(
     let psk = ctx.config.psk.as_ref().ok_or_else(|| MeshError::Config {
         message: "mesh.psk is required".to_owned(),
     })?;
-    let local_capabilities = capabilities_for_e2e_mode(ctx.effective_e2e_mode);
+    let local_capabilities =
+        capabilities_for_e2e_mode(ctx.effective_e2e_mode) | ctx.registry.role_capabilities();
     let local_hello = build_hello(
         &ctx.local_slug,
         &ctx.local_instance_id,
@@ -136,7 +131,13 @@ pub(super) async fn perform_handshake(
             .increment(1);
             writer.close().await;
             let peer = ctx.expected_peer_slug.as_deref().unwrap_or(&ctx.local_slug);
-            return Err(map_hello_reject(code, reason, peer, &ctx.local_instance_id));
+            return Err(map_hello_reject(
+                code,
+                reason,
+                peer,
+                "",
+                &ctx.local_instance_id,
+            ));
         }
         _ => {
             return reject_handshake(
@@ -239,6 +240,7 @@ pub(super) async fn perform_handshake(
         boot_id: peer_hello.boot_id,
         dial_slot: peer_hello.dial_slot,
         conn_epoch: peer_hello.conn_epoch,
+        capabilities: peer_hello.capabilities,
         encoder,
         decoder,
     })

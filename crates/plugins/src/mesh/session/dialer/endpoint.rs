@@ -107,9 +107,14 @@ pub(super) async fn drive_single_endpoint_dialer(
                             backoff = base_backoff;
                         }
                     }
-                    Err(MeshError::DuplicateDirection { .. }) => {
-                        if wait_duplicate_direction(&shared.registry, &shared.peer_name, &stop)
-                            .await
+                    Err(MeshError::DuplicateDirection { instance_id, .. }) => {
+                        if wait_duplicate_direction(
+                            &shared.registry,
+                            &shared.peer_name,
+                            &instance_id,
+                            &stop,
+                        )
+                        .await
                         {
                             backoff = base_backoff;
                             continue;

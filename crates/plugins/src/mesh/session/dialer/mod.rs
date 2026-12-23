@@ -91,26 +91,30 @@ pub(super) fn is_non_resetting_error(err: &MeshError) -> bool {
     )
 }
 
-/// 处理双向互拨让步：仅当本地确有健康入站会话时监听注销事件（带 30s 兜底巡检），避免死锁。
-/// 返回 `true` 表示已让步并完成等待，调用方可重置退避并立刻复检。
-pub(super) async fn wait_duplicate_direction(
+/// 处理双向互拨让步：对端这个实例的入站会话还健康时一直等，不重拨；注销事件唤醒，另每 30 秒查一次是否开始排水。
+/// 返回 `true` 表示等过且那条入站会话已不可用，调用方重置退避并立刻重拨；一开始就没有健康入站会话时返回 `false`，避免死锁。
+pub(crate) async fn wait_duplicate_direction(
     registry: &MeshRegistry,
     peer_name: &str,
+    instance_id: &str,
     stop: &CancellationToken,
 ) -> bool {
     let notify = registry.inbound_unregistered_notify();
-    let notified = notify.notified();
-    tokio::pin!(notified);
-    notified.as_mut().enable();
-    if !registry.has_healthy_inbound(peer_name) {
-        return false;
+    let mut waited = false;
+    loop {
+        let notified = notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !registry.has_healthy_inbound(peer_name, instance_id) {
+            return waited;
+        }
+        waited = true;
+        tokio::select! {
+            () = stop.cancelled() => return true,
+            () = &mut notified => {}
+            () = tokio::time::sleep(DUPLICATE_DIRECTION_POLL_INTERVAL) => {}
+        }
     }
-    tokio::select! {
-        () = stop.cancelled() => {}
-        () = &mut notified => {}
-        () = tokio::time::sleep(DUPLICATE_DIRECTION_POLL_INTERVAL) => {}
-    }
-    true
 }
 
 pub(super) async fn sleep_backoff(backoff: Duration, stop: &CancellationToken) -> bool {

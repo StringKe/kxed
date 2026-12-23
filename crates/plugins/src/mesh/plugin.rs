@@ -17,7 +17,7 @@ use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginId, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, AppErr, ConfigRepository};
+use kxed_core::{AppCtx, AppErr, ConfigRepository, ProcessRole};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -277,6 +277,9 @@ impl Plugin for MeshPlugin {
             );
         }
 
+        self.registry.set_workers_dial(
+            role == ProcessRole::Web && !config.listen_in_worker && !config.peers.is_empty(),
+        );
         spawn_peer_dialers(
             &ctx,
             &config,
