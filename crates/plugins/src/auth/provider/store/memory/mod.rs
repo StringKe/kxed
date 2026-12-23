@@ -333,6 +333,9 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
             async move { Ok(self.update_logout_sync(jti, owner, status, attempts, next, err)) },
         )
     }
+    fn has_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { Ok(self.has_expired_sync(before)) })
+    }
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.purge_expired_sync(before)) })
     }

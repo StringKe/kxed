@@ -15,6 +15,7 @@ mod resource;
 mod service;
 mod store;
 mod subject;
+mod worker_watch;
 
 pub use audit::{OAuthAuditEvent, OAuthAuditKind, OAuthAuditSink, TracingOAuthAuditSink};
 pub use config::{

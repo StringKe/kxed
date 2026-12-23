@@ -320,6 +320,11 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         last_error: Option<&'a str>,
     ) -> ProviderStoreFuture<'a, bool>;
 
+    /// 是否还有在 `before` 之前就已过期、却没被清理的记录，供 web 进程判断清理任务有没有在别处运行；靠 TTL 自行过期的后端不用覆写。
+    fn has_expired<'a>(&'a self, _before: i64) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+
     /// 清理已过期的授权码、令牌与设备码记录（供后台 janitor 周期调用）。
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64>;
 

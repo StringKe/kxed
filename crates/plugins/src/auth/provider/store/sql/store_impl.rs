@@ -310,6 +310,10 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         })
     }
 
+    fn has_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { logout::has_expired(&self.db, &self.tables, before).await })
+    }
+
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { logout::purge_expired(&self.db, &self.tables, before).await })
     }

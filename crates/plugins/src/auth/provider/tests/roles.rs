@@ -5,60 +5,11 @@ use crate::auth::provider::{
     OAuthProviderStore, SigningKey, SigningKeySet, StoredToken, StoredTokenKind,
 };
 use kxed_core::plugin::BackgroundDrain;
-use kxed_core::testing::{pin_callsite_interest, PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{CapturedLogs, PluginHarness, EVENT_LIMIT};
 use kxed_core::{ProcessLocalSurface, ProcessRole, ProcessTopology};
 use serde_json::json;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-use tracing::field::{Field, Visit};
-use tracing::span::{Attributes, Id, Record};
-use tracing::{Dispatch, Event, Metadata, Subscriber};
-
-#[derive(Clone, Default)]
-struct CapturedLogs(Arc<Mutex<Vec<BTreeMap<String, String>>>>);
-
-struct FieldCollector(BTreeMap<String, String>);
-
-impl Visit for FieldCollector {
-    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        self.0.insert(field.name().to_owned(), format!("{value:?}"));
-    }
-
-    fn record_str(&mut self, field: &Field, value: &str) {
-        self.0.insert(field.name().to_owned(), value.to_owned());
-    }
-}
-
-impl Subscriber for CapturedLogs {
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        true
-    }
-
-    fn new_span(&self, _: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
-    }
-
-    fn record(&self, _: &Id, _: &Record<'_>) {}
-
-    fn record_follows_from(&self, _: &Id, _: &Id) {}
-
-    fn event(&self, event: &Event<'_>) {
-        let mut fields = FieldCollector(BTreeMap::new());
-        event.record(&mut fields);
-        fields
-            .0
-            .insert("level".to_owned(), event.metadata().level().to_string());
-        fields
-            .0
-            .insert("target".to_owned(), event.metadata().target().to_owned());
-        self.0.lock().unwrap().push(fields.0);
-    }
-
-    fn enter(&self, _: &Id) {}
-
-    fn exit(&self, _: &Id) {}
-}
 
 fn test_signing_keys() -> SigningKeySet {
     let ec_pem = generate_p256_pkcs8_pem();
@@ -104,26 +55,9 @@ fn due_logout_job(jti: &str, now: i64) -> LogoutDeliveryJob {
     }
 }
 
-#[tokio::test]
-async fn web_role_skips_oauth_provider_workers_and_emits_warn() {
-    let second = Dispatch::new(CapturedLogs::default());
-    let logs = CapturedLogs::default();
-    let _guard = tracing::subscriber::set_default(logs.clone());
-    pin_callsite_interest();
-    let _keep_second = second;
-
-    let store = Arc::new(MemoryOAuthProviderStore::new());
-    let now = now_unix_secs().unwrap();
-    let tok = expired_token("web_expired", now);
-    let tok_hash = tok.token_hash.clone();
-    store.save_token(tok).await.unwrap();
-    store
-        .enqueue_logout_delivery(due_logout_job("jti_web_1", now))
-        .await
-        .unwrap();
-
-    let mut running = PluginHarness::new()
-        .state(ProcessRole::Web)
+fn provider_app(role: ProcessRole, store: &Arc<MemoryOAuthProviderStore>) -> PluginHarness {
+    PluginHarness::new()
+        .state(role)
         .config_override(
             "oauth_provider",
             json!({
@@ -134,15 +68,44 @@ async fn web_role_skips_oauth_provider_workers_and_emits_warn() {
         .plugin(crate::http_client::HttpClientPlugin::new())
         .plugin(
             OAuthProviderPlugin::new(DemoSubjectSource::default())
-                .with_store(Arc::clone(&store) as Arc<dyn OAuthProviderStore>)
+                .with_store(Arc::clone(store) as Arc<dyn OAuthProviderStore>)
                 .with_signing_keys(test_signing_keys())
                 .with_worker_intervals(Duration::from_millis(20), Duration::from_millis(20)),
         )
+}
+
+const OVERDUE: &str = "oauth_provider background work is overdue";
+
+/// 没有任何进程跑后台任务：web 不替它们处理，但要把积压说出来，持续积压只报一次。
+#[tokio::test]
+async fn web_role_without_any_worker_leaves_the_backlog_and_reports_it_once() {
+    let (logs, _subscriber) = CapturedLogs::install();
+    let store = Arc::new(MemoryOAuthProviderStore::new());
+    let now = now_unix_secs().unwrap();
+    let tok = expired_token("web_expired", now);
+    let tok_hash = tok.token_hash.clone();
+    store.save_token(tok).await.unwrap();
+    store
+        .enqueue_logout_delivery(due_logout_job("jti_web_1", now))
+        .await
+        .unwrap();
+    let mut running = provider_app(ProcessRole::Web, &store)
         .boot()
         .await
         .expect("web role boots cleanly");
 
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while logs.containing(OVERDUE).is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the backlog is reported");
     tokio::time::sleep(Duration::from_millis(120)).await;
+    let warned = logs.containing(OVERDUE);
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert_eq!(warned[0]["level"], "WARN");
+    assert_eq!(warned[0]["role"], "web");
     assert!(
         store.find_token(&tok_hash).await.unwrap().is_some(),
         "role = web must skip oauth-provider-cleanup"
@@ -153,21 +116,69 @@ async fn web_role_skips_oauth_provider_workers_and_emits_warn() {
         due[0].attempts, 0,
         "role = web must skip oauth-provider-logout-relay"
     );
-
-    let warned = logs.0.lock().unwrap().iter().any(|entry| {
-        entry.get("level").map(String::as_str) == Some("WARN")
-            && entry.get("target").map(String::as_str) == Some("kxed::oauth_provider")
-            && entry.get("message").is_some_and(|msg| {
-                msg.contains("oauth-provider-logout-relay")
-                    && msg.contains("oauth-provider-cleanup")
-                    && msg.contains("worker")
-            })
-    });
-    assert!(
-        warned,
-        "web role must emit explicit tracing::warn! when oauth_provider workers are skipped"
-    );
     running.shutdown().await.unwrap();
+}
+
+/// 只有清理没人跑时也要报：登出投递为空，过期记录留着没删。
+#[tokio::test]
+async fn web_role_reports_expired_records_that_nobody_purges() {
+    let (logs, _subscriber) = CapturedLogs::install();
+    let store = Arc::new(MemoryOAuthProviderStore::new());
+    let now = now_unix_secs().unwrap();
+    store.save_token(expired_token("stale", now)).await.unwrap();
+    let mut running = provider_app(ProcessRole::Web, &store).boot().await.unwrap();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while logs.containing(OVERDUE).is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the backlog is reported");
+    assert_eq!(logs.containing(OVERDUE)[0]["overdue"], "expired_records");
+    running.shutdown().await.unwrap();
+}
+
+/// 共用存储的 worker 在处理时，web 不出告警。
+#[tokio::test]
+async fn web_role_stays_quiet_beside_a_worker_sharing_the_store() {
+    let (logs, _subscriber) = CapturedLogs::install();
+    let store = Arc::new(MemoryOAuthProviderStore::new());
+    let now = now_unix_secs().unwrap();
+    let tok = expired_token("shared_expired", now);
+    let tok_hash = tok.token_hash.clone();
+    store.save_token(tok).await.unwrap();
+    store
+        .enqueue_logout_delivery(due_logout_job("jti_shared_1", now))
+        .await
+        .unwrap();
+    let mut worker = provider_app(ProcessRole::Worker, &store)
+        .boot()
+        .await
+        .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while store.find_token(&tok_hash).await.unwrap().is_some()
+            || !store
+                .due_logout_deliveries(now, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the worker drains the shared store");
+
+    let mut web = provider_app(ProcessRole::Web, &store).boot().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let warned: Vec<_> = logs
+        .containing("oauth_provider")
+        .into_iter()
+        .filter(|event| event["level"] == "WARN")
+        .collect();
+    assert!(warned.is_empty(), "{warned:?}");
+    web.shutdown().await.unwrap();
+    worker.shutdown().await.unwrap();
 }
 
 #[tokio::test]

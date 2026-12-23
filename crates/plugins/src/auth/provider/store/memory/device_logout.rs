@@ -243,6 +243,14 @@ impl super::MemoryOAuthProviderStore {
         }
     }
 
+    pub(super) fn has_expired_sync(&self, before: i64) -> bool {
+        let state = self.state.lock();
+        let mut expiries = (state.auth_codes.values().map(|code| code.expires_at))
+            .chain(state.tokens.values().map(|token| token.expires_at))
+            .chain(state.device_codes.values().map(|device| device.expires_at));
+        expiries.any(|expires_at| expires_at < before)
+    }
+
     pub(super) fn purge_expired_sync(&self, before: i64) -> u64 {
         let mut state = self.state.lock();
         purge_locked(&mut state, before, usize::MAX)

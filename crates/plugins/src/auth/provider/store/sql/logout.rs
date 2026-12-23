@@ -209,6 +209,31 @@ pub(super) async fn purge_expired_batch(
     Ok(total)
 }
 
+/// 与清理同一个条件，每张表至多读一行。
+pub(super) async fn has_expired(
+    db: &DatabaseConnection,
+    tables: &OAuthProviderTables,
+    before: i64,
+) -> Result<bool, OAuthProviderError> {
+    let backend = db.get_database_backend();
+    for table in [&tables.auth_codes, &tables.tokens, &tables.device_codes] {
+        let query = statement(
+            backend,
+            &format!("SELECT id FROM {table} WHERE expires_at < ? LIMIT 1"),
+            vec![ts_val(before)],
+        );
+        if db
+            .query_one_raw(query)
+            .await
+            .map_err(unavailable)?
+            .is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 async fn purge_table_once(
     db: &DatabaseConnection,
     table: &str,

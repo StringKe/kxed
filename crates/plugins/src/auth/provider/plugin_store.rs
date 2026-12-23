@@ -11,6 +11,8 @@ use std::time::Duration;
 
 const CLEANUP_BATCH_LIMIT: usize = 500;
 const CLEANUP_MAX_BATCHES_PER_TICK: usize = 20;
+/// 过期记录多留一小时再删，重放检测还要认得刚过期的令牌。
+pub(super) const EXPIRED_RETENTION_SECS: i64 = 3600;
 
 pub(super) fn spawn_background_workers(
     ctx: &PluginRun,
@@ -19,11 +21,7 @@ pub(super) fn spawn_background_workers(
     cleanup_interval: Duration,
 ) -> PluginResult {
     if !ctx.has_background_workers() {
-        tracing::warn!(
-            target: "kxed::oauth_provider",
-            role = %ctx.process_role(),
-            "oauth_provider background workers (`oauth-provider-logout-relay` and `oauth-provider-cleanup`) are skipped because this process has no background workers; deploy at least one `server.role = \"worker\"` instance sharing the same oauth_provider store"
-        );
+        return super::worker_watch::spawn(ctx, service, logout_interval, cleanup_interval);
     }
     let logout_service = Arc::clone(&service);
     ctx.spawn_batch_worker(
@@ -43,7 +41,7 @@ pub(super) fn spawn_background_workers(
             let service = Arc::clone(&service);
             async move {
                 if let Ok(now) = super::crypto::now_unix_secs() {
-                    let cutoff = now.saturating_sub(3600);
+                    let cutoff = now.saturating_sub(EXPIRED_RETENTION_SECS);
                     for _ in 0..CLEANUP_MAX_BATCHES_PER_TICK {
                         if batch.should_yield() {
                             break;
