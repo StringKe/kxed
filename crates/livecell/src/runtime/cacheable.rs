@@ -188,6 +188,7 @@ impl LivecellRuntime {
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut BTreeSet::new(),
                     collections: &mut Default::default(),
+                    long: &mut crate::store::LongFields::new(0),
                     language: &language,
                     push_transport: chrome.push_transport,
                     #[cfg(feature = "sdui")]

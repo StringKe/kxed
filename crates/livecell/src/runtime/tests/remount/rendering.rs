@@ -248,3 +248,58 @@ async fn host_limits_replace_the_default_store_budget() {
         .unwrap();
     assert!(morph_html(&bounded).contains("data-livecell-store-truncated=\"1\""));
 }
+
+#[tokio::test]
+async fn an_oversized_snapshot_drops_long_fields_before_giving_up() {
+    struct Article;
+    impl LiveComponent for Article {
+        async fn event(
+            &mut self,
+            _event: ComponentEvent,
+            _ctx: &mut EventCtx<'_>,
+        ) -> crate::LiveResult {
+            Ok(())
+        }
+
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::store::rendered::long_value("rows.0.body", 4096);
+            crate::PreEscaped("<form></form>")
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    runtime.set_host_limits(256, 256).unwrap();
+    runtime.set_recovery_enabled(true);
+    runtime.page("/article", || Article).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/article", None, viewer.clone())
+        .await
+        .unwrap();
+    let body = "b".repeat(512);
+    runtime
+        .handle(write(&mounted, 0, "title", "kept"), &viewer)
+        .await
+        .unwrap();
+    let response = runtime
+        .handle(write(&mounted, 1, "rows.0.body", &body), &viewer)
+        .await
+        .unwrap();
+    let html = morph_html(&response);
+    let snapshot = html.split_once(STORE_SCRIPT).expect("store snapshot").1;
+    let snapshot = snapshot
+        .split_once("</script>")
+        .expect("store snapshot end")
+        .0;
+    assert_eq!(snapshot, "{\"rows\":[{}],\"title\":\"kept\"}");
+    assert!(html.contains("data-livecell-store-truncated=\"1\""));
+
+    // 去掉长字段仍装不下时整份放弃。
+    let response = runtime
+        .handle(write(&mounted, 2, "title", &body), &viewer)
+        .await
+        .unwrap();
+    let html = morph_html(&response);
+    assert!(!html.contains(STORE_SCRIPT), "{html}");
+    assert!(html.contains("data-livecell-store-truncated=\"1\""));
+}

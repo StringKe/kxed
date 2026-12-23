@@ -129,6 +129,7 @@ impl LivecellRuntime {
         }
         let mut sensitive = BTreeSet::new();
         let mut collections = Default::default();
+        let mut long = crate::store::LongFields::new(self.inner.config.max_long_field_bytes);
         let language = self.inner.language(turn.locale.clone());
         let render_started = std::time::Instant::now();
         let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
@@ -146,6 +147,7 @@ impl LivecellRuntime {
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut sensitive,
                     collections: &mut collections,
+                    long: &mut long,
                     language: &language,
                     push_transport: chrome.push_transport,
                     #[cfg(feature = "sdui")]
@@ -221,7 +223,7 @@ impl LivecellRuntime {
             processed: Default::default(),
             retired: false,
             written_failure: None,
-            long: crate::store::LongFields::new(self.inner.config.max_long_field_bytes),
+            long,
             resync_fields: false,
             loads: Default::default(),
             reactive,

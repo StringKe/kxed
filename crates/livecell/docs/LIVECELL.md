@@ -935,7 +935,7 @@ impl LiveComponent for Slugger {
   - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交 DOM 收集的绝对值。
   - 没有 `data-livecell-value` 的原生 `<select multiple>` 同样提交全部选中值的数组，没有选中时是空数组。服务端回推数组时多项都会选中。
   - 前三者经 `store::rendered::options` 登记可见选项，合并时保留未渲染成选项的已有引用值。
-- **长字段分片** 带 `data-livecell-parts="<字节上限>"` 的字段，取值装不进一条消息时拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。服务端按顺序暂存，收齐后才写入字段。动作调用在最后一片之后的消息里。顺序不对或累计超过字段上限时整条命令失败。这类字段的长度在 `max_field_store_bytes` 之外另计，整页另计部分合计不超过 `LivecellLimits::max_long_field_bytes`（默认 16 MiB），超出的部分占 `max_field_store_bytes`，装不下时整条写入被拒。目前只有 `RichText` 使用。恢复快照装不下的长正文不进快照。
+- **长字段分片** 带 `data-livecell-parts="<字节上限>"` 的字段，取值装不进一条消息时拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。服务端按顺序暂存，收齐后才写入字段。动作调用在最后一片之后的消息里。顺序不对或累计超过字段上限时整条命令失败。这类字段的长度在 `max_field_store_bytes` 之外另计，整页另计部分合计不超过 `LivecellLimits::max_long_field_bytes`（默认 16 MiB），超出的部分占 `max_field_store_bytes`，装不下时整条写入被拒。目前只有 `RichText` 使用。恢复快照超过 `livecell.recovery.max_store_bytes` 时先去掉全部长字段再编码，仍超限才整份放弃。
 - **服务端改写刚送达的字段** 组件在同一次动作里用 `EventCtx::write_field` 改写了本条消息送来的字段，或它的上层、下层路径，这次回执按整页同步。非 live 字段的隐藏载体（`type="hidden"` 加 `data-livecell-bind`）会换成服务端的值，即使改回的值与上次渲染相同；送出后用户又改过时保留浏览器里的值；回执带错误或校验错误时也先保留，下一次不带错误的整页渲染再同步。可见的输入框、选择框与勾选框仍显示用户输入的内容，要重置它们就换一个 form key。
 - **非 store 动作** `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作均在服务端按执行时刻的真实状态求值，并通过 `EventCtx::write_field` 写回。
 
@@ -1023,7 +1023,7 @@ flowchart LR
 
 | 机制 | 约束与行为 |
 | --- | --- |
-| 路径结构与体积上限 | 写入前限路径 `<= 32` 段、下标 `<= 4095`、新建总量与单数组 `<= 4096` 项。快照超 `livecell.recovery.max_store_bytes` 标 `data-livecell-store-truncated` 并派发 `livecell:restore-truncated` |
+| 路径结构与体积上限 | 写入前限路径 `<= 32` 段、下标 `<= 4095`、新建总量与单数组 `<= 4096` 项。快照超 `livecell.recovery.max_store_bytes` 时先去掉[长字段](#72-字段值读写合同)，仍超限则整份不进页面；两种情况都标 `data-livecell-store-truncated`，重挂时派发 `livecell:restore-truncated` |
 | 优雅下线 | `begin_drain` 停建新页，导航改 `Redirect`。[SSE 收到停机信号](#sse-重连与停机)后结束。`drain` 回收远端连接，`shutdown` 用 25% 的停机窗口（下限 500 ms）并发调用 `drop_component` |
 | 幂等重挂与容错回放 | 重挂信号回显 `event_id` 复位前端队列。服务端按 `(旧 page token, event_id)` 幂等去重，回放时单条超限仅丢弃该字段而不中断整页恢复，成功重挂后派发 `livecell:remounted` |
 

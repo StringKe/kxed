@@ -109,6 +109,17 @@ impl LongFields {
         base.saturating_add(extra.min(self.budget))
     }
 
+    /// 去掉全部长字段取值后的副本；store 里一个都没有时为 `None`。
+    pub(crate) fn strip(&self, store: &Value) -> Option<Value> {
+        let mut stripped = store.clone();
+        let mut changed = false;
+        for shape in self.declared.keys() {
+            let segments: Vec<&str> = shape.split('.').collect();
+            changed |= remove(&mut stripped, &segments);
+        }
+        changed.then_some(stripped)
+    }
+
     fn limit_of(&self, path: &str) -> Option<usize> {
         let path = path.strip_prefix("field:")?;
         self.declared
@@ -147,6 +158,23 @@ fn held(value: &Value, segments: &[&str], max: usize) -> usize {
         }
         Value::Object(map) => map.get(*segment).map_or(0, |child| held(child, rest, max)),
         _ => 0,
+    }
+}
+
+/// 数组元素本身是长字段时用 Null 占位：整体前移会让下标错位。
+fn remove(value: &mut Value, segments: &[&str]) -> bool {
+    let Some((segment, rest)) = segments.split_first() else {
+        return !std::mem::take(value).is_null();
+    };
+    match value {
+        Value::Array(items) if *segment == "*" => items
+            .iter_mut()
+            .fold(false, |changed, item| remove(item, rest) | changed),
+        Value::Object(map) if rest.is_empty() => map.remove(*segment).is_some(),
+        Value::Object(map) => map
+            .get_mut(*segment)
+            .is_some_and(|child| remove(child, rest)),
+        _ => false,
     }
 }
 

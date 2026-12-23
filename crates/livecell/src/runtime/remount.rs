@@ -290,6 +290,7 @@ impl LivecellRuntime {
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,
+                long: &mut page_state.long,
                 language: &language,
                 push_transport: page_state.push_transport,
                 #[cfg(feature = "sdui")]

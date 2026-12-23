@@ -44,6 +44,8 @@ pub(in crate::runtime) struct Snapshot<'a> {
     pub(in crate::runtime) known_sensitive: &'a mut BTreeSet<String>,
     /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮，也不能被引用。
     pub(in crate::runtime) collections: &'a mut RenderedCollections,
+    /// 跨渲染累积的长字段声明：快照超限时先剔除它们。
+    pub(in crate::runtime) long: &'a mut crate::store::LongFields,
     pub(in crate::runtime) language: &'a crate::Language,
     pub(in crate::runtime) push_transport: Option<crate::PushTransport>,
     #[cfg(feature = "sdui")]
@@ -70,6 +72,7 @@ pub(in crate::runtime) fn render_page<'a>(
         max_store_bytes,
         known_sensitive,
         collections,
+        long,
         language,
         push_transport,
         #[cfg(feature = "sdui")]
@@ -97,15 +100,21 @@ pub(in crate::runtime) fn render_page<'a>(
         })
     });
     known_sensitive.extend(sensitive);
+    long.adopt(&rendered);
     *collections = rendered;
 
+    let mut store_truncated = false;
     let store_script = if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();
         let redacted = crate::store::sensitive::redact(field_store, &paths);
         let store = redacted.as_ref().unwrap_or(field_store);
         let unpinned = crate::store::snapshot(store);
         let store = unpinned.as_ref().unwrap_or(store);
-        Some(encode_json_script(store, max_store_bytes))
+        encode_json_script(store, max_store_bytes).or_else(|| {
+            store_truncated = true;
+            let stripped = long.strip(store)?;
+            encode_json_script(&stripped, max_store_bytes)
+        })
     } else {
         None
     };
@@ -126,12 +135,12 @@ pub(in crate::runtime) fn render_page<'a>(
         out.push_attr_escaped(&proof);
         out.push_static("\"");
     }
-    if matches!(store_script, Some(None)) {
+    if store_truncated {
         out.push_static(" data-livecell-store-truncated=\"1\"");
     }
     out.push_static(">");
     out.push_raw(body_buf.as_str());
-    if let Some(Some(script)) = store_script {
+    if let Some(script) = store_script {
         out.push_raw(&script);
     }
     out.push_static("</div>");
@@ -144,7 +153,7 @@ pub(in crate::runtime) fn render_page<'a>(
 }
 
 /// 把 `field_store` 序列化成浏览器可 `JSON.parse` 的 raw-text script 节点。
-/// 返回 `None` 表示快照超出预算：渲染 fail-open（省略该块），由调用方标记 truncated 让恢复 fail-loud。
+/// 返回 `None` 表示超出预算：调用方剔除长字段再试，仍超出则省略该块；两种情况都标记 truncated 让恢复 fail-loud。
 pub(crate) fn encode_json_script(store: &serde_json::Value, max_bytes: usize) -> Option<String> {
     let json = serde_json::to_string(store).expect("field store always serializes");
     if json.len() > max_bytes {
