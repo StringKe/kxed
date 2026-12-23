@@ -110,7 +110,7 @@ impl Cache {
         };
         let cache = self.clone();
         let refresh = async move {
-            match catch_handler_panic("cache", async { compute().await }).await {
+            match catch_handler_panic(("cache", "stale-refresh"), async { compute().await }).await {
                 Err(panic) => {
                     tracing::warn!(location = ?panic.location, "cache: stale refresh panicked, serving the old value");
                 }

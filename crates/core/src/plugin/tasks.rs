@@ -1,5 +1,6 @@
 use super::health::PluginActivation;
 use super::PluginResult;
+use crate::transport::slow_poll::HandlerSite;
 use crate::transport::{catch_handler_panic, CaughtPanic};
 use futures_util::future::poll_fn;
 use std::future::Future;
@@ -43,6 +44,7 @@ impl PluginStopSignal {
 }
 
 pub(crate) async fn run_service<F>(
+    site: HandlerSite,
     activation: PluginActivation,
     stop: PluginStopToken,
     startup: oneshot::Sender<Result<(), String>>,
@@ -58,7 +60,7 @@ where
     if !activated {
         return None;
     }
-    let mut future = Box::pin(catch_handler_panic("plugin", future));
+    let mut future = Box::pin(catch_handler_panic(site, future));
     let first = poll_fn(|context| {
         Poll::Ready(match future.as_mut().poll(context) {
             Poll::Pending => None,
@@ -85,11 +87,11 @@ where
     task_failure(&result, false, stop.is_cancelled())
 }
 
-pub(crate) async fn run_work<F>(future: F) -> Option<String>
+pub(crate) async fn run_work<F>(site: HandlerSite, future: F) -> Option<String>
 where
     F: Future<Output = PluginResult> + Send + 'static,
 {
-    let result = catch_handler_panic("plugin", future).await;
+    let result = catch_handler_panic(site, future).await;
     task_failure(&result, true, false)
 }
 
@@ -105,6 +107,11 @@ fn task_failure(
         Err(caught) => Some(panicked(caught)),
     };
     failure.map(bounded_failure)
+}
+
+/// 受管任务在慢 poll 日志里的归属：任务名只在 plugin 内唯一，前面加上 plugin 才能定位。
+pub(super) fn task_site(plugin: &'static str, task: &str) -> HandlerSite {
+    ("plugin", format!("{plugin}/{task}")).into()
 }
 
 /// panic payload 可能含业务数据，与 handler panic 同一口径只留源码位置。

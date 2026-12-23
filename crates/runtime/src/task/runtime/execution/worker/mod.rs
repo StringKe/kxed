@@ -171,7 +171,7 @@ pub(in crate::task::runtime) fn run_worker(
             }
         }
         .instrument(span);
-        let boundary = catch_handler_panic("task", invocation);
+        let boundary = catch_handler_panic(("task", entry.name), invocation);
         let attempt = attempt_timeout.and_then(|timeout| now.checked_add(timeout));
         let timeout = effective_timeout(work.deadline, attempt);
         let execution = async move {

@@ -136,7 +136,7 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        let mapped = match catch_handler_panic("task", future).await {
+        let mapped = match catch_handler_panic(("task", self.target.runner.name()), future).await {
             Ok(mapped) => mapped,
             Err(panic) => return Ok(Some(self.panicked(PanicStage::Map, &panic))),
         };
@@ -233,20 +233,22 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        Ok(match catch_handler_panic("task", future).await {
-            Ok(Execution::Success(bytes)) => {
-                (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
-            }
-            Ok(Execution::Reduce(bytes)) => self.failed(StoredOutcome::FailedReduce(bytes)),
-            Ok(Execution::Business(bytes)) => self.failed(StoredOutcome::FailedBusiness(bytes)),
-            Ok(Execution::ResultTooLarge) => self.failed(StoredOutcome::FailedResultTooLarge {
-                limit: self.envelope.result_limit,
-            }),
-            Ok(Execution::Codec | Execution::InputUnreadable) => {
-                self.failed(StoredOutcome::FailedCodec)
-            }
-            Err(panic) => self.panicked(PanicStage::Reduce, &panic),
-        })
+        Ok(
+            match catch_handler_panic(("task", self.target.runner.name()), future).await {
+                Ok(Execution::Success(bytes)) => {
+                    (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
+                }
+                Ok(Execution::Reduce(bytes)) => self.failed(StoredOutcome::FailedReduce(bytes)),
+                Ok(Execution::Business(bytes)) => self.failed(StoredOutcome::FailedBusiness(bytes)),
+                Ok(Execution::ResultTooLarge) => self.failed(StoredOutcome::FailedResultTooLarge {
+                    limit: self.envelope.result_limit,
+                }),
+                Ok(Execution::Codec | Execution::InputUnreadable) => {
+                    self.failed(StoredOutcome::FailedCodec)
+                }
+                Err(panic) => self.panicked(PanicStage::Reduce, &panic),
+            },
+        )
     }
 
     /// drain 启动后立即结束本地持有等待，避免阻塞停机排空窗口。

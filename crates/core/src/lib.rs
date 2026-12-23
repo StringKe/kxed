@@ -49,7 +49,7 @@ pub use trace::TraceContext;
 #[doc(hidden)]
 pub use transport::slow_poll::{
     observe as observe_poll, set_slow_poll_threshold, slow_poll_threshold, timed as timed_poll,
-    DEFAULT_SLOW_POLL_THRESHOLD, SLOW_POLL_METRIC,
+    HandlerSite, DEFAULT_SLOW_POLL_THRESHOLD, SLOW_POLL_METRIC,
 };
 
 #[cfg(feature = "fuzz")]

@@ -1,4 +1,5 @@
 use super::reserved::HOOK_SWAP;
+use super::slow_poll::HandlerSite;
 use futures_util::FutureExt;
 use std::cell::Cell;
 use std::future::Future;
@@ -44,13 +45,13 @@ pub fn within_handler<R>(run: impl FnOnce() -> R) -> R {
 }
 
 /// 逐次 poll 与析构都进入 handler 作用域；捕获 panic 的一方必须与 poll、drop 在同一线程。
-/// `surface` 是慢 poll 计数的标签（`ws`、`tcp`、`task` 等）。
+/// `site` 是慢 poll 的归属：传 `"tcp"` 只有指标标签，传 `("task", name)` 时日志另带出 handler 名字。
 pub fn within_handler_future<F: Future>(
-    surface: &'static str,
+    site: impl Into<HandlerSite>,
     future: F,
 ) -> impl Future<Output = F::Output> {
     HandlerFuture {
-        surface,
+        site: site.into(),
         future: Some(future),
     }
 }
@@ -58,7 +59,7 @@ pub fn within_handler_future<F: Future>(
 pin_project_lite::pin_project! {
     /// 在 await 点被丢弃时用户状态的 `Drop` 也是 handler 代码，panic 原文同样不能经默认 hook 外泄。
     struct HandlerFuture<F> {
-        surface: &'static str,
+        site: HandlerSite,
         #[pin]
         future: Option<F>,
     }
@@ -76,10 +77,9 @@ impl<F: Future> Future for HandlerFuture<F> {
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
         let this = self.project();
-        let surface = *this.surface;
         let mut future = this.future;
         within_handler(|| {
-            let polled = super::slow_poll::timed(surface, || {
+            let polled = super::slow_poll::timed(this.site, || {
                 future
                     .as_mut()
                     .as_pin_mut()
@@ -119,10 +119,12 @@ impl CaughtPanic {
 
 /// 在 handler 作用域内执行 `future` 并在同一次 poll 中兜住 panic，供 capability 记入自己的 ERROR 日志。
 pub async fn catch_handler_panic<F: Future>(
-    surface: &'static str,
+    site: impl Into<HandlerSite>,
     future: F,
 ) -> Result<F::Output, CaughtPanic> {
-    AssertUnwindSafe(within_handler_future(surface, future))
+    let site = site.into();
+    let surface = site.surface;
+    AssertUnwindSafe(within_handler_future(site, future))
         .catch_unwind()
         .await
         .map_err(|_| CaughtPanic::take(surface))

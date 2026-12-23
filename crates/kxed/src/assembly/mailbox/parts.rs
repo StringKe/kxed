@@ -1,7 +1,8 @@
 //! segmented（parts）mailbox 路由：`ask_parts` / `tell_parts` 路由表与 `MailboxHandler` 的四个 parts 方法。
 
 use super::{
-    duplicate_route, AdmissionPhase, AdmissionStatus, MailboxRouter, Route, NO_ROUTE_REPLY,
+    duplicate_route, mailbox_site, AdmissionPhase, AdmissionStatus, MailboxRouter, Route,
+    NO_ROUTE_REPLY,
 };
 use crate::plugin::{PluginId, PluginResult};
 use bytes::Bytes;
@@ -120,8 +121,9 @@ impl MailboxRouter {
         }
         match self.ask_parts.get(&parts.envelope().kind) {
             Some(route) => {
+                let site = mailbox_site(parts.envelope().kind);
                 let future = kxed_core::within_handler(|| (route.handler)(parts));
-                Box::pin(kxed_core::within_handler_future("mailbox", future))
+                Box::pin(kxed_core::within_handler_future(site, future))
             }
             None => {
                 tracing::warn!(

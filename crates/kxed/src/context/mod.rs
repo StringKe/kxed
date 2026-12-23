@@ -46,6 +46,10 @@ pub(crate) struct HttpRequestGuard {
 }
 
 impl HttpRequestGuard {
+    pub(crate) fn route(&self) -> &str {
+        self.labels.route()
+    }
+
     pub(crate) fn new(
         runtime: Arc<Runtime>,
         admission: HttpRequestAdmission,

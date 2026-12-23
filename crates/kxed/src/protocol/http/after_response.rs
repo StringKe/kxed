@@ -70,7 +70,7 @@ impl Deferred {
         let budget = self.runtime.limits.http_timeouts.handler;
         for work in self.work {
             let deadline = std::time::Instant::now().checked_add(budget);
-            let work = kxed_core::within_handler_future("http", async move {
+            let work = kxed_core::within_handler_future(("http", "after_response"), async move {
                 work(deadline).await;
             });
             if AssertUnwindSafe(work).catch_unwind().await.is_err() {

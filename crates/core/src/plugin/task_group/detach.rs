@@ -1,6 +1,6 @@
 use super::{finish_task, OwnedTask, PluginTasks, TaskGroup, TaskKind, TaskState};
 use crate::plugin::health::PluginHealth;
-use crate::plugin::tasks::{bounded_failure, panicked};
+use crate::plugin::tasks::{bounded_failure, panicked, task_site};
 use crate::plugin::PluginResult;
 use crate::transport::catch_handler_panic;
 use futures_util::task::AtomicWaker;
@@ -154,7 +154,7 @@ impl<T: Send + 'static> Drop for PluginDetachable<T> {
         let name = std::mem::take(&mut self.name);
         let task = self.handle.spawn(Handover {
             future: Box::pin(async move {
-                let failure = catch_handler_panic("plugin", future)
+                let failure = catch_handler_panic(task_site(plugin, &name), future)
                     .await
                     .err()
                     .map(|caught| bounded_failure(panicked(&caught)));

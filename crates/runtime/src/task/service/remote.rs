@@ -195,7 +195,7 @@ fn run_isolated(
                 None => fut.await,
             }
         };
-        let work = catch_handler_panic("task", execute);
+        let work = catch_handler_panic(("task", name), execute);
         let work = async {
             match &lease {
                 Some(lease) => lease.guard(work).await,

@@ -72,7 +72,7 @@ pub(crate) async fn invoke_event_on(
             within_actor(Actor::event(), (handler.call)(payload, &app, None)).await
         }),
     );
-    let outcome = catch_handler_panic("event", invocation).await;
+    let outcome = catch_handler_panic(("event", handler.handler), invocation).await;
     if let Ok(outcome) = &outcome {
         crate::event::fanout::report_failure(handler, outcome);
     }

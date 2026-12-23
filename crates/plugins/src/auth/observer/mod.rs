@@ -227,7 +227,7 @@ pub(crate) async fn dispatch(
         for observer in &observers {
             let observed = within_actor(event.actor().clone(), observer.observe(&event));
             // 捕获观察者 panic，避免受管任务异常退出导致插件健康度降级。
-            let observed = catch_handler_panic("callback", observed);
+            let observed = catch_handler_panic(("callback", "auth-observer"), observed);
             let result = tokio::select! {
                 biased;
                 _ = stop.cancelled() => return Ok(()),

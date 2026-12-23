@@ -26,7 +26,7 @@ pub(super) async fn bounded_hook<'a>(
 ) -> HookOutcome {
     let timeout = deadline.saturating_duration_since(Instant::now());
     hook_started(plugin, phase);
-    let hook = crate::plugin::trace::run_hook(factory);
+    let hook = crate::plugin::trace::run_hook(plugin, phase, factory);
     tokio::pin!(hook);
     let guarded = AssertUnwindSafe(async {
         tokio::select! {
@@ -81,7 +81,7 @@ pub(super) async fn completion_barrier_hook<'a>(
     factory: impl FnOnce() -> HookFuture<'a>,
 ) -> HookOutcome {
     hook_started(plugin, phase);
-    let guarded = AssertUnwindSafe(crate::plugin::trace::run_hook(factory))
+    let guarded = AssertUnwindSafe(crate::plugin::trace::run_hook(plugin, phase, factory))
         .catch_unwind()
         .await;
     let result = match guarded {

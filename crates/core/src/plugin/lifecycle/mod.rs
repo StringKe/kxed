@@ -196,7 +196,10 @@ impl PluginManager {
             let (context, gate) =
                 PluginRun::new(PluginPhase::Start, self.run_parts(rank, position));
             hook_started(name, PluginPhase::Start);
-            let result = run_hook(|| self.nodes[position].registration.plugin.start(context)).await;
+            let result = run_hook(name, PluginPhase::Start, || {
+                self.nodes[position].registration.plugin.start(context)
+            })
+            .await;
             gate.close();
             hook_finished(name, PluginPhase::Start, &result);
             if let Err(source) = result {
@@ -216,7 +219,10 @@ impl PluginManager {
             let (context, gate) =
                 PluginRun::new(PluginPhase::Ready, self.run_parts(rank, position));
             hook_started(name, PluginPhase::Ready);
-            let result = run_hook(|| self.nodes[position].registration.plugin.ready(context)).await;
+            let result = run_hook(name, PluginPhase::Ready, || {
+                self.nodes[position].registration.plugin.ready(context)
+            })
+            .await;
             gate.close();
             hook_finished(name, PluginPhase::Ready, &result);
             if let Err(source) = result {

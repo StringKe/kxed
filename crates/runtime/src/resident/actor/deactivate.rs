@@ -15,7 +15,9 @@ pub(super) async fn run_deactivate<R: Resident>(
         let _timer = metrics.start_deactivate();
         timeout(
             deadline,
-            catch_handler_panic("resident", async { resident.deactivate(reason, ctx).await }),
+            catch_handler_panic(("resident", R::NAME), async {
+                resident.deactivate(reason, ctx).await
+            }),
         )
         .await
     };

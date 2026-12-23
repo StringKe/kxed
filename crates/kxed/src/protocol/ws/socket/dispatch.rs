@@ -7,7 +7,7 @@ use super::Conn;
 use crate::AppErr;
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
-use kxed_core::{catch_handler_panic, CaughtPanic};
+use kxed_core::{catch_handler_panic, CaughtPanic, HandlerSite};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -45,7 +45,7 @@ impl Routes {
             topic,
             reference,
         } = frame;
-        let Some(route) = self.0.get(kind.as_str()) else {
+        let Some((&name, route)) = self.0.get_key_value(kind.as_str()) else {
             return answer(reference, topic, Some(kind), Err(unknown_event()));
         };
         let cx = EventCx::event(
@@ -56,7 +56,7 @@ impl Routes {
                 topic: topic.clone(),
             },
         );
-        let result = run(route, cx).await;
+        let result = guarded(("socket", name), route(Arc::new(cx))).await;
         answer(reference, topic, Some(kind), result)
     }
 }
@@ -65,17 +65,12 @@ fn unknown_event() -> AppErr {
     AppErr::new(StatusCode::NOT_FOUND, "no handler for this event").with_code("unknown_event")
 }
 
-/// 跑一条 route，panic 收成 500；payload 可能含业务数据，日志与上报只带源码位置。
-pub(super) async fn run(route: &Route, cx: EventCx) -> Result<Option<Value>, AppErr> {
-    guarded("socket", route(Arc::new(cx))).await
-}
-
-/// 同 `run`，供订阅路径里不经 `Route` 的用户回调共用同一个 panic 边界。
-pub(super) async fn guarded<T>(
-    surface: &'static str,
+/// 跑一段用户回调，panic 收成 500；payload 可能含业务数据，日志与上报只带源码位置。
+async fn guarded<T>(
+    site: impl Into<HandlerSite>,
     work: impl Future<Output = Result<T, AppErr>>,
 ) -> Result<T, AppErr> {
-    match catch_handler_panic(surface, work).await {
+    match catch_handler_panic(site, work).await {
         Ok(result) => result,
         Err(CaughtPanic { location }) => {
             tracing::error!(location, "socket handler panicked");

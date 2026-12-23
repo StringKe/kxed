@@ -178,7 +178,7 @@ async fn run_activate<R: Resident>(
 ) -> Result<R, ActivateFailure<R::Error>> {
     let activating = timeout(
         deadline,
-        catch_handler_panic("resident", async { R::activate(&ctx).await }),
+        catch_handler_panic(("resident", R::NAME), async { R::activate(&ctx).await }),
     );
     let token = guard.token();
     let outcome = tokio::select! {

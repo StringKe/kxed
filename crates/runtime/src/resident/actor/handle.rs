@@ -112,7 +112,9 @@ async fn invoke<R: Resident>(
     let timer = metrics.start_handle(source);
     match timeout_at(
         timer.started() + deadline.min(FAR_FUTURE),
-        catch_handler_panic("resident", async { R::handle(resident, call, ctx).await }),
+        catch_handler_panic(("resident", R::NAME), async {
+            R::handle(resident, call, ctx).await
+        }),
     )
     .await
     {

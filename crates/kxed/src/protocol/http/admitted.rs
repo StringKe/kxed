@@ -84,7 +84,11 @@ where
         }));
         let ended = Instant::now();
         if let Some(began) = began {
-            kxed_core::observe_poll("http", ended.saturating_duration_since(began));
+            kxed_core::observe_poll(
+                "http",
+                active.route(),
+                ended.saturating_duration_since(began),
+            );
         }
         let response = match polled {
             Ok(Poll::Pending) => {

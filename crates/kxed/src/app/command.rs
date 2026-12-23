@@ -139,7 +139,7 @@ impl App {
             }
         };
         let outcome = tokio::select! {
-            caught = kxed_core::catch_handler_panic("command", body(&running)) => Some(caught),
+            caught = kxed_core::catch_handler_panic(("command", String::from(name)), body(&running)) => Some(caught),
             _ = signals.recv() => None,
         };
         let interrupted = outcome.is_none();

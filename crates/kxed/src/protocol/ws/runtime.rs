@@ -29,6 +29,7 @@ use std::time::Duration;
 struct WsConnContext {
     runtime: Arc<Runtime>,
     handler: WsHandlerFn,
+    route: Arc<str>,
     admission: ConnectionAdmission,
     request: RequestContext,
     protocol: Option<Arc<str>>,
@@ -47,6 +48,7 @@ pub(crate) fn mount_ws_routes(
         let get = route.get.clone();
         let protocols = route.protocols.clone();
         let runtime = runtime.clone();
+        let path = Arc::<str>::from(route.path.as_str());
         router = router.route(
             &route.path,
             axum_get(
@@ -58,6 +60,7 @@ pub(crate) fn mount_ws_routes(
                     let get = get.clone();
                     let protocols = protocols.clone();
                     let runtime = runtime.clone();
+                    let path = path.clone();
                     async move {
                         let upgrade = match upgrade {
                             WsUpgrade::NotUpgrade => {
@@ -85,6 +88,7 @@ pub(crate) fn mount_ws_routes(
                         let mut conn = WsConnContext {
                             runtime,
                             handler,
+                            route: path,
                             admission,
                             request,
                             protocol: None,
@@ -135,6 +139,7 @@ where
     let WsConnContext {
         runtime,
         handler,
+        route,
         admission,
         request,
         protocol,
@@ -191,7 +196,7 @@ where
         // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
         let invocation = async move { handler(ws).await };
         let invocation = kxed_core::within_handler_future(
-            "ws",
+            ("ws", route.to_string()),
             kxed_core::audit::within_request(scope, invocation),
         );
         let run = alongside(invocation, read_pump);

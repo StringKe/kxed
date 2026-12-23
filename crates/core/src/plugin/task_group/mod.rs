@@ -13,7 +13,7 @@ pub use detach::{PluginDetachable, PluginTaskAborted};
 
 use super::health::{PluginActivation, PluginHealth};
 use super::tasks::{
-    bounded_failure, run_service, run_work, PluginStopToken, PLUGIN_FAILURE_CAPACITY,
+    bounded_failure, run_service, run_work, task_site, PluginStopToken, PLUGIN_FAILURE_CAPACITY,
 };
 use super::{PluginError, PluginResult};
 use parking_lot::Mutex;
@@ -247,6 +247,7 @@ impl TaskGroup {
         let health = self.health.clone();
         let plugin = self.plugin;
         let task_name = name.clone();
+        let site = task_site(plugin, &name);
         let weak_state = Arc::downgrade(&self.state);
         let (registered, registration) = oneshot::channel();
         // spawn 会唤醒空闲 worker，放在锁外；准入失败时 registered 随返回丢弃，task 不执行 future 直接退出。
@@ -255,8 +256,8 @@ impl TaskGroup {
                 return;
             }
             let failure = match startup {
-                Some(startup) => run_service(activation, stop, startup, future).await,
-                None => run_work(future).await,
+                Some(startup) => run_service(site, activation, stop, startup, future).await,
+                None => run_work(site, future).await,
             };
             finish_task(weak_state, id, plugin, task_name.into(), health, failure);
         });

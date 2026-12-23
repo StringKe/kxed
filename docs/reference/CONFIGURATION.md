@@ -480,7 +480,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空（默认与 HTTP 共用端口升级连接） |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s..=24h`；超时无入站帧关闭连接，服务端每 `min(15s, read_idle_timeout / 4)` 自动发 Ping 保活 |
 | `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；配置路径后，就绪时将各监听器实际绑定的端口与 PID 以 JSON 原子写入该文件（适合绑 `:0` 随机端口时由 `AddrFile::read` 读回） |
-| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时累加 `kxed_handler_slow_polls_total{surface}`，定位卡住异步线程的同步调用 |
+| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时累加 `kxed_handler_slow_polls_total{surface}` 并记录 `warn`，日志带 `surface`、`handler`（如 `plugin/<插件>/<任务>`、`plugin/<插件>/<阶段>`、`http <方法> <路由>`、任务与常驻实体名）和耗时，定位卡住异步线程的同步调用 |
 | `server.http.grpc.streaming` | `KXED__SERVER__HTTP__GRPC__STREAMING` | `false`；开启后流式 gRPC 请求不受单次 `handler_timeout`、`body_timeout` 与总 `max_body_bytes` 限制，要求开启 `server.http.h2.enabled = true` |
 | `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 `1..=1073741824`；gRPC 单条消息体积上限（非流式超限回 413，流式超限回 `grpc-status: 8`） |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；业务具名 TCP 监听器的默认地址（未调 `App::tcp` 注册时不绑定） |

@@ -73,7 +73,7 @@ async fn run_stage<T>(
     future: TaskFuture<'static, T>,
     attempt_timeout: Option<std::time::Duration>,
 ) -> StageResult<T> {
-    let boundary = catch_handler_panic("task", future);
+    let boundary = catch_handler_panic(("task", root.entry.name), future);
     let attempt = attempt_timeout.and_then(|timeout| Instant::now().checked_add(timeout));
     let timer = match (root.deadline, attempt) {
         (Some(root), Some(attempt)) if root <= attempt => Some((root, false)),

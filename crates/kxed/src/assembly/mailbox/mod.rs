@@ -37,6 +37,11 @@ type AskHandler = Arc<dyn Fn(Envelope) -> AskFuture + Send + Sync + 'static>;
 
 const NO_ROUTE_REPLY: &[u8] = b"NoRoute";
 
+/// 慢 poll 日志里用 wire kind 区分是哪条路由；只在找到路由之后构造，取值有限。
+fn mailbox_site(kind: u16) -> kxed_core::HandlerSite {
+    ("mailbox", format!("kind-{kind}")).into()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum AdmissionStatus {
     Queued,
@@ -251,8 +256,9 @@ impl MailboxHandler for MailboxRouter {
     fn on_ask(&self, envelope: Envelope) -> AskFuture {
         match self.ask.get(&envelope.kind) {
             Some(route) => {
+                let site = mailbox_site(envelope.kind);
                 let future = kxed_core::within_handler(|| (route.handler)(envelope));
-                Box::pin(kxed_core::within_handler_future("mailbox", future))
+                Box::pin(kxed_core::within_handler_future(site, future))
             }
             None => {
                 tracing::warn!(

@@ -258,7 +258,7 @@ async fn catch<T>(
     name: &str,
     future: impl Future<Output = Result<T, AppErr>>,
 ) -> Result<T, AppErr> {
-    kxed_core::catch_handler_panic("command", future)
+    kxed_core::catch_handler_panic(("command", String::from(name)), future)
         .await
         .map_err(|caught| exit::panicked(name, caught.location.as_deref()))?
 }
