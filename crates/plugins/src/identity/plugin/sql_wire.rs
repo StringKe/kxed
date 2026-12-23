@@ -8,6 +8,8 @@ use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore};
 #[cfg(feature = "seaorm")]
 use crate::identity::store::IdentityTables;
 use crate::identity::store::SharedIdentityStore;
+#[cfg(feature = "settings")]
+use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppConfig, AppKey, AppKeyRing};
 #[cfg(feature = "settings")]
 use kxed_core::plugin::AppState;
@@ -111,9 +113,12 @@ impl crate::settings::SettingsGroup for RuntimePolicyOverrides {
     };
 }
 
-/// 从已挂载的 `SettingsPlugin` 读取 [`RuntimePolicyOverrides`] 并实时热应用到 [`IdentityHandle`]。
+/// 从已挂载的 `SettingsPlugin` 读取 [`RuntimePolicyOverrides`] 并实时热应用到 [`IdentityHandle`]。命令进程里不读：`migrate up` 首次运行时设置表还没建。
 #[cfg(feature = "settings")]
 pub async fn sync_runtime_overrides_from_settings(state: &AppState, handle: &IdentityHandle) {
+    if CommandProcess::is_active(state) {
+        return;
+    }
     if let Some(groups) = state.get::<crate::settings::groups::handle::Groups>() {
         if let Ok((overrides, _)) = groups.read::<RuntimePolicyOverrides>().await {
             apply_runtime_overrides(handle, overrides);

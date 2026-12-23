@@ -127,16 +127,20 @@ mod settings_sync_tests {
     use crate::identity::hooks::RiskCtx;
     use crate::identity::model::{IdentityType, UserKind};
     use crate::identity::service::IdentityHandle;
+    use crate::identity::sync_runtime_overrides_from_settings;
     use crate::identity::types::RegisterRequest;
     use crate::settings::{
         FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture, FeaturesError, SettingsError,
         SettingsGroup, SettingsPlugin, SettingsRow, SettingsStore, SettingsStoreFuture,
     };
+    use kxed_core::command::CommandProcess;
     use parking_lot::Mutex;
     use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Default)]
     struct MemorySettingsStore {
+        loads: AtomicUsize,
         rows: Mutex<HashMap<String, SettingsRow>>,
     }
 
@@ -156,6 +160,7 @@ mod settings_sync_tests {
 
     impl SettingsStore for MemorySettingsStore {
         fn load(&self) -> SettingsStoreFuture<'_, Result<Vec<SettingsRow>, SettingsError>> {
+            self.loads.fetch_add(1, Ordering::Relaxed);
             let rows = self.rows.lock().values().cloned().collect();
             Box::pin(async move { Ok(rows) })
         }
@@ -287,6 +292,32 @@ mod settings_sync_tests {
                 .is_some(),
             "web role must still skip identity-cleanup even while identity-settings-sync runs"
         );
+        running.shutdown().await.unwrap();
+    }
+
+    /// 应用插件在自己的 `start` 里也会调用公开的同步函数；命令进程调用它时不能读设置表。
+    #[tokio::test]
+    async fn a_command_process_never_loads_settings_for_overrides() {
+        let settings_store = Arc::new(MemorySettingsStore::default());
+        let mut running = PluginHarness::new()
+            .state(CommandProcess)
+            .plugin(
+                SettingsPlugin::new()
+                    .with_settings_store(Arc::clone(&settings_store) as _)
+                    .with_feature_store(Arc::new(EmptyFeatureStore)),
+            )
+            .plugin(
+                IdentityPlugin::with_store(Arc::new(MemoryIdentityStore::new()))
+                    .with_config(IdentityConfig::default())
+                    .with_keyring(test_keyring())
+                    .without_routes(),
+            )
+            .boot()
+            .await
+            .unwrap();
+        let handle = running.state::<IdentityHandle>().unwrap();
+        sync_runtime_overrides_from_settings(&running.app_state(), &handle).await;
+        assert_eq!(settings_store.loads.load(Ordering::Relaxed), 0);
         running.shutdown().await.unwrap();
     }
 }
