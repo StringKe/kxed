@@ -5,6 +5,7 @@ mod cleanup;
 pub(super) mod direct;
 mod handler;
 pub(crate) mod headers;
+mod verdict;
 
 use super::super::forward::{
     gone_response_body, Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit,
@@ -14,8 +15,7 @@ use super::super::placement::Locality;
 use super::super::{as_viewer, runtime_error_response};
 use super::reply::remount_reply;
 use super::{
-    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
-    status_with_cookie, Caller,
+    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller,
 };
 use crate::livecell::mesh::OwnerId;
 use axum::extract::Request;
@@ -28,6 +28,7 @@ use headers::{declared_length, import_credentials, upload_credentials};
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
+use verdict::{decode_ticket, owner_verdict};
 
 /// 上传路由收到的是哪一种请求。
 #[derive(Clone, Copy)]
@@ -277,27 +278,6 @@ async fn commit(
         Ok(_) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         Err(failure) => failure_response(forward, LcOp::UploadCommit, &failure),
     }
-}
-
-fn owner_verdict(http_status: u16, body: bytes::Bytes) -> axum::response::Response {
-    if body.is_empty() {
-        let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
-        let body = crate::livecell::error_response::error_body(
-            status,
-            "Livecell upload rejected by the page owner".to_owned(),
-            None,
-            None,
-        );
-        return status_with_cookie(http_status, bytes::Bytes::from(body), None);
-    }
-    status_with_cookie(http_status, body, None)
-}
-
-fn decode_ticket(body: &[u8]) -> Option<u64> {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .ok()?
-        .get("ticket")?
-        .as_u64()
 }
 
 /// 本机 page 的三段式与转发路径同形：先按申报大小校验凭据挂票据，再预留字节并读 body，最后凭票据二次校验，凭据不匹配的请求不会先把 body 读入内存。
