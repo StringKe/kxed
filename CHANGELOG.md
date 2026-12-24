@@ -25,6 +25,13 @@
 
 ### 新增
 
+- **Fly 后台审计、确认与交互简化基础设施（`kxed-livecell`、`kxed-plugins`：`fly`、`settings-fly`）**。
+  - 写操作自动审计：`ResourceContract` 新增 opt-in 的 `audit_entity()` 与 `audit_payload()`，搭配 `ProcedureRunner::resource_mutated` 在新建、编辑、删除、恢复、行内编辑、排序、导入与自定义动作成功后自动写入 `kxed_audit_log`。
+  - 单条记录「修改记录」通用子表：新增 `RecordAuditHistoryResource` 与便捷构造器 `audit_history_relation`，在详情页一行挂出按 `(entities, subject_id)` 过滤且排除 `authz_decision` 的修改历史子表。
+  - 表单保存前条件确认：新增 `FormConfirm` 与 `ResourceContract::confirm_create` / `confirm_update`，在校验和脱水通过后按业务条件挂起受控确认弹窗，支持 `EditPage`、`CreatePage` 与 `FlyForm`。
+  - 动作原生两步预览确认：`ResourceAction::with_preview()` 与 `ResourceContract::preview_action` / `PageContract::preview_action` 支持先预览影响摘要再确认执行，无需用报错框模拟预览。
+  - 开关确认透传与无开关自动隐藏：`ToggleResolution` 透传气泡位置与按钮文案，`ResourceAction` 新增 `.confirm_turn_on*` / `.confirm_turn_off*`；`Features` 新增 `is_empty()` / `declared_len()`，`FeaturesPage` 默认开启 `hide_when_empty(true)`，无已声明开关时自动隐藏侧栏导航。
+
 - **一批领域事件可以合成一条语句写进 Outbox（`kxed-plugins`、`kxed`：`domain-events-sql`）**。新增 `insert_outbox_batch_in_tx` 与 `insert_outbox_batch_in_tx_with_table`，每 500 条一条插入语句，不读回写入的行。原来逐条写入时每条事件要两次数据库往返。
 
 - **多选可以声明独占选项（`kxed-livecell`：`sdui::fields`）**。`SelectOption::exclusive()` 用于「全部」这类选项，选中它清掉其余选项，选中其余任一项清掉它。它不校验提交值。`$field.toggle` 的参数可以多带一个独占取值数组。

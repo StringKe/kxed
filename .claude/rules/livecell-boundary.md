@@ -14,3 +14,4 @@ description: kxed-livecell 渲染时机、授权边界、多进程一致与样�
 - N>1 缺 `InstalledLivecellMesh` 时 `LivecellPlugin::build` 须 fail-closed；`UploadHandler` 与 `livecell.assets.local_dir` 须全集群共享或一致。处理[跨节点上传](../../crates/livecell/docs/LIVECELL.md#读取上传上下文)时要考虑本机没有页面上下文的情况。
 - 仅用普通 CSS、语义 class 或 `style!`，禁止原子类 CSS 框架与 PostCSS；SDUI 保持产品无关，Fly 遵循 `crates/livecell/docs/FLY-DESIGN.md`（区分加载/空态/错误/拒权，不填虚构数据）。
 - browser runtime（`runtime.js`）保持单入口单 bundle，按需加载的脚本在 `vite.config.ts` 的 `BUNDLES` 里各登记一个入口；模板表达式限于 Alpine CSP 子集；构建与验证在 `crates/livecell` 下运行 `vp run bundle`、`vp check`、`vp test`。
+- Fly 后台能力遵循「即时生效、系统自做、按可逆性与影响面定摩擦、统一心智模型」原则：资源写操作优先通过 `audit_entity()` 开启自动审计并挂通用修改记录子表；行内开关/下拉与动作确认保持单一事实源；表单高危保存用 `FormConfirm`，批量/高危预演用 `ResourceAction::with_preview()`；无注册项的系统页默认隐藏导航。
