@@ -7,7 +7,7 @@ mod chip;
 mod choice;
 mod collection_button;
 use collection_button::{
-    button_html, icon_size, local_remove_html, render_button, render_collection_action_button,
+    button_html, icon_size, local_button_html, render_button, render_collection_action_button,
     render_collection_toggle_button, text_button, wire, CollectionIcon,
 };
 mod code_editor;

@@ -1,94 +1,95 @@
-//! 上传进度条与本地实时图片预览。上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append` 由服务端接在合并视图里的已有列表之后。
+//! 上传状态。`kxedUploadStatus` 挂在 `.kxed-file-upload` 根上，接 runtime 在 window 上派发的 `kxed:upload.*` 事件，维护本次选中的文件、进度、失败原因与重试。
+//! 上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append` 由服务端接在合并视图里的已有列表之后。
 
-use crate::sdui::fields::local_remove_html;
-use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink, Size};
+use crate::sdui::actions::Button;
+use crate::sdui::fields::local_button_html;
+use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, PreEscaped, RenderSink, Size};
 
 pub(super) struct StatusConfig<'a> {
     pub(super) target: &'a str,
+    /// 在浏览器里读出本次选中的图片，上传期间与上传成功后都用它显示。
     pub(super) local_preview: bool,
     pub(super) remove_label: &'a str,
-    pub(super) aspect_ratio: Option<&'a str>,
-    pub(super) size: Size,
 }
 
-pub(super) fn render_progress(
-    config: &StatusConfig<'_>,
-    ctx: &ClosureCtx<'_>,
-    sink: &mut RenderSink<'_>,
-) {
+pub(super) fn push_assets(sink: &mut RenderSink<'_>) {
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_upload(sink);
-    let failed_label = ctx.sdui("sdui-upload-failed");
-    let options = serde_json::json!({ "field": config.target });
-    let mut root_attrs = AttrBag::new()
-        .class("kxed-upload-status")
+}
+
+/// 根上的组件声明。入口的上传中、失败外观由样式按 `data-uploading`、`data-failed` 反查。
+pub(super) fn root_attrs(config: &StatusConfig<'_>, ctx: &ClosureCtx<'_>) -> AttrBag {
+    let mut options = serde_json::Map::new();
+    options.insert("field".to_string(), config.target.into());
+    if config.local_preview {
+        options.insert("preview".to_string(), true.into());
+    }
+    let options = serde_json::Value::Object(options);
+    let mut attrs = AttrBag::new()
         .attr("x-data", format!("kxedUploadStatus({options})"))
-        .data("failed-label", &failed_label)
+        .attr("x-bind:data-uploading", "uploading")
+        .attr("x-bind:data-failed", "failed")
+        .data("failed-label", ctx.sdui("sdui-upload-failed"))
         .data("too-large-label", ctx.sdui("sdui-file-too-large"))
         .data("unsupported-label", ctx.sdui("sdui-file-unsupported"))
-        .data("too-many-label", ctx.sdui("sdui-file-too-many"))
-        .attr("x-on:kxed:upload-started.dot.window", "receive($event)")
-        .attr("x-on:kxed:upload-progress.dot.window", "receive($event)")
-        .attr("x-on:kxed:upload-completed.dot.window", "receive($event)")
-        .attr("x-on:kxed:upload-failed.dot.window", "receive($event)");
-    if config.local_preview {
-        root_attrs = root_attrs.attr("x-on:kxed:upload-preview.dot.window", "receive($event)");
+        .data("too-many-label", ctx.sdui("sdui-file-too-many"));
+    for event in ["selected", "started", "progress", "completed", "failed"] {
+        attrs = attrs.attr(
+            format!("x-on:kxed:upload-{event}.dot.window"),
+            "receive($event)",
+        );
     }
-    let failed_label_ref = failed_label.as_str();
+    attrs
+}
+
+/// 本次选中、还没写回字段的文件行：图标、文件名、大小与进度。上传成功后由服务端列表里的条目接替。
+pub(super) fn render_pending_rows(sink: &mut RenderSink<'_>) {
     sink.render(view! {
-        <div ..root_attrs>
-            <div
-                class="kxed-upload-progress"
-                x-show="uploading || failed"
-                x-cloak=""
-                x-bind:data-failed="failed"
-                role="status"
-            >
-                <progress max="100" x-show="uploading" x-bind:value="progress"></progress>
-                <span x-show="uploading" x-text="progress + '%'"></span>
-                <span class="kxed-upload-error" x-show="failed" x-text="errorMessage" role="alert">
-                    {failed_label_ref}
-                </span>
-            </div>
-            @if config.local_preview {
-                {Lazy::new(|s: &mut RenderSink<'_>| {
-                    render_local_preview_list(config.remove_label, config.size, config.aspect_ratio, s);
-                })}
-            }
+        <ul class="kxed-file-list kxed-upload-pending">
+            <template x-for="item in items" x-bind:key="item.id">
+                <li class="kxed-file-item kxed-upload-pending-item">
+                    <span class="kxed-file-icon" aria-hidden="true">{crate::sdui::icons::file_text()}</span>
+                    <div class="kxed-file-info">
+                        <span class="kxed-file-name" x-text="item.name"></span>
+                        <span class="kxed-file-meta" x-text="item.size"></span>
+                        <progress max="100" x-show="uploading" x-bind:value="progress"></progress>
+                    </div>
+                    <span class="kxed-file-meta" x-show="uploading" x-text="progress + '%'"></span>
+                </li>
+            </template>
+        </ul>
+    });
+}
+
+/// 图片方块里的进度。一个字段的一次上传只有一条总进度，各方块显示同一个数。
+pub(super) fn render_tile_progress(sink: &mut RenderSink<'_>) {
+    sink.render(view! {
+        <div class="kxed-image-tile-progress" x-show="uploading" x-cloak="" role="status">
+            <progress max="100" x-bind:value="progress"></progress>
+            <span x-text="progress + '%'"></span>
         </div>
     });
 }
 
-fn render_local_preview_list(
-    remove_label: &str,
-    size: Size,
-    aspect_ratio: Option<&str>,
+/// 失败原因写成文字，后面跟重试与移除。重试只在浏览器还拿着那批文件时出现：格式、大小这类选中即被拒的失败，重试结果不会变。
+pub(super) fn render_error(
+    config: &StatusConfig<'_>,
+    ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let ratio = aspect_ratio.filter(|r| !r.is_empty());
-    let remove_html = local_remove_html(remove_label, size);
+    let failed_label = ctx.sdui("sdui-upload-failed");
+    let button = |label: String| Button::make(label).subtle().size(Size::CompactXs);
+    let retry = local_button_html(
+        button(ctx.sdui("sdui-upload-retry")),
+        "retry()",
+        &[("x-show", "retryable")],
+    );
+    let dismiss = local_button_html(button(config.remove_label.to_string()), "dismiss()", &[]);
     sink.render(view! {
-        <ul
-            class="kxed-file-list kxed-file-list-grid kxed-upload-local-previews"
-            x-show="hasPreviews"
-            x-cloak=""
-        >
-            <template x-for="item in previews" x-bind:key="item.id">
-                <li class="kxed-file-item kxed-upload-local-preview">
-                    <img
-                        class="kxed-file-preview kxed-upload-local-thumb"
-                        x-bind:src="item.url"
-                        x-bind:alt="item.name"
-                        data-aspect-ratio=ratio
-                    >
-                    <div class="kxed-file-info">
-                        <span class="kxed-file-name" x-text="item.name"></span>
-                    </div>
-                    <div class="kxed-file-actions kxed-button-group">
-                        {PreEscaped(remove_html.as_str())}
-                    </div>
-                </li>
-            </template>
-        </ul>
+        <div class="kxed-upload-error" x-show="failed" x-cloak="" role="alert">
+            <span x-text="errorMessage">{failed_label.as_str()}</span>
+            {PreEscaped(retry.as_str())}
+            {PreEscaped(dismiss.as_str())}
+        </div>
     });
 }

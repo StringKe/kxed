@@ -25,6 +25,16 @@
 
 ### 新增
 
+- **上传字段分为按钮、拖放区、图片墙三种入口（`kxed-livecell`：`sdui::fields`）**。用法见 [SDUI 样式与资产](crates/livecell/docs/SDUI.md#样式与资产)。
+  - 普通 `FileUpload` 默认是「选择文件」按钮加文件行。新增 `FileUpload::dropzone()`，入口换成整块可点、可用键盘聚焦的拖放区。
+  - `ImageUpload` 与 `FileUpload::image()` 改为图片墙，支持原位换图和上传成功后的本地预览。本地预览改用 `data:` 地址，不再被页面默认的 CSP 拦掉。`dropzone()` 与 `panel_layout` 对图片墙无效。
+  - 整个字段控件接拖放，拖入时按 `accept` 和文件个数显示接受或拒绝。提示由字段的准入条件自动生成。传输失败后可以重试或移除。
+  - 卡片排布里的图片预览按原比例完整显示，不再裁切。
+  - 浏览器事件 `kxed:upload.preview` 换成 `kxed:upload.selected`，不限图片，`detail` 带 `field` 与 `files`。属性 `data-livecell-upload-preview` 和预览图上的 `data-aspect-ratio` 已删除。
+  - 删除的类名：`kxed-upload-status`、`kxed-upload-progress`、`kxed-upload-local-previews`、`kxed-upload-local-preview`、`kxed-upload-local-thumb`、`kxed-image-upload-hints`、`kxed-image-upload-hint`。
+  - 根节点 `.kxed-file-upload` 用 `data-upload-entry`（`button`、`dropzone`、`wall`）标明入口，状态写在 `data-single`、`data-filled`、`data-uploading`、`data-failed`、`data-accept`、`data-reject`。
+  - 新增的类名：入口 `kxed-file-trigger`、`kxed-upload-hint`、`kxed-file-dropzone-title`，文件行 `kxed-file-icon`、`kxed-upload-pending`、`kxed-upload-pending-item`，图片墙 `kxed-image-wall`、`kxed-image-wall-list`、`kxed-image-add`、`kxed-image-tile` 及其 `-view`、`-fresh`、`-actions`、`-progress`、`-reason` 后缀类。
+  - `.kxed-file-dropzone` 只在声明 `dropzone()` 时出现，元素是包住 file input 的 `<label>`。图片墙不再使用 `kxed-file-list`、`kxed-file-item` 与 `kxed-file-preview`。
 - **页头右侧可以显示次要信息（`kxed-livecell`：`fly::pages`、`sdui::resource`）**。`PageContract::header_meta` 返回若干条文字，例如更新时间、更新人；`ResourcePage::meta(text)` 是同一个位置的构建方法，可多次调用。信息用弱化的小号文字显示在页头最右，有动作按钮时排在按钮左边，窄屏折到标题下方。
 - **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`@kxed/game-pixi@0.0.19-alpha.7`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
   - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid，[`bindFluentText`](clients/game/pixi/README.md#显示多语言文字) 绑定 Pixi 文字节点。
@@ -1685,6 +1695,8 @@
 - **Livecell 表单**。输入框、选择器和编辑器共用边框色。下拉框展开后，即使焦点移到搜索框，外框仍显示聚焦或校验失败状态。
 
 - **Livecell 表单保留单选值**。带独立键的单选项在其他字段更新时保留当前选择。
+
+- **单图字段换图后仍显示旧图（`kxed-livecell`：`sdui::fields`）**。旧文件的描述符带 `url` 时，上传成功后名称和大小换成新文件，图片和提交的 `url` 却还是旧的。现在单文件字段写回时带 `url: null`，旧地址不再保留。自己用 `$kxed.request.update` 写回上传结果的控件也要带上 `url: null`。
 
 - **上传被拒的原因**。上传处理器用 `LiveError::invalid` 拒绝文件（422）时，上传控件显示处理器给出的文案，不再只显示「上传失败」。其余失败仍显示通用文案。
 

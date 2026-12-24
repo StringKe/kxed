@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { uploadStatus } from '../components/fields.ts'
-import { matchesAccept, validateUploadFiles } from '../extensions/upload.ts'
+import { uploadStatus } from '../components/upload-status.ts'
+import { dragFailure, matchesAccept, validateUploadFiles } from '../extensions/upload.ts'
 import { UploadTransport } from '../transports/upload.ts'
+
+test('dragFailure judges a drag by MIME and file count, and defers when accept lists extensions', () => {
+  const png = { kind: 'file', type: 'image/png' }
+  const pdf = { kind: 'file', type: 'application/pdf' }
+  assert.equal(dragFailure({ accept: 'image/png,image/jpeg', multiple: false }, [png]), null)
+  assert.equal(dragFailure({ accept: 'image/png,image/jpeg', multiple: false }, [pdf]), 'unsupported')
+  assert.equal(dragFailure({ accept: 'image/*', multiple: false }, [png, png]), 'too_many')
+  assert.equal(dragFailure({ accept: 'image/*', multiple: true }, [png, pdf]), 'unsupported')
+  // 拖拽时读不到文件名，扩展名规则无法预判；空 MIME 同理，都留给落下后的校验。
+  assert.equal(dragFailure({ accept: '.pdf,image/png', multiple: false }, [pdf]), null)
+  assert.equal(dragFailure({ accept: 'image/png', multiple: false }, [{ kind: 'file', type: '' }]), null)
+  assert.equal(dragFailure({ accept: '', multiple: true }, [png, pdf, { kind: 'string', type: 'text/plain' }]), null)
+})
 
 test('matchesAccept supports wildcard, exact MIME and case-insensitive extensions', () => {
   assert.equal(matchesAccept('image/jpeg,image/png,image/webp', { name: 'a.png', type: 'image/png' }), true)
@@ -25,13 +38,16 @@ test('validateUploadFiles enforces maxFiles, maxBytes and accept whitelist', () 
   assert.equal(validateUploadFiles([png, png], { maxFiles: 2, existingCount: 1, append: false }), null)
 })
 
-test('uploadStatus manages local image previews, one-click removal and localized error messages', () => {
-  const originalCreate = URL.createObjectURL
-  const originalRevoke = URL.revokeObjectURL
-  const revoked = []
-  let nextId = 0
-  URL.createObjectURL = (file) => `blob:test/${++nextId}/${file.name}`
-  URL.revokeObjectURL = (url) => revoked.push(url)
+test('uploadStatus lists the selected files, hands previews to uploaded tokens and localizes errors', () => {
+  const originalReader = globalThis.FileReader
+  const reading = []
+  globalThis.FileReader = class {
+    readAsDataURL(file) {
+      this.result = `data:${file.name}`
+      reading.push(this)
+    }
+  }
+  const finishReading = () => reading.splice(0).forEach((reader) => reader.onload())
   try {
     const status = uploadStatus({
       field: 'field:cover',
@@ -39,24 +55,47 @@ test('uploadStatus manages local image previews, one-click removal and localized
       tooLargeLabel: 'File is too large',
       unsupportedLabel: 'Unsupported file type',
       tooManyLabel: 'Too many files selected',
+      preview: true,
     })
     status.init()
-    status.receive({ type: 'kxed:upload.preview', detail: { field: 'field:cover', files: [{ name: 'a.png' }, { name: 'b.jpg' }] } })
-    assert.equal(status.hasPreviews, true)
-    assert.equal(status.previews.length, 2)
-    assert.equal(status.previews[0].url, 'blob:test/1/a.png')
+    const tile = (token) => ({ closest: () => ({ dataset: { uploadToken: token } }) })
+    const select = (files) => status.receive({ type: 'kxed:upload.selected', detail: { field: 'field:cover', files } })
+    // 选中的每个文件一条，大小排成文字；只有图片有预览地址。
+    select([
+      { name: 'a.png', type: 'image/png', size: 2048 },
+      { name: 'b.pdf', type: 'application/pdf', size: 3 * 1024 * 1024 },
+    ])
+    finishReading()
+    assert.deepEqual(
+      status.items.map((item) => [item.name, item.size, item.url]),
+      [
+        ['a.png', '2.0 KB', 'data:a.png'],
+        ['b.pdf', '3.0 MB', ''],
+      ],
+    )
+    assert.equal(status.hasItems, true)
 
-    const firstId = status.previews[0].id
-    status.removePreview(firstId)
-    assert.equal(status.previews.length, 1)
-    assert.deepEqual(revoked, ['blob:test/1/a.png'])
+    // 传输失败：文件行留着，移除后清掉。
+    status.receive({ type: 'kxed:upload.failed', detail: { field: 'field:cover', message: 'storage is down' } })
+    assert.deepEqual([status.failed, status.errorMessage, status.items.length], [true, 'storage is down', 2])
+    status.dismiss()
+    assert.deepEqual([status.failed, status.hasItems], [false, false])
 
-    status.receive({ type: 'kxed:upload.completed', detail: { field: 'field:cover' } })
-    assert.equal(status.hasPreviews, false)
-    assert.deepEqual(revoked, ['blob:test/1/a.png', 'blob:test/2/b.jpg'])
+    // 上传成功：预览地址交给同序的 token，同一 token 再传一次时换成新地址。
+    select([{ name: 'c.png', type: 'image/png', size: 10 }])
+    finishReading()
+    status.receive({ type: 'kxed:upload.completed', detail: { field: 'field:cover', files: [{ token: 'covers/1' }] } })
+    assert.deepEqual([status.hasItems, status.freshUrl(tile('covers/1')), status.freshUrl(tile('covers/2'))], [false, 'data:c.png', null])
+    // 上传比本地读取先完成时，读完再补上。
+    select([{ name: 'd.png', type: 'image/png', size: 10 }])
+    status.receive({ type: 'kxed:upload.completed', detail: { field: 'field:cover', files: [{ token: 'covers/1' }] } })
+    finishReading()
+    assert.equal(status.freshUrl(tile('covers/1')), 'data:d.png')
 
+    // 选中即被拒：之前留下的行不再对应，一并清掉，也不给重试。
+    select([{ name: 'e.png', type: 'image/png', size: 10 }])
     status.receive({ type: 'kxed:upload.failed', detail: { field: 'field:cover', reason: 'too_large' } })
-    assert.equal(status.failed, true)
+    assert.deepEqual([status.failed, status.retryable, status.hasItems], [true, false, false])
     assert.equal(status.errorMessage, 'File is too large')
 
     status.receive({ type: 'kxed:upload.failed', detail: { field: 'field:cover', reason: 'unsupported' } })
@@ -65,8 +104,7 @@ test('uploadStatus manages local image previews, one-click removal and localized
     status.receive({ type: 'kxed:upload.failed', detail: { field: 'field:cover', reason: 'too_many' } })
     assert.equal(status.errorMessage, 'Too many files selected')
   } finally {
-    URL.createObjectURL = originalCreate
-    URL.revokeObjectURL = originalRevoke
+    globalThis.FileReader = originalReader
   }
 })
 

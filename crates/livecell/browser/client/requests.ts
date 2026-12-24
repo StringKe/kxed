@@ -183,8 +183,10 @@ export class KxedRequests implements KxedRequestBrowser {
   }
 
   // 追加在服务端的合并视图上完成：浏览器没有组件 state 里的已有文件，自己拼出的数组会盖掉它们。
+  // 单个文件的描述符是对象，服务端把它逐键叠在组件 state 的旧文件上。上传结果不带 url，明写 null 才能盖掉旧文件的访问地址，否则页面和提交的都是旧图。
   private commitUploads(field: string, uploaded: KxedUploadedFile[], options: KxedUploadOptions) {
-    return options.append ? this.call(FIELD_APPEND, [field.slice(FIELD_PREFIX.length), uploaded]) : this.update(field, options.multiple ? uploaded : uploaded[0])
+    if (options.append) return this.call(FIELD_APPEND, [field.slice(FIELD_PREFIX.length), uploaded])
+    return this.update(field, options.multiple ? uploaded : { url: null, ...uploaded[0] })
   }
 
   private refreshUploadDeadlines() {

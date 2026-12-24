@@ -22,8 +22,6 @@ impl ImageUpload {
         let mut core = UploadCore::new();
         core.limits.images_only = Some(Closure::value(true));
         core.limits.accept = Some(DEFAULT_IMAGE_MIME_TYPES.into_accept());
-        core.local_preview = true;
-        core.view.layout = FilePanelLayout::Grid;
         Self {
             field: Field::new(name, ElementKind::TEXT_INPUT),
             core,
@@ -48,7 +46,7 @@ impl ImageUpload {
         self.sync_rule()
     }
 
-    /// 推荐宽高比提示（如 `"16:9"`、`"1:1"`），同步标在缩略图容器与提示栏上。
+    /// 宽高比（如 `"16:9"`、`"1:1"`）。图片墙的方块按它定宽，图片裁切铺满，提示里也会写出来。
     pub fn aspect_ratio(mut self, ratio: impl IntoClosure<String>) -> Self {
         self.aspect_ratio = Some(ratio.into_closure());
         self
@@ -72,7 +70,7 @@ impl ImageUpload {
         self.multiple_if(false)
     }
 
-    /// 关闭本地新选图片的即时 ObjectURL 缩略图预览。
+    /// 关闭新选图片的本地预览。
     pub fn without_local_preview(mut self) -> Self {
         self.core.local_preview = false;
         self

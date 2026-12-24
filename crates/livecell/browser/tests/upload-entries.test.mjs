@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
+
+const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
+const sheets = ['tokens', 'tokens-components', 'livecell', 'motion', 'components', 'buttons', 'uploads', 'fileupload', 'imagewall']
+const icon = '<svg viewBox="0 0 24 24" width="1em" height="1em"><path d="M4 4h16v16H4z"/></svg>'
+const pixel = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90'%3E%3Crect width='320' height='90' fill='teal'/%3E%3C/svg%3E"
+const events = ['selected', 'started', 'progress', 'completed', 'failed'].map((name) => `x-on:kxed:upload-${name}.dot.window="receive($event)"`).join(' ')
+// 与服务端输出同结构的字段根：上传状态组件挂在根上，入口、条目和失败说明都在里面。
+const root = (
+  id,
+  entry,
+  flags,
+  inner,
+) => `<div id="${id}" class="kxed-file-upload" data-upload-entry="${entry}" ${flags} x-data="kxedUploadStatus({field:'field:${id}',preview:true})" x-bind:data-uploading="uploading" x-bind:data-failed="failed" data-failed-label="上传失败" data-too-large-label="文件过大" ${events}>${inner}
+  <div class="kxed-upload-error" id="${id}-error" x-show="failed" x-cloak role="alert"><span x-text="errorMessage"></span><button type="button" id="${id}-retry" x-on:click="retry()" x-show="retryable">重试</button><button type="button" id="${id}-dismiss" x-on:click="dismiss()">移除</button></div></div>`
+const input = (id, attrs) => `<input data-livecell-upload="field:${id}" id="${id}-input" type="file" name="${id}" ${attrs}>`
+const hint = '<span class="kxed-upload-hint"><span>支持 JPEG, PNG</span><span>单个不超过 5.0 MB</span><span>建议 1200 × 675 px</span><span>比例 16:9</span></span>'
+const progress = '<div class="kxed-image-tile-progress" x-show="uploading" x-cloak role="status"><progress max="100" x-bind:value="progress"></progress><span x-text="progress + \'%\'"></span></div>'
+const pending = `<ul class="kxed-image-wall-list kxed-upload-pending"><template x-for="item in items" x-bind:key="item.id"><li class="kxed-image-tile kxed-upload-pending-item"><img class="kxed-image-tile-local" x-show="item.url" x-bind:src="item.url" x-bind:alt="item.name">${progress}</li></template></ul>`
+const tile = (token, extra) =>
+  `<li class="kxed-image-tile" data-upload-token="${token}"><a class="kxed-image-tile-view" href="${pixel}" target="_blank"><img src="${pixel}" alt="a.png"></a><img class="kxed-image-tile-fresh" alt="" x-show="freshUrl($el)" x-cloak x-bind:src="freshUrl($el)">${extra}<div class="kxed-image-tile-actions"><button type="button" class="replace" x-on:click="pick()">换</button><button type="button">删</button></div></li>`
+const add = (show) => `<button type="button" class="kxed-image-tile kxed-image-add" aria-label="上传图片" x-on:click="pick()" x-bind:disabled="uploading" ${show}>${icon}</button>`
+const wall = (id, ratio, flags, tiles, addTile) => root(id, 'wall', flags, `${input(id, 'hidden accept="image/jpeg,image/png"')}<div class="kxed-image-wall" style="--kxed-tile-ratio:${ratio}" data-fit="cover">${tiles}${pending}${addTile}${hint}</div>`)
+
+const body = `<main style="padding:16px"><div id="host" style="width:400px; display:grid; gap:24px">
+  ${root('zone', 'dropzone', 'data-single', `<label class="kxed-file-dropzone" id="zone-box">${input('zone', 'accept="image/jpeg,image/png"')}<span class="kxed-file-dropzone-icon" id="idle" data-dropzone-icon="idle">${icon}</span><span class="kxed-file-dropzone-icon" id="reject" data-dropzone-icon="reject">${icon}</span><span class="kxed-file-dropzone-title" id="title">点击或拖入文件上传</span>${hint}</label>`)}
+  ${root('doc', 'button', 'data-single', `<div class="kxed-file-trigger" id="doc-trigger">${input('doc', 'hidden accept=".pdf"')}<button type="button" class="kxed-button" id="doc-pick" x-on:click="pick()" x-bind:disabled="uploading">选择文件</button>${hint}</div><ul class="kxed-file-list kxed-upload-pending"><template x-for="item in items" x-bind:key="item.id"><li class="kxed-file-item kxed-upload-pending-item"><div class="kxed-file-info"><span class="kxed-file-name" x-text="item.name"></span><span class="kxed-file-meta" x-text="item.size"></span></div></li></template></ul>`)}
+  ${wall('cover', '0.75', 'data-single', '', add(''))}
+  ${wall('banner', '2.6288', 'data-single data-filled', `<ul class="kxed-image-wall-list">${tile('banners/in', progress)}</ul>`, '')}
+  ${wall('photos', '1', '', `<ul class="kxed-image-wall-list">${tile('p/1', '')}${tile('p/2', '')}</ul>`, add(''))}
+</div></main>`
+// 落到 input 上的 change 在这里截住并记下文件数，测试不发真实上传请求。
+const init = () => {
+  window.__dropped = []
+  window.__failed = []
+  window.addEventListener(
+    'change',
+    (event) => {
+      window.__dropped.push(event.target.id + ':' + event.target.files.length)
+      event.stopImmediatePropagation()
+    },
+    true,
+  )
+  window.addEventListener('kxed:upload.failed', (event) => window.__failed.push(event.detail.field + ':' + event.detail.reason))
+}
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+// 关掉过渡，读到的颜色和透明度就是状态的最终值。
+const open = () => openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')} * { transition: none !important; }</style>`, viewport: { width: 1280, height: 900 }, init })
+const emit = (page, name, detail) => page.evaluate(([type, payload]) => window.dispatchEvent(new CustomEvent('kxed:' + type, { detail: payload })), [name, detail])
+const box = (page, selector) => page.evaluate((selector) => (({ x, y, width, height }) => ({ x, y, width: Math.round(width), height: Math.round(height) }))(document.querySelector(selector).getBoundingClientRect()), selector)
+const style = (page, selector, name) => page.evaluate(([selector, name]) => getComputedStyle(document.querySelector(selector))[name], [selector, name])
+// 失败红边应有的颜色，按浏览器算出的写法给出。
+const danger = (page) =>
+  page.evaluate(() => {
+    const probe = document.createElement('i')
+    probe.style.color = 'var(--kxed-danger)'
+    document.body.append(probe)
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    return color
+  })
+const png = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('x') }
+const drag = (page, target, kind, files) =>
+  page.evaluate(
+    ([target, kind, files]) => {
+      const transfer = new DataTransfer()
+      for (const [name, type] of files) transfer.items.add(new File(['x'], name, { type }))
+      document.querySelector(target).dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }))
+      const field = document.querySelector(target).closest('.kxed-file-upload')
+      return { accept: field.hasAttribute('data-accept'), reject: field.hasAttribute('data-reject'), dropped: window.__dropped, failed: window.__failed }
+    },
+    [target, kind, files],
+  )
+
+test('拖放区居中排布，整块可点、可键盘聚焦，按 accept 显示接受或拒绝', async () => {
+  const opened = await open()
+  const { page } = opened
+  try {
+    for (const width of [400, 240]) {
+      await page.evaluate((width) => (document.querySelector('#host').style.width = width + 'px'), width)
+      const zone = await box(page, '#zone-box')
+      const centers = await page.evaluate(() =>
+        ['#idle', '#title', '#zone-box .kxed-upload-hint'].map((id) => {
+          const rect = document.querySelector(id).getBoundingClientRect()
+          const zone = document.querySelector('#zone-box').getBoundingClientRect()
+          return Math.abs(Math.round((rect.left + rect.right - zone.left - zone.right) / 2))
+        }),
+      )
+      assert.ok(zone.height >= 120 && zone.width === width, JSON.stringify({ width, zone }))
+      assert.deepEqual(centers, [0, 0, 0], `图标、主文案、提示居中；宽 ${width}`)
+      assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `宽 ${width} 不溢出`)
+    }
+    assert.deepEqual([await style(page, '#zone-input', 'opacity'), await style(page, '#reject', 'display'), await style(page, '#zone-box', 'cursor')], ['0', 'none', 'pointer'])
+
+    // 键盘：Tab 落在藏起来的 input 上，焦点环画在整块拖放区上，回车打开选择框。
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'zone-input')
+    assert.notEqual(await style(page, '#zone-box', 'outlineStyle'), 'none')
+    assert.ok((await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]))[0])
+    // 鼠标：子元素不接指针事件，点在提示的位置上实际落在 label 上。
+    const spot = await box(page, '#zone-box .kxed-upload-hint')
+    assert.ok((await Promise.all([page.waitForEvent('filechooser'), page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2)]))[0])
+
+    const idle = await style(page, '#zone-box', 'backgroundColor')
+    const accepted = await drag(page, '#title', 'dragenter', [['a.png', 'image/png']])
+    assert.ok(accepted.accept && !accepted.reject && (await style(page, '#zone-box', 'backgroundColor')) !== idle, JSON.stringify(accepted))
+    const rejected = await drag(page, '#title', 'dragover', [['a.pdf', 'application/pdf']])
+    assert.ok(rejected.reject && !rejected.accept, JSON.stringify(rejected))
+    assert.deepEqual([await page.isVisible('#reject'), await page.isVisible('#idle')], [true, false])
+    assert.ok(
+      (
+        await drag(page, '#title', 'dragover', [
+          ['a.png', 'image/png'],
+          ['b.png', 'image/png'],
+        ])
+      ).reject,
+      '单文件字段拖入两个文件被拒',
+    )
+    const left = await drag(page, '#title', 'dragleave', [])
+    assert.ok(!left.accept && !left.reject && (await style(page, '#zone-box', 'backgroundColor')) === idle, JSON.stringify(left))
+
+    const refused = await drag(page, '#title', 'drop', [['a.pdf', 'application/pdf']])
+    assert.deepEqual([refused.dropped, refused.failed, refused.reject], [[], ['field:zone:unsupported'], false])
+    assert.equal(await page.textContent('#zone-error span'), '上传失败')
+    const dropped = await drag(page, '#title', 'drop', [['a.png', 'image/png']])
+    assert.deepEqual([dropped.dropped, dropped.accept], [['zone-input:1'], false])
+
+    // 上传中盖一层加载圈并且不再接拖放；禁用时同样不接。
+    await emit(page, 'upload.started', { field: 'field:zone' })
+    assert.deepEqual([await style(page, '#zone-box', 'pointerEvents'), await page.evaluate(() => getComputedStyle(document.querySelector('#zone-box'), '::after').animationName)], ['none', 'kxed-spin'])
+    assert.ok(!(await drag(page, '#title', 'dragenter', [['a.png', 'image/png']])).accept, '上传中不接拖放')
+    await emit(page, 'upload.completed', { field: 'field:zone', files: [] })
+    await page.evaluate(() => (document.querySelector('#zone-input').disabled = true))
+    assert.equal(await style(page, '#zone-box', 'cursor'), 'not-allowed')
+    assert.deepEqual((await drag(page, '#title', 'drop', [['a.png', 'image/png']])).dropped, ['zone-input:1'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('按钮入口由按钮打开选择框，选中的文件列成行，拖进字段区域同样接收', async () => {
+  const opened = await open()
+  const { page } = opened
+  try {
+    assert.equal(await style(page, '#doc-input', 'display'), 'none')
+    assert.ok((await Promise.all([page.waitForEvent('filechooser'), page.click('#doc-pick')]))[0])
+    // 提示排在按钮右侧，同一行。
+    const [pick, tip] = [await box(page, '#doc-pick'), await box(page, '#doc-trigger .kxed-upload-hint')]
+    assert.ok(tip.x >= pick.x + pick.width && tip.y < pick.y + pick.height, JSON.stringify({ pick, tip }))
+
+    await emit(page, 'upload.selected', { field: 'field:doc', files: [] })
+    assert.equal(await page.locator('#doc .kxed-upload-pending-item').count(), 0)
+    await page.setInputFiles('#doc-input', { name: '合同.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048) })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('kxed:upload.selected', { detail: { field: 'field:doc', files: Array.from(document.querySelector('#doc-input').files) } })))
+    assert.deepEqual(await page.locator('#doc .kxed-upload-pending-item span').allTextContents(), ['合同.pdf', '2.0 KB'])
+    await emit(page, 'upload.started', { field: 'field:doc' })
+    assert.equal(await page.isDisabled('#doc-pick'), true)
+
+    // 传输失败：行变红，原因写成文字，重试把同一批文件再交一次。
+    await emit(page, 'upload.failed', { field: 'field:doc', message: '存储暂时不可用' })
+    assert.equal(await page.textContent('#doc-error span'), '存储暂时不可用')
+    assert.equal(await style(page, '#doc .kxed-upload-pending-item', 'borderTopColor'), await danger(page))
+    const before = (await page.evaluate(() => window.__dropped)).length
+    await page.click('#doc-retry')
+    assert.deepEqual((await page.evaluate(() => window.__dropped)).slice(before), ['doc-input:1'])
+    await page.click('#doc-dismiss')
+    await reaches(page, '#doc-error', false)
+    assert.equal(await page.locator('#doc .kxed-upload-pending-item').count(), 0)
+
+    const over = await drag(page, '#doc-trigger .kxed-upload-hint', 'dragover', [['a.pdf', 'application/pdf']])
+    assert.ok(over.accept && (await style(page, '#doc-trigger', 'outlineStyle')) === 'dashed', JSON.stringify(over))
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('图片墙的方块按比例定宽，加号、进度、失败和换图后的新图都在方块上', async () => {
+  const opened = await open()
+  const { page } = opened
+  try {
+    // 3:4 的方块宽 72 高 96；提示在方块右侧。容器窄到放不下时提示折到方块下方。
+    const plus = await box(page, '#cover .kxed-image-add')
+    assert.deepEqual([plus.width, plus.height], [72, 96])
+    const side = await box(page, '#cover .kxed-upload-hint')
+    assert.ok(side.x >= plus.x + plus.width && side.y < plus.y + plus.height, JSON.stringify({ plus, side }))
+    // 1041:396 的横幅宽 252；容器比它窄时等比缩小，不溢出。
+    assert.deepEqual((({ width, height }) => [width, height])(await box(page, '#banner .kxed-image-tile')), [252, 96])
+    await page.evaluate(() => (document.querySelector('#host').style.width = '200px'))
+    const narrow = await box(page, '#banner .kxed-image-tile')
+    assert.ok(narrow.width === 200 && Math.abs(narrow.height - 200 / 2.6288) <= 1, JSON.stringify(narrow))
+    const below = [await box(page, '#cover .kxed-image-add'), await box(page, '#cover .kxed-upload-hint')]
+    assert.ok(below[1].y >= below[0].y + below[0].height, JSON.stringify(below))
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0)
+    await page.evaluate(() => (document.querySelector('#host').style.width = '400px'))
+
+    // 单图、还没有图：点加号选图，选中后加号让位给那张图的方块，进度盖在方块上。
+    assert.ok((await Promise.all([page.waitForEvent('filechooser'), page.click('#cover .kxed-image-add')]))[0])
+    await page.setInputFiles('#cover-input', png)
+    const select = (id) => page.evaluate((id) => window.dispatchEvent(new CustomEvent('kxed:upload.selected', { detail: { field: 'field:' + id, files: Array.from(document.querySelector('#' + id + '-input').files) } })), id)
+    await select('cover')
+    assert.deepEqual([await page.isVisible('#cover .kxed-image-add'), await page.locator('#cover .kxed-upload-pending-item').count()], [false, 1])
+    await reaches(page, '#cover .kxed-image-tile-local', true)
+    assert.match(await page.getAttribute('#cover .kxed-image-tile-local', 'src'), /^data:image\/png/)
+    await emit(page, 'upload.started', { field: 'field:cover' })
+    await emit(page, 'upload.progress', { field: 'field:cover', percent: 40 })
+    assert.equal(await page.textContent('#cover .kxed-image-tile-progress span'), '40%')
+    // 失败：方块红边，原因写成文字，可以重试。
+    await emit(page, 'upload.failed', { field: 'field:cover', message: '网络中断' })
+    await reaches(page, '#cover-retry', true)
+    await reaches(page, '#cover .kxed-image-tile-progress', false)
+    assert.equal(await page.textContent('#cover-error span'), '网络中断')
+    assert.equal(await style(page, '#cover .kxed-upload-pending-item', 'borderTopColor'), await danger(page))
+
+    // 单图、已有图：换图在原方块上进行，原图不动；成功后同一 token 的方块马上显示新图。
+    await page.setInputFiles('#banner-input', png)
+    await select('banner')
+    await emit(page, 'upload.started', { field: 'field:banner' })
+    await reaches(page, '#banner .kxed-image-tile[data-upload-token] .kxed-image-tile-progress', true)
+    assert.deepEqual([await page.isVisible('#banner .kxed-upload-pending-item'), await page.isVisible('#banner .kxed-image-tile-fresh')], [false, false])
+    assert.equal(await style(page, '#banner .kxed-image-tile-actions', 'display'), 'none')
+    await emit(page, 'upload.completed', { field: 'field:banner', files: [{ token: 'banners/in' }] })
+    await reaches(page, '#banner .kxed-image-tile-fresh', true)
+    assert.match(await page.getAttribute('#banner .kxed-image-tile-fresh', 'src'), /^data:image\/png/)
+    await reaches(page, '#banner .kxed-image-tile[data-upload-token] .kxed-image-tile-progress', false)
+
+    // 操作键悬停时出现；多图的加号排在最后，拖进字段区域时点亮。
+    assert.equal(await style(page, '#photos .kxed-image-tile-actions', 'opacity'), '0')
+    await page.hover('#photos .kxed-image-tile')
+    assert.equal(await style(page, '#photos .kxed-image-tile-actions', 'opacity'), '1')
+    const [last, more] = [await box(page, '#photos [data-upload-token="p/2"]'), await box(page, '#photos .kxed-image-add')]
+    assert.ok(more.x >= last.x + last.width && more.width === 96, JSON.stringify({ last, more }))
+    const idle = await style(page, '#photos .kxed-image-add', 'backgroundColor')
+    const over = await drag(page, '#photos .kxed-upload-hint', 'dragover', [['a.png', 'image/png']])
+    assert.ok(over.accept && (await style(page, '#photos .kxed-image-add', 'backgroundColor')) !== idle, JSON.stringify(over))
+    assert.deepEqual((await drag(page, '#photos .kxed-upload-hint', 'drop', [['a.png', 'image/png']])).dropped.slice(-1), ['photos-input:1'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('没有悬停的触屏上操作键一直可见', async () => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
+  try {
+    await page.setContent(`<style>${sheets.map(css).join('\n')}</style><div class="kxed-file-upload"><div class="kxed-image-wall"><ul class="kxed-image-wall-list"><li class="kxed-image-tile"><div class="kxed-image-tile-actions" id="actions"><button type="button">删</button></div></li></ul></div></div>`)
+    assert.equal(await page.evaluate(() => matchMedia('(hover: none)').matches), true)
+    assert.equal(await style(page, '#actions', 'opacity'), '1')
+  } finally {
+    await context.close()
+  }
+})

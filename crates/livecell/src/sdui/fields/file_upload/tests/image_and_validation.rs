@@ -154,22 +154,40 @@ fn image_upload_defaults_mime_whitelist_local_preview_hints_and_url_echo() {
         )),
         "{html}"
     );
-    assert!(html.contains("data-livecell-upload-preview"), "{html}");
-    assert!(html.contains("kxed-upload-local-previews"), "{html}");
-    assert!(html.contains("removePreview(item.id)"), "{html}");
-    assert!(html.contains("kxed-image-upload-hints"), "{html}");
-    // 图标、file input 与尺寸提示同在虚线拖放区里。
-    let zone = html
-        .find("<div class=\"kxed-file-dropzone\"><span class=\"kxed-file-dropzone-icon\"")
-        .expect("dropzone");
-    let input = html.find("type=\"file\"").expect("file input");
-    let hints = html.find("kxed-image-upload-hints").expect("hints");
-    let progress = html.find("kxed-upload-status").unwrap_or(html.len());
-    assert!(zone < input && input < hints && hints < progress, "{html}");
-    assert!(html.contains("16:9"), "{html}");
-    assert!(html.contains("1200 × 675 px"), "{html}");
-    assert!(html.contains("src=\"/media/cover.webp\""), "{html}");
-    assert!(html.contains("data-aspect-ratio=\"16:9\""), "{html}");
+    let plain = crate::sdui::strip_kx_anchors(&html);
+    // 图片字段是图片墙，开着本地预览；方块按声明的比例定宽并裁切铺满。
+    assert!(
+        plain.contains("x-data=\"kxedUploadStatus({&quot;field&quot;:&quot;field:cover&quot;,&quot;preview&quot;:true})\""),
+        "{plain}"
+    );
+    assert!(
+        plain.contains(
+            "<div class=\"kxed-image-wall\" style=\"--kxed-tile-ratio:1.7778\" data-fit=\"cover\">"
+        ),
+        "{plain}"
+    );
+    // 已有的图直接占方块，点开看原图；方块里不出文件名、大小和类型。
+    assert!(
+        plain.contains(concat!(
+            "<a class=\"kxed-image-tile-view\" href=\"/media/cover.webp\" target=\"_blank\" rel=\"noopener noreferrer\">",
+            "<img src=\"/media/cover.webp\" alt=\"cover.webp\" loading=\"lazy\"></a>",
+        )),
+        "{plain}"
+    );
+    assert!(!plain.contains("4.0 KB"), "{plain}");
+    assert!(!plain.contains(">cover.webp<"), "{plain}");
+    // 提示在墙的末尾，每一项都来自字段声明的准入条件。
+    assert!(
+        plain.contains(concat!(
+            "<span class=\"kxed-upload-hint\">",
+            "<span data-hint-kind=\"accept\">Accepts JPEG, PNG, WEBP, GIF</span>",
+            "<span data-hint-kind=\"max-size\">Up to 5.0 MB each</span>",
+            "<span data-hint-kind=\"dimensions\">Recommended 1200 × 675 px</span>",
+            "<span data-hint-kind=\"aspect-ratio\">Ratio 16:9</span>",
+            "</span></div>",
+        )),
+        "{plain}"
+    );
     assert!(
         html.contains("kxed-action-icon kxed-color-danger kxed-button-subtle"),
         "{html}"

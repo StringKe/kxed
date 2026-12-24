@@ -162,7 +162,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择（`kxedSearch` 提供 `first()`、`last()`、`activeId()` 供 `aria-activedescendant` 绑定） |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
-| `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传进度、标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
+| `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传的选中列表、进度、失败重试与本地预览，标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
 
 #### 全局委托属性
 
@@ -286,7 +286,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `GET /_livecell` | 返回协议版本与可用传输列表 `get/query/post/websocket` 及 `limits`，不触发组件回调 |
 | `QUERY /_livecell` | 只读组件查询（传入不可变 `&self` 与 `QueryCtx`），禁止携带 `updates`、产生副作用或递增 `revision`。非 `query` 消息回 400 |
 | `POST /_livecell` | HTTP 通道的事件、字段更新、站内导航、页面 `drop` 与重挂请求 |
-| `POST /_livecell/upload` | 上传原始文件字节（不进 JSON/WS 帧），返回的 `UploadedFile` 描述符经 `$kxed.request.update`（或追加模式 `$field.append`）写入字段 |
+| `POST /_livecell/upload` | 上传原始文件字节（不进 JSON/WS 帧），返回的 `UploadedFile` 描述符经 `$kxed.request.update`（或追加模式 `$field.append`）写入字段。单文件字段的值逐键叠在组件 state 上，写回时带 `url: null`，免得留下旧文件的地址 |
 | `POST /_livecell/upload/import` | 按地址转存外部图片，请求体是 `{"url": "..."}`，响应与上传相同，见[转存外部图片](#转存外部图片) |
 | `POST /_livecell/upload/direct` 与 `/direct/complete` | `FileUpload::direct()` 申请对象存储预签名 PUT 授权与完成核对，见 [直传对象存储](#直传对象存储) |
 | `GET /_livecell/stream` | 建立 SSE 推送。请求头带 `X-Livecell-Page`、`X-Livecell-Connection` 和 `X-Livecell-CSRF`，响应头返回 `X-Livecell-Stream-Id` |

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
 import { KxedRequests } from '../client/requests.ts'
-import { uploadStatus } from '../components/fields.ts'
+import { uploadStatus } from '../components/upload-status.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { UploadTransport } from '../transports/upload.ts'
 
@@ -229,7 +229,7 @@ test('request.upload uses 40 s idle and 330 s response defaults while capabiliti
   await retried
   assert.deepEqual(
     dispatched.map((item) => item.updates),
-    [[{ path: 'field:docs', value: stored() }]],
+    [[{ path: 'field:docs', value: { ...stored(), url: null } }]],
   )
 })
 

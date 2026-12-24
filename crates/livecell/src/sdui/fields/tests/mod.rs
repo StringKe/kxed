@@ -49,7 +49,7 @@ fn file_upload_failed_state_stays_visible() {
     assert!(
         html.contains("x-data=\"kxedUploadStatus({&quot;field&quot;:&quot;field:avatar&quot;})\"")
     );
-    assert!(html.contains("uploading || failed"));
+    assert!(html.contains("x-show=\"failed\""));
     assert!(html.contains("x-bind:data-failed=\"failed\""));
     assert!(html.contains("x-on:kxed:upload-failed.dot.window=\"receive($event)\""));
     assert!(html.contains("class=\"kxed-upload-error\""));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { KxedRequests } from '../client/requests.ts'
-import { uploadStatus } from '../components/fields.ts'
+import { uploadStatus } from '../components/upload-status.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { UploadTransport } from '../transports/upload.ts'
 
@@ -167,6 +167,14 @@ test('append-mode uploads ask the server to append instead of writing a browser-
   assert.deepEqual(dispatched[0].calls, [{ method: '$field.append', params: ['docs', [descriptor]], metadata: {} }])
   await assert.rejects(requests.upload('docs', [{ name: 'c.txt', type: 'text/plain', size: 1 }], { append: true }), /field: target/)
   assert.equal(dispatched.length, 1)
+
+  // 单文件字段写回时明写 url: null，盖掉组件 state 里旧文件的访问地址。
+  const replaced = requests.upload('field:cover', [{ name: 'b.txt', type: 'text/plain', size: 1 }])
+  request.status = 200
+  request.responseText = JSON.stringify(descriptor)
+  request.listeners.load()
+  await replaced
+  assert.deepEqual(dispatched[1].updates, [{ path: 'field:cover', value: { ...descriptor, url: null } }])
 })
 
 test('an upload aborted by a remount is sent again to the remounted page', async () => {

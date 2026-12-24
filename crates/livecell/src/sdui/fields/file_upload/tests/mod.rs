@@ -6,6 +6,7 @@ use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+mod entries;
 mod image_and_validation;
 mod tokens;
 
@@ -159,9 +160,12 @@ fn image_mode_restricts_types_and_renders_previews() {
             }),
     );
     assert!(html.contains("accept=\"image/*\""));
-    assert!(html.contains("class=\"kxed-file-preview\""));
+    assert!(html.contains("data-upload-entry=\"wall\""), "{html}");
     assert!(html.contains("src=\"/thumb/g/a.png\""));
-    assert!(html.contains("Unsupported file type"));
+    // 非图片条目在墙上是一块写着原因的方块，不外泄文件名与 token。
+    let html = crate::sdui::strip_kx_anchors(&html);
+    assert!(html.contains("<span class=\"kxed-image-tile-reason\">Unsupported file type</span>"));
+    assert!(!html.contains("b.txt"), "{html}");
 }
 
 #[test]
@@ -171,8 +175,12 @@ fn avatar_mode_is_a_single_compact_image() {
         upload("avatar").avatar().preview_url("/thumb/1.png"),
     );
     assert!(!html.contains(" multiple"));
-    assert!(html.contains("kxed-file-list-compact"));
+    // 头像是一块正方形、裁切铺满的图片墙方块。
     assert!(html.contains("kxed-file-avatar"));
+    assert!(
+        html.contains("style=\"--kxed-tile-ratio:1.0000\" data-fit=\"cover\""),
+        "{html}"
+    );
     assert!(html.contains("accept=\"image/*\""));
     assert!(html.contains("src=\"/thumb/1.png\""));
 }

@@ -1,17 +1,40 @@
-//! `FileUpload` 与 `ImageUpload` 共用的 DOM 渲染实现。
+//! `FileUpload` 与 `ImageUpload` 共用的 DOM 渲染实现。入口有三种：图片字段是图片墙，普通文件字段默认是按钮加文件行，声明 `dropzone()` 后是整块拖放区。
 
 use super::{
     descriptor::{self, FilePolicy},
+    dropzone,
     status::{self, StatusConfig},
+    wall::Wall,
     ImageHints, UploadCore,
 };
+use crate::sdui::actions::Button;
+use crate::sdui::fields::local_button_html;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     nested::{register_direct_upload, register_rendered, register_upload_context},
-    Closure, ClosureCtx, ElementKind, PreparedField,
+    Closure, ClosureCtx, ElementKind, PreparedField, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{
+    icons, push_style, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    Button,
+    Dropzone,
+    Wall,
+}
+
+impl Entry {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Button => "button",
+            Self::Dropzone => "dropzone",
+            Self::Wall => "wall",
+        }
+    }
+}
 
 pub(super) fn render_upload(
     field: &Field,
@@ -40,62 +63,128 @@ pub(super) fn render_upload(
     if interactive && visible {
         register_upload_context(&ctx, &target, &core.context);
     }
+    let entry = if policy.images_only {
+        Entry::Wall
+    } else if core.dropzone {
+        Entry::Dropzone
+    } else {
+        Entry::Button
+    };
+    let wall = entry == Entry::Wall;
     let size = field.size.get(&ctx);
     let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
+    // 方块上的图标键用小一档，两枚并排也放得进最窄的方块。
+    let list_size = if wall { Size::Xs } else { size };
     let list = core.view.list(
         &ctx,
         &prepared.name,
         multiple && array,
         interactive,
-        aspect_ratio.clone(),
-        size,
+        aspect_ratio,
+        list_size,
     );
+    // 追加模式到了数量上限就不再接文件；整体替换的字段重新选一批，不受已有数量限制。
+    let full = multiple
+        && core.append.get(&ctx)
+        && policy.max_files.is_some_and(|max| entries.len() >= max);
+    let pickable = interactive && !full;
     let delete_label = core.view.delete_label.get(&ctx);
     let status_config = StatusConfig {
         target: &target,
-        local_preview: core.local_preview,
+        local_preview: wall && core.local_preview,
         remove_label: &delete_label,
-        aspect_ratio: aspect_ratio.as_deref(),
-        size,
     };
-    let root_class = ElementKind::FILE_UPLOAD.default_classes();
-    let prepared_ref = &prepared;
+    let mut root_attrs = status::root_attrs(&status_config, &ctx)
+        .class(ElementKind::FILE_UPLOAD.default_classes())
+        .data("upload-entry", entry.name())
+        .boolean("data-single", !multiple)
+        .boolean("data-filled", !entries.is_empty());
+    if core.view.avatar {
+        root_attrs = root_attrs.class(ElementKind::FILE_AVATAR.default_classes());
+    }
     let ctx_ref = &ctx;
     let policy_ref = &policy;
-    let target_ref = target.as_str();
     let hints_ref = hints.as_ref();
     let status_config_ref = &status_config;
     let list_ref = &list;
     let entries_ref = entries.as_slice();
-    // 拖放区是 Mantine Dropzone 的形状：虚线框里图标、file input 与尺寸提示同一行。file input 撑满剩余宽度，拖放与点击都直接落在原生控件上，不另写拖放脚本；
-    // 选择按钮藏起来，只留浏览器自带的「未选择任何文件」状态文字。
+    let replace = !multiple && !entries.is_empty();
+    let input = InputConfig {
+        core,
+        prepared: &prepared,
+        policy: policy_ref,
+        multiple,
+        existing_count: entries.len(),
+        target: target.as_str(),
+        disabled: !pickable,
+        // 按钮和图片墙由真正的按钮打开选择框，file input 整个藏起来；拖放区的 input 留着接键盘焦点。
+        hidden: entry != Entry::Dropzone,
+    };
+    let input_ref = &input;
+    let wall_config = Wall {
+        multiple,
+        pickable,
+        local_preview: status_config.local_preview,
+        policy: policy_ref,
+        hints: hints_ref,
+    };
+    let wall_ref = &wall_config;
+    let pick = (entry == Entry::Button).then(|| {
+        let button = Button::make(ctx.sdui("sdui-upload-pick"))
+            .variant_default()
+            .icon(icons::upload())
+            .size(size.regular())
+            .disabled_if(!pickable);
+        // 上传中不接新的选择；本来就禁用的按钮不挂这条绑定，否则会被它重新启用。
+        let busy: &[(&str, &str)] = if pickable {
+            &[("x-bind:disabled", "uploading")]
+        } else {
+            &[]
+        };
+        local_button_html(button, "pick()", busy)
+    });
+    let pick_ref = pick.as_deref();
     let control = view! {
-        <div class=root_class>
-            <div class="kxed-file-dropzone">
-                <span class="kxed-file-dropzone-icon" aria-hidden="true">{crate::sdui::icons::upload()}</span>
-                {Lazy::new(|s2: &mut RenderSink<'_>| {
-                    render_input(
-                        field,
-                        core,
-                        prepared_ref,
-                        ctx_ref,
-                        policy_ref,
-                        multiple,
-                        entries_ref.len(),
-                        target_ref,
-                        s2,
-                    );
-                })}
-                @match hints_ref {
-                    Some(hints) => {
-                        {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
-                    },
-                    None => {},
-                }
-            </div>
+        <div ..root_attrs>
+            @match entry {
+                Entry::Wall => {
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        render_input(input_ref, ctx_ref, s2);
+                        list_ref.render_wall(ctx_ref, entries_ref, wall_ref, s2);
+                    })}
+                },
+                // 整块是包住 file input 的 label，点哪里都打开选择框，Tab 落在藏起来的 input 上。两枚图标按拖拽状态由样式切换。
+                Entry::Dropzone => {
+                    <label class="kxed-file-dropzone">
+                        {Lazy::new(|s2: &mut RenderSink<'_>| render_input(input_ref, ctx_ref, s2))}
+                        <span class="kxed-file-dropzone-icon" data-dropzone-icon="idle" aria-hidden="true">{icons::upload()}</span>
+                        <span class="kxed-file-dropzone-icon" data-dropzone-icon="reject" aria-hidden="true">{icons::x()}</span>
+                        {Lazy::new(|s2: &mut RenderSink<'_>| {
+                            dropzone::render_title(ctx_ref, replace, s2);
+                            dropzone::render_hint(ctx_ref, policy_ref, hints_ref, multiple, s2);
+                        })}
+                    </label>
+                },
+                Entry::Button => {
+                    <div class="kxed-file-trigger">
+                        {Lazy::new(|s2: &mut RenderSink<'_>| render_input(input_ref, ctx_ref, s2))}
+                        {PreEscaped(pick_ref.unwrap_or_default())}
+                        {Lazy::new(|s2: &mut RenderSink<'_>| {
+                            dropzone::render_hint(ctx_ref, policy_ref, hints_ref, multiple, s2);
+                        })}
+                    </div>
+                },
+            }
             {Lazy::new(|s2: &mut RenderSink<'_>| {
-                status::render_progress(status_config_ref, ctx_ref, s2);
-                list_ref.render(ctx_ref, entries_ref, s2);
+                if !wall {
+                    list_ref.render(ctx_ref, entries_ref, s2);
+                    if pickable {
+                        status::render_pending_rows(s2);
+                    }
+                }
+                if pickable {
+                    status::render_error(status_config_ref, ctx_ref, s2);
+                }
             })}
         </div>
     };
@@ -103,48 +192,38 @@ pub(super) fn render_upload(
         FieldChrome::Group,
         |s| {
             push_style(s, crate::sdui::style!(file: "assets/fileupload.css"));
+            if wall {
+                push_style(s, crate::sdui::style!(file: "assets/imagewall.css"));
+            }
+            status::push_assets(s);
             control.render_to(s);
         },
         sink,
     );
 }
 
-fn render_image_hints(hints: &ImageHints, sink: &mut RenderSink<'_>) {
-    let ratio = hints.aspect_ratio.as_deref().filter(|r| !r.is_empty());
-    let dim = hints.dimensions_hint.as_deref().filter(|d| !d.is_empty());
-    if ratio.is_none() && dim.is_none() {
-        return;
-    }
-    sink.render(view! {
-        <div class="kxed-image-upload-hints">
-            @match ratio {
-                Some(ratio) => {
-                    <span class="kxed-image-upload-hint" data-hint-kind="aspect-ratio">{ratio}</span>
-                },
-                None => {},
-            }
-            @match dim {
-                Some(dim) => {
-                    <span class="kxed-image-upload-hint" data-hint-kind="dimensions">{dim}</span>
-                },
-                None => {},
-            }
-        </div>
-    });
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_input(
-    field: &Field,
-    core: &UploadCore,
-    prepared: &PreparedField<'_>,
-    ctx: &ClosureCtx<'_>,
-    policy: &FilePolicy,
+struct InputConfig<'a> {
+    core: &'a UploadCore,
+    prepared: &'a PreparedField<'a>,
+    policy: &'a FilePolicy,
     multiple: bool,
     existing_count: usize,
-    target: &str,
-    sink: &mut RenderSink<'_>,
-) {
+    target: &'a str,
+    disabled: bool,
+    hidden: bool,
+}
+
+fn render_input(config: &InputConfig<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let InputConfig {
+        core,
+        prepared,
+        policy,
+        multiple,
+        existing_count,
+        target,
+        disabled,
+        hidden,
+    } = *config;
     // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
     const STRIPPED: &[&str] = &[
         "data-livecell-model",
@@ -165,7 +244,8 @@ fn render_input(
     }
     // file input 不认 readonly，只读时同样禁用，否则仍能选文件上传。
     attrs = attrs
-        .boolean("disabled", !field.is_interactive(ctx))
+        .boolean("disabled", disabled)
+        .boolean("hidden", hidden)
         .data("livecell-upload", target)
         .id(&prepared.name)
         .attr("type", "file")
@@ -190,9 +270,6 @@ fn render_input(
     }
     if let Some(url) = safe_endpoint(core.presign_url.as_ref(), ctx) {
         attrs = attrs.data("livecell-upload-presign-url", url);
-    }
-    if core.local_preview {
-        attrs = attrs.data("livecell-upload-preview", "");
     }
     if multiple {
         attrs = attrs.boolean("multiple", true);

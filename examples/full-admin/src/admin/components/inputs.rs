@@ -4,8 +4,8 @@ use crate::admin::page::PageCtx;
 use kxed::plugins::livecell::sdui::{
     render_form, Autocomplete, AutocompleteOption, Builder, BuilderBlock, Button, Checkbox, Chip,
     CodeEditor, Color, ColorPicker, DatePicker, DateTimePicker, Dehydrator, Fieldset, FileUpload,
-    FormState, FusedGroup, MentionOption, Mentions, PinInput, Rating, ResourcePage, Schema,
-    Section, Stack, TextInput, Textarea, TreeNode, TreeSelect, TreeState, Validator,
+    FormState, FusedGroup, ImageUpload, MentionOption, Mentions, PinInput, Rating, ResourcePage,
+    Schema, Section, Stack, TextInput, Textarea, TreeNode, TreeSelect, TreeState, Validator,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
@@ -72,7 +72,42 @@ impl Inputs {
                         .label("标记颜色")
                         .value("#2f6fb5"),
                 )
-                .component(FileUpload::make("photos").label("售后照片").multiple())
+                // 上传入口按场景选：图片用图片墙（单图、多图各一个），小附件用按钮，批量导入用拖放区。没有注册 UploadHandler，选了文件会显示上传失败。
+                .component(
+                    ImageUpload::make("cover")
+                        .label("回复配图")
+                        .accept("image/*")
+                        .aspect_ratio("16:9")
+                        .recommended_size(1200, 675)
+                        .max_size(2048)
+                        .unverified_tokens(),
+                )
+                .component(
+                    ImageUpload::make("photos")
+                        .label("售后照片")
+                        .accept("image/*")
+                        .multiple()
+                        .keep_existing_files()
+                        .max_files(5)
+                        .max_size(2048)
+                        .unverified_tokens(),
+                )
+                .component(
+                    FileUpload::make("invoice")
+                        .label("发票")
+                        .accept(".pdf")
+                        .max_size(1024)
+                        .unverified_tokens(),
+                )
+                .component(
+                    FileUpload::make("import")
+                        .label("批量导入补发单")
+                        .dropzone()
+                        .multiple()
+                        .accept(&[".csv", ".xlsx"][..])
+                        .max_files(10)
+                        .unverified_tokens(),
+                )
                 .component(
                     FusedGroup::make().label("优惠补偿").schema(
                         Schema::new()
@@ -122,8 +157,21 @@ impl LiveComponent for Inputs {
             .iter()
             .map(|region| TreeNode::new(*region, region.replace('/', " ")));
         self.tree = TreeState::new("regions", regions.collect::<Vec<_>>());
-        self.form
-            .fill(json!({"score": 5, "template": "{\"greeting\": \"感谢您的评价\"}"}));
+        let photo = |number: u32| {
+            json!({
+                "token": format!("products/{number}"),
+                "name": format!("{number}.svg"),
+                "content_type": "image/svg+xml",
+                "size": 2048,
+                "url": format!("/media/products/{number}.svg"),
+            })
+        };
+        self.form.fill(json!({
+            "score": 5,
+            "template": "{\"greeting\": \"感谢您的评价\"}",
+            "photos": [photo(1), photo(2)],
+            "invoice": {"token": "invoices/1", "name": "发票-20261224.pdf", "content_type": "application/pdf", "size": 184320},
+        }));
         Ok(())
     }
 

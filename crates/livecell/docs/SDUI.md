@@ -357,7 +357,13 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 - **按需样式与专属类**
   - `Slider`（`slider.css`）、`Repeater` 与 `KeyValue`（`collection.css`）等低频样式仅在渲染对应字段时下发。
-  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。`FileUpload` 的选择区是虚线拖放框：上传图标、浏览器自带的文件状态文字与图片尺寸提示同一行，原生 file input 撑满剩余宽度接住点击与拖放。
+  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。
+  - 上传字段有三种入口。普通 `FileUpload` 默认是「选择文件」按钮加文件行。大文件、批量和导入场景声明 `FileUpload::dropzone()`，入口换成整块拖放区。`ImageUpload` 与 `FileUpload::image()` 一律是图片墙，`dropzone()` 与 `panel_layout` 对它无效。
+  - 三种入口的整个字段控件都接拖放，入口旁的提示由 `accept`、`max_size`、`max_files`、`dimensions_hint` 与 `aspect_ratio` 生成。上传中显示进度。传输失败时保留文件行或图片方块，写出原因，可重试或移除。选中即被拒的文件不给重试。
+  - 图片墙没有图时是一个虚线加号方块和提示。方块高 96px。声明 `aspect_ratio` 时宽度按比例算且图片裁切铺满，容器放不下时整块等比缩小。不声明时方块为 96×96，图片完整显示，`avatar()` 除外，它裁切铺满。
+  - 单图字段有图后显示替换与删除键，换图成功前保留原图。多图字段的加号排在最后。多图建议同时声明 `keep_existing_files()`，只有追加模式下达到 `max_files` 后加号才消失。
+  - 图片有访问地址时，点击在新标签页看大图。操作键在悬停或键盘聚焦时出现，触屏上常显。只读和禁用时没有加号、替换、删除与重排，`downloadable()` 的下载键保留。
+  - 上传成功后图片墙立即用本地预览显示新图。`ImageUpload::without_local_preview()` 关闭本地预览。
   - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠、下载为 subtle 灰色 ActionIcon，删除为 subtle 红色 ActionIcon，档位比所在字段高一档（字段默认 sm 时为 md，字段 xl 时仍为 xl）；添加条目与添加块类型为 default 变体 Button，档位与所在字段相同（默认 sm）。同一条目的操作键、Builder 的类型键与表格列设置里的移动键、固定方式键各自包在 `.kxed-button-group` 里：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px；当前固定方式为 light 主色。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。
 
 ### 配色与对比度

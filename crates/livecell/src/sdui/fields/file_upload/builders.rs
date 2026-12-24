@@ -218,7 +218,14 @@ impl FileUpload {
         self.sync_rule()
     }
 
-    /// 只接受图片：accept 补 image/*，非 image/* 的描述符渲染成被拒说明，字段校验同时报错。
+    /// 入口改成整块拖放区：适合大文件、一次传多个文件和导入。不声明时入口是一个按钮，占一行。
+    /// 两种入口都接拖进字段区域的文件；图片字段始终是图片墙，这个声明对它不起作用。
+    pub fn dropzone(mut self) -> Self {
+        self.core.dropzone = true;
+        self
+    }
+
+    /// 只接受图片：入口换成图片墙，accept 补 image/*，非 image/* 的描述符渲染成被拒说明，字段校验同时报错。
     /// `content_type` 同样是客户端可写的，真实类型要在 UploadHandler 或 `verify_token` 里按字节判定。
     pub fn image(self) -> Self {
         self.image_if(true)

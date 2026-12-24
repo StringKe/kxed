@@ -69,9 +69,6 @@ impl FileList {
         if let Some(class) = self.layout.class() {
             attrs = attrs.class(class);
         }
-        if self.avatar {
-            attrs = attrs.class(ElementKind::FILE_AVATAR.default_classes());
-        }
         sink.render(view! {
             <ul ..attrs>
                 {Lazy::new(|s: &mut RenderSink<'_>| {
@@ -96,35 +93,16 @@ impl FileList {
         count: usize,
         sink: &mut RenderSink<'_>,
     ) {
-        let record = file.record();
-        let scoped = ctx.for_record(&record);
-        let href =
-            outbound(self.file_url.as_ref(), &scoped).or_else(|| file.url().map(str::to_string));
-        let preview = outbound(self.preview_url.as_ref(), &scoped)
-            .or_else(|| href.clone().filter(|_| file.is_image()));
+        let (href, preview) = self.sources(ctx, file);
         let item_class = ElementKind::FILE_ITEM.default_classes();
-        let item_key = format!("file:{}:{}", self.name, file.token());
-        let img_attrs = (self.previewable && file.is_image())
-            .then(|| preview.filter(|source| !source.is_empty()))
-            .flatten()
-            .map(|source| {
-                let mut img_attrs = AttrBag::new()
-                    .class(ElementKind::FILE_PREVIEW.default_classes())
-                    .attr("src", source)
-                    .attr("alt", file.name())
-                    .attr("loading", "lazy");
-                if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
-                    img_attrs = img_attrs.data("aspect-ratio", ratio);
-                }
-                img_attrs
-            });
-        let img_attrs_ref = img_attrs.as_ref();
+        let item_key = self.item_key(file);
+        let preview_class = ElementKind::FILE_PREVIEW.default_classes();
         let href_ref = href.as_deref();
         sink.render(view! {
             <li class=item_class data-livecell-key=item_key.as_str()>
-                @match img_attrs_ref {
-                    Some(img_attrs) => { <img ..img_attrs> },
-                    None => {},
+                @match preview.as_deref() {
+                    Some(source) => { <img class=preview_class src=source alt=file.name() loading="lazy"> },
+                    None => { <span class="kxed-file-icon" aria-hidden="true">{crate::sdui::icons::file_text()}</span> },
                 }
                 {Lazy::new(|s: &mut RenderSink<'_>| {
                     self.render_info(file, href_ref, s);
@@ -132,6 +110,28 @@ impl FileList {
                 })}
             </li>
         });
+    }
+
+    pub(super) fn item_key(&self, file: &UploadedDescriptor) -> String {
+        format!("file:{}:{}", self.name, file.token())
+    }
+
+    /// 条目的访问地址与缩略图地址，空串当作没有。缩略图只给图片，没声明 `preview_url` 时退回访问地址。
+    pub(super) fn sources(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        file: &UploadedDescriptor,
+    ) -> (Option<String>, Option<String>) {
+        let record = file.record();
+        let scoped = ctx.for_record(&record);
+        let filled = |url: Option<String>| url.filter(|url| !url.is_empty());
+        let href = filled(
+            outbound(self.file_url.as_ref(), &scoped).or_else(|| file.url().map(str::to_string)),
+        );
+        let preview = (self.previewable && file.is_image())
+            .then(|| filled(outbound(self.preview_url.as_ref(), &scoped)).or_else(|| href.clone()))
+            .flatten();
+        (href, preview)
     }
 
     fn render_info(
@@ -165,8 +165,14 @@ impl FileList {
         });
     }
 
+    /// 多于一条时每条至少能朝一个方向移动。
+    pub(super) fn has_actions(&self, count: usize, href: Option<&str>) -> bool {
+        let movable = self.reorderable && self.listed && count > 1;
+        movable || (self.downloadable && href.is_some()) || self.deletable
+    }
+
     /// 一个动作都没有时整块省掉：空的动作容器会在紧凑排布里占出一段空白。
-    fn render_actions(
+    pub(super) fn render_actions(
         &self,
         file: &UploadedDescriptor,
         index: usize,
@@ -176,11 +182,8 @@ impl FileList {
     ) {
         let can_up = self.reorderable && self.listed && index > 0;
         let can_down = self.reorderable && self.listed && index + 1 < count;
-        let download_href = self
-            .downloadable
-            .then(|| href.filter(|h| !h.is_empty()))
-            .flatten();
-        if !can_up && !can_down && download_href.is_none() && !self.deletable {
+        let download_href = self.downloadable.then_some(href).flatten();
+        if !self.has_actions(count, href) {
             return;
         }
         let identity = serde_json::json!({"token": file.token()});
@@ -234,7 +237,12 @@ impl FileList {
     }
 
     /// 被拒条目不外泄 token，删除按钮只能按位置删。
-    fn render_delete(&self, index: usize, identity: Option<Value>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_delete(
+        &self,
+        index: usize,
+        identity: Option<Value>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let label = &self.labels.delete;
         if !self.listed {
             self.render_wire(
@@ -308,7 +316,7 @@ fn meta(file: &UploadedDescriptor) -> String {
 }
 
 /// 展示用的体积。保留一位小数即可，精确字节数对使用者没有意义。
-fn human_size(bytes: u64) -> String {
+pub(super) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
     let mut value = bytes as f64;
     let mut unit = 0;

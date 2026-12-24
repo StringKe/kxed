@@ -76,12 +76,17 @@ pub(super) fn button_html(button: &Button) -> String {
     crate::sdui::render_to_string(|sink| render_button(button, sink))
 }
 
-/// 本地预览条目由 Alpine 模板循环生成，删除键只挂前端点击。
-pub(super) fn local_remove_html(label: &str, field_size: Size) -> String {
-    button_html(
-        &icon_button(label, CollectionIcon::Remove, field_size)
-            .alpine("x-on:click", "removePreview(item.id)"),
-    )
+/// 上传入口与失败说明旁的键只调前端组件的方法，不发请求。`click` 是组件方法，其余指令原样挂上。
+pub(super) fn local_button_html(
+    button: Button,
+    click: &str,
+    directives: &[(&str, &str)],
+) -> String {
+    let button = directives.iter().fold(
+        button.alpine("x-on:click", click.to_string()),
+        |button, (name, value)| button.alpine(name.to_string(), value.to_string()),
+    );
+    button_html(&button)
 }
 
 pub(super) fn render_collection_action_button(

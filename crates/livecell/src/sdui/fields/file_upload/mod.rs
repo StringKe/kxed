@@ -3,12 +3,14 @@
 mod accept;
 mod builders;
 pub(super) mod descriptor;
+mod dropzone;
 mod image;
 mod list;
 mod render;
 mod status;
 #[cfg(test)]
 mod tests;
+mod wall;
 
 pub use accept::{IntoAccept, DEFAULT_IMAGE_MIME_TYPES};
 pub use image::ImageUpload;
@@ -147,7 +149,10 @@ pub(super) struct UploadCore {
     pub(super) direct: bool,
     pub(super) upload_url: Option<Closure<String>>,
     pub(super) presign_url: Option<Closure<String>>,
+    /// 图片墙给本次选中的图片显示本地预览；`without_local_preview` 关掉它。
     pub(super) local_preview: bool,
+    /// 普通文件字段用整块拖放区作入口；图片字段始终是图片墙。
+    pub(super) dropzone: bool,
     pub(super) limits: Limits,
     pub(super) view: View,
     pub(super) context: Vec<(Closure<String>, Closure<String>)>,
@@ -161,7 +166,8 @@ impl UploadCore {
             direct: false,
             upload_url: None,
             presign_url: None,
-            local_preview: false,
+            local_preview: true,
+            dropzone: false,
             limits: Limits::default(),
             view: View::new(),
             context: Vec::new(),

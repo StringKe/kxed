@@ -242,7 +242,7 @@ test('request.upload loads its own script on a page without widgets, retries reg
     await submit()
     assert.equal(loads, 2)
     assert.deepEqual(sent, [['test', 'p']])
-    assert.deepEqual(updates, [[{ path: 'field:file', value: stored }]])
+    assert.deepEqual(updates, [[{ path: 'field:file', value: { url: null, ...stored } }]])
     assert.deepEqual(await failures(), [])
   } finally {
     await close()
