@@ -53,6 +53,8 @@
   - 新增的类名：入口 `kxed-file-trigger`、`kxed-upload-hint`、`kxed-file-dropzone-title`，文件行 `kxed-file-icon`、`kxed-upload-pending`、`kxed-upload-pending-item`，图片墙 `kxed-image-wall`、`kxed-image-wall-list`、`kxed-image-add`、`kxed-image-tile` 及其 `-view`、`-fresh`、`-actions`、`-progress`、`-reason` 后缀类。
   - `.kxed-file-dropzone` 只在声明 `dropzone()` 时出现，元素是包住 file input 的 `<label>`。图片墙不再使用 `kxed-file-list`、`kxed-file-item` 与 `kxed-file-preview`。
 - **页头右侧可以显示次要信息（`kxed-livecell`：`fly::pages`、`sdui::resource`）**。`PageContract::header_meta` 返回若干条文字，例如更新时间、更新人；`ResourcePage::meta(text)` 是同一个位置的构建方法，可多次调用。信息用弱化的小号文字显示在页头最右，有动作按钮时排在按钮左边，窄屏折到标题下方。
+- **文案里的数字可以固定用 `0-9`（`@kxed/fluent@0.0.19-alpha.4`、`kxed-i18n`、`kxed-plugins`：`web-ssr`）**。阿萨姆语、马拉地语、乌尔都语等缺省用自己的数字，而且同一种语言在 Chrome 和 Safari 里结果不同，服务端渲染的页面水合后会变字。`createFluentI18n` 传 `numberingSystem: 'latn'` 后，数字、金额和日期都固定用 `0-9`。直出沙箱的 `Intl.NumberFormat` 与 UTC 日期样式同步支持这个选项，`kxed-i18n` 对应 `NumberOptions::latin_digits`、`format_currency_with` 与 `format_date_with`。用完整字段写出 `NumberOptions` 的代码要补上这个字段。
+
 - **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`@kxed/game-pixi@0.0.19-alpha.7`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
   - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid，[`bindFluentText`](clients/game/pixi/README.md#显示多语言文字) 绑定 Pixi 文字节点。
   - 服务端新增 [`publish_messages` 与 `restore_messages`](crates/plugins/docs/I18N.md#发布客户端文案)，检查文案后经 Delivery 签名下发。客户端验签后整批换上，失败时保留正在显示的文案。`max_client_build` 防止旧文案盖住新版客户端自带的文案。

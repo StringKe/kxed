@@ -13,6 +13,7 @@ use icu_datetime::DateTimeFormatter;
 use icu_decimal::input::Decimal;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
 use icu_decimal::DecimalFormatter;
+use icu_locale_core::extensions::unicode::{key, value};
 use icu_locale_core::locale;
 use icu_plurals::{PluralCategory, PluralRuleType, PluralRules};
 use std::str::FromStr;
@@ -36,6 +37,8 @@ pub struct NumberOptions {
     /// `None` 保留取值的最短十进制写法。
     pub max_fraction_digits: Option<u8>,
     pub grouping: bool,
+    /// 固定输出 `0-9`，等同 ECMA-402 的 `numberingSystem: "latn"`；缺省用语言自己的数字（as `১২`）。
+    pub latin_digits: bool,
 }
 
 impl Default for NumberOptions {
@@ -44,6 +47,7 @@ impl Default for NumberOptions {
             min_fraction_digits: None,
             max_fraction_digits: None,
             grouping: true,
+            latin_digits: false,
         }
     }
 }
@@ -64,10 +68,10 @@ impl I18n {
         number_text(&icu_locale(locale.as_str()), value, digits, digits, true)
     }
 
-    /// 按 `options` 控制小数位与分组的 [`I18n::format_number`]。
+    /// 按 `options` 控制小数位、分组与数字写法的 [`I18n::format_number`]。
     pub fn format_number_with(locale: &Locale, value: f64, options: NumberOptions) -> String {
         number_text(
-            &icu_locale(locale.as_str()),
+            &digits_locale(locale, options.latin_digits),
             value,
             options.min_fraction_digits.map(usize::from),
             options.max_fraction_digits.map(usize::from),
@@ -114,9 +118,19 @@ impl I18n {
         amount: f64,
         currency_code: &str,
     ) -> Result<String, I18nError> {
+        Self::format_currency_with(locale, amount, currency_code, false)
+    }
+
+    /// [`I18n::format_currency`]，`latin_digits` 含义同 [`NumberOptions::latin_digits`]。
+    pub fn format_currency_with(
+        locale: &Locale,
+        amount: f64,
+        currency_code: &str,
+        latin_digits: bool,
+    ) -> Result<String, I18nError> {
         let currency = currency_type(currency_code)?;
         Ok(currency_text(
-            &icu_locale(locale.as_str()),
+            &digits_locale(locale, latin_digits),
             amount,
             currency,
         ))
@@ -129,9 +143,28 @@ impl I18n {
         datetime: &str,
         length: DateLength,
     ) -> Result<String, I18nError> {
-        let moment = Moment::parse(datetime)?;
-        Ok(moment.text(&icu_locale(locale.as_str()), length))
+        Self::format_date_with(locale, datetime, length, false)
     }
+
+    /// [`I18n::format_date`]，`latin_digits` 含义同 [`NumberOptions::latin_digits`]。
+    pub fn format_date_with(
+        locale: &Locale,
+        datetime: &str,
+        length: DateLength,
+        latin_digits: bool,
+    ) -> Result<String, I18nError> {
+        let moment = Moment::parse(datetime)?;
+        Ok(moment.text(&digits_locale(locale, latin_digits), length))
+    }
+}
+
+fn digits_locale(locale: &Locale, latin_digits: bool) -> icu_locale_core::Locale {
+    let mut locale = icu_locale(locale.as_str());
+    if latin_digits {
+        let keywords = &mut locale.extensions.unicode.keywords;
+        keywords.set(key!("nu"), value!("latn"));
+    }
+    locale
 }
 
 /// ICU4X 对没有数据的语言回退到 root（`2026 M10 22`），这里改为回到 `en`，与文案目录的最终回退一致。

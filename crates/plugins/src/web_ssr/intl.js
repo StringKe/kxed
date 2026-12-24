@@ -28,7 +28,7 @@
   }
   const UNSUPPORTED = [
     'notation', 'compactDisplay', 'unit', 'unitDisplay', 'currencyDisplay', 'currencySign', 'signDisplay',
-    'minimumIntegerDigits', 'minimumSignificantDigits', 'maximumSignificantDigits', 'numberingSystem',
+    'minimumIntegerDigits', 'minimumSignificantDigits', 'maximumSignificantDigits',
     'roundingIncrement', 'roundingMode', 'roundingPriority', 'trailingZeroDisplay',
   ]
   // 沙箱没有实现的选项直接报错，不悄悄输出和浏览器不同的文字。
@@ -38,6 +38,11 @@
         throw new RangeError(`Intl.NumberFormat option '${name}' is not available during SSR`)
       }
     }
+  }
+  // 只支持固定成 0-9；不给时用语言自己的数字。
+  const latinDigits = ({ numberingSystem }) => {
+    if (numberingSystem === undefined || numberingSystem === 'latn') return numberingSystem === 'latn'
+    throw new RangeError(`Intl numberingSystem '${numberingSystem}' is not available during SSR`)
   }
   // 已被页面脚本换成自己实现的成员保持不动。
   const define = (name, value) => {
@@ -51,6 +56,7 @@
     #options
     constructor(locales, options = {}) {
       reject(options, UNSUPPORTED)
+      const latin = latinDigits(options)
       const { style = 'decimal', currency } = options
       const grouping = options.useGrouping !== false && options.useGrouping !== 'false'
       this.#locale = tags(locales)[0] ?? 'en'
@@ -68,8 +74,10 @@
       this.format = (value) => {
         const o = this.#options
         return o.style === 'currency'
-          ? native.currency(this.#locale, Number(value), o.currency)
-          : native.number(this.#locale, Number(value), o.minimumFractionDigits, o.maximumFractionDigits, o.useGrouping)
+          ? native.currency(this.#locale, Number(value), o.currency, latin)
+          : native.number(
+              this.#locale, Number(value), o.minimumFractionDigits, o.maximumFractionDigits, o.useGrouping, latin,
+            )
       }
     }
     resolvedOptions() {
@@ -114,13 +122,16 @@
       const { dateStyle, timeStyle, timeZone } = options
       const utc = typeof timeZone === 'string' && timeZone.toUpperCase() === 'UTC'
       const styled = ['short', 'medium', 'long'].includes(dateStyle) && (timeStyle === undefined || timeStyle === 'medium')
-      if (utc && styled) this.#styled = { locale: tags(locales)[0] ?? 'en', dateStyle, time: timeStyle !== undefined }
+      if (utc && styled) {
+        const latin = latinDigits(options)
+        this.#styled = { locale: tags(locales)[0] ?? 'en', dateStyle, time: timeStyle !== undefined, latin }
+      }
     }
     format(date) {
       if (!this.#styled) return super.format(date)
-      const { locale, dateStyle, time } = this.#styled
+      const { locale, dateStyle, time, latin } = this.#styled
       const iso = new Date(date === undefined ? Date.now() : date).toISOString()
-      return native.date(locale, time ? iso : iso.split('T')[0], dateStyle)
+      return native.date(locale, time ? iso : iso.split('T')[0], dateStyle, latin)
     }
   }
 

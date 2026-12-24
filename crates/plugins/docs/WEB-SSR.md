@@ -110,9 +110,9 @@ let result = template.render(request).await?;
 | 成员 | 能用的写法 |
 | --- | --- |
 | `getCanonicalLocales` | 语言、文字、地区和变体，不接受 `-u-` 扩展 |
-| `NumberFormat` | `style` 为 `decimal` 或 `currency`，`useGrouping`，`decimal` 的最少和最多小数位。`notation`、`unit` 等没有实现的选项抛 `RangeError` |
+| `NumberFormat` | `style` 为 `decimal` 或 `currency`，`useGrouping`，`decimal` 的最少和最多小数位，`numberingSystem` 只接受 `latn`。`notation`、`unit` 等没有实现的选项抛 `RangeError` |
 | `PluralRules` | `cardinal` 与 `ordinal`，最少和最多小数位 |
-| `DateTimeFormat` | 时区和按字段输出。`dateStyle` 只在时区为 UTC、长度为 `short`、`medium`、`long`，且 `timeStyle` 不写或为 `medium` 时生效，其他组合被忽略 |
+| `DateTimeFormat` | 时区和按字段输出。`dateStyle` 只在时区为 UTC、长度为 `short`、`medium`、`long`，且 `timeStyle` 不写或为 `medium` 时生效，其他组合被忽略。这种写法的 `numberingSystem` 也只接受 `latn` |
 
 语言列表只取第一个，没有数据时按 `en` 输出。数据与 [`kxed-i18n`](../../i18n/README.md#数字金额与日期) 相同，所以 `@kxed/fluent` 可以直接在直出里使用。浏览器自带的数据版本可能不同，个别语言水合前后文字会有差别。
 

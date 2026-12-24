@@ -67,6 +67,7 @@ fn number(
     min: u8,
     max: u8,
     grouping: bool,
+    latin_digits: bool,
 ) -> Result<String> {
     let locale = locale(&ctx, &tag)?;
     Ok(I18n::format_number_with(
@@ -74,13 +75,21 @@ fn number(
         value,
         NumberOptions {
             grouping,
+            latin_digits,
             ..fraction(min, max)
         },
     ))
 }
 
-fn currency(ctx: Ctx<'_>, tag: String, value: f64, code: String) -> Result<String> {
-    I18n::format_currency(&locale(&ctx, &tag)?, value, &code).map_err(|err| range(&ctx, &err))
+fn currency(
+    ctx: Ctx<'_>,
+    tag: String,
+    value: f64,
+    code: String,
+    latin_digits: bool,
+) -> Result<String> {
+    I18n::format_currency_with(&locale(&ctx, &tag)?, value, &code, latin_digits)
+        .map_err(|err| range(&ctx, &err))
 }
 
 fn plural(
@@ -105,13 +114,20 @@ fn plural(
     ))
 }
 
-fn date(ctx: Ctx<'_>, tag: String, iso: String, style: String) -> Result<String> {
+fn date(
+    ctx: Ctx<'_>,
+    tag: String,
+    iso: String,
+    style: String,
+    latin_digits: bool,
+) -> Result<String> {
     let length = match style.as_str() {
         "short" => DateLength::Short,
         "long" => DateLength::Long,
         _ => DateLength::Medium,
     };
-    I18n::format_date(&locale(&ctx, &tag)?, &iso, length).map_err(|err| range(&ctx, &err))
+    I18n::format_date_with(&locale(&ctx, &tag)?, &iso, length, latin_digits)
+        .map_err(|err| range(&ctx, &err))
 }
 
 fn fraction(min: u8, max: u8) -> NumberOptions {

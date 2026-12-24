@@ -65,6 +65,27 @@ describe('FluentCatalog', () => {
   })
 })
 
+describe('固定用 0-9', () => {
+  it('数字、金额与日期都不用语言自己的数字，复数照常判定', () => {
+    const catalog = new FluentCatalog({ numberingSystem: 'latn' })
+    const ftl = [
+      'rows = { $n ->',
+      '    [one] { $n } row',
+      '   *[other] { $n } rows',
+      '}',
+      'price = { NUMBER($n, style: "currency", currency: "INR") }',
+      'when = { DATETIME($at, dateStyle: "short") }',
+    ].join('\n')
+    for (const tag of ['as-IN', 'mr-IN', 'ur-IN']) {
+      catalog.add(tag, ftl)
+      expect(catalog.format(tag, 'rows', { n: 1 })).toBe('1 row')
+      expect(catalog.format(tag, 'rows', { n: 1234 })).toBe('1,234 rows')
+      expect(catalog.format(tag, 'price', { n: 1234.5 })).toContain('1,234.50')
+      expect(catalog.format(tag, 'when', { at: '2026-10-22' })).toMatch(/22/)
+    }
+  })
+})
+
 describe('语言标签', () => {
   it('规范大小写与分隔符，非法标签返回 undefined', () => {
     expect(parseLocale('ZH_hant_tw')).toBe('zh-Hant-TW')

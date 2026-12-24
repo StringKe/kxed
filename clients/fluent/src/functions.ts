@@ -6,8 +6,13 @@ const MAX_FRACTION_DIGITS = 20
 type DateLength = 'short' | 'medium' | 'long'
 type FluentScope = Parameters<FluentType<unknown>['toString']>[0]
 
-export function fluentNumber(value: number): FluentNumber {
-  return new FluentNumber(value, { maximumFractionDigits: MAX_FRACTION_DIGITS })
+export type NumberingSystem = 'latn'
+
+export function fluentNumber(value: number, numberingSystem?: NumberingSystem): FluentNumber {
+  return new FluentNumber(value, {
+    maximumFractionDigits: MAX_FRACTION_DIGITS,
+    ...(numberingSystem ? { numberingSystem } : {}),
+  })
 }
 
 function textOption(value: FluentValue | undefined): string | undefined {
@@ -81,6 +86,7 @@ class FluentWallClock extends FluentType<string> {
     text: string,
     private readonly moment: WallClock,
     private readonly length: DateLength,
+    private readonly numberingSystem?: NumberingSystem,
   ) {
     super(text)
   }
@@ -91,13 +97,14 @@ class FluentWallClock extends FluentType<string> {
       dateStyle: this.length,
       ...(this.moment.hasTime ? { timeStyle: 'medium' as const } : {}),
       timeZone: 'UTC',
+      ...(this.numberingSystem ? { numberingSystem: this.numberingSystem } : {}),
     })
     return formatter.format(this.moment.epochMs)
   }
 }
 
 /** 参数是 RFC 3339 或 ISO 8601 文本，`dateStyle` 取 `short`、`medium`（缺省）、`long`，`full` 按 `long`。 */
-export const DATETIME: FluentFunction = (positional, named) => {
+export const createDatetime = (numberingSystem?: NumberingSystem): FluentFunction => (positional, named) => {
   const text = positional[0]
   const moment = typeof text === 'string' ? parseWallClock(text) : undefined
   if (typeof text !== 'string' || !moment) {
@@ -105,5 +112,5 @@ export const DATETIME: FluentFunction = (positional, named) => {
   }
   const style = textOption(named.dateStyle)
   const length: DateLength = style === 'short' ? 'short' : style === 'long' || style === 'full' ? 'long' : 'medium'
-  return new FluentWallClock(text, moment, length)
+  return new FluentWallClock(text, moment, length, numberingSystem)
 }

@@ -1,5 +1,5 @@
 import { FluentBundle, FluentResource, type FluentVariable } from '@fluent/bundle'
-import { DATETIME, NUMBER, fluentNumber } from './functions.js'
+import { NUMBER, createDatetime, fluentNumber, type NumberingSystem } from './functions.js'
 import { fallbackChain, localeDirection, parseLocale } from './locale.js'
 
 export type MessageArgs = Readonly<Record<string, string | number>>
@@ -16,6 +16,8 @@ export interface FluentIssue {
 
 export interface FluentCatalogOptions {
   defaultLocale?: string
+  /** 固定用 `0-9`。缺省按语言自己的习惯，同一种语言在不同浏览器里可能不同（mr 在 Chrome 是 `१२`，在 Safari 是 `12`）。 */
+  numberingSystem?: NumberingSystem
   /** 缺键或插值出错时调用，同一语言的同一个键只报一次。 */
   onIssue?: (issue: FluentIssue) => void
 }
@@ -26,18 +28,18 @@ export function requireLocale(tag: string): string {
   return locale
 }
 
-function createBundle(locale: string): FluentBundle {
+function createBundle(locale: string, numberingSystem?: NumberingSystem): FluentBundle {
   // Intl 不认识的语言按 en 输出，不落到运行环境的系统语言。
   return new FluentBundle([locale, 'en'], {
-    functions: { NUMBER, DATETIME },
+    functions: { NUMBER, DATETIME: createDatetime(numberingSystem) },
     // 与服务端一致：只有从右到左的语言插入双向隔离符。
     useIsolating: localeDirection(locale) === 'rtl',
   })
 }
 
-function toVariables(args: MessageArgs): Record<string, FluentVariable> {
+function toVariables(args: MessageArgs, numberingSystem?: NumberingSystem): Record<string, FluentVariable> {
   return Object.fromEntries(
-    Object.entries(args).map(([name, value]) => [name, typeof value === 'number' ? fluentNumber(value) : value]),
+    Object.entries(args).map(([name, value]) => [name, typeof value === 'number' ? fluentNumber(value, numberingSystem) : value]),
   )
 }
 
@@ -51,10 +53,12 @@ export class FluentCatalog {
   private overlay: ReadonlyMap<string, readonly FluentResource[]> = new Map()
   private bundles = new Map<string, FluentBundle>()
   private readonly reported = new Set<string>()
+  private readonly numberingSystem?: NumberingSystem
   private readonly onIssue?: (issue: FluentIssue) => void
 
   constructor(options: FluentCatalogOptions = {}) {
     this.defaultLocale = requireLocale(options.defaultLocale ?? 'en')
+    this.numberingSystem = options.numberingSystem
     this.onIssue = options.onIssue
   }
 
@@ -95,7 +99,7 @@ export class FluentCatalog {
     const found = this.find(requireLocale(tag), key)
     if (!found) return undefined
     const errors: Error[] = []
-    const text = found.bundle.formatPattern(found.pattern, args ? toVariables(args) : null, errors)
+    const text = found.bundle.formatPattern(found.pattern, args ? toVariables(args, this.numberingSystem) : null, errors)
     if (errors.length > 0) this.report({ kind: 'format', locale: found.locale, key, errors })
     // 纯数字去掉隔离，`3/5` 这类两数并排才不会显示成 `5/3`。
     return text.replace(ISOLATED_NUMBER, '$1')
@@ -123,7 +127,7 @@ export class FluentCatalog {
     if (compiled) return compiled
     const resources = [...(this.base.get(locale) ?? []), ...(this.overlay.get(locale) ?? [])]
     if (resources.length === 0) return undefined
-    const bundle = createBundle(locale)
+    const bundle = createBundle(locale, this.numberingSystem)
     for (const resource of resources) bundle.addResource(resource, { allowOverrides: true })
     this.bundles.set(locale, bundle)
     return bundle

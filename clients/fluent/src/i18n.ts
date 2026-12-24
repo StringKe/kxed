@@ -13,6 +13,8 @@ export interface FluentI18nOptions {
   loader?: FluentLoader
   /** 云端文案来源，例如 `createDeliveryMessages(...)`。 */
   updates?: MessageUpdateSource
+  /** 见 `FluentCatalogOptions.numberingSystem`。 */
+  numberingSystem?: 'latn'
   onIssue?: (issue: FluentIssue) => void
 }
 
@@ -57,7 +59,11 @@ function asUpdateError(error: unknown): MessageUpdateError {
 }
 
 export function createFluentI18n(options: FluentI18nOptions): FluentI18n {
-  const catalog = new FluentCatalog({ defaultLocale: options.defaultLocale, onIssue: options.onIssue })
+  const catalog = new FluentCatalog({
+    defaultLocale: options.defaultLocale,
+    numberingSystem: options.numberingSystem,
+    onIssue: options.onIssue,
+  })
   for (const [tag, ftl] of Object.entries(options.resources ?? {})) catalog.add(tag, ftl)
 
   const { loader, updates } = options

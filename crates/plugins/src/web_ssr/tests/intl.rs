@@ -92,3 +92,28 @@ async fn a_page_polyfill_keeps_its_own_intl_member() {
     .await;
     assert_eq!(actual, json!(["one", "own"]));
 }
+
+/// 期望值取自 Node 24 的同名调用。
+#[tokio::test]
+async fn sandbox_intl_can_pin_latin_digits() {
+    let actual = evaluate(
+        r#"[
+            ["as-IN", "mr-IN", "ur-IN"].map((tag) => new Intl.NumberFormat(tag).format(1234)),
+            ["as-IN", "mr-IN", "ur-IN"].map((tag) => new Intl.NumberFormat(tag, { numberingSystem: "latn" }).format(1234)),
+            new Intl.NumberFormat("mr-IN", { style: "currency", currency: "INR", numberingSystem: "latn" }).format(1234.5),
+            new Intl.DateTimeFormat("mr-IN", { dateStyle: "short", timeZone: "UTC", numberingSystem: "latn" }).format(0),
+            error(() => new Intl.NumberFormat("en", { numberingSystem: "deva" })),
+        ]"#,
+    )
+    .await;
+    assert_eq!(
+        actual,
+        json!([
+            ["১,২৩৪", "१,२३४", "۱٬۲۳۴"],
+            ["1,234", "1,234", "1,234"],
+            "₹1,234.50",
+            "1/1/70",
+            "RangeError",
+        ])
+    );
+}
