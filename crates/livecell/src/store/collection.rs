@@ -11,6 +11,7 @@ use super::{
 };
 use crate::MAX_FIELD_INDEX;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 /// 参数不成立的调用在建立数组之前整条丢弃。
 pub(super) fn params_valid(target: &str, params: &[Value]) -> bool {
@@ -113,6 +114,7 @@ pub(super) fn apply_collection(
 
 /// 切换一个标量在集合里的有无。已有取值按应用时的合并视图算，参数只带被点的那一项：
 /// 同一次渲染上先后点两项，第二项落在第一项的结果上。合并视图里的单个标量按一项计。
+/// 第三个参数是独占取值的列表：加入其中一个会清掉其余取值，加入其他取值会清掉它们。它来自浏览器，只影响这个字段自己的取值。
 pub(super) fn toggle(
     store: &mut Value,
     name: &str,
@@ -143,7 +145,23 @@ pub(super) fn toggle(
     let before = items.len();
     items.retain(|(item, _)| !matches(value, item));
     if items.len() == before {
-        if before > MAX_FIELD_INDEX {
+        let exclusive: HashSet<String> = params
+            .get(2)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(scalar_text)
+            .collect();
+        if !exclusive.is_empty() {
+            let is_exclusive =
+                |item: &Value| scalar_text(item).is_some_and(|text| exclusive.contains(&text));
+            if is_exclusive(value) {
+                items.clear();
+            } else {
+                items.retain(|(item, _)| !is_exclusive(item));
+            }
+        }
+        if items.len() > MAX_FIELD_INDEX {
             return Err(FieldLimit::Items);
         }
         items.push((value.clone(), value.clone()));

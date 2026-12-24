@@ -439,3 +439,26 @@ fn tracked_field_operation_captures_previous_value_from_state_store_and_declared
         }
     );
 }
+
+/// 选中独占取值清掉其余，选中其余任一项清掉独占取值；取消选中只去掉自己。
+#[test]
+fn an_exclusive_value_and_the_others_replace_each_other() {
+    let mut store = json!({"sites": ["a"]});
+    for (picked, expected) in [
+        ("b", json!(["a", "b"])),
+        ("all", json!(["all"])),
+        ("a", json!(["a"])),
+        ("all", json!(["all"])),
+        ("all", json!([])),
+    ] {
+        let event = call(
+            FIELD_TOGGLE,
+            vec![json!("sites"), json!(picked), json!(["all"])],
+        );
+        assert_eq!(
+            apply_field_operation(&mut store, &event),
+            FieldApply::Written
+        );
+        assert_eq!(store["sites"], expected, "after {picked}");
+    }
+}

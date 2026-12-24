@@ -13,7 +13,9 @@ export function nextFieldValue(method: string, current: unknown, params: readonl
     const items = currentItems(current)
     if (!items) return null
     const kept = items.filter((item) => String(item) !== String(picked))
-    return { value: kept.length === items.length ? [...items, picked] : kept }
+    if (kept.length !== items.length) return { value: kept }
+    const exclusive = new Set(Array.isArray(params[2]) ? params[2].map(String) : [])
+    return { value: exclusive.has(String(picked)) ? [picked] : [...items.filter((item) => !exclusive.has(String(item))), picked] }
   }
   if (method === FIELD_DATE && typeof picked === 'string') return { value: `${picked}T${timeOf(current) ?? fallbackClock(params[2]) ?? '00:00'}` }
   return null

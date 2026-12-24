@@ -469,7 +469,7 @@ if !filters::validator().report(&self.form, ctx) {
 
 | 属性 | 写在哪里 | 取值与作用 |
 |---|---|---|
-| `data-livecell-click` 加 `data-livecell-params` | 选项按钮 | `$field.select`、`$field.toggle` 或 `$field.date`（params 为 `[路径, 值]`），点击当帧写值载体并同步同路径选项的 `aria-*` 与 `data-livecell-selected` |
+| `data-livecell-click` 加 `data-livecell-params` | 选项按钮 | `$field.select`、`$field.toggle` 或 `$field.date`（params 为 `[路径, 值]`，`$field.toggle` 可再带一个独占取值数组，选中其中一项清掉其余取值，选中其他项清掉它们），点击当帧写值载体并同步同路径选项的 `aria-*` 与 `data-livecell-selected` |
 | `data-livecell-label` | 选项按钮 | 选中后写进显示框的文字。默认取去空白 `textContent`，选项含图标或说明文字时必须显式指定 |
 | `data-livecell-selected-label="<字段路径>"` | 显示选中项文字的元素 | `select` 与 `date` 点击后写入被点选项的 label（`input` 写 `value`，其余写 `textContent`），`toggle` 不改 |
 | `data-livecell-invalid-for="<字段路径>"` | 不是值载体、但要同步 `aria-invalid` 的元素 | 例如 Select 的 combobox 触发器。客户端校验显示与清除错误时同步 `aria-invalid` |

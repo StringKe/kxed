@@ -115,6 +115,20 @@ test('toggle flips membership per click and the command carries the toggle inste
   })
 })
 
+test('an exclusive option clears the others and any other option clears it', async () => {
+  const toggle = (value) => option(value, '$field.toggle', ['tags', value, ['all']])
+  const body = `<form><input id="tags" type="hidden" data-livecell-bind="field:tags" data-livecell-value="array" value="x">${toggle('all')}${toggle('x')}${toggle('y')}</form>`
+  await within(body, async (page) => {
+    const pick = async (id) => {
+      await page.click(`#${id}`)
+      return page.evaluate(() => [document.getElementById('tags').value, [...document.querySelectorAll('button[aria-selected="true"], button[data-livecell-selected="true"]')].map((button) => button.id)])
+    }
+    assert.deepEqual(await pick('y'), ['x,y', ['x', 'y']])
+    assert.deepEqual(await pick('all'), ['all', ['all']])
+    assert.deepEqual(await pick('x'), ['x', ['x']])
+  })
+})
+
 test('date keeps the time already on the field and falls back to the time in the params', async () => {
   const body = `<input id="at" type="hidden" data-livecell-bind="field:at" value="2026-01-01T09:30">${option('d', '$field.date', ['at', '2026-02-03', '18:00'])}<input id="bare" type="hidden" data-livecell-bind="field:bare" value="">${option('e', '$field.date', ['bare', '2026-02-03', '18:00'])}`
   await within(body, async (page) => {

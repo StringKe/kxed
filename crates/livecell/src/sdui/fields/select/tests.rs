@@ -150,6 +150,24 @@ fn option_lead_renders_in_panel_and_trigger() {
     );
 }
 
+/// 多选里每个选项的命令都带上独占取值，单选与没有独占选项的多选只带被点的那一项。
+#[test]
+fn exclusive_options_travel_with_every_toggle() {
+    let options = [
+        SelectOption::new("all", "All").exclusive(),
+        SelectOption::new("a", "A"),
+    ];
+    let multiple = Select::make("sites").options(options.clone()).multiple();
+    let html = multiple.render_to_string();
+    for value in ["all", "a"] {
+        let params = format!("[&quot;sites&quot;,&quot;{value}&quot;,[&quot;all&quot;]]");
+        assert!(html.contains(&params), "{params} in {html}");
+    }
+    let single = Select::make("sites").options(options).searchable();
+    let html = single.render_to_string();
+    assert!(html.contains("[&quot;sites&quot;,&quot;a&quot;]"), "{html}");
+}
+
 #[cfg(feature = "fly")]
 #[test]
 fn resolved_options_deduplicates_async_options_against_static() {

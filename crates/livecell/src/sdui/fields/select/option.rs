@@ -17,6 +17,7 @@ pub struct SelectOption {
     pub(crate) description: Option<Closure<String>>,
     pub(crate) group: Option<Closure<String>>,
     pub(crate) disabled: Closure<bool>,
+    pub(crate) exclusive: bool,
     lead: Option<Lead>,
 }
 
@@ -28,6 +29,7 @@ impl SelectOption {
             description: None,
             group: None,
             disabled: Closure::value(false),
+            exclusive: false,
             lead: None,
         }
     }
@@ -53,6 +55,13 @@ impl SelectOption {
     /// 选项所属分组，渲染成带标题的分组段。
     pub fn group(mut self, group: impl IntoClosure<String>) -> Self {
         self.group = Some(group.into_closure());
+        self
+    }
+
+    /// 多选里的独占选项，例如「全部」：选中它清掉其余选项，选中其余任一项清掉它。单选不受影响。
+    /// 只决定点选的结果，不校验提交值：服务端仍要自己处理它与其他取值同时出现的情况。
+    pub fn exclusive(mut self) -> Self {
+        self.exclusive = true;
         self
     }
 

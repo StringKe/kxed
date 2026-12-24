@@ -5,6 +5,7 @@ use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt};
+use serde_json::json;
 
 struct PanelOption {
     group: Option<String>,
@@ -20,10 +21,16 @@ pub(super) fn render_options(
 ) {
     let filter = state.searchable && !state.remote_search;
     let target = ctx.item_path(state.name);
+    let exclusive: Vec<String> = state
+        .configured_options
+        .iter()
+        .filter(|option| state.multiple && option.exclusive)
+        .map(|option| option.value.get(ctx))
+        .collect();
     let options: Vec<PanelOption> = state
         .configured_options
         .iter()
-        .map(|option| panel_option(option, ctx, state, &target, filter))
+        .map(|option| panel_option(option, ctx, state, &target, &exclusive, filter))
         .collect();
     let mut index = 0;
     while index < options.len() {
@@ -70,6 +77,7 @@ fn panel_option(
     ctx: &ClosureCtx<'_>,
     state: &ComboboxState<'_>,
     target: &str,
+    exclusive: &[String],
     filter: bool,
 ) -> PanelOption {
     let value = option.value.get(ctx);
@@ -87,8 +95,11 @@ fn panel_option(
     } else {
         crate::sdui::FIELD_SELECT
     };
-    let params =
-        serde_json::to_string(&[target, value.as_str()]).expect("select option params serialize");
+    let mut params = vec![json!(target), json!(value)];
+    if !exclusive.is_empty() {
+        params.push(json!(exclusive));
+    }
+    let params = serde_json::to_string(&params).expect("select option params serialize");
     let mut button = AttrBag::new()
         .class(ElementKind::SELECT_OPTION.default_classes())
         .attr("type", "button")

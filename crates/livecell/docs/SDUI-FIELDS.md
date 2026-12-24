@@ -196,6 +196,7 @@ fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 原生下拉、可搜索下拉、多选框组与单选组。
 
 - **选项前缀** `SelectOption::dot(Color)` 在选项前加色点，`SelectOption::icon(Icon)` 加 Lucide 图标；单选选中后触发键沿用同一个前缀。多选的标签胶囊不带前缀，前缀只出现在面板选项里。
+- **独占选项** 多选里的「全部」用 `SelectOption::new("all", "全部").exclusive()`。选中它会清掉其余选项，选中其余任一项会清掉它，标签胶囊同步更新。可以声明多个，它们之间也互斥。`Select::remote` 返回的候选不支持。它只决定点选的结果，不校验提交值，服务端仍要自己处理「全部」与其他取值同时提交的情况。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore

@@ -76,6 +76,9 @@ pub(crate) fn serialize_options(options: &[SelectOption], ctx: &ClosureCtx<'_>) 
             if option.disabled.get(ctx) {
                 item.insert("disabled".to_string(), Value::Bool(true));
             }
+            if option.exclusive {
+                item.insert("exclusive".to_string(), Value::Bool(true));
+            }
             Value::Object(item)
         })
         .collect();
@@ -169,6 +172,9 @@ fn deserialize_option(item: &Value) -> Option<SelectOption> {
         .unwrap_or(false)
     {
         option = option.disabled();
+    }
+    if item.get("exclusive").and_then(Value::as_bool) == Some(true) {
+        option = option.exclusive();
     }
     Some(option)
 }

@@ -25,6 +25,8 @@
 
 ### 新增
 
+- **多选可以声明独占选项（`kxed-livecell`：`sdui::fields`）**。`SelectOption::exclusive()` 用于「全部」这类选项，选中它清掉其余选项，选中其余任一项清掉它。它不校验提交值。`$field.toggle` 的参数可以多带一个独占取值数组。
+
 - **上传字段分为按钮、拖放区、图片墙三种入口（`kxed-livecell`：`sdui::fields`）**。用法见 [SDUI 样式与资产](crates/livecell/docs/SDUI.md#样式与资产)。
   - 普通 `FileUpload` 默认是「选择文件」按钮加文件行。新增 `FileUpload::dropzone()`，入口换成整块可点、可用键盘聚焦的拖放区。
   - `ImageUpload` 与 `FileUpload::image()` 改为图片墙，支持原位换图和上传成功后的本地预览。本地预览改用 `data:` 地址，不再被页面默认的 CSP 拦掉。`dropzone()` 与 `panel_layout` 对图片墙无效。
