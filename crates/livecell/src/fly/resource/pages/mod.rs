@@ -6,6 +6,7 @@ mod record_trail;
 #[cfg(test)]
 mod tests;
 mod view;
+mod view_children;
 mod view_extras;
 
 pub use create::CreatePage;

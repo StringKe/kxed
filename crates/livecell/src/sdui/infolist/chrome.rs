@@ -8,6 +8,40 @@ use crate::sdui::value::cell_text;
 use crate::sdui::{Assets, PreEscaped, RenderSink};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::cell::RefCell;
+
+thread_local! {
+    static ENTRY_COLLECTOR: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// 在一次干跑渲染中收集经过 `PreparedEntry::new` 的全部条目路径（按渲染顺序去重）。
+pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String> {
+    struct Guard(Option<Vec<String>>);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            ENTRY_COLLECTOR.with(|cell| {
+                *cell.borrow_mut() = self.0.take();
+            });
+        }
+    }
+    let previous = ENTRY_COLLECTOR.with(|cell| cell.borrow_mut().replace(Vec::new()));
+    let _guard = Guard(previous);
+    render();
+    let collected = ENTRY_COLLECTOR.with(|cell| cell.borrow_mut().take().unwrap_or_default());
+    let mut seen = std::collections::BTreeSet::new();
+    collected
+        .into_iter()
+        .filter(|name| !name.is_empty() && seen.insert(name.clone()))
+        .collect()
+}
+
+fn record_entry_name(name: &str) {
+    ENTRY_COLLECTOR.with(|cell| {
+        if let Some(list) = cell.borrow_mut().as_mut() {
+            list.push(name.to_owned());
+        }
+    });
+}
 
 /// entry `default` 的取值类型。`entry_builders!` 展开在调用方 crate 里，需要一条不依赖调用方 import 的路径。
 pub type EntryDefault = Value;
@@ -101,7 +135,8 @@ pub struct PreparedEntry<'a> {
 }
 
 impl<'a> PreparedEntry<'a> {
-    pub const fn new(entry: &'a Entry, ctx: ClosureCtx<'a>) -> Self {
+    pub fn new(entry: &'a Entry, ctx: ClosureCtx<'a>) -> Self {
+        record_entry_name(&entry.name);
         Self { entry, ctx }
     }
 
@@ -111,6 +146,16 @@ impl<'a> PreparedEntry<'a> {
 
     pub const fn entry(&self) -> &'a Entry {
         self.entry
+    }
+
+    /// 记录中是否缺失该键（区别于显式 `null` 或 `false`）。
+    pub fn is_missing(&self) -> bool {
+        self.value().is_none()
+    }
+
+    /// 严格三态布尔读取：缺失、`null` 或非布尔文本返回 `None`，避免把缺值静默当成 `false`。
+    pub fn bool_value(&self) -> Option<bool> {
+        crate::sdui::value::boolean_state(self.resolved().as_deref())
     }
 
     /// 本条目在这条记录里的原始取值，不含 default。路径求值以记录为根，`team.name` 直接下钻。

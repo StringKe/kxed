@@ -296,9 +296,11 @@ impl<'a> EventCtx<'a> {
     pub fn redirect(&mut self, url: impl Into<String>) {
         self.effect(Effect::Redirect { url: url.into() });
     }
-
     pub fn navigate(&mut self, url: impl Into<String>) {
         self.navigation = Some(DeferredNavigation { url: url.into() });
+    }
+    pub(crate) fn pending_navigation_url(&self) -> Option<&str> {
+        self.navigation.as_ref().map(|nav| nav.url.as_str())
     }
 
     pub fn add_error(&mut self, field: impl Into<String>, message: impl Into<String>) {

@@ -5,7 +5,7 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
-use crate::sdui::value::is_truthy;
+use crate::sdui::value::boolean_state;
 use crate::sdui::{push_style, PreEscaped, RenderSink};
 
 /// 布尔条目。真假判定与 checkbox 的 `is_truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
@@ -53,8 +53,11 @@ impl InfolistEntry for BooleanEntry {
             prepared.placeholder(sink);
             return;
         };
+        let Some(state) = boolean_state(Some(value.as_ref())) else {
+            prepared.placeholder(sink);
+            return;
+        };
         let ctx = prepared.ctx();
-        let state = is_truthy(Some(value.as_ref()));
         let (icon, color, label) = if state {
             (&self.true_icon, &self.true_color, &self.true_label)
         } else {

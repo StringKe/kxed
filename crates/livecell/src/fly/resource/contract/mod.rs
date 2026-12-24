@@ -1,10 +1,11 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 mod defaults;
+pub(crate) mod diagnose;
 mod projection;
 use super::{
     procedures::{self as slots, slot_write, ResourceProcedures},
     ActionTarget, EmbeddedRelation, OperationPreview as Preview, RecordHeading, ResourceAccess,
-    ResourceAction, ResourceFeedbackStore, ResourceRoutes, SecretRevealStore,
+    ResourceAction, ResourceFeedbackStore, ResourceRoutes, SecretRevealStore, ViewContent,
 };
 use crate::{
     fly::parts::form::FormConfirm as Confirm,
@@ -40,11 +41,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn plural_label() -> String {
         Self::label()
     }
-    /// 页面上按 page 语言显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，界面要翻译时只实现这一对方法。
+    /// 页面上按 page 语言显示的单数/复数标题，默认分别取 `label` 与 `plural_label`。
     fn localized_label(_page: &impl PageLanguage) -> String {
         Self::label()
     }
-    /// 页面上按 page 语言显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
     fn localized_plural_label(_page: &impl PageLanguage) -> String {
         Self::plural_label()
     }
@@ -132,6 +132,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
         Vec::new()
     }
+    /// 可选的详情页主题编排：返回 `Some(ViewContent)` 时按主题页签有序混排主详情、普通 `Schema` 摘要与多张已登记 `EmbeddedRelation`，且不在底部重复渲染关联区。
+    fn view_content(&self, _record: &Value) -> Option<ViewContent> {
+        None
+    }
     fn render_hook(&self, _: ResourceHook, _: &RenderHookCtx<'_>, _: &mut RenderSink<'_>) {}
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
@@ -151,15 +155,13 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn edit_validator(&self) -> Validator {
         Validator::from_schema(self.edit_form())
     }
-    /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，`create` 与 `update` 只收到表单字段。增减字段的写法同 `validator`。
+    /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，`create` 与 `update` 只收到表单字段。`create_dehydrator` / `edit_dehydrator` 分别默认从对应表单派生。
     fn dehydrator() -> Dehydrator {
         Dehydrator::from_schema(Self::form())
     }
-    /// 新建页提交面转换，默认从 `self.create_form()` 派生。
     fn create_dehydrator(&self) -> Dehydrator {
         Dehydrator::from_schema(self.create_form())
     }
-    /// 编辑页提交面转换，默认从 `self.edit_form()` 派生。
     fn edit_dehydrator(&self) -> Dehydrator {
         Dehydrator::from_schema(self.edit_form())
     }
@@ -175,7 +177,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn record_value(record: &Self::Record) -> Value {
         projection::default_record_value::<Self>(record)
     }
-    /// 详情页加载记录时的异步投影钩子，默认委托 `record_value`；需要异步查表翻译外键雪花 ID 等只读展示字段时覆盖此方法。
+    /// 详情页加载记录时的异步投影钩子，默认委托 `record_value`。
     fn view_record_value(
         &self,
         _: &Viewer,
@@ -314,11 +316,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn on_submit_rejected(&self, _: &Viewer, _: &Rejection) -> impl Future<Output = ()> + Send {
         async {}
     }
-    /// 新建保存前（校验与脱水通过后）的可选条件确认钩子；返回 `Some` 时挂起确认弹窗，不立即写入。
+    /// 新建/编辑保存前（校验与脱水通过后）的可选条件确认钩子；返回 `Some` 时挂起确认弹窗，不立即写入。
     fn confirm_create(&self, _: &Viewer, _: &Value) -> impl ResourceReply<Option<Confirm>> {
         async { Ok(None) }
     }
-    /// 编辑保存前（校验与脱水通过后）的可选条件确认钩子；返回 `Some` 时挂起确认弹窗，不立即写入。
     fn confirm_update(
         &self,
         _: &Viewer,

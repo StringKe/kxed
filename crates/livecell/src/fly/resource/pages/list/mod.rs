@@ -63,6 +63,7 @@ pub struct ListPage<R: ResourceContract> {
     row_access: BTreeMap<String, ResourceAccess>,
     inline_grants: auth::InlineGrants,
     embedded_namespace: Option<String>,
+    embedded_view_tab: Option<String>,
     nested: bool,
     actions: ActionState,
     error: Option<ResourceError>,
@@ -113,6 +114,7 @@ impl<R: ResourceContract> ListPage<R> {
             row_access: BTreeMap::new(),
             inline_grants: auth::InlineGrants::default(),
             embedded_namespace: None,
+            embedded_view_tab: None,
             nested: false,
             actions: ActionState::for_list(R::actions())
                 .with_row_inline_limit(R::row_inline_limit()),

@@ -62,11 +62,31 @@ pub(super) fn render_view_ready<R: ResourceContract>(
     sink: &mut RenderSink<'_>,
 ) {
     let owner = page.id.as_ref().map(ToString::to_string);
-    let relation_hooks = (!page.relations.is_empty())
+    let relation_hooks = (!page.view_content.is_active() && !page.relations.is_empty())
         .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
     let body = Lazy::new(|s| {
         crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
         page.feedback.render(&ctx, s);
+        if page.view_content.is_active() {
+            hook_bridge::render_view_body(
+                &page.resource,
+                &ctx,
+                &page.record,
+                || {
+                    Lazy(|vc_sink: &mut crate::RenderSink<'_>| {
+                        page.view_content.render(
+                            ctx,
+                            owner.as_deref(),
+                            || detail::<R>(page),
+                            vc_sink,
+                        );
+                    })
+                },
+                Lazy(|_: &mut crate::RenderSink<'_>| {}),
+                s,
+            );
+            return;
+        }
         hook_bridge::render_view_body(
             &page.resource,
             &ctx,
@@ -172,6 +192,11 @@ impl<R: ResourceContract> ViewPage<R> {
         self.relations.active_slug()
     }
 
+    /// 当前激活的 `view_content` 主题页签 slug；未启用 `view_content` 时为 `None`。
+    pub fn active_view_tab(&self) -> Option<&str> {
+        self.view_content.active_slug()
+    }
+
     pub(super) fn take_revealed_secret(&mut self, viewer: &crate::sdui::Viewer) {
         if let Some(secret) = self
             .resource
@@ -244,6 +269,7 @@ impl<R: ResourceContract> ViewPage<R> {
         self.trail = None;
         self.actions.clear();
         self.relations.clear();
+        self.view_content.clear();
         self.revealed_secret = None;
         self.feedback.clear();
         self.error = Some(error);

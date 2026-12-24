@@ -27,6 +27,7 @@ pub use boolean::BooleanEntry;
 pub use builders::{
     entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
 };
+pub(crate) use chrome::collect_rendered_entry_names;
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
 pub(crate) use code::write_language;
 pub use code::CodeEntry;

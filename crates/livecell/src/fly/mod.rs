@@ -53,14 +53,16 @@ pub use parts::{
 };
 pub use relation::RelationPages;
 pub use resource::{
-    authorize_bounded, plan_list_filter, ActionScope, ActionTarget, AfterCreate, AfterUpdate,
-    BulkItemFailure, BulkReport, CreatePage, EditPage, ExportAction, FormData, ImportAction,
-    ListPage, OneTimeSecret, RecordHeading, RecordTarget, RecordTrail, ResourceAccess,
-    ResourceAction, ResourceActionMap, ResourceContract, ResourceError, ResourceErrorKind,
-    ResourceFeedbackStore, ResourceOperation, ResourcePageKind, ResourceProcedures, ResourceReply,
-    ResourceRoutes, SecretReveal, SecretRevealStore, ViewPage, ACTION_DELETE,
-    ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY,
-    DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL, MAX_PENDING_FEEDBACKS,
+    authorize_bounded, diagnose_detail_projection, diagnose_detail_value, plan_list_filter,
+    ActionScope, ActionTarget, AfterCreate, AfterUpdate, BulkItemFailure, BulkReport, CreatePage,
+    DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, EditPage, ExportAction,
+    FormData, ImportAction, ListPage, OneTimeSecret, RecordHeading, RecordTarget, RecordTrail,
+    ResourceAccess, ResourceAction, ResourceActionMap, ResourceContract, ResourceError,
+    ResourceErrorKind, ResourceFeedbackStore, ResourceOperation, ResourcePageKind,
+    ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal, SecretRevealStore, ViewBlock,
+    ViewContent, ViewContentValidation, ViewPage, ViewTab, ACTION_DELETE, ACTION_DISMISS_FEEDBACK,
+    ACTION_DISMISS_SECRET, ACTION_SAVE, ACTION_SELECT_VIEW_TAB, AUTHORIZE_CONCURRENCY,
+    DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL, MAX_PENDING_FEEDBACKS, VIEW_TAB_QUERY_KEY,
 };
 pub use versioning::{
     AuditHistoryVersionSource, AuditPermissionResolver, AuditVersionHistory,

@@ -22,6 +22,7 @@ pub const ACTION_SELECT_RELATION: &str = "$resource.relation.select";
 pub(crate) const ACTION_REFRESH_RELATION: &str = "$resource.relation.refresh";
 
 type ChildFactory<O> = Arc<dyn Fn(O) -> ComponentBox + Send + Sync>;
+type ViewTabChildFactory<O> = Arc<dyn Fn(O, String) -> ComponentBox + Send + Sync>;
 type BadgeLoader<O> =
     Arc<dyn Fn(&O, &Viewer) -> ComponentFuture<'static, Option<usize>> + Send + Sync>;
 
@@ -32,6 +33,20 @@ pub struct EmbeddedRelation<O> {
     badge_static: Option<usize>,
     badge_loader: Option<BadgeLoader<O>>,
     factory: ChildFactory<O>,
+    view_tab_factory: ViewTabChildFactory<O>,
+}
+
+impl<O> Clone for EmbeddedRelation<O> {
+    fn clone(&self) -> Self {
+        Self {
+            slug: self.slug.clone(),
+            label: self.label.clone(),
+            badge_static: self.badge_static,
+            badge_loader: self.badge_loader.clone(),
+            factory: self.factory.clone(),
+            view_tab_factory: self.view_tab_factory.clone(),
+        }
+    }
 }
 
 impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
@@ -72,6 +87,9 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
             "embedded relation slug must be a nonempty identifier"
         );
         let relation_slug = slug.clone();
+        let build = Arc::new(build);
+        let build_for_tab = build.clone();
+        let tab_relation_slug = slug.clone();
         Self {
             slug,
             label: label.into(),
@@ -79,6 +97,12 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
             badge_loader: None,
             factory: Arc::new(move |owner| {
                 ComponentBox::new(build(owner).with_embedded_namespace(relation_slug.clone()))
+            }),
+            view_tab_factory: Arc::new(move |owner, tab_slug| {
+                ComponentBox::new(
+                    build_for_tab(owner)
+                        .with_embedded_view_tab(tab_relation_slug.clone(), tab_slug),
+                )
             }),
         }
     }
@@ -105,7 +129,19 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
         &self.slug
     }
 
-    async fn resolve_badge(&self, owner: &O, viewer: &Viewer) -> Option<usize> {
+    pub(crate) fn label(&self) -> &Text {
+        &self.label
+    }
+
+    pub(crate) fn build_in_view_tab(&self, owner: O, tab_slug: String) -> ComponentBox {
+        (self.view_tab_factory)(owner, tab_slug)
+    }
+
+    pub(crate) fn has_dynamic_badge(&self) -> bool {
+        self.badge_loader.is_some()
+    }
+
+    pub(crate) async fn resolve_badge(&self, owner: &O, viewer: &Viewer) -> Option<usize> {
         if let Some(loader) = &self.badge_loader {
             loader(owner, viewer).await
         } else {
@@ -159,6 +195,10 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         self.tabs.push(relation);
         self.badges.push(None);
         self.mounted.push(None);
+    }
+
+    pub(crate) fn definitions(&self) -> &[EmbeddedRelation<O>] {
+        &self.tabs
     }
 
     pub(crate) fn clear(&mut self) {

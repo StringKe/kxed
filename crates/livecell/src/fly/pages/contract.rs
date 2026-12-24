@@ -80,13 +80,23 @@ pub trait PageContract: Send + Sync + 'static {
     }
 
     /// 执行页头动作（已通过实时鉴权与 Modal 表单校验），可直接刷新表单与附属表。
+    /// 未绑定 procedure 且未覆写本方法时返回明确未实现错误，避免发出假成功提示。
     fn run_action(
         &mut self,
-        _action: &str,
+        action: &str,
         _data: &Value,
         _ctx: &mut EventCtx<'_>,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        std::future::ready(Ok(()))
+        tracing::warn!(
+            target: "kxed::livecell",
+            route = Self::route(),
+            action,
+            "PageContract action has no bound procedure and does not override run_action"
+        );
+        std::future::ready(Err(ResourceError::builtin(
+            crate::fly::resource::ResourceErrorKind::Failed,
+            "fly-operation-not-implemented",
+        )))
     }
 
     /// 处理除托管页头动作外的页面事件（如 `FlyForm`、`PageTabs`、`FlyTable` 或自定义事件）。

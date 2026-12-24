@@ -144,6 +144,14 @@ impl<R: ResourceContract> ListPage<R> {
             self.reload(ctx).await;
             return Ok(());
         }
+        if let ComponentOperation::Call { params, .. } = &event.operation {
+            if event.target == crate::fly::resource::ACTION_SYNC_EMBEDDED_QUERY {
+                if let Some(query) = params.first().and_then(Value::as_str) {
+                    self.table.set_location_query(query);
+                }
+                return Ok(());
+            }
+        }
         if self.trash {
             return self.trash_event(event, ctx).await;
         }

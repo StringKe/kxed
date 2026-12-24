@@ -5,6 +5,7 @@ use super::{record_trail, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::{header_delete, notify_error};
+use crate::fly::resource::view_content::ViewContentState;
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -43,6 +44,7 @@ pub struct ViewPage<R: ResourceContract> {
     language: Language,
     pub(super) copyable: CopyableHeading,
     pub(super) relations: EmbeddedRelationsState<R::Id>,
+    pub(super) view_content: ViewContentState<R::Id>,
     pub(super) revealed_secret: Option<OneTimeSecret>,
     pub(super) feedback: PageFeedback,
 }
@@ -76,6 +78,7 @@ impl<R: ResourceContract> ViewPage<R> {
             language: Language::default(),
             copyable: CopyableHeading::default(),
             relations: EmbeddedRelationsState::default(),
+            view_content: ViewContentState::default(),
             revealed_secret: None,
             feedback: PageFeedback::default(),
         }
@@ -94,11 +97,11 @@ impl<R: ResourceContract> ViewPage<R> {
         let load_record = async {
             let record = resource.find(viewer, &id).await?;
             let raw = serde_json::to_value(&record).unwrap_or(Value::Null);
-            let trail = record_trail::load(raw, &self.language);
-            Ok::<_, ResourceError>(tokio::join!(
-                resource.view_record_value(viewer, &record),
-                trail
-            ))
+            let trail = record_trail::load(raw.clone(), &self.language);
+            let (projected, trail) =
+                tokio::join!(resource.view_record_value(viewer, &record), trail);
+            super::view_children::warn_undeclared_detail_fields::<R>(&raw, &projected);
+            Ok::<_, ResourceError>((projected, trail))
         };
         let refresh_actions = self
             .actions
@@ -224,7 +227,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 self.take_revealed_secret(ctx.viewer());
                 self.take_operation_feedback(ctx.viewer());
                 if let Some(id) = self.id.clone() {
-                    self.relations.mount(id, ctx).await?;
+                    self.mount_children(id, ctx).await?;
                 }
             }
             Err(error) => {
@@ -255,25 +258,20 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             return Ok(());
         }
         let ComponentOperation::Call { params, .. } = &event.operation else {
-            if !self.relations.is_empty() {
-                self.relations.dispatch_event(event, ctx).await?;
-            }
+            self.dispatch_child_update(event, ctx).await?;
             return Ok(());
         };
-        if self.relations.owns_call_target(&event.target) {
-            let mutates =
-                event.target.starts_with("fly_action:") || event.target.starts_with("fly_delete:");
-            if self.relations.dispatch_event(event.clone(), ctx).await? {
-                if let Some(id) = mutates.then(|| self.id.clone()).flatten() {
-                    if let Err(err) = self
-                        .load(ctx.viewer(), runner_of(ctx.procedures()), id)
-                        .await
-                    {
-                        self.report_error(ctx, err);
-                    }
+        if let Some(mutates) = self.dispatch_child_call(&event, ctx).await? {
+            if let Some(id) = mutates.then(|| self.id.clone()).flatten() {
+                match self
+                    .load(ctx.viewer(), runner_of(ctx.procedures()), id)
+                    .await
+                {
+                    Ok(()) => self.sync_view_content_after_reload(),
+                    Err(err) => self.report_error(ctx, err),
                 }
-                return Ok(());
             }
+            return Ok(());
         }
         if event.target == ACTION_DISMISS_FEEDBACK {
             self.feedback.dismiss(params);
@@ -302,7 +300,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                     .load(ctx.viewer(), runner_of(ctx.procedures()), id)
                     .await
                 {
-                    Ok(()) => self.relations.refresh_after_parent_mutation(ctx).await?,
+                    Ok(()) => self.refresh_children_after_parent_mutation(ctx).await?,
                     Err(err) => self.report_error(ctx, err),
                 }
             } else if !success {
@@ -314,11 +312,15 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             self.revealed_secret = None;
             return Ok(());
         }
-        if event.target == ACTION_DELETE && (params.is_empty() || self.relations.is_empty()) {
+        if event.target == ACTION_DELETE
+            && (params.is_empty() || (self.relations.is_empty() && !self.view_content.is_active()))
+        {
             self.delete(ctx).await;
             return Ok(());
         }
-        if self.relations.dispatch_event(event.clone(), ctx).await? {
+        if !self.view_content.is_active()
+            && self.relations.dispatch_event(event.clone(), ctx).await?
+        {
             return Ok(());
         }
         Err(LiveError::not_found(format!(
@@ -338,6 +340,11 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        merge_styles(ResourcePage::styles(), self.relations.styles())
+        let extra = if self.view_content.is_active() {
+            self.view_content.styles()
+        } else {
+            self.relations.styles()
+        };
+        merge_styles(ResourcePage::styles(), extra)
     }
 }

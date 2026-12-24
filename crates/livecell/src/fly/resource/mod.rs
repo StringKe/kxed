@@ -24,6 +24,7 @@ mod skeletons;
 pub(crate) mod tests;
 #[doc(hidden)]
 pub mod transfer;
+mod view_content;
 
 pub use crate::hooks::HookResourcePageKind as ResourcePageKind;
 pub(crate) use access::authz_error_to_resource_error;
@@ -35,6 +36,10 @@ pub(crate) use actions::ActionKind;
 pub use actions::{
     ActionScope, ActionTarget, BulkItemFailure, BulkReport, ExportAction, ImportAction,
     ResourceAction,
+};
+pub use contract::diagnose::{
+    diagnose_detail_projection, diagnose_detail_value, DetailFieldDiagnostic, DetailFieldStatus,
+    DetailProjectionReport,
 };
 pub use contract::{ResourceContract, ResourceReply};
 pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;
@@ -69,6 +74,11 @@ pub(crate) use skeletons::PageSkeletons;
 pub use transfer::{
     CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession, ImportErrorRow,
     ImportFormat, TemplateColumn, TransferDownload, TransferFormats,
+};
+pub(crate) use view_content::ACTION_SYNC_EMBEDDED_QUERY;
+pub use view_content::{
+    parse_view_tab_query, with_view_tab_query, ViewBlock, ViewContent, ViewContentValidation,
+    ViewTab, ACTION_SELECT_VIEW_TAB, VIEW_TAB_QUERY_KEY,
 };
 
 use crate::sdui::ResourcePage;
