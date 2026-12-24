@@ -221,6 +221,8 @@ async fn udp_bindings_stop_at_server_udp_max_bindings() {
         .await
         .expect("start");
     let target = running.udp_addr("main").expect("UDP listener");
+    // 客户端留到最后才关：先关掉的端口可能被下一个客户端拿到，同一来源地址重绑不占新名额。
+    let mut clients = Vec::new();
     let mut replies = Vec::new();
     for uid in [b"user-a", b"user-b"] {
         let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -234,6 +236,7 @@ async fn udp_bindings_stop_at_server_udp_max_bindings() {
         .expect("UDP reply in time")
         .expect("UDP reply");
         replies.push(buffer[..length].to_vec());
+        clients.push(client);
     }
     running.shutdown().await.expect("shutdown");
     assert_eq!(replies, [b"bound".to_vec(), b"busy".to_vec()]);
