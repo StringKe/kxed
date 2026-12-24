@@ -25,6 +25,12 @@
 
 ### 新增
 
+- **Fly 后台结果可信、`view_content` 主题组合、布局修复与 AI 开发入口（`kxed-livecell`、`kxed`：`fly`、`cli`）**。
+  - 结果可信与漏项诊断：`PageContract::run_action` 默认不再返回 `Ok(())`，未绑定 procedure 且未覆写处理器时返回 `fly-operation-not-implemented` 错误；`BooleanEntry` 严格三态区分缺失键与显式 `false`；新增 `diagnose_detail_projection` / `diagnose_detail_value`（只报结构与原因，不泄露真实值）及 `LiveTest::layout_summary()` 有序结构摘要。
+  - 标准详情主题组合：`ResourceContract::view_content(&self, record)` 支持用 `ViewContent` / `ViewTab` 在同一主题页签内有序混排 `detail()`、普通 `Schema` 摘要与多张已登记 `EmbeddedRelation` 列表，各子表按稳定 slug 隔离分页、筛选、报错、重试与 URL 同步，显式编排后不在底部重复渲染关联区。
+  - 布局修复与整行跨度：统一 `Split` 与子跨度 `62rem` 断点；字段、条目、容器与 `PageGrid` 统一支持 `column_span_full()`，`PageGrid` 普通块默认占父级整行；穿透透明布局容器消除 `Grid -> Section` 双层外框；弹窗与抽屉设为 `inline-size` 容器使窄容器栅格服从可用宽度。
+  - AI 入口与随版本技能：`ai create` 移除失效外链并改为受管区安全写入（保留手工段落）；新增 `ai docs show` 同版离线检索与 `ai page plan` 页面规划子命令，配套 `.claude/skills/kxed-fly-development/SKILL.md`。
+
 - **Fly 后台审计、确认与交互简化基础设施（`kxed-livecell`、`kxed-plugins`：`fly`、`settings-fly`）**。
   - 写操作自动审计：`ResourceContract` 新增 opt-in 的 `audit_entity()` 与 `audit_payload()`，搭配 `ProcedureRunner::resource_mutated` 在新建、编辑、删除、恢复、行内编辑、排序、导入与自定义动作成功后自动写入 `kxed_audit_log`。
   - 单条记录「修改记录」通用子表：新增 `RecordAuditHistoryResource` 与便捷构造器 `audit_history_relation`，在详情页一行挂出按 `(entities, subject_id)` 过滤且排除 `authz_decision` 的修改历史子表。
