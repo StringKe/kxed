@@ -47,9 +47,9 @@ impl TestCluster {
                 peers,
                 None,
             );
-            cfg.heartbeat_interval = Duration::from_millis(30);
-            cfg.election_timeout_min = Duration::from_millis(100);
-            cfg.election_timeout_max = Duration::from_millis(200);
+            cfg.heartbeat_interval = Duration::from_millis(50);
+            cfg.election_timeout_min = Duration::from_millis(300);
+            cfg.election_timeout_max = Duration::from_millis(600);
             cfg.rpc_timeout = Duration::from_millis(300);
             cfg.proposal_timeout = Duration::from_millis(1200);
             cfg.snapshot_threshold = snapshot_threshold;
