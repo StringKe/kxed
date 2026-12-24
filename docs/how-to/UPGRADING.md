@@ -89,7 +89,7 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 
 | 包和接口 | 现在的行为 | 迁移 |
 | --- | --- | --- |
-| `@kxed/game-pixi`：`texturePolicy`、`textureDestroyPolicy`、`StageTextureDestroyPolicy`、`destroy(boolean)` | 舞台销毁只销毁通过 `ownTexture()` 登记的纹理。销毁选项只剩 `removeView` 与 `preserveTextures` | 删除策略参数。原来靠 `'all'` 销毁的纹理逐个 `ownTexture()` 登记，见[舞台销毁](../../clients/game/pixi/README.md#销毁时保留共享纹理) |
+| `@kxed/game-pixi`：`texturePolicy`、`textureDestroyPolicy`、`StageTextureDestroyPolicy`、`destroy(boolean)` | 舞台销毁只销毁通过 `ownTexture()` 登记的纹理。销毁选项只剩 `removeView` 与 `preserveTextures` | 删除策略参数。原来靠 `'all'` 销毁的纹理逐个 `ownTexture()` 登记。登记会连纹理源一起销毁，从共享图集切的子帧要传 `{ keepSource: true }`，见[舞台销毁](../../clients/game/pixi/README.md#销毁时保留共享纹理) |
 | `@kxed/game-pixi`：`restoreGsapTickerOnDestroy` | 默认 GSAP 驱动按舞台计数，最后一个舞台销毁时恢复全局 ticker | 删除该选项 |
 | `@kxed/game-core`：`AudioBackendAdapter` | `setMasterGain` 与 `setTrackGain` 必选。`AudioPlayRequest.volume` 只含调用方音量 | 实现两个方法，在后端把主音量、静音、分轨增益与 `volume` 相乘，见[音频后端](../../clients/game/core/README.md#音频解锁和中断恢复) |
 | `@kxed/game-core`：`createGameI18n` 的 `messages`、对象字典、`{score}` 占位符 | 文案改用 Fluent。`messages` 换成 `resources`，值是 FTL 文本。`loader` 返回 FTL 文本或 `?raw` 模块。需要另装 `@kxed/fluent` | 把字典改写成 `.ftl`：占位符写成 `{ $score }`，键名里的点换成 `-`，见[多语言文案](../../clients/game/core/README.md#多语言文案) |

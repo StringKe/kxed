@@ -82,7 +82,7 @@ export function createScoreLabel(i18n: GameI18n, score: () => number): Text {
 
 - 已登记但要留给别处使用的纹理，销毁时用 `preserveTextures` 排除。
 - 舞台销毁后再调 `ownTexture` 会立即销毁传入的纹理。
-- 不要登记与其他纹理共用纹理源的子帧纹理，销毁它会连带销毁共用的纹理源。
+- 从共享图集切出的子帧用 `ownTexture(texture, { keepSource: true })` 登记，只销毁裁切。不带这个选项会连带销毁共用的纹理源，其他场景随之黑屏。
 - `destroy` 中途抛错时仍会销毁自有纹理并释放 Solid root，错误继续向上抛。
 
 ## 资源包的限制

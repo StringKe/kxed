@@ -2,7 +2,12 @@ import 'pixi.js/unsafe-eval'
 import { Application, type ApplicationOptions, type Container, type Texture } from 'pixi.js'
 import { createEffect, createRoot, createSignal, flush, untrack, type Accessor } from 'solid-js'
 import type { MasterClock, QualityTier } from '@kxed/game-core'
-import { destroyOwnedTextures, destroyStageApp, type PixiStageDestroyOptions } from './stage_destroy.js'
+import {
+  destroyOwnedTextures,
+  destroyStageApp,
+  type OwnTextureOptions,
+  type PixiStageDestroyOptions,
+} from './stage_destroy.js'
 import {
   createDefaultGsapDriver,
   detectRendererBackendFromType,
@@ -27,6 +32,7 @@ export {
   type GsapClockDriver,
   type PixiApplicationLike,
   type PixiRendererLike,
+  type OwnTextureOptions,
   type PixiStageDestroyOptions,
   type PixiStageManagerOptions,
   type QualityResolutionMap,
@@ -57,7 +63,7 @@ export class PixiStageManager {
   private readonly probeOptions?: RendererProbeInput
   private readonly activeSpines = new Set<SpineUpdatable>()
   private readonly preRenderHooks = new Set<StageFrameHook>()
-  private readonly ownedTextures = new Set<Texture>()
+  private readonly ownedTextures = new Map<Texture, OwnTextureOptions>()
 
   private readonly disposeRoot: () => void
   private readonly setInitialized: (value: boolean) => void
@@ -228,12 +234,12 @@ export class PixiStageManager {
   }
 
   /** 把动态纹理绑定到本舞台生命周期，销毁舞台时释放；只有登记过的纹理会被销毁。舞台已销毁时立即销毁传入的纹理。 */
-  ownTexture(texture: Texture): () => void {
+  ownTexture(texture: Texture, options: OwnTextureOptions = {}): () => void {
     if (this.disposed) {
-      destroyOwnedTextures([texture], this.pendingDestroyOptions.preserveTextures)
+      destroyOwnedTextures(new Map([[texture, options]]), this.pendingDestroyOptions.preserveTextures)
       return () => {}
     }
-    this.ownedTextures.add(texture)
+    this.ownedTextures.set(texture, options)
     return () => {
       this.ownedTextures.delete(texture)
     }

@@ -32,6 +32,7 @@ export {
   type GsapClockDriver,
   type PixiApplicationLike,
   type PixiRendererLike,
+  type OwnTextureOptions,
   type PixiStageDestroyOptions,
   type PixiStageManagerOptions,
   type QualityResolutionMap,

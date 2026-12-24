@@ -1,4 +1,4 @@
-import { BufferImageSource, Container, Sprite, Texture } from 'pixi.js'
+import { BufferImageSource, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import { describe, expect, it } from 'vitest'
 import { createMasterClock, type FrameScheduler } from '@kxed/game-core'
 import {
@@ -108,6 +108,25 @@ describe('PixiStageManager 自有纹理归属', () => {
     expect(() => stage.destroy()).not.toThrow()
 
     clock.dispose()
+  })
+
+  it('keepSource 只销毁从共享图集切出的子帧，另一个舞台仍能用同一张底图', () => {
+    const clock = createClock()
+    const atlas = createRealTexture('shared-atlas')
+    const cut = () => new Texture({ source: atlas.source, frame: new Rectangle(0, 0, 16, 16) })
+    const [first, second] = [0, 1].map(() =>
+      createPixiStageManager({ clock, app: createStageAppFixture().app, gsapDriver: noopGsapDriver }),
+    )
+    const [firstCut, secondCut, lateCut] = [cut(), cut(), cut()]
+    first!.ownTexture(firstCut, { keepSource: true })
+    second!.ownTexture(secondCut, { keepSource: true })
+    first!.destroy()
+    first!.ownTexture(lateCut, { keepSource: true })
+    expect([firstCut.destroyed, lateCut.destroyed, secondCut.destroyed]).toEqual([true, true, false])
+    expect(atlas.source.destroyed).toBe(false)
+    second!.ownTexture(atlas)
+    second!.destroy()
+    expect([secondCut.destroyed, atlas.source.destroyed]).toEqual([true, true])
   })
 
   it('舞台销毁后再调 ownTexture 会立即销毁传入的纹理', async () => {
