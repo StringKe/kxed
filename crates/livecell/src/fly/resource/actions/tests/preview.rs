@@ -16,6 +16,7 @@ struct PreviewContract {
     preview_calls: Arc<Mutex<Vec<(String, Value)>>>,
     run_calls: Arc<Mutex<Vec<(String, Value)>>>,
     skip_preview: Arc<Mutex<bool>>,
+    next_run_error: Arc<Mutex<Option<ResourceError>>>,
 }
 
 impl ResourceContract for PreviewContract {
@@ -101,6 +102,9 @@ impl ResourceContract for PreviewContract {
             .lock()
             .unwrap()
             .push((action.to_owned(), data.clone()));
+        if let Some(err) = self.next_run_error.lock().unwrap().take() {
+            return Err(err);
+        }
         Ok(())
     }
 }
@@ -280,4 +284,148 @@ async fn fly_page_actions_support_two_step_preview_and_reject_forged_step2() {
     page.call("$resource.action.purge", []).await.unwrap();
     assert_eq!(runs.lock().unwrap().len(), 1);
     assert_eq!(runs.lock().unwrap()[0]["reason"], json!("expired"));
+}
+
+#[tokio::test]
+async fn closing_preview_modal_clears_server_preview_and_confirm_state() {
+    let contract = PreviewContract::default();
+    let runtime = LivecellRuntime::default();
+    let c = contract.clone();
+    runtime
+        .page("/releases", move || {
+            ListPage::with_routes(c.clone(), ResourceRoutes::new("releases"))
+        })
+        .unwrap();
+    let mut page = runtime
+        .test("/releases", Viewer::anonymous())
+        .await
+        .unwrap();
+
+    let key = "$resource.action.deploy";
+    let open_field = format!("field:{}", modal_open_field(key));
+    let note_field = format!("field:{}", modal_field(key, "note"));
+
+    page.set(&open_field, true).sync().await.unwrap();
+    page.set(&note_field, "hotfix-99").sync().await.unwrap();
+    page.call("$resource.action.deploy.preview", [])
+        .await
+        .unwrap();
+    assert!(page.html().contains("data-kxed-preview-pending=\"true\""));
+
+    // 模拟点 X / 按 Esc / 取消 关闭弹窗
+    page.set(&open_field, false).sync().await.unwrap();
+
+    // 关闭后直接伪造 Step 2 必须被拒绝
+    page.call("$resource.action.deploy", []).await.unwrap();
+    assert!(
+        contract.run_calls.lock().unwrap().is_empty(),
+        "closing preview modal must invalidate pending preview on server"
+    );
+
+    // 重新打开弹窗应回到第 1 步，而不是继续展示旧预览卡
+    page.set(&open_field, true).sync().await.unwrap();
+    let reopened_html = page.html();
+    assert!(
+        !reopened_html.contains("data-kxed-preview-pending"),
+        "reopening modal after close must not show stale preview: {reopened_html}"
+    );
+    assert!(
+        reopened_html.contains("data-livecell-click=\"$resource.action.deploy.preview\""),
+        "reopening modal after close must require previewing again: {reopened_html}"
+    );
+}
+
+#[tokio::test]
+async fn fly_page_closing_preview_modal_clears_server_preview_and_confirm_state() {
+    let inner = PreviewFlyPage::default();
+    let runs = inner.runs.clone();
+    let runtime = LivecellRuntime::default();
+    let i = inner.clone();
+    runtime
+        .page("/preview-demo", move || FlyPage::new(i.clone()))
+        .unwrap();
+    let mut page = runtime
+        .test("/preview-demo", Viewer::anonymous())
+        .await
+        .unwrap();
+
+    let key = "$resource.action.purge";
+    let open_field = format!("field:{}", modal_open_field(key));
+    let reason_field = format!("field:{}", modal_field(key, "reason"));
+
+    page.set(&open_field, true).sync().await.unwrap();
+    page.set(&reason_field, "stale").sync().await.unwrap();
+    page.call("$resource.action.purge.preview", [])
+        .await
+        .unwrap();
+    assert!(page.html().contains("data-kxed-preview-pending=\"true\""));
+
+    page.set(&open_field, false).sync().await.unwrap();
+    page.call("$resource.action.purge", []).await.unwrap();
+    assert!(runs.lock().unwrap().is_empty());
+
+    page.set(&open_field, true).sync().await.unwrap();
+    let reopened = page.html();
+    assert!(
+        !reopened.contains("data-kxed-preview-pending"),
+        "{reopened}"
+    );
+    assert!(
+        reopened.contains("data-livecell-click=\"$resource.action.purge.preview\""),
+        "{reopened}"
+    );
+}
+
+#[tokio::test]
+async fn preview_confirm_error_and_field_error_render_on_preview_card() {
+    let contract = PreviewContract::default();
+    let runtime = LivecellRuntime::default();
+    let c = contract.clone();
+    runtime
+        .page("/releases", move || {
+            ListPage::with_routes(c.clone(), ResourceRoutes::new("releases"))
+        })
+        .unwrap();
+    let mut page = runtime
+        .test("/releases", Viewer::anonymous())
+        .await
+        .unwrap();
+
+    let key = "$resource.action.deploy";
+    let open_field = format!("field:{}", modal_open_field(key));
+    let note_field = format!("field:{}", modal_field(key, "note"));
+
+    page.set(&open_field, true).sync().await.unwrap();
+    page.set(&note_field, "bad-note").sync().await.unwrap();
+    page.call("$resource.action.deploy.preview", [])
+        .await
+        .unwrap();
+    assert!(page.html().contains("data-kxed-preview-pending=\"true\""));
+
+    // 1. 普通业务错误在预览卡上可见
+    *contract.next_run_error.lock().unwrap() = Some(ResourceError::invalid("目标节点已锁"));
+    page.call("$resource.action.deploy", []).await.unwrap();
+    let err_html = page.html();
+    assert!(
+        err_html.contains("data-kxed-preview-pending=\"true\""),
+        "{err_html}"
+    );
+    assert!(err_html.contains("role=\"alert\""), "{err_html}");
+    assert!(err_html.contains("目标节点已锁"), "{err_html}");
+
+    // 2. 字段级错误同样在预览卡上可见
+    *contract.next_run_error.lock().unwrap() =
+        Some(ResourceError::invalid("备注含禁用词").on_field("note"));
+    page.call("$resource.action.deploy", []).await.unwrap();
+    let field_err_html = page.html();
+    assert!(
+        field_err_html.contains("data-kxed-preview-pending=\"true\""),
+        "{field_err_html}"
+    );
+    assert!(
+        field_err_html.contains("role=\"alert\""),
+        "{field_err_html}"
+    );
+    assert!(field_err_html.contains("note"), "{field_err_html}");
+    assert!(field_err_html.contains("备注含禁用词"), "{field_err_html}");
 }

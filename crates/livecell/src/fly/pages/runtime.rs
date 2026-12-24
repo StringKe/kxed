@@ -186,7 +186,7 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
             }
             return Err(LiveError::from(error));
         }
-        if self.actions.apply(&event, ctx.fields()) {
+        if self.actions.apply(&event, ctx) {
             return Ok(());
         }
         let is_call = matches!(event.operation, ComponentOperation::Call { .. });

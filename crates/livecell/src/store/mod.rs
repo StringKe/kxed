@@ -261,8 +261,10 @@ fn apply(
             let Some(value) = rebind(store, &path, value, base) else {
                 return Ok(FieldApply::Dropped);
             };
+            let closing_modal = path.starts_with("$ui:modal:")
+                && (value == Value::Bool(false) || value.as_str() == Some("false"));
             write_path(store, &path, value, meter)?;
-            Ok(if path.starts_with(UI_STATE_PREFIX) {
+            Ok(if path.starts_with(UI_STATE_PREFIX) && !closing_modal {
                 FieldApply::Consumed
             } else {
                 FieldApply::Written

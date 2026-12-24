@@ -240,6 +240,16 @@ impl ActionState {
         let called = resource
             .run_action(ctx.viewer(), &action.name, target, &prepared.data)
             .await;
+        if called.is_ok() {
+            let ids = super::target_ids(target);
+            crate::fly::resource::audit::record_mutation::<R>(
+                ctx.viewer(),
+                &action.name,
+                ids,
+                &prepared.data,
+            )
+            .await;
+        }
         let outcome = Self::call_outcome(action, key, called, ctx);
         Ok((outcome, Some(prepared.success_message)))
     }

@@ -31,7 +31,7 @@ pub(super) fn render(
     {
         let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);
         if let Some(ref preview) = preview {
-            preview.render_card(&mut form_sink);
+            preview.render_card(ctx, &scope_name, &mut form_sink);
         } else {
             modal
                 .schema
@@ -42,7 +42,11 @@ pub(super) fn render(
     let form_html = form_buf.into_string();
     let backdrop_close = modal.resolve_backdrop_close(ctx, &form_html);
 
-    let error = ctx.validation_error(&scope_name);
+    let error = if preview.is_some() {
+        None
+    } else {
+        ctx.validation_error(&scope_name)
+    };
     let mut body_buf = HtmlBuffer::new();
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);

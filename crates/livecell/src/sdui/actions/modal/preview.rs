@@ -64,13 +64,42 @@ impl PreviewState {
         })
     }
 
-    pub(super) fn render_card(&self, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_card(&self, ctx: &ClosureCtx<'_>, scope: &str, sink: &mut RenderSink<'_>) {
         let title = self.title.as_deref();
         let summary = self.summary.as_str();
         let count_text = self.affected_count.map(|count| format!("({count})"));
         let details = &self.details;
+        let scope_error = ctx.validation_error(scope);
+        let prefix = format!("{scope}.");
+        let field_errors: Vec<(&str, &str)> = ctx
+            .invalid_fields()
+            .filter_map(|key| {
+                let field = key.strip_prefix(&prefix)?;
+                let message = ctx.validation_error(key)?;
+                Some((field, message))
+            })
+            .collect();
+        let has_errors = scope_error.is_some() || !field_errors.is_empty();
         crate::view! {
             <div class="kxed-modal-preview" data-kxed-preview-pending="true">
+                @if has_errors {
+                    <div class="kxed-modal-error" role="alert">
+                        @if let Some(error) = scope_error {
+                            <p>{error}</p>
+                        }
+                        @if !field_errors.is_empty() {
+                            <ul class="kxed-modal-preview-errors">
+                                @for (field, message) in &field_errors {
+                                    <li>
+                                        <span class="kxed-modal-preview-error-field">{*field}</span>
+                                        {": "}
+                                        {*message}
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
                 @if let Some(title) = title {
                     <h3 class="kxed-modal-preview-title">{title}</h3>
                 }

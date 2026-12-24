@@ -267,7 +267,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         }
         let mut need_row_auth = true;
         let result = if self.dismiss_feedback_event(&event)
-            || (!self.trash && self.actions.apply(&event, ctx.fields()))
+            || (!self.trash && self.actions.apply(&event, ctx))
         {
             need_row_auth = false;
             Ok(())

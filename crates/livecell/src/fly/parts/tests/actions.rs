@@ -34,7 +34,7 @@ impl LiveComponent for ActionsHostPage {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if self.actions.apply(&event, ctx.fields()) {
+        if self.actions.apply(&event, ctx) {
             return Ok(());
         }
         if self.use_split_step {

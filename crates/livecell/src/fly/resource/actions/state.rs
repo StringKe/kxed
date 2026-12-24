@@ -2,8 +2,11 @@ use super::procedure::Judge;
 use super::{ActionKind, ActionScope, ResourceAction};
 use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
-use crate::sdui::store::FieldView;
-use crate::sdui::{modal_scope, ComponentEvent, FormState, ProcedureRunner, Viewer};
+use crate::sdui::actions::modal_open_field;
+use crate::sdui::{
+    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState,
+    ProcedureRunner, Viewer,
+};
 use futures_util::FutureExt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -236,16 +239,42 @@ impl ActionState {
         Ok(())
     }
 
-    pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
+    pub fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
+        if let ComponentOperation::Update { value } = &event.operation {
+            if crate::sdui::value::boolean_state(Some(value)) == Some(false) {
+                if let Some(key) = self
+                    .forms
+                    .keys()
+                    .find(|key| {
+                        event.target.strip_prefix("field:") == Some(modal_open_field(key).as_str())
+                    })
+                    .cloned()
+                {
+                    let had_preview = self.previews.remove(&key).is_some();
+                    let has_confirm = ctx
+                        .fields()
+                        .field_store()
+                        .get(modal_scope(&key))
+                        .and_then(|scope| scope.get("$confirm"))
+                        .is_some_and(|v| !v.is_null());
+                    if had_preview || has_confirm {
+                        ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+                    }
+                    return true;
+                }
+            }
+        }
         let mut matched_key = None;
         for (key, form) in &mut self.forms {
-            if form.apply(event, fields) {
+            if form.apply(event, ctx.fields()) {
                 matched_key = Some(key.clone());
                 break;
             }
         }
         if let Some(key) = matched_key {
-            self.previews.remove(&key);
+            if self.previews.remove(&key).is_some() {
+                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            }
             return true;
         }
         false

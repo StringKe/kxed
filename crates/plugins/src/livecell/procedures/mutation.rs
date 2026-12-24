@@ -27,23 +27,65 @@ async fn write(
     action: &str,
     mutation: &ResourceMutation,
 ) {
-    use crate::seaorm::audit::history::{AuditLogStore, LogLine, KIND_RECORD};
+    use crate::seaorm::audit::history::AuditLogStore;
     use kxed_core::audit::current_request_id;
 
     let Some(store) = app.state::<std::sync::Arc<dyn AuditLogStore>>() else {
         return;
     };
-    let changes = build_changes(mutation, current_request_id());
-    let line = LogLine {
-        kind: KIND_RECORD,
-        subject,
-        subject_id: mutation.subject_ids.first().map_or("", String::as_str),
-        tenant_id: viewer.tenant().unwrap_or(""),
-        action,
-        changes,
+    write_to_store(
+        &**store,
         actor,
+        viewer.tenant().unwrap_or(""),
+        subject,
+        action,
+        mutation,
+        current_request_id(),
+    )
+    .await;
+}
+
+#[cfg(feature = "livecell-fly-seaorm")]
+async fn write_to_store(
+    store: &dyn crate::seaorm::audit::history::AuditLogStore,
+    actor: &Actor,
+    tenant_id: &str,
+    subject: &str,
+    action: &str,
+    mutation: &ResourceMutation,
+    request_id: Option<String>,
+) {
+    use crate::seaorm::audit::history::{LogLine, KIND_RECORD};
+
+    let changes = build_changes(mutation, request_id);
+    let outcome = if mutation.subject_ids.len() > 1 {
+        let lines: Vec<LogLine<'_>> = mutation
+            .subject_ids
+            .iter()
+            .map(|subject_id| LogLine {
+                kind: KIND_RECORD,
+                subject,
+                subject_id: subject_id.as_str(),
+                tenant_id,
+                action,
+                changes: changes.clone(),
+                actor,
+            })
+            .collect();
+        store.write_batch(&lines).await
+    } else {
+        let line = LogLine {
+            kind: KIND_RECORD,
+            subject,
+            subject_id: mutation.subject_ids.first().map_or("", String::as_str),
+            tenant_id,
+            action,
+            changes,
+            actor,
+        };
+        store.write(line).await
     };
-    if let Err(error) = store.write(line).await {
+    if let Err(error) = outcome {
         tracing::warn!(
             target: "kxed::livecell",
             %error,
@@ -125,5 +167,116 @@ mod tests {
         );
         let changes = build_changes(&bulk, None);
         assert_eq!(changes["subject_ids"], json!(["1", "2"]));
+    }
+
+    #[derive(Default)]
+    struct RecordingStore {
+        write_calls: std::sync::Mutex<usize>,
+        batch_calls: std::sync::Mutex<usize>,
+        rows: std::sync::Mutex<Vec<(String, String, String, Value)>>,
+    }
+
+    impl crate::seaorm::audit::history::AuditLogStore for RecordingStore {
+        fn write(
+            &self,
+            line: crate::seaorm::audit::history::LogLine<'_>,
+        ) -> crate::seaorm::audit::history::AuditStoreFuture<'_, Result<(), sea_orm::DbErr>>
+        {
+            *self.write_calls.lock().unwrap() += 1;
+            self.rows.lock().unwrap().push((
+                line.subject.to_owned(),
+                line.subject_id.to_owned(),
+                line.action.to_owned(),
+                line.changes,
+            ));
+            Box::pin(async { Ok(()) })
+        }
+
+        fn write_batch<'a>(
+            &'a self,
+            lines: &'a [crate::seaorm::audit::history::LogLine<'a>],
+        ) -> crate::seaorm::audit::history::AuditStoreFuture<'a, Result<(), sea_orm::DbErr>>
+        {
+            *self.batch_calls.lock().unwrap() += 1;
+            let mut rows = self.rows.lock().unwrap();
+            for line in lines {
+                rows.push((
+                    line.subject.to_owned(),
+                    line.subject_id.to_owned(),
+                    line.action.to_owned(),
+                    line.changes.clone(),
+                ));
+            }
+            Box::pin(async { Ok(()) })
+        }
+
+        fn query(
+            &self,
+            _query: crate::seaorm::audit::history::AuditLogQuery,
+        ) -> crate::seaorm::audit::history::AuditStoreFuture<
+            '_,
+            Result<Vec<crate::seaorm::audit::history::AuditLogEntry>, sea_orm::DbErr>,
+        > {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        fn find_by_id(
+            &self,
+            _id: i64,
+        ) -> crate::seaorm::audit::history::AuditStoreFuture<
+            '_,
+            Result<Option<crate::seaorm::audit::history::AuditLogEntry>, sea_orm::DbErr>,
+        > {
+            Box::pin(async { Ok(None) })
+        }
+    }
+
+    #[tokio::test]
+    async fn bulk_mutation_writes_one_batch_covering_every_subject_id() {
+        let store = RecordingStore::default();
+        let actor = Actor::new("admin", "u1").unwrap();
+        let bulk = ResourceMutation::new(
+            "sites",
+            "publish",
+            ["10".to_owned(), "20".to_owned(), "30".to_owned()],
+            json!({ "env": "prod" }),
+        );
+        write_to_store(
+            &store,
+            &actor,
+            "t1",
+            "sites",
+            "publish",
+            &bulk,
+            Some("req-bulk".to_owned()),
+        )
+        .await;
+
+        assert_eq!(*store.write_calls.lock().unwrap(), 0);
+        assert_eq!(*store.batch_calls.lock().unwrap(), 1);
+        let rows = store.rows.lock().unwrap();
+        let ids: Vec<&str> = rows.iter().map(|(_, id, _, _)| id.as_str()).collect();
+        assert_eq!(ids, vec!["10", "20", "30"]);
+        for (subject, _, action, changes) in rows.iter() {
+            assert_eq!(subject, "sites");
+            assert_eq!(action, "publish");
+            assert_eq!(changes["env"], json!("prod"));
+            assert_eq!(changes["request_id"], json!("req-bulk"));
+            assert_eq!(changes["subject_ids"], json!(["10", "20", "30"]));
+        }
+    }
+
+    #[tokio::test]
+    async fn single_mutation_uses_single_write() {
+        let store = RecordingStore::default();
+        let actor = Actor::new("admin", "u1").unwrap();
+        let single = ResourceMutation::new("sites", "update", ["10".to_owned()], json!({}));
+        write_to_store(&store, &actor, "", "sites", "update", &single, None).await;
+
+        assert_eq!(*store.write_calls.lock().unwrap(), 1);
+        assert_eq!(*store.batch_calls.lock().unwrap(), 0);
+        let rows = store.rows.lock().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "10");
     }
 }

@@ -48,7 +48,7 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
-        let (mut succeeded, mut failed) = (0, Vec::new());
+        let (mut succeeded_ids, mut failed) = (Vec::new(), Vec::new());
         for id in ids {
             let target = ActionTarget::Record(id.clone());
             let called = match action.procedure {
@@ -68,23 +68,22 @@ impl ActionState {
                 }
             };
             match called {
-                Ok(()) => {
-                    succeeded += 1;
-                    if action.procedure.is_none() {
-                        crate::fly::resource::audit::record_mutation::<R>(
-                            ctx.viewer(),
-                            &action.name,
-                            [id.to_string()],
-                            &prepared.data,
-                        )
-                        .await;
-                    }
-                }
+                Ok(()) => succeeded_ids.push(id.to_string()),
                 Err(error) => failed.push(BulkItemFailure::new(
                     id.to_string(),
                     Some(error.localized_message(&ctx)),
                 )),
             }
+        }
+        let succeeded = succeeded_ids.len();
+        if !succeeded_ids.is_empty() && action.procedure.is_none() {
+            crate::fly::resource::audit::record_mutation::<R>(
+                ctx.viewer(),
+                &action.name,
+                succeeded_ids,
+                &prepared.data,
+            )
+            .await;
         }
         if failed.is_empty() {
             return Ok((ActionOutcome::Succeeded, Some(prepared.success_message)));

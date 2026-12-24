@@ -121,7 +121,14 @@ impl ResourceContract for AuditedItems {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::new("rotate", ActionScope::Record)]
+        vec![
+            ResourceAction::new("rotate", ActionScope::Record).also_bulk(),
+            ResourceAction::new("deploy", ActionScope::Record)
+                .configure(|a| {
+                    a.modal_schema(Schema::new().component(TextInput::make("api_secret")))
+                })
+                .with_preview(),
+        ]
     }
 
     fn access(&self, _viewer: &Viewer, _id: Option<&u64>) -> impl ResourceReply<ResourceAccess> {
@@ -193,6 +200,24 @@ impl ResourceContract for AuditedItems {
         async { Ok(()) }
     }
 
+    fn preview_action(
+        &self,
+        _viewer: &Viewer,
+        action: &str,
+        _target: &crate::fly::ActionTarget<u64>,
+        data: &Value,
+    ) -> impl ResourceReply<Option<crate::fly::resource::OperationPreview>> {
+        let skip = data["api_secret"].as_str() == Some("passthrough");
+        let summary = format!("preview:{action}");
+        async move {
+            if skip {
+                Ok(None)
+            } else {
+                Ok(Some(crate::fly::resource::OperationPreview::new(summary)))
+            }
+        }
+    }
+
     fn run_action(
         &self,
         _viewer: &Viewer,
@@ -200,7 +225,14 @@ impl ResourceContract for AuditedItems {
         _target: &crate::fly::ActionTarget<u64>,
         _data: &Value,
     ) -> impl ResourceReply<()> {
-        async { Ok(()) }
+        let should_fail = *self.fail_update.lock().unwrap();
+        async move {
+            if should_fail {
+                Err(ResourceError::invalid("action failed"))
+            } else {
+                Ok(())
+            }
+        }
     }
 
     fn audit_entity() -> Option<&'static str> {
@@ -300,4 +332,92 @@ async fn non_opt_in_resource_does_not_record_mutations() {
         recorded.take().is_empty(),
         "resources without audit_entity() must not auto-audit"
     );
+}
+
+#[tokio::test]
+async fn preview_action_records_auto_audit_on_confirm_and_passthrough() {
+    let items = AuditedItems::seed();
+    let runtime = audited_runtime(&items);
+    let recorded = RecordedMutations::install(&runtime);
+    let viewer = Viewer::authenticated("1");
+    let mut list = runtime.test("/items", viewer).await.unwrap();
+
+    let key = "$resource.action.deploy:1";
+    let open_field = format!("field:{}", crate::sdui::actions::modal_open_field(key));
+    let secret_field = format!("field:{}", crate::sdui::modal_field(key, "api_secret"));
+
+    // Step 1 预览阶段不写审计
+    list.set(&open_field, true).sync().await.unwrap();
+    list.set(&secret_field, "top-secret").sync().await.unwrap();
+    list.call("$resource.action.deploy.preview", [json!("1")])
+        .await
+        .unwrap();
+    assert!(
+        recorded.take().is_empty(),
+        "preview step must not emit audit mutation"
+    );
+
+    // Step 2 执行失败不写审计
+    *items.fail_update.lock().unwrap() = true;
+    list.call("$resource.action.deploy", [json!("1")])
+        .await
+        .unwrap();
+    assert!(
+        recorded.take().is_empty(),
+        "failed confirmed preview action must not emit audit mutation"
+    );
+
+    // Step 2 确认成功写自动审计（含脱敏载荷）
+    *items.fail_update.lock().unwrap() = false;
+    list.call("$resource.action.deploy", [json!("1")])
+        .await
+        .unwrap();
+    let mutations = recorded.take();
+    assert_eq!(mutations.len(), 1);
+    assert_eq!(mutations[0].entity, "audited_items");
+    assert_eq!(mutations[0].operation, "deploy");
+    assert_eq!(mutations[0].subject_ids, vec!["1"]);
+    assert_eq!(mutations[0].payload["api_secret"], json!("[REDACTED]"));
+
+    // preview_action 返回 None 直通执行时同样写自动审计
+    list.set(&open_field, true).sync().await.unwrap();
+    list.set(&secret_field, "passthrough").sync().await.unwrap();
+    list.call("$resource.action.deploy.preview", [json!("1")])
+        .await
+        .unwrap();
+    let mutations = recorded.take();
+    assert_eq!(mutations.len(), 1);
+    assert_eq!(mutations[0].operation, "deploy");
+    assert_eq!(mutations[0].subject_ids, vec!["1"]);
+}
+
+#[tokio::test]
+async fn also_bulk_action_records_single_batched_mutation_for_all_succeeded_ids() {
+    let items = AuditedItems::seed();
+    items.rows.lock().unwrap().push(SecretItem {
+        id: 2,
+        name: "beta".to_owned(),
+        api_secret: "s2".to_owned(),
+    });
+    let runtime = audited_runtime(&items);
+    let recorded = RecordedMutations::install(&runtime);
+    let mut list = runtime
+        .test("/items", Viewer::authenticated("1"))
+        .await
+        .unwrap();
+
+    list.set("field:$table.items.selected", json!(["1", "2"]))
+        .sync()
+        .await
+        .unwrap();
+    list.call("$resource.action.rotate", []).await.unwrap();
+
+    let mutations = recorded.take();
+    assert_eq!(
+        mutations.len(),
+        1,
+        "bulk action must emit a single batched ResourceMutation"
+    );
+    assert_eq!(mutations[0].operation, "rotate");
+    assert_eq!(mutations[0].subject_ids, vec!["1", "2"]);
 }

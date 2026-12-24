@@ -143,7 +143,7 @@ fn write_panel(
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
         if let Some(ref preview) = preview {
-            preview.render_card(&mut body_sink);
+            preview.render_card(ctx, &scope, &mut body_sink);
         } else {
             modal.schema.get(&form).render(&form, &mut body_sink);
         }
@@ -163,7 +163,11 @@ fn write_panel(
         panel_attrs = panel_attrs.aria("describedby", &description_id);
     }
 
-    let error = ctx.validation_error(&scope);
+    let error = if preview.is_some() {
+        None
+    } else {
+        ctx.validation_error(&scope)
+    };
     let header_view = Lazy::new(|sink: &mut RenderSink<'_>| {
         write_header(modal, ctx, &heading_id, heading, sink);
     });
