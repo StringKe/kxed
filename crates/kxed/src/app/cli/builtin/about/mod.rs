@@ -218,6 +218,7 @@ features!(
     "http-client",
     "i18n",
     "i18n-db",
+    "i18n-delivery",
     "identity",
     "identity-sql",
     "identity-sqlite",
