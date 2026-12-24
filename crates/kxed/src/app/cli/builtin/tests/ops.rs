@@ -49,7 +49,9 @@ async fn probe_ready_and_live_succeed_against_running_app_via_addr_file() {
     assert_eq!(live.code, 0);
     assert_eq!(live.output.to_json()["path"], "/healthz");
 
-    let drain = call(&DRAIN, App::new().config(loader), ParsedArgs::new()).await;
+    let mut wait_args = ParsedArgs::new();
+    wait_args.set_flag("wait");
+    let drain = call(&DRAIN, App::new().config(loader), wait_args).await;
     assert_eq!(drain.code, 0);
     assert_eq!(drain.output.to_json()["settled"], true);
 
