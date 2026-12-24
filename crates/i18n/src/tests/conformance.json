@@ -6,12 +6,31 @@
     "de": "raw = { $n }\nfixed = { NUMBER($n, minimumFractionDigits: 2, maximumFractionDigits: 2) }\n",
     "hi": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nitems = { $n ->\n    [one] { $n } चीज़\n   *[other] { $n } चीज़ें\n}\n",
     "pt-BR": "raw = { $n }\nitems = { $n ->\n    [one] { $n } item\n   *[other] { $n } itens\n}\n",
-    "ur": "hello = سلام { $name }\nraw = { $n }\n",
+    "ur": "hello = سلام { $name }\nraw = { $n }\nprogress = { $name }: { $left }/{ $max }\nchange = { $left } -> { $max }\n",
     "tlh": "raw = { $n }\nday = { DATETIME($at) }\n",
     "ur-IN": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nday = { DATETIME($at) }\n",
     "bn": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nday = { DATETIME($at) }\n"
   },
   "cases": [
+    {
+      "locale": "ur",
+      "key": "progress",
+      "args": {
+        "name": "Ada 7",
+        "left": 1234.5,
+        "max": "5"
+      },
+      "text": "⁨Ada 7⁩: 1,234.5/5"
+    },
+    {
+      "locale": "ur",
+      "key": "change",
+      "args": {
+        "left": -3,
+        "max": "+92 300"
+      },
+      "text": "⁨‎-3⁩ -> ⁨+92 300⁩"
+    },
     {
       "locale": "en",
       "key": "hello",

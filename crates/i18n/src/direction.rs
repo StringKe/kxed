@@ -61,3 +61,37 @@ pub(crate) fn direction_of_id(id: &LanguageIdentifier) -> TextDirection {
         TextDirection::Ltr
     }
 }
+
+const FSI: char = '\u{2068}';
+const PDI: char = '\u{2069}';
+
+/// 纯数字去掉隔离符，`3/5` 这类两数并排在 RTL 里才不会显示成 `5/3`。
+pub(crate) fn unisolate_numbers(text: String) -> String {
+    if !text.contains(FSI) {
+        return text;
+    }
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find(FSI) {
+        let inner = &rest[start + FSI.len_utf8()..];
+        plain.push_str(&rest[..start]);
+        match inner.find(PDI) {
+            Some(end) if is_number(&inner[..end]) => {
+                plain.push_str(&inner[..end]);
+                rest = &inner[end + PDI.len_utf8()..];
+            }
+            _ => {
+                plain.push(FSI);
+                rest = inner;
+            }
+        }
+    }
+    plain.push_str(rest);
+    plain
+}
+
+/// 数字之间只允许分组、小数与时刻分隔符，带正负号、单位或空格的仍要隔离。
+fn is_number(text: &str) -> bool {
+    text.split(['.', ',', ':', '\u{066b}', '\u{066c}'])
+        .all(|group| !group.is_empty() && group.chars().all(char::is_numeric))
+}

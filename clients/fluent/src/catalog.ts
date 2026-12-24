@@ -41,6 +41,9 @@ function toVariables(args: MessageArgs): Record<string, FluentVariable> {
   )
 }
 
+/** 只含一个数字的隔离段。 */
+const ISOLATED_NUMBER = /\u2068(\p{N}+(?:[.,:\u066b\u066c]\p{N}+)*)\u2069/gu
+
 /** 自带文案加一层可整体替换的更新文案。同一语言的两层合并编译，更新里的条目可以引用自带的术语和消息。 */
 export class FluentCatalog {
   readonly defaultLocale: string
@@ -94,7 +97,8 @@ export class FluentCatalog {
     const errors: Error[] = []
     const text = found.bundle.formatPattern(found.pattern, args ? toVariables(args) : null, errors)
     if (errors.length > 0) this.report({ kind: 'format', locale: found.locale, key, errors })
-    return text
+    // 纯数字去掉隔离，`3/5` 这类两数并排才不会显示成 `5/3`。
+    return text.replace(ISOLATED_NUMBER, '$1')
   }
 
   /** 查不到返回键名并上报一次。 */

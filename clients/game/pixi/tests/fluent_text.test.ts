@@ -35,7 +35,7 @@ describe('bindFluentText', () => {
 
     await i18n.setLocale('ur')
     expect(label.style.align).toBe('right')
-    expect(label.text).toBe('\u2067\u20681,500\u2069 پوائنٹس!\u2069')
+    expect(label.text).toBe('\u20671,500 پوائنٹس!\u2069')
 
     await i18n.setLocale('en')
     expect([label.style.align, label.style.letterSpacing]).toEqual(['left', 2])

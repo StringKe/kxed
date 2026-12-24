@@ -1,6 +1,6 @@
 {
   "name": "@kxed/fluent",
-  "version": "0.0.19-alpha.2",
+  "version": "0.0.19-alpha.3",
   "description": "Fluent message catalogs for kxed clients: server-aligned NUMBER and DATETIME, locale fallback and live message updates",
   "license": "MIT",
   "type": "module",

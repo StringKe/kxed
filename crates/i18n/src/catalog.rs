@@ -1,3 +1,4 @@
+use crate::direction::unisolate_numbers;
 use crate::format::fluent::{format_value, take_rejection, DATETIME, NUMBER};
 use crate::ftl::extract_messages;
 use crate::overlay::OverlayLayer;
@@ -94,7 +95,7 @@ pub(crate) struct CatalogData {
 
 pub(crate) fn new_bundle(locale: &Locale) -> FluentBundle<FluentResource> {
     let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
-    // LTR 关闭隔离符避免污染 JSON/HTML 属性；RTL 开启 FSI/PDI 双向隔离符确保英文、数字与 URL 混排不反转。
+    // LTR 关闭隔离符避免污染 JSON/HTML 属性；RTL 开启 FSI/PDI 双向隔离符确保英文与 URL 混排不反转，纯数字由 `unisolate_numbers` 去掉。
     bundle.set_use_isolating(locale.direction().is_rtl());
     bundle.set_formatter(Some(format_value));
     bundle
@@ -295,7 +296,7 @@ impl Catalog {
         if !error.is_empty() {
             self.record_format_errors(locale, key, &error);
         }
-        Some(text.into_owned())
+        Some(unisolate_numbers(text.into_owned()))
     }
 
     /// 少传参数、用了没注册的函数或 NUMBER 收到非数字时 Fluent 照样给出带占位的文本；记在定义这条文案的 locale 上，每个 key 只在第一次写 warn。
