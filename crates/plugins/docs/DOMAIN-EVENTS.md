@@ -35,6 +35,7 @@ enabled = true
 poll_interval = "1s"
 lease_duration = "30s"
 batch_size = 64
+relay_concurrency = 8
 max_attempts = 8
 base_backoff = "500ms"
 max_backoff = "60s"
@@ -77,6 +78,8 @@ ctx.domain_events().notify_relay();
 一次事务要写多条事件时，用 `insert_outbox_batch_in_tx` 传入一组 `NewOutboxRecord`，每 500 条合成一条插入语句，不读回写入的行。写入顺序就是投递顺序，任意一条失败会返回错误，由调用方回滚。自定义表名用 `insert_outbox_batch_in_tx_with_table`。
 
 中继认领到期事件时带一个时间下界，跳过早已投递完、数据库还没压实的旧索引键。下界只在到期的事件全部取完后前移，有积压时停在原处，事件仍按写入顺序取出。每个实例启动后的第一轮与此后每 2 分钟一次不带下界，停机很久后的积压在第一轮就能取到。提交很晚的旧事件，以及持有者崩溃后留下的旧租约，最多晚 2 分钟加一次轮询间隔被取到。
+
+单轮领满 `batch_size` 且至少投递成功 1 条时，中继立即继续下一轮，不等 `poll_interval`；整批失败时仍按 `poll_interval` 等待，避免对端不可用时持续空转。不同顺序键的分组按 `relay_concurrency`（默认 `8`，须大于 `0`）并发投递，同一顺序键内仍按写入顺序串行投递。
 
 ### 2. 下游声明式订阅与版本裁决
 

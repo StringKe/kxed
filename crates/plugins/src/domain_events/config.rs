@@ -8,6 +8,7 @@ use std::time::Duration;
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const DEFAULT_LEASE_DURATION: Duration = Duration::from_secs(30);
 const DEFAULT_BATCH_SIZE: u32 = 64;
+const DEFAULT_RELAY_CONCURRENCY: usize = 8;
 const DEFAULT_MAX_ATTEMPTS: u32 = 8;
 const DEFAULT_BASE_BACKOFF: Duration = Duration::from_millis(500);
 const DEFAULT_MAX_BACKOFF: Duration = Duration::from_secs(60);
@@ -25,6 +26,8 @@ pub struct DomainEventsConfig {
     pub lease_duration: Duration,
     #[serde(default = "default_batch_size")]
     pub batch_size: u32,
+    #[serde(default = "default_relay_concurrency")]
+    pub relay_concurrency: usize,
     #[serde(default = "default_max_attempts")]
     pub max_attempts: u32,
     #[serde(default = "default_base_backoff", with = "kxed_duration")]
@@ -47,6 +50,7 @@ impl Default for DomainEventsConfig {
             poll_interval: default_poll_interval(),
             lease_duration: default_lease_duration(),
             batch_size: default_batch_size(),
+            relay_concurrency: default_relay_concurrency(),
             max_attempts: default_max_attempts(),
             base_backoff: default_base_backoff(),
             max_backoff: default_max_backoff(),
@@ -87,6 +91,12 @@ impl ConfigSection for DomainEventsConfig {
             return Err(ConfigError::section(
                 Self::NAMESPACE,
                 "batch_size must be greater than 0",
+            ));
+        }
+        if self.relay_concurrency == 0 {
+            return Err(ConfigError::section(
+                Self::NAMESPACE,
+                "relay_concurrency must be greater than 0",
             ));
         }
         if self.max_attempts == 0 {
@@ -164,6 +174,10 @@ const fn default_lease_duration() -> Duration {
 
 const fn default_batch_size() -> u32 {
     DEFAULT_BATCH_SIZE
+}
+
+const fn default_relay_concurrency() -> usize {
+    DEFAULT_RELAY_CONCURRENCY
 }
 
 const fn default_max_attempts() -> u32 {

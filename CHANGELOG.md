@@ -40,6 +40,8 @@
 
 - **一批领域事件可以合成一条语句写进 Outbox（`kxed-plugins`、`kxed`：`domain-events-sql`）**。新增 `insert_outbox_batch_in_tx` 与 `insert_outbox_batch_in_tx_with_table`，每 500 条一条插入语句，不读回写入的行。原来逐条写入时每条事件要两次数据库往返。
 
+- **领域事件 Outbox Relay 支持满批立即续跑与投递并发可配（`kxed-plugins`：`domain-events`）**。单轮领满 `batch_size` 且至少投递成功 1 条时立即进入下一轮，不再等待 `poll_interval`；整批失败时仍按 `poll_interval` 等待，避免对端不可用时空转。`DomainEventsConfig` 新增 `relay_concurrency`（默认 `8`，为 `0` 时校验报错），同一顺序键内仍按顺序投递。
+
 - **多选可以声明独占选项（`kxed-livecell`：`sdui::fields`）**。`SelectOption::exclusive()` 用于「全部」这类选项，选中它清掉其余选项，选中其余任一项清掉它。它不校验提交值。`$field.toggle` 的参数可以多带一个独占取值数组。
 
 - **上传字段分为按钮、拖放区、图片墙三种入口（`kxed-livecell`：`sdui::fields`）**。用法见 [SDUI 样式与资产](crates/livecell/docs/SDUI.md#样式与资产)。

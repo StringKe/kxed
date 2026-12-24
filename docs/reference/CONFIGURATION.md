@@ -788,6 +788,7 @@ require_manifest_registered = true
 | `domain_events.poll_interval` | `KXED__DOMAIN_EVENTS__POLL_INTERVAL` | `1s`，须大于 `0`；Outbox Relay 轮询兜底间隔 |
 | `domain_events.lease_duration` | `KXED__DOMAIN_EVENTS__LEASE_DURATION` | `30s`，须大于 `0`；Outbox 行多实例抢占租约时长 |
 | `domain_events.batch_size` | `KXED__DOMAIN_EVENTS__BATCH_SIZE` | `64`，须大于 `0`；单轮 Relay 抢占批大小 |
+| `domain_events.relay_concurrency` | `KXED__DOMAIN_EVENTS__RELAY_CONCURRENCY` | `8`，须大于 `0`；单轮 Relay 跨顺序键分组的并发投递数（同一顺序键内仍按顺序投递） |
 | `domain_events.max_attempts` | `KXED__DOMAIN_EVENTS__MAX_ATTEMPTS` | `8`，须大于 `0`；投递失败进入死信前的最大尝试次数 |
 | `domain_events.base_backoff` | `KXED__DOMAIN_EVENTS__BASE_BACKOFF` | `500ms`；失败指数退避基数 |
 | `domain_events.max_backoff` | `KXED__DOMAIN_EVENTS__MAX_BACKOFF` | `60s`；失败指数退避上限 |

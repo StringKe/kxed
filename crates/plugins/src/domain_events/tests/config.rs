@@ -36,6 +36,7 @@ fn strict_config_claims_domain_events_only_for_registered_readers() {
 
         for (key, value) in [
             ("domain_events.batch_size", 0),
+            ("domain_events.relay_concurrency", 0),
             ("domain_events.batch_szie", size),
         ] {
             let errors = check_registered_sections(&make(key, value), &owner);
@@ -47,6 +48,27 @@ fn strict_config_claims_domain_events_only_for_registered_readers() {
             );
         }
     });
+}
+
+#[test]
+fn relay_concurrency_defaults_to_8_and_rejects_zero() {
+    use kxed_core::ConfigSection as _;
+
+    let default_cfg = DomainEventsConfig::default();
+    assert_eq!(default_cfg.relay_concurrency, 8);
+    assert!(default_cfg.validate().is_ok());
+
+    let zero_cfg = DomainEventsConfig {
+        relay_concurrency: 0,
+        ..Default::default()
+    };
+    let err = zero_cfg
+        .validate()
+        .expect_err("relay_concurrency = 0 must fail validation");
+    assert!(
+        err.to_string().contains("relay_concurrency"),
+        "unexpected error: {err}"
+    );
 }
 
 #[derive(serde::Serialize)]

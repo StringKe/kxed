@@ -17,6 +17,7 @@ mod outbox_batch;
 mod outbox_due_scan;
 mod outbox_sql;
 mod relay_dlq;
+mod relay_drain;
 mod subscribe_ctx;
 #[cfg(feature = "testing")]
 mod wakeup_and_surfaces;

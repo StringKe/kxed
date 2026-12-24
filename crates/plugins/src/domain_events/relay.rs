@@ -12,8 +12,6 @@ use std::sync::Arc;
 use tokio::sync::Notify;
 use tracing::Instrument as _;
 
-const DEFAULT_RELAY_CONCURRENCY: usize = 8;
-
 /// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 统一租约令牌与后台循环底座。
 pub struct OutboxRelay {
     store: Arc<dyn DomainEventStore>,
@@ -74,11 +72,18 @@ impl OutboxRelay {
                 let this = Arc::clone(&self);
                 let token = lease_token.clone();
                 Box::pin(async move {
-                    if let Err(err) = this
+                    match this
                         .run_single_round(&token, kxed_utils::time::now_unix_ms_i64())
                         .await
                     {
-                        tracing::warn!(error = %err, "domain events outbox relay tick failed");
+                        Ok(report) => {
+                            if should_continue_immediately(&report, this.config.batch_size) {
+                                this.wake.notify_one();
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(error = %err, "domain events outbox relay tick failed");
+                        }
                     }
                 })
             },
@@ -110,9 +115,10 @@ impl OutboxRelay {
             ..Default::default()
         };
         let groups = group_by_ordering_key(records);
+        let concurrency = self.config.relay_concurrency.max(1);
         let mut results = stream::iter(groups)
             .map(|group| self.deliver_group(lease_token, now_ms, group))
-            .buffer_unordered(DEFAULT_RELAY_CONCURRENCY);
+            .buffer_unordered(concurrency);
         while let Some(group_report) = results.next().await {
             let group_report = group_report?;
             report.sent += group_report.sent;
@@ -187,6 +193,10 @@ impl OutboxRelay {
         }
         Ok(report)
     }
+}
+
+fn should_continue_immediately(report: &RelayTickReport, batch_size: u32) -> bool {
+    report.claimed >= u64::from(batch_size) && report.sent > 0
 }
 
 fn group_by_ordering_key(records: Vec<OutboxRecord>) -> Vec<Vec<OutboxRecord>> {
