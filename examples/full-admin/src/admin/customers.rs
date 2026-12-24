@@ -7,14 +7,14 @@ use crate::seed::catalog::REGIONS;
 use crate::shop::customers::{CustomerDraft, LEVELS, TAGS};
 use crate::shop::CURRENCY;
 use kxed::plugins::livecell::fly::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
+    ListPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
     BadgeColumn, Cascader, CascaderOption, ChipGroup, ChipOption, Color, DateColumn, FilterOption,
     FiltersLayout, Infolist, ListEntry, MaskInput, NumberColumn, NumberEntry, PageLanguage,
-    PreEscaped, RecordPage, RepeatableEntry, Schema, SearchQuery, SelectFilter, Table, TableQuery,
-    TableState, TextColumn, TextEntry, TextInput, Textarea, ToggleButtonOption, ToggleButtons,
-    Viewer,
+    PreEscaped, RecordPage, RepeatableEntry, Schema, SearchQuery, SelectFilter, Stat, Table,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, ToggleButtonOption,
+    ToggleButtons, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -27,6 +27,37 @@ impl Customers {
     pub fn new(ctx: PageCtx) -> Self {
         Self { ctx }
     }
+}
+
+const SEARCHED: [&str; 2] = ["name", "phone"];
+
+/// 列表上方的统计卡片：名称、说明与计入的最少订单数。
+const SUMMARY: [(&str, &str, i64); 3] = [
+    ("客户数", "符合当前筛选", 0),
+    ("成交客户", "至少下过一单", 1),
+    ("复购客户", "下过两单及以上", 2),
+];
+
+/// 在默认列表页上加统计卡片，数字与表格用同一份筛选和搜索。
+pub fn list_page(resource: Customers) -> ListPage<Customers> {
+    let routes = ResourceRoutes::new(resource.ctx.url("/customers"));
+    ListPage::with_routes(resource, routes).header_summary(|resource, _viewer, query| {
+        let (shop, query) = (resource.ctx.shop.clone(), query.clone());
+        async move {
+            let customers = shop.customer_rows().await?;
+            let mut stats = Vec::new();
+            for (label, note, orders) in SUMMARY {
+                let counted = customers
+                    .iter()
+                    .filter(|row| row["orders"].as_i64().unwrap_or_default() >= orders)
+                    .cloned()
+                    .collect();
+                let page = memory_list(counted, &query, &SEARCHED).await?;
+                stats.push(Stat::number(label, page.total().unwrap_or_default()).description(note));
+            }
+            Ok(stats)
+        }
+    })
 }
 
 /// 11 位手机号按 3-4-4 分段显示，提交面只留数字。
@@ -91,6 +122,10 @@ impl ResourceContract for Customers {
 
     fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("users"))
+    }
+
+    fn header_stat_count() -> usize {
+        SUMMARY.len()
     }
 
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
@@ -223,12 +258,7 @@ impl ResourceContract for Customers {
         _viewer: &Viewer,
         query: &TableQuery,
     ) -> Result<RecordPage, ResourceError> {
-        memory_list(
-            self.ctx.shop.customer_rows().await?,
-            query,
-            &["name", "phone"],
-        )
-        .await
+        memory_list(self.ctx.shop.customer_rows().await?, query, &SEARCHED).await
     }
 
     fn has_global_search() -> bool {
@@ -240,11 +270,7 @@ impl ResourceContract for Customers {
         _viewer: &Viewer,
         query: &SearchQuery,
     ) -> Result<Option<Vec<Value>>, ResourceError> {
-        memory_search(
-            self.ctx.shop.customer_rows().await?,
-            query,
-            &["name", "phone"],
-        )
+        memory_search(self.ctx.shop.customer_rows().await?, query, &SEARCHED)
     }
 
     async fn find(&self, _viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {

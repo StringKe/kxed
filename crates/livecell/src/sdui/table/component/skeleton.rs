@@ -1,5 +1,5 @@
 //! 点进列表页时内容区占位的形状：页签条、筛选排布、列数、勾选框与缩略图按这张表真实有的部分出，占位到内容之间不跳变。
-//! 描述写成 `list/<排布><筛选框数>.<列数><标记>`，由 `browser/dom/route-skeleton.ts` 解析。
+//! 描述写成 `list/<排布><筛选框数>.<列数><标记>`，有统计卡片时后面再接 `.<卡片数>`，由 `browser/dom/route-skeleton.ts` 解析。
 
 use super::Table;
 use crate::sdui::table::filter::FiltersLayout;
@@ -11,12 +11,13 @@ const MAX_COLUMNS: usize = 10;
 impl Table {
     /// 与这张表同形的列表占位：筛选排布、筛选框数、列数、勾选框、图片列与页签条都取自这张表。
     pub fn route_skeleton(&self) -> RouteSkeleton {
-        self.list_skeleton(!self.toolbar.tabs.is_empty(), 0, true)
+        self.list_skeleton(0, !self.toolbar.tabs.is_empty(), 0, true)
     }
 
-    /// `row_actions` 是表格之外另加的操作列数，`create` 是页头有没有新建按钮；两者与页签由列表页在渲染时才加进表格。
+    /// `stats` 是表格上方的统计卡片数，`row_actions` 是表格之外另加的操作列数，`create` 是页头有没有新建按钮；它们与页签由列表页在渲染时才加上。
     pub(crate) fn list_skeleton(
         &self,
+        stats: usize,
         tabs: bool,
         row_actions: usize,
         create: bool,
@@ -65,6 +66,11 @@ impl Table {
         .into_iter()
         .filter_map(|(on, flag)| on.then_some(flag))
         .collect();
-        RouteSkeleton::Shape(format!("list/{area}{fields}.{columns}{flags}").into())
+        let stats = if stats == 0 {
+            String::new()
+        } else {
+            format!(".{stats}")
+        };
+        RouteSkeleton::Shape(format!("list/{area}{fields}.{columns}{flags}{stats}").into())
     }
 }

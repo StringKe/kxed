@@ -85,6 +85,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn has_filter_tabs() -> bool {
         false
     }
+    /// `header_summary` 会给出几张统计卡片，只影响点进列表时的占位，理由同 `has_filter_tabs`；缺省 0，占位不画卡片。
+    fn header_stat_count() -> usize {
+        0
+    }
     /// 列表页分页模式，缺省 `Standard`；千万级大表可设为 `Simple` 跳过 `COUNT(*)`。
     fn pagination_mode() -> PaginationMode {
         PaginationMode::Standard

@@ -208,6 +208,27 @@
   min-height: var(--kxed-skeleton-stat-height);
 }
 
+/* 列表页的统计卡片：排布与 .kxed-stat-grid 一致，高度等于标签、数字、说明三行加间距；与表格的间距也取真实列表的值，比页面分块的间距小。 */
+.kxed-sk-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--kxed-skeleton-min-width), 1fr));
+  gap: var(--kxed-space-4);
+  margin-block-end: calc(var(--kxed-space-4) - var(--kxed-panel-gap, var(--kxed-space-5)));
+}
+
+@media (width >= 62rem) {
+  .kxed-sk-summary:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kxed-sk-summary > .kxed-sk-card {
+  justify-content: space-between;
+  gap: 0;
+  min-height: calc(2 * (var(--kxed-space-4) + var(--kxed-space-1) + 1px) + var(--kxed-font-size-sm) * var(--kxed-line-height-sm) + var(--kxed-font-size-lg) * var(--kxed-line-height-lg) + var(--kxed-font-size-xs) * var(--kxed-line-height-xs));
+  padding: var(--kxed-space-4);
+}
+
 .kxed-sk-chart {
   min-height: var(--kxed-skeleton-chart-height);
 }

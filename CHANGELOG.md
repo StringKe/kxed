@@ -43,6 +43,8 @@
   - 服务端新增 [`publish_messages` 与 `restore_messages`](crates/plugins/docs/I18N.md#发布客户端文案)，检查文案后经 Delivery 签名下发。客户端验签后整批换上，失败时保留正在显示的文案。`max_client_build` 防止旧文案盖住新版客户端自带的文案。
   - `kxed-i18n` 新增 `check_message_sources`，按客户端自带的默认语言核对键名和变量。
 - **测试可捕获当前线程日志（`kxed-core`：`testing`）**。新增 `CapturedLogs::install()` 与 `containing(text)`，按消息子串取事件的字段，供断言慢 poll、限流与仪表盘告警的日志字段。
+- **列表的跳转占位可以画出统计卡片（`kxed-livecell`：`fly::resource`）**。列表用 `header_summary` 放了统计卡片时，让 `ResourceContract::header_stat_count()` 返回卡片数，占位在表格上方画同样多的卡片。缺省 0，不画。
+
 - **默认记录投影可以带上详情读取的表单外字段（`kxed-livecell`：`fly::resource`）**。
   - `ResourceContract` 新增 `detail_fields()`：自定义 `detail()` 读取、又不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认 `record_value` 一并带上。此前这些字段被投影悄悄去掉，详情显示空值或否定值。用法见 [Fly 手册](crates/livecell/docs/FLY.md)。
 - **后台可以统一设置保存后进详情与空值文字（`kxed-livecell`：`fly::panel`）**。

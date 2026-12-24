@@ -21,7 +21,7 @@ mod stock;
 mod workbench;
 
 use crate::shop::{Members, Shop};
-use kxed::plugins::livecell::fly::{Label, Layout, Panel, PanelBadge};
+use kxed::plugins::livecell::fly::{Label, Layout, Panel, PanelBadge, ResourcePageKind};
 use kxed::plugins::livecell::sdui::{Brand, ContentWidth, RouteSkeleton};
 use kxed::plugins::livecell::{FlyPanels, LivecellRuntime};
 
@@ -153,8 +153,13 @@ fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -
                 })
         })
         .group(label("客户与营销", "users"), |panel| {
+            let customers = customers::Customers::new(ctx.clone());
             panel
-                .resource(customers::Customers::new(ctx.clone()))
+                .resource(customers.clone())
+                .resource_page_override::<customers::Customers, _, _>(
+                    ResourcePageKind::List,
+                    move |_| Ok(customers::list_page(customers.clone())),
+                )
                 .resource(coupons::Coupons::new(ctx.clone()))
         })
         .group(label("系统设置", "settings"), |panel| {

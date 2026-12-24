@@ -153,6 +153,10 @@ test('a described list draws its own filter layout, column count and flags, and 
   const query = await drawn('list/q3.6fe')
   assert.match(query, /kxed-sk-filter-card[\s\S]*kxed-sk-more/)
   assert.equal(count(query, 'kxed-sk-input'), 3)
+  const summed = await drawn('list/b2.4tfkc.3')
+  assert.match(summed, /kxed-sk-page-head[\s\S]*kxed-sk-summary[\s\S]*kxed-sk-list[\s\S]*kxed-sk-tabs/, 'stat cards sit between the page head and the list')
+  assert.equal(count(summed, 'kxed-sk-value'), 3)
+  assert.equal(count(bar, 'kxed-sk-summary'), 0)
   for (const shape of ['form/<b>zz', 'list/<b>', 'other/<b>']) assert.doesNotMatch(await drawn(shape), /<b>|zz/)
 })
 

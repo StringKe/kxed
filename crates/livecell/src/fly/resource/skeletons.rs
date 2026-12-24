@@ -74,6 +74,7 @@ fn list<R: ResourceContract>(
             .iter()
             .any(|action| action.scope() == ActionScope::Record);
     table.list_skeleton(
+        R::header_stat_count(),
         R::has_filter_tabs(),
         usize::from(row_actions),
         resource.supports_create(),

@@ -10,13 +10,15 @@ const cardTitle = (sub = false) => `<div class="kxed-sk-head">${block('kxed-sk-l
 // 页头：左边标题加说明或状态徽标，右边是操作按钮（0 个时不出），与 Fly 的列表、详情、分析页同形。
 const pageHead = (left: string, buttonCount: number) => `<div class="kxed-sk-page-head">${left}${buttonCount ? buttons(buttonCount) : ''}</div>`
 
-// 列表页：页签条、筛选、工具条、表格卡（表头加数据行）与分页条。描述由 Table::route_skeleton 写成「排布 筛选框数 . 列数 标记」，标记含义：t 页签条、f 搜索框、e 查询卡的「展开」行、k 勾选框、m 图片列、c 新建按钮。
+// 列表页：页签条、筛选、工具条、表格卡（表头加数据行）与分页条。描述由 Table::route_skeleton 写成「排布 筛选框数 . 列数 标记」，标记含义：t 页签条、f 搜索框、e 查询卡的「展开」行、k 勾选框、m 图片列、c 新建按钮；末尾的 .<n> 是表格上方的统计卡片数。
 const MAX_BAR_FILTERS = 4
+const MAX_STATS = 12
+const summary = (count: number) => `<div class="kxed-sk-summary">${card(block('kxed-sk-label') + block('kxed-sk-value') + block('kxed-sk-sub')).repeat(Math.min(count, MAX_STATS))}</div>`
 const tabStrip = (count: number) => `<div class="kxed-sk-tabs">${block('kxed-sk-tab', Math.min(count, 6))}</div>`
 function listShape(body: string): string | undefined {
-  const parts = /^([pbqn])(\d+)\.(\d+)([a-z]*)$/.exec(body)
+  const parts = /^([pbqn])(\d+)\.(\d+)([a-z]*)(?:\.(\d+))?$/.exec(body)
   if (!parts) return undefined
-  const [, area, filters, columns, flags] = parts
+  const [, area, filters, columns, flags, stats] = parts
   const has = (flag: string) => flags.includes(flag)
   const count = Number(filters)
   const search = has('f') ? block('kxed-sk-search') : ''
@@ -36,7 +38,7 @@ function listShape(body: string): string | undefined {
   const modifier = `${has('k') ? ' kxed-sk-select' : ''}${has('m') ? ' kxed-sk-media' : ''}`
   const table = `<div style="--kxed-sk-columns:${rest}">${card(tableHead + tableRow.repeat(6), `kxed-sk-table${modifier}`)}</div>`
   const pager = `<div class="kxed-sk-pager">${block('kxed-sk-sub')}${block('kxed-sk-button', 3)}</div>`
-  return `${pageHead(heading(), has('c') ? 1 : 0)}<div class="kxed-sk-list">${has('t') ? tabStrip(4) : ''}${top}${table}${pager}</div>`
+  return `${pageHead(heading(), has('c') ? 1 : 0)}${stats ? summary(Number(stats)) : ''}<div class="kxed-sk-list">${has('t') ? tabStrip(4) : ''}${top}${table}${pager}</div>`
 }
 
 // 正文形状：语法见 schema/closure/shape.rs。分节、栅格与条目直接用真实组件的 class，间距、断点与卡片外观因此与页面同一份样式；tabs.css 不一定已加载，页签条自己画。

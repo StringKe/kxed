@@ -981,6 +981,7 @@ flowchart LR
 - **列表顶部标签**
   - `ResourceContract::filter_tabs(viewer)` 是异步方法，可按 viewer 查库生成 `FilterTabs`（如只列员工可见的站点，每个 `TableTab` 用 `filter` 带上站点条件）。
   - 实现了 `filter_tabs` 时让静态方法 `has_filter_tabs()` 返回 `true`，点进列表时的跳转占位才会画出页签条。
+  - 列表用 `header_summary` 放了统计卡片时，让静态方法 `header_stat_count()` 返回卡片数，占位才会在表格上方画出同样多的卡片。
   - 列表页在列表授权通过后、每次写入后重新取数时调用它：首屏返回 `Err` 时整页显示错误，写入后返回 `Err` 时沿用旧标签并弹通知。
   - 地址里的 `tab` 已不在新标签组里时，取数与高亮都回落到默认标签。
   - 导出和 `header_summary` / `header_widgets` 收到的查询同样并入当前标签的附加筛选（`TableState::source_query`），范围与表格一致。

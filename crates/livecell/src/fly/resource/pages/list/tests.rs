@@ -77,6 +77,10 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
         true
     }
 
+    fn header_stat_count() -> usize {
+        2
+    }
+
     async fn filter_tabs(&self, _viewer: &Viewer) -> Result<FilterTabs, ResourceError> {
         self.tab_calls.fetch_add(1, Ordering::SeqCst);
         if self.tabs_fail.load(Ordering::SeqCst) {
@@ -430,9 +434,9 @@ async fn panel_defaults_filters_layout_applies_to_list_page_when_not_overridden(
         (
             FiltersLayout::Bar,
             "class=\"kxed-bar-filter\"",
-            "list/b1.4tc",
+            "list/b1.4tc.2",
         ),
-        (FiltersLayout::Query, "kxed-query-filter", "list/q1.4tc"),
+        (FiltersLayout::Query, "kxed-query-filter", "list/q1.4tc.2"),
     ] {
         let runtime = LivecellRuntime::default();
         Panel::new("admin", "/admin", Arc::new(AllowAll))
