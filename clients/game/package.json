@@ -18,5 +18,8 @@
     "typecheck": "npm --prefix core run typecheck && npm --prefix pixi run typecheck && npm --prefix web run typecheck",
     "test": "npm --prefix core test && npm --prefix pixi test && npm --prefix web test",
     "build": "npm --prefix core run build && npm --prefix pixi run build && npm --prefix web run build"
+  },
+  "devDependencies": {
+    "@kxed/fluent": "file:../fluent"
   }
 }
