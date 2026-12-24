@@ -364,7 +364,7 @@
 | 术语与关联类型 | 用途说明 | 主文档 |
 | --- | --- | --- |
 | AppCtxEventFanout | 自定义宿主用 `emit_fanout` 同步向默认和 `every_process` 订阅者投递事件 | [事件](../../crates/runtime/docs/EVENT.md) |
-| BackoffSchedule、JitterMode、LeaseOwner、OutboxRelayPolicy、ManagedRoundOutcome、StopBudget、StopGate、DeliveryDisposition、ManagedWorkerConfig、RedisWakeupBus、RedisWakeupSubscriber、WebhookPlugin、WebhookCapability、WebhookSignerResolver、WebhookDeliveryAuthorizer、WebhookAuthDecision | 统一 Outbox 调度与签名 Webhook 原语：涵盖退避/租约/停机、`DeliveryDisposition`（含不可重试死信 `Uncertain`）、`ManagedWorkerConfig` 与 `RedisWakeupBus`/`RedisWakeupSubscriber`，以及支持动态密钥与投递前授权检查的 `WebhookPlugin` | [可靠推送与 Webhook](../../crates/plugins/docs/RELIABLE-PUSH.md) |
+| BackoffSchedule、JitterMode、LeaseOwner、DueScanWindow、OutboxRelayPolicy、ManagedRoundOutcome、StopBudget、StopGate、DeliveryDisposition、ManagedWorkerConfig、RedisWakeupBus、RedisWakeupSubscriber、WebhookPlugin、WebhookCapability、WebhookSignerResolver、WebhookDeliveryAuthorizer、WebhookAuthDecision | 统一 Outbox 调度与签名 Webhook 原语：涵盖退避/租约/停机、`DeliveryDisposition`（含不可重试死信 `Uncertain`）、`ManagedWorkerConfig` 与 `RedisWakeupBus`/`RedisWakeupSubscriber`，以及支持动态密钥与投递前授权检查的 `WebhookPlugin` | [可靠推送与 Webhook](../../crates/plugins/docs/RELIABLE-PUSH.md) |
 | channel（频道） | 浏览器在 `Socket::relay` 连接上订阅的广播主题（单连接最多订 256 个），纯透传不带权限校验；需要鉴权的实时订阅请用 `#[subscription]` procedure | [WebSocket 参考](WEBSOCKET.md#relay-通道) |
 | ChannelParams | 从 `orders.{id}` 这类频道模板中提取出的路径参数容器（类似 HTTP 的 `Path`，仅作取参，不负责鉴权） | [SPEC 的订阅帧](SPEC.md#订阅帧) |
 | DomainEventEnvelope、DomainEventRoute、NewOutboxRecord、OutboxMeta、OutboxRecord、OutboxStatus | 记录事件、路由和发件箱状态 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
