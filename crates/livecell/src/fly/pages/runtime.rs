@@ -153,6 +153,9 @@ impl<P: PageContract> FlyPage<P> {
         if let Some(status) = self.page.header_status(ctx) {
             page = page.status(status);
         }
+        for text in self.page.header_meta(ctx) {
+            page = page.meta(text);
+        }
         if let Some(help) = self.page.help_action(ctx) {
             page = page.action(help);
         }

@@ -247,6 +247,7 @@ impl DashboardWidget for TenantOrders {
 | `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作；授权过滤、Popconfirm、Modal 校验与溢出「更多」由 `FlyPage` 自动托管 |
 | `event` / `query` | 处理托管页头动作之外的页面事件（`FlyForm`、`PageTabs`、`FlyTable` 或自定义事件）与只读查询 |
 | `heading` / `document_title` / `subheading` / `header_status` / `help_action` | 动态覆写页头主标题、文档标题、副标题、标题旁状态徽标与帮助弹窗 |
+| `header_meta(&self, page)` | 返回页头右侧的次要信息，每项一条文字（例如「更新时间 2026-12-23 01:49」「更新人 张三」）。有动作按钮时排在按钮左边，窄屏折到标题下方，随页面重渲染更新 |
 | `schema_state(&self, state: &mut PageState)` | 调用 `state.form(&form)`、`state.table(&table)` 与 `state.value(..)` 汇总页内状态，底层由 `merge_schema_states` 合并异步选项 |
 | `render(&self, body: &mut PageBody<'_>)` | 同步链式编排正文，支持 `tabs`、`form`、`table`、`toolbar`、`grid`、`infolist`、`schema`、`component`、`alert`、`alert_some`、`widget`、`render`、`when` 与 `with_sink` |
 | `clear_state()` / `should_clear_on_forbidden_event()` | 权限撤销、终局失败或卸载时清理敏感状态；返回 `true` 时内页拒权还会清空外层挂载实例 |

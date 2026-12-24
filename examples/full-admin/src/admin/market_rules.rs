@@ -194,6 +194,12 @@ impl PageContract for MarketRules {
         ))
     }
 
+    fn header_meta(&self, _page: &impl PageLanguage) -> Vec<String> {
+        let updated = &self.rule.updated_at;
+        let stamp = updated.get(..16).unwrap_or(updated).replace('T', " ");
+        vec![format!("更新时间 {stamp}")]
+    }
+
     async fn allows(&self, viewer: &Viewer) -> Result<bool, ResourceError> {
         self.ctx.members.admits(viewer).await
     }

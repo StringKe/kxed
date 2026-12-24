@@ -9,6 +9,7 @@ impl ElementKind {
     pub const RESOURCE_PAGE_HEADING: Self = Self::new("kxed-resource-page-heading");
     pub const RESOURCE_PAGE_SUBHEADING: Self = Self::new("kxed-resource-page-subheading");
     pub const RESOURCE_PAGE_STATUS: Self = Self::new("kxed-resource-page-status");
+    pub const RESOURCE_PAGE_META: Self = Self::new("kxed-resource-page-meta");
     pub const RESOURCE_PAGE_ACTIONS: Self = Self::new("kxed-resource-page-actions");
     pub const RESOURCE_PAGE_BODY: Self = Self::new("kxed-resource-page-body");
     pub const RESOURCE_PAGE_MESSAGE: Self = Self::new("kxed-resource-page-message");

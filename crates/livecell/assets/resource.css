@@ -55,6 +55,21 @@
   gap: var(--kxed-space-2);
 }
 
+/* 次要信息排在标题右侧、动作按钮左边；一行放不下时整段折到标题下方，条目之间可再折行。 */
+.kxed-resource-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1) var(--kxed-space-4);
+  min-width: 0;
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .kxed-resource-page-actions {
   display: flex;
   margin-inline-start: auto;

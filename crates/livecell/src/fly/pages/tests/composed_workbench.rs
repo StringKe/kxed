@@ -123,6 +123,13 @@ impl PageContract for LookupToolPage {
         ))
     }
 
+    fn header_meta(&self, _page: &impl PageLanguage) -> Vec<String> {
+        vec![
+            "更新时间 2026-12-23 01:49".to_owned(),
+            "更新人 <张三>".to_owned(),
+        ]
+    }
+
     fn help_action(&self, _page: &impl PageLanguage) -> Option<HelpAction> {
         Some(
             HelpAction::make("工具说明")
@@ -340,6 +347,15 @@ async fn composed_tool_page_merges_state_routes_events_and_enforces_revocation()
     let html = tool.html().to_owned();
     assert!(html.contains("工具态"), "{html}");
     assert!(html.contains("工具说明"), "{html}");
+    // 次要信息排在标题区之后、动作按钮之前，每条一个 span，文字经转义。
+    let plain = crate::fly::strip_kx_anchors(&html);
+    let meta = plain.find("<p class=\"kxed-resource-page-meta\"><span>更新时间 2026-12-23 01:49</span><span>更新人 &lt;张三&gt;</span></p>");
+    let headings = plain.find("kxed-resource-page-headings");
+    let actions = plain.find("class=\"kxed-resource-page-actions\"");
+    assert!(
+        meta.is_some() && headings < meta && meta < actions,
+        "{plain}"
+    );
     assert!(html.contains("HMAC-SHA256"), "{html}");
     assert!(html.contains("data-kxed-page-grid=\"true\""), "{html}");
     assert!(html.contains("--kxed-span:4"), "{html}");

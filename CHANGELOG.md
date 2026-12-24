@@ -25,6 +25,7 @@
 
 ### 新增
 
+- **页头右侧可以显示次要信息（`kxed-livecell`：`fly::pages`、`sdui::resource`）**。`PageContract::header_meta` 返回若干条文字，例如更新时间、更新人；`ResourcePage::meta(text)` 是同一个位置的构建方法，可多次调用。信息用弱化的小号文字显示在页头最右，有动作按钮时排在按钮左边，窄屏折到标题下方。
 - **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`@kxed/game-pixi@0.0.19-alpha.7`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
   - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid，[`bindFluentText`](clients/game/pixi/README.md#显示多语言文字) 绑定 Pixi 文字节点。
   - 服务端新增 [`publish_messages` 与 `restore_messages`](crates/plugins/docs/I18N.md#发布客户端文案)，检查文案后经 Delivery 签名下发。客户端验签后整批换上，失败时保留正在显示的文案。`max_client_build` 防止旧文案盖住新版客户端自带的文案。

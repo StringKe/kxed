@@ -116,6 +116,11 @@ pub trait PageContract: Send + Sync + 'static {
         None
     }
 
+    /// 页头右侧的次要信息，每项一条文字，例如更新时间、更新人；有动作按钮时排在按钮左边。
+    fn header_meta(&self, _page: &impl PageLanguage) -> Vec<String> {
+        Vec::new()
+    }
+
     /// 可选的页头帮助/说明弹窗入口。
     fn help_action(&self, _page: &impl PageLanguage) -> Option<HelpAction> {
         None

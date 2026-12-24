@@ -14,6 +14,7 @@ pub struct ResourcePage {
     heading: String,
     subheading: Option<String>,
     status: Option<SchemaNode>,
+    meta: Vec<String>,
     actions: Vec<SchemaNode>,
     embedded: bool,
 }
@@ -29,6 +30,7 @@ impl ResourcePage {
             heading: heading.into(),
             subheading: None,
             status: None,
+            meta: Vec::new(),
             actions: Vec::new(),
             embedded: false,
         }
@@ -46,6 +48,12 @@ impl ResourcePage {
     /// 标题右侧的状态标记，放状态 Badge 一类的内容，副标题仍是标题下方的纯文字说明。
     pub fn status(mut self, status: impl SchemaComponent) -> Self {
         self.status = Some(SchemaNode::component(status));
+        self
+    }
+
+    /// 页头右侧的一条次要信息，例如更新时间、更新人，排在动作按钮左边，可多次调用。只收文字，字号和颜色由页头统一给。
+    pub fn meta(mut self, text: impl Into<String>) -> Self {
+        self.meta.push(text.into());
         self
     }
 
@@ -167,10 +175,12 @@ impl ResourcePage {
         let heading_class = ElementKind::RESOURCE_PAGE_HEADING.default_classes();
         let status_class = ElementKind::RESOURCE_PAGE_STATUS.default_classes();
         let subheading_class = ElementKind::RESOURCE_PAGE_SUBHEADING.default_classes();
+        let meta_class = ElementKind::RESOURCE_PAGE_META.default_classes();
         let actions_class = ElementKind::RESOURCE_PAGE_ACTIONS.default_classes();
         let heading = self.heading.as_str();
         let subheading = self.subheading.as_deref();
-        if self.embedded && !show_actions && subheading.is_none() {
+        let has_meta = !self.meta.is_empty();
+        if self.embedded && !show_actions && !has_meta && subheading.is_none() {
             ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
             return;
         }
@@ -196,6 +206,13 @@ impl ResourcePage {
                             <p class={subheading_class}>{subheading}</p>
                         </div>
                     }
+                }
+                @if has_meta {
+                    <p class={meta_class}>
+                        @for text in &self.meta {
+                            <span>{text.as_str()}</span>
+                        }
+                    </p>
                 }
                 @if show_actions {
                     <div class={actions_class}>
