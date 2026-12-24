@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 业务写者在提交之间留出空闲：写锁长期满占时任何等锁方都会饿死，那不是本用例要守的行为。
+/// 两侧写者在提交之间都留出空闲：写锁长期满占时任何等锁方都会饿死，那不是本用例要守的行为。
+const WRITE_IDLE: Duration = Duration::from_millis(10);
 const BUSINESS_WRITERS: usize = 2;
-const BUSINESS_IDLE: Duration = Duration::from_millis(10);
 const BUSINESS_COMMITS: u32 = 300;
 
 async fn business_write(database: &DatabaseConnection) -> Result<(), DbErr> {
@@ -67,7 +67,7 @@ async fn task_writes_queue_behind_business_writes_on_a_shared_file() {
                 while committed.load(Ordering::Relaxed) < BUSINESS_COMMITS {
                     business_write(&business).await?;
                     committed.fetch_add(1, Ordering::Relaxed);
-                    tokio::time::sleep(BUSINESS_IDLE).await;
+                    tokio::time::sleep(WRITE_IDLE).await;
                 }
                 Ok::<_, DbErr>(())
             })
@@ -75,7 +75,7 @@ async fn task_writes_queue_behind_business_writes_on_a_shared_file() {
         .collect();
     let registrations = async {
         let mut index = 0;
-        while committed.load(Ordering::Relaxed) < BUSINESS_COMMITS {
+        while !writers.iter().any(tokio::task::JoinHandle::is_finished) {
             store
                 .register_cron(schedule(index))
                 .await
@@ -83,6 +83,7 @@ async fn task_writes_queue_behind_business_writes_on_a_shared_file() {
                     panic!("registration {index} failed beside business writes: {error:?}")
                 });
             index += 1;
+            tokio::time::sleep(WRITE_IDLE).await;
         }
     };
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, registrations)
