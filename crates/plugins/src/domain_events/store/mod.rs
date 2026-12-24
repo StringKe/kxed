@@ -23,7 +23,10 @@ pub use schema::{
     DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
 };
 #[cfg(feature = "domain-events-sql")]
-pub use sql::{insert_outbox_in_tx, insert_outbox_in_tx_with_table, SqlDomainEventStore};
+pub use sql::{
+    insert_outbox_batch_in_tx, insert_outbox_batch_in_tx_with_table, insert_outbox_in_tx,
+    insert_outbox_in_tx_with_table, SqlDomainEventStore,
+};
 
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery};

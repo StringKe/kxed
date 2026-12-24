@@ -150,20 +150,68 @@ pub async fn insert_outbox_in_tx_with_table<C: ConnectionTrait>(
     outbox_table: &str,
     record: &NewOutboxRecord,
 ) -> Result<OutboxRecord, DomainEventError> {
+    insert_outbox_batch_in_tx_with_table(db, outbox_table, std::slice::from_ref(record)).await?;
+
+    let backend = db.get_database_backend();
+    let select_sql = format!("SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} WHERE event_id = ?");
+    let row = db
+        .query_one_raw(statement(
+            backend,
+            &select_sql,
+            vec![Value::from(record.event_id.clone())],
+        ))
+        .await
+        .map_err(|err| DomainEventError::store("select_inserted_outbox", err))?
+        .ok_or_else(|| DomainEventError::store("select_inserted_outbox", "inserted row missing"))?;
+    decode_outbox_row(&row)
+}
+
+/// 单条语句写入的行数上限：每行 16 个绑定值，SQLite 一条语句最多 32766 个。
+const OUTBOX_INSERT_CHUNK: usize = 500;
+
+/// 在调用方事务内把一批事件写入默认 Outbox 表。每 500 条一条语句，不读回写入的行。
+/// 任意一条失败时返回错误，由调用方回滚事务。
+pub async fn insert_outbox_batch_in_tx<C: ConnectionTrait>(
+    db: &C,
+    records: &[NewOutboxRecord],
+) -> Result<(), DomainEventError> {
+    insert_outbox_batch_in_tx_with_table(db, DOMAIN_OUTBOX_TABLE, records).await
+}
+
+/// 同 [`insert_outbox_batch_in_tx`]，写入指定的 Outbox 表。
+pub async fn insert_outbox_batch_in_tx_with_table<C: ConnectionTrait>(
+    db: &C,
+    outbox_table: &str,
+    records: &[NewOutboxRecord],
+) -> Result<(), DomainEventError> {
     validate_table_name(outbox_table)
         .map_err(|err| DomainEventError::InvalidArgument(err.to_string()))?;
     let backend = db.get_database_backend();
-    let id = kxed_utils::id::next_id_i64();
-    let sql = format!(
-        "INSERT INTO {outbox_table} (\
-            id, event_id, source_service, event_name, schema_version, idempotency_key, \
-            partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
-            status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
-            last_error, created_at_ms, sent_at_ms, request_id, traceparent\
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL, ?, ?)"
-    );
-    let values = vec![
-        Value::from(id),
+    for chunk in records.chunks(OUTBOX_INSERT_CHUNK) {
+        let rows = vec![
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL, ?, ?)";
+            chunk.len()
+        ]
+        .join(", ");
+        let sql = format!(
+            "INSERT INTO {outbox_table} (\
+                id, event_id, source_service, event_name, schema_version, idempotency_key, \
+                partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
+                status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
+                last_error, created_at_ms, sent_at_ms, request_id, traceparent\
+            ) VALUES {rows}"
+        );
+        let values = chunk.iter().flat_map(outbox_insert_values).collect();
+        db.execute_raw(statement(backend, &sql, values))
+            .await
+            .map_err(|err| DomainEventError::store("insert_outbox", err))?;
+    }
+    Ok(())
+}
+
+fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
+    [
+        Value::from(kxed_utils::id::next_id_i64()),
         Value::from(record.event_id.clone()),
         Value::from(record.source_service.clone()),
         Value::from(record.event_name.clone()),
@@ -179,22 +227,7 @@ pub async fn insert_outbox_in_tx_with_table<C: ConnectionTrait>(
         Value::from(record.created_at_ms),
         Value::from(record.request_id.clone()),
         Value::from(record.traceparent.clone()),
-    ];
-    db.execute_raw(statement(backend, &sql, values))
-        .await
-        .map_err(|err| DomainEventError::store("insert_outbox", err))?;
-
-    let select_sql = format!("SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} WHERE event_id = ?");
-    let row = db
-        .query_one_raw(statement(
-            backend,
-            &select_sql,
-            vec![Value::from(record.event_id.clone())],
-        ))
-        .await
-        .map_err(|err| DomainEventError::store("select_inserted_outbox", err))?
-        .ok_or_else(|| DomainEventError::store("select_inserted_outbox", "inserted row missing"))?;
-    decode_outbox_row(&row)
+    ]
 }
 
 fn outbox_lease_table(outbox_table: &str) -> SqlLeaseTable<'_> {

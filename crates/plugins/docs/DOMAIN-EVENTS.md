@@ -74,6 +74,8 @@ tx.commit().await?;
 ctx.domain_events().notify_relay();
 ```
 
+一次事务要写多条事件时，用 `insert_outbox_batch_in_tx` 传入一组 `NewOutboxRecord`，每 500 条合成一条插入语句，不读回写入的行。写入顺序就是投递顺序，任意一条失败会返回错误，由调用方回滚。自定义表名用 `insert_outbox_batch_in_tx_with_table`。
+
 ### 2. 下游声明式订阅与版本裁决
 
 <!-- 不编译：示意下游订阅回调与版本水位提取器注册 -->

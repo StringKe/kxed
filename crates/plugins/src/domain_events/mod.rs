@@ -34,9 +34,9 @@ pub use relay::OutboxRelay;
 pub use service::DomainEvents;
 #[cfg(feature = "domain-events-sql")]
 pub use store::{
-    domain_events_migrations, domain_events_migrations_with_tables, insert_outbox_in_tx,
-    insert_outbox_in_tx_with_table, SqlDomainEventStore, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE,
-    DOMAIN_WATERMARK_TABLE,
+    domain_events_migrations, domain_events_migrations_with_tables, insert_outbox_batch_in_tx,
+    insert_outbox_batch_in_tx_with_table, insert_outbox_in_tx, insert_outbox_in_tx_with_table,
+    SqlDomainEventStore, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
 };
 pub use store::{DomainEventStore, InboxCommit, MemoryDomainEventStore};
 pub use tables::DomainEventTables;
