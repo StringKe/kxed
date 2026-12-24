@@ -186,6 +186,7 @@ mod tests {
             lease_until_col: "lease_until_ms",
             lease_until_nullable: false,
             next_attempt_col: Some("next_attempt_at_ms"),
+            next_attempt_from: None,
             pending_status: Some("pending"),
             extra_due_predicate: Some("attempts < max_attempts"),
             increment_attempts_on_claim: true,

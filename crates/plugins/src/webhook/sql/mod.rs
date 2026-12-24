@@ -95,6 +95,7 @@ impl SqlWebhookOutboxStore {
             lease_until_col: "lease_until_ms",
             lease_until_nullable: true,
             next_attempt_col: Some("next_attempt_at_ms"),
+            next_attempt_from: None,
             pending_status: Some(WebhookDeliveryStatus::Pending.as_str()),
             extra_due_predicate: None,
             increment_attempts_on_claim: false,

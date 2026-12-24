@@ -13,6 +13,7 @@ fn lease_table(table: &str) -> SqlLeaseTable<'_> {
         lease_until_col: "lease_until",
         lease_until_nullable: false,
         next_attempt_col: None,
+        next_attempt_from: None,
         pending_status: None,
         extra_due_predicate: None,
         increment_attempts_on_claim: true,

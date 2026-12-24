@@ -44,6 +44,7 @@ impl DomainEventStore for SqlDomainEventStore {
             let claimed = claim_outbox_sql(
                 &self.db,
                 &self.tables.outbox,
+                &self.due_scan,
                 &owner,
                 now_ms,
                 lease_until_ms,

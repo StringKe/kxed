@@ -8,7 +8,7 @@ use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
 };
-use crate::outbox::sql::SqlLeaseTable;
+use crate::outbox::sql::{DueScanWindow, SqlLeaseTable};
 use crate::seaorm::sql::statement;
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
@@ -17,12 +17,14 @@ use kxed_core::AppErr;
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, Value,
 };
+use std::sync::Arc;
 
 /// 基于 SeaORM 的跨方言（SQLite / PG / MySQL / TiDB）领域事件存储。
 #[derive(Clone, Debug)]
 pub struct SqlDomainEventStore {
     db: DatabaseConnection,
     tables: DomainEventTables,
+    due_scan: Arc<DueScanWindow>,
 }
 
 impl SqlDomainEventStore {
@@ -30,6 +32,7 @@ impl SqlDomainEventStore {
         Self {
             db,
             tables: DomainEventTables::default(),
+            due_scan: Arc::default(),
         }
     }
 
@@ -37,6 +40,7 @@ impl SqlDomainEventStore {
     pub fn with_tables(mut self, tables: DomainEventTables) -> Result<Self, TableNameError> {
         tables.validate()?;
         self.tables = tables;
+        self.due_scan = Arc::default();
         Ok(self)
     }
 
@@ -230,12 +234,13 @@ fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
     ]
 }
 
-fn outbox_lease_table(outbox_table: &str) -> SqlLeaseTable<'_> {
+fn outbox_lease_table(outbox_table: &str, next_attempt_from: Option<i64>) -> SqlLeaseTable<'_> {
     SqlLeaseTable {
         table: outbox_table,
         lease_until_col: "lease_until_ms",
         lease_until_nullable: false,
         next_attempt_col: Some("next_attempt_at_ms"),
+        next_attempt_from,
         pending_status: Some("pending"),
         extra_due_predicate: Some("attempts < max_attempts"),
         increment_attempts_on_claim: true,
@@ -246,6 +251,7 @@ fn outbox_lease_table(outbox_table: &str) -> SqlLeaseTable<'_> {
 async fn claim_outbox_sql(
     db: &DatabaseConnection,
     outbox_table: &str,
+    due_scan: &DueScanWindow,
     owner: &str,
     now_ms: i64,
     lease_until_ms: i64,
@@ -255,27 +261,34 @@ async fn claim_outbox_sql(
         return Ok(Vec::new());
     }
     let backend = db.get_database_backend();
+    let from_ms = due_scan.lower_bound(now_ms);
+    let due_from = from_ms.map_or("", |_| " AND next_attempt_at_ms >= ?");
     let dead_letter_sql = format!(
         "UPDATE {outbox_table} \
          SET status = ?, lease_owner = NULL, lease_until_ms = 0, \
              last_error = COALESCE(last_error, ?) \
-         WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts"
+         WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts{due_from}"
     );
-    db.execute_raw(statement(
-        backend,
-        &dead_letter_sql,
-        vec![
-            Value::from("dead_letter"),
-            Value::from("max delivery attempts exhausted after lease expiry"),
-            Value::from("pending"),
-            Value::from(now_ms),
-        ],
-    ))
-    .await?;
+    let mut dead_letter_vals = vec![
+        Value::from("dead_letter"),
+        Value::from("max delivery attempts exhausted after lease expiry"),
+        Value::from("pending"),
+        Value::from(now_ms),
+    ];
+    dead_letter_vals.extend(from_ms.map(Value::from));
+    db.execute_raw(statement(backend, &dead_letter_sql, dead_letter_vals))
+        .await?;
 
-    outbox_lease_table(outbox_table)
-        .claim_i64(db, OUTBOX_SELECT_COLS, owner, now_ms, lease_until_ms, limit)
-        .await
+    let lease = outbox_lease_table(outbox_table, from_ms);
+    let ids = lease.candidate_ids_i64(db, now_ms, limit).await?;
+    let drained = ids.len() < limit as usize;
+    let claimed = lease
+        .claim_selected_ids(db, OUTBOX_SELECT_COLS, owner, now_ms, lease_until_ms, ids)
+        .await?;
+    if drained {
+        due_scan.drained(from_ms, now_ms, lease_until_ms.saturating_sub(now_ms));
+    }
+    Ok(claimed)
 }
 
 async fn surrender_leases_sql(
@@ -284,7 +297,7 @@ async fn surrender_leases_sql(
     owner: &str,
 ) -> Result<u64, DbErr> {
     let owners = [owner.to_owned()];
-    outbox_lease_table(outbox_table)
+    outbox_lease_table(outbox_table, None)
         .surrender_leases(db, &owners, Value::from(0_i64), true)
         .await
 }

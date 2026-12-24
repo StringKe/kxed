@@ -13,6 +13,8 @@ mod mesh_loopback;
 mod mesh_roles;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_batch;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod outbox_due_scan;
 mod outbox_sql;
 mod relay_dlq;
 mod subscribe_ctx;

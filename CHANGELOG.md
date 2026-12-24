@@ -768,6 +768,8 @@
 
 ### 变更
 
+- **领域事件中继认领时跳过已投递的旧索引键（`kxed-plugins`：`domain-events-sql`）**。认领与死信清扫加上到期时间下界，每个实例每 2 分钟仍全量扫一次。写入时间早于下界的事件与租约最多晚 2 分钟加一次轮询间隔被取到，投递顺序不变。直接构造 `SqlLeaseTable` 的代码要补 `next_attempt_from` 字段，不用下界时填 `None`。
+
 - **小游戏文案改用 Fluent（`@kxed/game-core@0.0.19-alpha.7`、`@kxed/game-web@0.0.19-alpha.2`）**。`createGameI18n` 的 `messages` 换成 `resources`，`loader` 返回 FTL，`{score}` 写成 `{ $score }`。`GameShell` 的 `kxed.shell.*` 键改为 `kxed-shell-*`。迁移步骤见[前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换)。
 - **Fly 后台浅色页面底色改为 gray-0，去掉页头和表单底栏的横线，`Section` 标题改为标题栏（`kxed-livecell`：`fly`、`sdui`）**。
   - `--kxed-canvas` 浅色取值由白色改为 `--kxed-gray-0`，`--kxed-surface` 仍是白色，深色不变。`Panel`、`PageLayout`、账户页与登录页的底色随之变化，白色卡片在浅灰页面上更容易分辨。

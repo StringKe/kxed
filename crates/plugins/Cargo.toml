@@ -560,7 +560,7 @@ outbox = [
     "dep:tokio-util",
     "dep:tracing",
 ]
-outbox-sql = ["outbox", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
+outbox-sql = ["outbox", "dep:parking_lot", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 
 redis = [
     "dep:kxed-runtime",

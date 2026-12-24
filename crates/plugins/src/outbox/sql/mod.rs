@@ -1,6 +1,9 @@
 //! 跨方言（SQLite / PostgreSQL / MySQL / TiDB）SQL Outbox 公共建表、原子租约认领与还租底座。
 
+mod due_scan;
 mod release;
+
+pub use due_scan::DueScanWindow;
 
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, QueryResult, Value};
 use crate::seaorm::sql::{bounded_text, placeholders, statement};
@@ -52,6 +55,8 @@ pub struct SqlLeaseTable<'a> {
     pub lease_until_col: &'static str,
     pub lease_until_nullable: bool,
     pub next_attempt_col: Option<&'static str>,
+    /// 到期时刻下界，`None` 表示从最早到期的行扫起；取值见 [`DueScanWindow`]。
+    pub next_attempt_from: Option<i64>,
     pub pending_status: Option<&'static str>,
     pub extra_due_predicate: Option<&'static str>,
     pub increment_attempts_on_claim: bool,
@@ -73,6 +78,9 @@ impl<'a> SqlLeaseTable<'a> {
             parts.push("status = ?".to_owned());
         }
         if let Some(col) = self.next_attempt_col {
+            if self.next_attempt_from.is_some() {
+                parts.push(format!("{col} >= ?"));
+            }
             parts.push(format!("{col} <= ?"));
         }
         parts.push(self.lease_expired_expr());
@@ -83,11 +91,12 @@ impl<'a> SqlLeaseTable<'a> {
     }
 
     fn due_values(&self, now_ms: i64) -> Vec<Value> {
-        let mut vals = Vec::with_capacity(3);
+        let mut vals = Vec::with_capacity(4);
         if let Some(status) = self.pending_status {
             vals.push(Value::from(status));
         }
         if self.next_attempt_col.is_some() {
+            vals.extend(self.next_attempt_from.map(Value::from));
             vals.push(Value::from(now_ms));
         }
         vals.push(Value::from(now_ms));
@@ -104,6 +113,26 @@ impl<'a> SqlLeaseTable<'a> {
         )
     }
 
+    /// 按 `order_by` 取到期的 `i64` 候选主键。条数少于 `limit` 说明范围内到期的行已全部看到。
+    pub async fn candidate_ids_i64<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        now_ms: i64,
+        limit: u32,
+    ) -> Result<Vec<Value>, DbErr> {
+        let mut values = self.due_values(now_ms);
+        values.push(Value::from(i64::from(limit)));
+        db.query_all_raw(statement(
+            db.get_database_backend(),
+            &self.candidate_sql(),
+            values,
+        ))
+        .await?
+        .iter()
+        .map(|row| row.try_get_by_index::<i64>(0).map(Value::from))
+        .collect()
+    }
+
     /// 原子认领 `i64` 主键的到期 Outbox 行，返回按 `order_by` 排序的原始行。
     pub async fn claim_i64<C: ConnectionTrait>(
         &self,
@@ -117,16 +146,7 @@ impl<'a> SqlLeaseTable<'a> {
         if limit == 0 {
             return Ok(Vec::new());
         }
-        let backend = db.get_database_backend();
-        let mut cand_vals = self.due_values(now_ms);
-        cand_vals.push(Value::from(i64::from(limit)));
-        let rows = db
-            .query_all_raw(statement(backend, &self.candidate_sql(), cand_vals))
-            .await?;
-        let ids: Vec<Value> = rows
-            .iter()
-            .map(|row| row.try_get_by_index::<i64>(0).map(Value::from))
-            .collect::<Result<_, _>>()?;
+        let ids = self.candidate_ids_i64(db, now_ms, limit).await?;
         self.claim_selected_ids(db, select_cols, owner, now_ms, lease_until_ms, ids)
             .await
     }
@@ -185,7 +205,7 @@ impl<'a> SqlLeaseTable<'a> {
             self.due_where_clause(),
             placeholders(ids.len())
         );
-        let mut update_vals = Vec::with_capacity(5 + ids.len());
+        let mut update_vals = Vec::with_capacity(6 + ids.len());
         update_vals.push(Value::from(owner));
         update_vals.push(Value::from(lease_until_ms));
         update_vals.extend(self.due_values(now_ms));
