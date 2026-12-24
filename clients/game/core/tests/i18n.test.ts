@@ -94,6 +94,29 @@ describe('createGameI18n', () => {
     i18n.dispose()
   })
 
+  it('页面属性写入失败时语言、文案和字体都不变，之后可以重试', async () => {
+    let blocked = true
+    const applied: string[] = []
+    const documentElement = {
+      set lang(locale: string) {
+        if (blocked && locale === 'ur') throw new Error('blocked')
+        applied.push(locale)
+      },
+    }
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      document: { documentElement },
+      resources: { en: 'play = PLAY', ur: 'play = کھیلیں' },
+    })
+    await expect(i18n.setLocale('ur')).rejects.toThrow('blocked')
+    expect([i18n.locale(), i18n.t('play'), i18n.dir()]).toEqual(['en', 'PLAY', 'ltr'])
+    blocked = false
+    expect(await i18n.setLocale('ur')).toBe(true)
+    expect([i18n.locale(), i18n.dir()]).toEqual(['ur', 'rtl'])
+    expect(applied).toEqual(['en', 'en', 'ur'])
+    i18n.dispose()
+  })
+
   it('与语言图集并行准备后一起提交，迟到的一次不覆盖新语言', async () => {
     const atlases = { hi: createDeferred<string>(), ur: createDeferred<string>() }
     let activeAtlas = 'atlas-en'

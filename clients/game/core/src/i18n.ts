@@ -125,15 +125,17 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
       fontProfile: nextProfile,
       isStale: prepared.isStale,
       commit() {
-        const previous = { profile, loaded }
+        if (prepared.isStale()) return false
+        // 页面属性先换：写入抛错时文案还没动，恢复属性后整次切换等于没发生。
+        try {
+          applyDocumentLocale(doc, locale, nextProfile)
+        } catch (error) {
+          applyDocumentLocale(doc, core.locale(), profile)
+          throw error
+        }
         profile = nextProfile
         loaded = true
-        if (!prepared.commit()) {
-          ;({ profile, loaded } = previous)
-          return false
-        }
-        applyDocumentLocale(doc, locale, nextProfile)
-        return true
+        return prepared.commit()
       },
     }
   }
