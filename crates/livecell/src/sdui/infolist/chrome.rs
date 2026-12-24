@@ -8,13 +8,16 @@ use crate::sdui::value::cell_text;
 use crate::sdui::{Assets, PreEscaped, RenderSink};
 use serde_json::Value;
 use std::borrow::Cow;
+#[cfg(feature = "fly")]
 use std::cell::RefCell;
 
+#[cfg(feature = "fly")]
 thread_local! {
     static ENTRY_COLLECTOR: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
 
 /// 在一次干跑渲染中收集经过 `PreparedEntry::new` 的全部条目路径（按渲染顺序去重）。
+#[cfg(feature = "fly")]
 pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String> {
     struct Guard(Option<Vec<String>>);
     impl Drop for Guard {
@@ -35,6 +38,7 @@ pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String>
         .collect()
 }
 
+#[cfg(feature = "fly")]
 fn record_entry_name(name: &str) {
     ENTRY_COLLECTOR.with(|cell| {
         if let Some(list) = cell.borrow_mut().as_mut() {
@@ -42,6 +46,9 @@ fn record_entry_name(name: &str) {
         }
     });
 }
+
+#[cfg(not(feature = "fly"))]
+fn record_entry_name(_name: &str) {}
 
 /// entry `default` 的取值类型。`entry_builders!` 展开在调用方 crate 里，需要一条不依赖调用方 import 的路径。
 pub type EntryDefault = Value;

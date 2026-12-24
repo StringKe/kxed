@@ -80,6 +80,7 @@ impl TableUrl {
     }
 
     /// 切换表名及其 URL 键前缀，保留已声明的能力集与身份作用域；供同一主题内多张嵌入式子表按稳定 slug 隔离参数。
+    #[cfg(feature = "fly")]
     pub(crate) fn set_table(&mut self, table: impl Into<String>) {
         let table = table.into();
         self.prefix = if table.is_empty() {

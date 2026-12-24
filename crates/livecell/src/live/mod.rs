@@ -299,6 +299,7 @@ impl<'a> EventCtx<'a> {
     pub fn navigate(&mut self, url: impl Into<String>) {
         self.navigation = Some(DeferredNavigation { url: url.into() });
     }
+    #[cfg(feature = "fly")]
     pub(crate) fn pending_navigation_url(&self) -> Option<&str> {
         self.navigation.as_ref().map(|nav| nav.url.as_str())
     }

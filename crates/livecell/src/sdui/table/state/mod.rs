@@ -171,11 +171,13 @@ impl TableState {
     }
 
     /// 切换表格在 URL 与 field store 中的命名空间键；用于同一主题下挂载多张同类型子表时保持状态隔离。
+    #[cfg(feature = "fly")]
     pub(crate) fn set_table_key(&mut self, table: impl Into<String>) {
         self.url.set_table(table);
     }
 
     /// 同步外部地址栏查询串（不重查数据），避免同页兄弟表翻页后覆盖其他表的 URL 参数。
+    #[cfg(feature = "fly")]
     pub(crate) fn set_location_query(&mut self, query: impl Into<String>) {
         self.location_query = query.into().trim_start_matches('?').to_string();
     }
