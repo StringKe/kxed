@@ -165,6 +165,8 @@
 .kxed-action-toggle {
   display: inline-flex;
   align-items: center;
+  /* 按基线对齐时开关坐在文字基线上，比同行文字高；它与单行文字等高，贴行顶即居中。 */
+  vertical-align: top;
   gap: var(--kxed-space-2);
   white-space: nowrap;
 }
