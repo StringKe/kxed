@@ -41,6 +41,11 @@
   inherits: false;
 }
 
+@property --kxed-span-full {
+  syntax: "*";
+  inherits: false;
+}
+
 /* 栅格默认不是尺寸容器，页面要让子项按容器宽度换列时写 --kxed-query: inline-size。 */
 .kxed-grid,
 .kxed-split,
@@ -49,6 +54,12 @@
 .kxed-infolist-split {
   container-name: kxed;
   container-type: var(--kxed-query, normal);
+}
+
+/* 弹窗与抽屉正文区始终是尺寸容器，内部栅格按自身可用宽度而非外层视口换列。 */
+.kxed-modal-body,
+.kxed-drawer-body {
+  container: kxed / inline-size;
 }
 
 /* 卡片栅格总是尺寸容器，跨列卡片按 100cqi 推算列数；另起名字，嵌套栅格的 @container kxed 不会改认它。 */
@@ -74,12 +85,13 @@
 .kxed-stat-grid > *,
 .kxed-infolist > *,
 .kxed-infolist-split > * {
-  grid-column: span var(--kxed-span, 1);
+  grid-column: var(--kxed-span-full, span var(--kxed-span, 1));
   min-width: 0;
 }
 
 @media (width >= 48rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
   }
 
@@ -89,12 +101,13 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-sm, var(--kxed-span, 1));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-sm, var(--kxed-span, 1)));
   }
 }
 
 @media (width >= 62rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
   }
 
@@ -104,12 +117,13 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
   }
 }
 
 @media (width >= 75rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
   }
 
@@ -119,12 +133,42 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)))));
+  }
+}
+
+@media (width < 36rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-grid > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span 1);
+  }
+}
+
+/* 容器查询完整接管 kxed 尺寸容器内的断点：写在 @media 之后且覆盖 < 48rem 回退，保证窄弹窗、抽屉与显式 inline-size 容器只服从容器宽度，不与外层视口规则打架。 */
+@container kxed (width < 48rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span, 1));
   }
 }
 
 @container kxed (width >= 48rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
   }
 
@@ -134,12 +178,13 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-sm, var(--kxed-span, 1));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-sm, var(--kxed-span, 1)));
   }
 }
 
 @container kxed (width >= 62rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
   }
 
@@ -149,12 +194,13 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
   }
 }
 
 @container kxed (width >= 75rem) {
-  .kxed-grid {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
   }
 
@@ -164,17 +210,19 @@
   .kxed-stat-grid > *,
   .kxed-infolist > *,
   .kxed-infolist-split > * {
-    grid-column: span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+    grid-column: var(--kxed-span-full, span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)))));
   }
 }
 
-@media (width < 36rem) {
-  .kxed-grid {
+@container kxed (width < 36rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .kxed-grid > * {
-    grid-column: span 1;
+  .kxed-grid > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span 1);
   }
 }
 

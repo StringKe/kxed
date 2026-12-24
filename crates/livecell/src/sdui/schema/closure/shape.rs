@@ -201,6 +201,9 @@ impl Shape {
 }
 
 fn span_steps(span: &ColumnSpan, ctx: &ClosureCtx<'_>) -> String {
+    if span.is_full(ctx) {
+        return "full".to_owned();
+    }
     steps([&span.base, &span.small, &span.medium, &span.large], ctx)
 }
 

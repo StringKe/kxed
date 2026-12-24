@@ -138,15 +138,15 @@
 .kxed-fly .kxed-table-pagination:has(.kxed-pagination-total) { justify-content: space-between; }
 .kxed-fly .kxed-table-pagination .kxed-pagination-total { margin-inline-end: auto; }
 
-/* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段。 */
-.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
+/* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段；经由透明布局容器（Grid/Group/Stack/Split）包裹分组容器时同样由内层分组承载单层卡片外框。 */
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-6);
   background: var(--kxed-surface);
 }
 /* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
-.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) > .kxed-resource-form-actions {
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) > .kxed-resource-form-actions {
   border-top: 1px solid var(--kxed-divider);
 }
 
@@ -314,7 +314,7 @@
   .kxed-fly .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
   .kxed-fly .kxed-account-nav { scrollbar-width: none; }
   .kxed-fly .kxed-tenant-switcher-trigger { max-inline-size: 8rem; padding-inline: var(--kxed-space-2); }
-  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) { padding: var(--kxed-space-4); }
+  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) { padding: var(--kxed-space-4); }
   .kxed-fly .kxed-resource-form:has(> .kxed-wizard) { --kxed-fly-form-pad: var(--kxed-space-4); }
   .kxed-fly .kxed-resource-page-body > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) { --kxed-surface-pad: var(--kxed-space-4); }
 }

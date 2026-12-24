@@ -244,3 +244,64 @@ fn fused_group_only_adds_a_wrapper_and_never_touches_its_children() {
     assert!(html.contains("class=\"kxed-field\""));
     assert_eq!(FusedGroup::make().visible(false).render_to_string(), "");
 }
+
+#[test]
+fn layout_containers_support_column_span_full() {
+    let section = Section::make("Summary")
+        .column_span_full()
+        .render_to_string();
+    assert!(
+        section.contains("style=\"--kxed-span-full:1 / -1\""),
+        "{section}"
+    );
+
+    let grid = Grid::make(2u8).column_span_full().render_to_string();
+    assert!(
+        grid.contains("--kxed-cols:2;--kxed-span-full:1 / -1"),
+        "{grid}"
+    );
+}
+
+#[test]
+fn layout_css_isolates_modal_and_drawer_grids_to_container_width_and_supports_full_span() {
+    let css = include_str!("../../../../assets/layout.css");
+    assert!(
+        css.contains("@property --kxed-span-full"),
+        "layout.css 必须注册非继承自定义属性 --kxed-span-full"
+    );
+    assert!(
+        css.contains("grid-column: var(--kxed-span-full, span var(--kxed-span, 1));"),
+        "layout.css 必须消费 --kxed-span-full 作为父级整行跨度"
+    );
+    assert!(
+        css.contains(".kxed-modal-body,\n.kxed-drawer-body {\n  container: kxed / inline-size;\n}"),
+        "弹窗与抽屉正文区必须作为 kxed 尺寸容器，内部栅格只服从容器可用宽度"
+    );
+
+    let last_media = css
+        .rfind("@media (width < 36rem)")
+        .expect("media narrow rule");
+    let container_lt_48 = css
+        .find("@container kxed (width < 48rem)")
+        .expect("container < 48rem fallback");
+    let container_ge_48 = css
+        .find("@container kxed (width >= 48rem)")
+        .expect("container >= 48rem");
+    let container_ge_62 = css
+        .find("@container kxed (width >= 62rem)")
+        .expect("container >= 62rem");
+    let container_ge_75 = css
+        .find("@container kxed (width >= 75rem)")
+        .expect("container >= 75rem");
+    let container_lt_36 = css
+        .find("@container kxed (width < 36rem)")
+        .expect("container < 36rem narrow rule");
+    assert!(
+        last_media < container_lt_48
+            && container_lt_48 < container_ge_48
+            && container_ge_48 < container_ge_62
+            && container_ge_62 < container_ge_75
+            && container_ge_75 < container_lt_36,
+        "容器查询必须排在视口 @media 之后并完整覆盖 <48rem / >=48rem / >=62rem / >=75rem / <36rem，防止外层视口规则挤窄窄弹窗/抽屉内栅格"
+    );
+}

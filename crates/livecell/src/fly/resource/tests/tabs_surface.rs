@@ -300,3 +300,23 @@ async fn detail_section_nested_tabs_and_infolist_stay_auto_for_single_surface_de
         "fly-enhancements.css 必须跳过 data-kxed-surface=\"auto\"，不破坏三层嵌套自动降级"
     );
 }
+
+#[test]
+fn grid_wrapped_section_form_excludes_outer_bare_form_card_border() {
+    let assets = Assets::default().styles([ADMIN_STYLE]);
+    let admin_css = assets.file("admin.css").expect("admin stylesheet");
+    let transparent_exclusion = ":not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs)))";
+    assert_eq!(
+        admin_css.matches(transparent_exclusion).count(),
+        3,
+        "宽屏纸面、纸面内底栏分隔线与窄屏内边距三处规则都必须穿透透明布局容器，避免 Grid -> Section 产生双层外框"
+    );
+
+    let resource_css = include_str!("../../../../assets/resource.css");
+    assert!(
+        resource_css.contains(
+            ".kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))"
+        ),
+        "含分组容器的透明布局容器不应被混合表单裸字段规则额外缩进"
+    );
+}

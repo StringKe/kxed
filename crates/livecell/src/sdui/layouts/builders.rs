@@ -5,19 +5,31 @@
 macro_rules! layout_span_builders {
     ($span:ident) => {
         pub fn column_span(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+            self.$span.full = None;
             self.$span.base = Some(span.into_closure());
             self
         }
         pub fn column_span_sm(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+            self.$span.full = None;
             self.$span.small = Some(span.into_closure());
             self
         }
         pub fn column_span_md(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+            self.$span.full = None;
             self.$span.medium = Some(span.into_closure());
             self
         }
         pub fn column_span_lg(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+            self.$span.full = None;
             self.$span.large = Some(span.into_closure());
+            self
+        }
+        /// 占满父级栅格整行（`grid-column: 1 / -1`），在任意列数与断点下均不产生隐式轨道。
+        pub fn column_span_full(self) -> Self {
+            self.column_span_full_if(true)
+        }
+        pub fn column_span_full_if(mut self, full: impl $crate::sdui::IntoClosure<bool>) -> Self {
+            self.$span.full = Some(full.into_closure());
             self
         }
     };

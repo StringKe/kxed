@@ -108,19 +108,34 @@ macro_rules! entry_common_builders {
             }
             /// 基准跨列数，48rem 起生效；更窄的容器本来就只有一列，跨列只会挤出隐式列。
             pub fn column_span(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+                self.entry.column_span.full = None;
                 self.entry.column_span.base = Some(span.into_closure());
                 self
             }
             pub fn column_span_sm(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+                self.entry.column_span.full = None;
                 self.entry.column_span.small = Some(span.into_closure());
                 self
             }
             pub fn column_span_md(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+                self.entry.column_span.full = None;
                 self.entry.column_span.medium = Some(span.into_closure());
                 self
             }
             pub fn column_span_lg(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
+                self.entry.column_span.full = None;
                 self.entry.column_span.large = Some(span.into_closure());
+                self
+            }
+            /// 占满父级栅格整行（`grid-column: 1 / -1`），在任意列数与断点下均不产生隐式轨道。
+            pub fn column_span_full(self) -> Self {
+                self.column_span_full_if(true)
+            }
+            pub fn column_span_full_if(
+                mut self,
+                full: impl $crate::sdui::IntoClosure<bool>,
+            ) -> Self {
+                self.entry.column_span.full = Some(full.into_closure());
                 self
             }
             pub fn text_size(mut self, size: $crate::sdui::Size) -> Self {

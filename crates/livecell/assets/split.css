@@ -1,5 +1,17 @@
-/* 折行的 Split 在 md 断点起按权重总数分列，更窄时沿用 layout.css 的单列。 */
-@media (width >= 48rem) {
+/* 折行的 Split 与 layout.css 的 md（62rem）断点保持同一来源：切换前堆叠，切换后父网格与子跨度同时生效；在 kxed 尺寸容器内仅服从容器宽度。 */
+@media (width >= 62rem) {
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}
+
+@container kxed (width < 62rem) {
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+  }
+}
+
+@container kxed (width >= 62rem) {
   .kxed-infolist-split {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols, 1)), minmax(0, 1fr));
   }

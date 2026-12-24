@@ -69,3 +69,27 @@ fn split_entries_read_the_surrounding_evaluation_root() {
 
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">a@b.c</dd>"));
 }
+
+#[test]
+fn split_stylesheet_aligns_parent_and_child_breakpoints_at_md_and_respects_container_queries() {
+    let split_css = include_str!("../../../../assets/split.css");
+    let layout_css = include_str!("../../../../assets/layout.css");
+
+    assert!(
+        !split_css.contains("@media (width >= 48rem)"),
+        "split.css 不得在 48rem 提前展开父网格导致与 62rem 子跨度错位"
+    );
+    assert!(
+        split_css.contains("@media (width >= 62rem)"),
+        "split.css 必须在 62rem（md）断点与子跨度同步切换"
+    );
+    assert!(
+        split_css.contains("@container kxed (width < 62rem)")
+            && split_css.contains("@container kxed (width >= 62rem)"),
+        "split.css 必须在 kxed 尺寸容器内以容器宽度为准"
+    );
+    assert!(
+        layout_css.contains(".kxed-grid,\n  .kxed-infolist-split"),
+        "layout.css 必须让 .kxed-infolist-split 与 .kxed-grid 共享同一套断点与容器查询规则"
+    );
+}

@@ -123,6 +123,16 @@ fn column_span_reaches_the_wrapper_as_responsive_custom_properties() {
 
     let plain = render(|field| field);
     assert!(!plain.contains("--kxed-span"), "{plain}");
+
+    let full = render(|field| field.column_span_full());
+    assert!(full.contains("style=\"--kxed-span-full:1 / -1\""), "{full}");
+    assert!(!full.contains("--kxed-span:"), "{full}");
+
+    let overridden = render(|field| field.column_span_full().column_span(2u16));
+    assert!(
+        overridden.contains("style=\"--kxed-span:2\"") && !overridden.contains("--kxed-span-full"),
+        "{overridden}"
+    );
 }
 
 #[test]

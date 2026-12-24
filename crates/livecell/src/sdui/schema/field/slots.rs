@@ -15,18 +15,27 @@ pub struct FieldSlots {
     pub below_content: Option<Closure<String>>,
 }
 
-/// 字段在栅格里占的列数，写成 wrapper 的 `--kxed-span*` 自定义属性。断点变体缺省时由 CSS 继承上一档，Rust 侧不做回填。
+/// 字段在栅格里占的列数，写成 wrapper 的 `--kxed-span*` 自定义属性。断点变体缺省时由 CSS 继承上一档，Rust 侧不做回填。`full` 为真时写成 `--kxed-span-full:1 / -1`，在任意父列数与断点下占满整行。
 #[derive(Clone, Default)]
 pub struct ColumnSpan {
     pub base: Option<Closure<u16>>,
     pub small: Option<Closure<u16>>,
     pub medium: Option<Closure<u16>>,
     pub large: Option<Closure<u16>>,
+    pub full: Option<Closure<bool>>,
 }
 
 impl ColumnSpan {
+    /// 是否在当前渲染上下文下占满父级整行。
+    pub fn is_full(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.full.as_ref().is_some_and(|full| full.get(ctx))
+    }
+
     /// 求值成一段 inline style 声明，全部断点缺省时返回 None，wrapper 因此不写 style 属性。
     pub fn style(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        if self.is_full(ctx) {
+            return Some("--kxed-span-full:1 / -1".to_owned());
+        }
         let declarations: Vec<String> = [
             ("--kxed-span", self.base.as_ref()),
             ("--kxed-span-sm", self.small.as_ref()),

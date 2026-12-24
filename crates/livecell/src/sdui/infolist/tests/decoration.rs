@@ -224,3 +224,13 @@ fn column_spans_accept_closures() {
     assert!(html.contains("style=\"--kxed-span-lg:6\""));
     assert!(!html.contains("grid-column"));
 }
+
+#[test]
+fn entry_column_span_full_emits_parent_full_width_custom_property() {
+    let html = render(json!({"note": "长说明"}), |infolist| {
+        infolist.entry(TextEntry::make("note").column_span_full())
+    });
+
+    assert!(html.contains("style=\"--kxed-span-full:1 / -1\""), "{html}");
+    assert!(!html.contains("--kxed-span:"), "{html}");
+}
