@@ -89,10 +89,9 @@
   }
 }
 
-/* Top 的侧栏只是窄屏抽屉，桌面上不出现，折叠键随之隐藏。 */
+/* Top 的侧栏只是窄屏抽屉，桌面上不出现。 */
 @media (width >= 48rem) {
-  .kxed-panel[data-kxed-layout='top'] > .kxed-panel-sidebar,
-  .kxed-panel[data-kxed-layout='top'] .kxed-panel-toggle {
+  .kxed-panel[data-kxed-layout='top'] > .kxed-panel-sidebar {
     display: none;
   }
 }

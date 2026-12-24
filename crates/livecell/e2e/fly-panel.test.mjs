@@ -45,7 +45,7 @@ function tokenPx(page, name) {
   }, name)
 }
 
-// 顶栏里的折叠键、搜索框、铃铛、用户菜单与主题切换。
+// 顶栏里的三线键、搜索框、铃铛、用户菜单与主题切换。
 async function topbarControls(page) {
   const topbar = page.locator('.kxed-panel-topbar')
   const locators = {
@@ -152,15 +152,15 @@ describe('fly-tenant panel topbar', () => {
         const space = await tokenPx(page, '--kxed-space-2')
         const summary = JSON.stringify({ viewport, topbar, boxes, control, space })
         assert.ok(control > 0 && space > 0, summary)
-        // 折叠键是 Burger sm：线条宽 18px 加 spacing-xs 的 10px，比其余控件矮，靠下面的垂直居中对齐。
         const { toggle, ...others } = boxes
         for (const box of Object.values(others)) assert.equal(Math.round(box.height), Math.round(control), summary)
-        assert.equal(Math.round(toggle.height), 28, summary)
         // 两行控件、上下内边距、行距与 1px 底线。
         assert.ok(topbar.height <= 2 * control + 3 * space + 1, summary)
         // 单个租户不显示切换器，手机宽度仍能排在同一行。
         const middle = (box) => Math.round(box.y + box.height / 2)
-        assert.equal(middle(boxes.toggle), middle(boxes.bell), summary)
+        // 三线键只在手机宽度出现。它是 Burger sm：线条宽 18px 加 spacing-xs 的 10px，比其余控件矮，垂直居中对齐。
+        if (viewport === PHONE) assert.deepEqual([Math.round(toggle.height), middle(toggle)], [28, middle(boxes.bell)], summary)
+        else assert.equal(toggle, null, summary)
         assert.equal(middle(boxes.bell), middle(boxes.user), summary)
         assert.equal(middle(boxes.search), middle(boxes.theme), summary)
         assert.equal(await horizontalOverflow(page), 0, summary)

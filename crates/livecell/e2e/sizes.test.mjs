@@ -172,20 +172,43 @@ test('an extra without a title sits at the end of the card header in both writin
   })
 })
 
-// Panel 顶栏同一行的控件取同一档：租户切换、用户菜单与主题切换的外框等高；折叠键是 Burger sm（28px），垂直居中。
+// Panel 顶栏同一行的控件取同一档：租户切换、用户菜单与主题切换的外框等高。
 test('every control in the panel topbar row has the same height', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
-    const boxes = await page.evaluate(() => Object.fromEntries(['.kxed-panel-toggle', '.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().toJSON()])))
-    const { '.kxed-panel-toggle': toggle, ...controls } = boxes
-    const heights = Object.values(controls).map((box) => box.height)
+    const boxes = await page.evaluate(() => Object.fromEntries(['.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().toJSON()])))
+    const heights = Object.values(boxes).map((box) => box.height)
     assert.ok(
       heights.every((height) => height > 0),
       JSON.stringify(boxes),
     )
     assert.equal(new Set(heights.map(Math.round)).size, 1, JSON.stringify(boxes))
-    assert.equal(Math.round(toggle.height), 28, JSON.stringify(boxes))
-    const [control] = Object.values(controls)
-    assert.ok(Math.abs(toggle.y + toggle.height / 2 - (control.y + control.height / 2)) <= 1, JSON.stringify(boxes))
+  })
+})
+
+// 侧栏收起键贴在侧栏底部，图标与菜单图标同列；收起后仍在原列，窄屏的抽屉里没有它，顶栏三线键接手。
+test('the sidebar collapse button sits at the bottom in the icon column and gives way to the burger on narrow screens', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    const button = page.locator('.kxed-panel-sidebar-collapse button')
+    const burger = page.locator('.kxed-panel-toggle')
+    const layout = () =>
+      page.evaluate(() => {
+        const box = (selector) => document.querySelector(`.kxed-panel-sidebar${selector}`).getBoundingClientRect()
+        const icon = box('-collapse .kxed-nav-item-icon')
+        return { sidebar: box('').width, middle: icon.left + icon.width / 2, bottom: box('').bottom - box('-collapse').bottom, viewport: innerHeight - box('').bottom }
+      })
+    assert.equal(await burger.isVisible(), false)
+    const expanded = await layout()
+    assert.ok(expanded.bottom >= 0 && expanded.bottom <= 16 && expanded.viewport === 0, JSON.stringify(expanded))
+    await button.click()
+    await page.waitForFunction(() => document.querySelector('.kxed-panel-sidebar').getBoundingClientRect().width < 65)
+    const folded = await layout()
+    assert.equal(folded.middle, expanded.middle, JSON.stringify({ expanded, folded }))
+    assert.ok(Math.abs(folded.middle - folded.sidebar / 2) <= 1, JSON.stringify(folded))
+    assert.deepEqual([await button.getAttribute('aria-label'), await button.getAttribute('aria-expanded')], ['Expand sidebar', 'false'])
+    await page.setViewportSize({ width: 390, height: 844 })
+    await burger.click()
+    await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedDrawer === 'open')
+    assert.equal(await button.isVisible(), false)
   })
 })
 

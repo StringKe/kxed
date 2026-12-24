@@ -173,7 +173,11 @@ fn render_group_header(
 }
 
 /// 桌面折叠态只剩图标列，名称靠 Tooltip 给出；展开态与窄屏由 panel-navigation.css 藏起说明，不与可见文字重复。
-fn collapsed_tooltip(label: String, key: Option<String>, target_html: String) -> Tooltip {
+pub(crate) fn collapsed_tooltip(
+    label: String,
+    key: Option<String>,
+    target_html: String,
+) -> Tooltip {
     let mut tooltip = Tooltip::raw_html(label, target_html)
         .placement(OverlayPlacement::End)
         .class(ElementKind::NAV_TOOLTIP.default_classes());

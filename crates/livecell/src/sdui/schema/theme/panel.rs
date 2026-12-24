@@ -16,6 +16,8 @@ impl ElementKind {
     pub const PANEL_TOPBAR_BRAND: Self = Self::new("kxed-panel-topbar-brand");
     pub const PANEL_SIDEBAR_CLOSE: Self = Self::new("kxed-panel-sidebar-close");
     pub const PANEL_SIDEBAR_SECTION: Self = Self::new("kxed-panel-sidebar-section");
+    /// 桌面侧栏底部的收起键所在行。
+    pub const PANEL_SIDEBAR_COLLAPSE: Self = Self::new("kxed-panel-sidebar-collapse");
     pub const PANEL_TOGGLE: Self = Self::new("kxed-panel-toggle");
     pub const PANEL_CONTENT: Self = Self::new("kxed-panel-content");
     pub const PANEL_CONTENT_INNER: Self = Self::new("kxed-panel-content-inner");

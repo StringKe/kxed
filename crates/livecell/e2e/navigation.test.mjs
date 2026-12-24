@@ -17,7 +17,7 @@ afterAll(async () => {
 
 // 侧栏宽度带过渡：收窄途中悬停，鼠标落点随后落在条目之外，名称说明不会打开，所以等过渡结束再交给用例。
 async function collapseSidebar(page) {
-  await page.locator('.kxed-panel-toggle').click()
+  await page.locator('.kxed-panel-sidebar-collapse button').click()
   await page.waitForFunction(() => document.querySelector('.kxed-panel')?.getAttribute('data-kxed-sidebar') === 'collapsed')
   await page.locator('.kxed-panel').evaluate(async (element) => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -30,7 +30,7 @@ test('a collapsed desktop sidebar keeps every entry visible, named and explained
   await within(await open(browser, '/notes', LIGHT), async (page) => {
     await collapseSidebar(page)
     const entries = await page.evaluate(() =>
-      [...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-item')].map((item) => {
+      [...document.querySelectorAll('.kxed-panel-sidebar .kxed-navigation .kxed-nav-item')].map((item) => {
         const mark = item.querySelector('.kxed-nav-item-icon, .kxed-nav-initial')
         const box = mark?.getBoundingClientRect()
         return { label: item.querySelector('.kxed-nav-item-label')?.textContent?.trim() || '', mark: !!box && box.width > 0 && box.height > 0 }

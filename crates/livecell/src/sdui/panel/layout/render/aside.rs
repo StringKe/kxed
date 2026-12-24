@@ -1,4 +1,4 @@
-//! 面板侧栏与窄屏抽屉的渲染：品牌位、分域标题、应用切换器、导航段落与底部启动器。
+//! 面板侧栏与窄屏抽屉的渲染：品牌位、分域标题、应用切换器、导航段落、底部启动器与桌面收起键。
 
 use super::{Pane, SIDEBAR_ID};
 use crate::hooks::ShellHook;
@@ -6,7 +6,7 @@ use crate::sdui::panel::hook_slots::{
     render_shell_hook, shell_hook_string, wrap_brand_in_sidebar, wrap_shell,
 };
 use crate::sdui::panel::layout::PanelLayout;
-use crate::sdui::panel::navigation::render_navigation;
+use crate::sdui::panel::navigation::{collapsed_tooltip, render_navigation};
 use crate::sdui::panel::page_layout::render_slots_with_assets;
 use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -154,6 +154,11 @@ impl PanelLayout {
                         })}
                     </div>
                 }
+                {Lazy::new(|s| {
+                    if drawer && self.mode != NavigationMode::Top {
+                        self.render_collapse_button(ctx, s);
+                    }
+                })}
             </aside>
         }
         .render_to(sink);
@@ -163,6 +168,45 @@ impl PanelLayout {
         if !show_footer {
             sink.assets.extend_assets(footer_assets_ref);
         }
+    }
+
+    /// 桌面侧栏底部的收起键。外观与折叠态沿用菜单项的 class，图标因此与菜单同列；窄屏由 panel.css 隐藏，抽屉用顶栏的三线键开合。
+    fn render_collapse_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let collapse = ctx.sdui("sdui-panel-collapse-sidebar");
+        let expand = ctx.sdui("sdui-panel-expand-sidebar");
+        let open = self.default_sidebar_state() == "open";
+        let quoted = |text: &str| serde_json::to_string(text).expect("sidebar label serializes");
+        let attrs = AttrBag::new()
+            .class(ElementKind::NAV_ITEM.default_classes())
+            .attr("type", "button")
+            .aria("controls", SIDEBAR_ID)
+            .aria("expanded", open.to_string())
+            .aria("label", if open { &collapse } else { &expand })
+            .attr("x-bind:aria-expanded", "sidebar")
+            .attr(
+                "x-bind:aria-label",
+                format!("sidebar ? {} : {}", quoted(&collapse), quoted(&expand)),
+            )
+            .attr("x-on:click", "toggle()");
+        let button = crate::sdui::render_to_string(|s| {
+            view! {
+                <button ..&attrs>
+                    <span class={ElementKind::NAV_ITEM_ICON.default_classes()} aria-hidden="true">
+                        {crate::sdui::icons::panel_left()}
+                    </span>
+                    <span class={ElementKind::NAV_ITEM_LABEL.default_classes()}>{&collapse}</span>
+                </button>
+            }
+            .render_to(s);
+        });
+        let tooltip =
+            collapsed_tooltip(expand, Some("panel-collapse".to_owned()), button).described_inside();
+        view! {
+            <div class={ElementKind::PANEL_SIDEBAR_COLLAPSE.default_classes()}>
+                {Lazy::new(|s| tooltip.render_with_context(ctx, s))}
+            </div>
+        }
+        .render_to(sink);
     }
 
     /// 窄屏抽屉底部的应用启动器入口（桌面展开侧栏由 CSS 隐藏，窄屏抽屉展示）。

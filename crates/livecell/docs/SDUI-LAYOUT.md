@@ -102,8 +102,8 @@ fn filled_group() -> Fieldset {
 
 | 取值 | 桌面 | 48rem 以下 |
 | --- | --- | --- |
-| `Side`（默认） | 侧栏放整棵导航，顶栏放折叠键（`Burger` sm 档，展开时变 X）、面包屑与工具区 | 侧栏是抽屉 |
-| `Top` | 顶栏横跨整行放品牌位、横排导航与工具区，无侧栏。放不下的入口收进「更多」下拉 | 横排导航隐藏，折叠键打开整棵导航抽屉。`fixed_sidebar` 与 `without_sidebar` 不生效 |
+| `Side`（默认） | 侧栏放整棵导航，最底部是收起键。顶栏放面包屑与工具区 | 侧栏是抽屉，由顶栏的三线键（`Burger` sm 档）打开 |
+| `Top` | 顶栏横跨整行放品牌位、横排导航与工具区，无侧栏。放不下的入口收进「更多」下拉 | 横排导航隐藏，三线键打开整棵导航抽屉。`fixed_sidebar` 与 `without_sidebar` 不生效 |
 | `Mix` | 顶栏放一级入口，侧栏切换显示当前入口的子导航段，无子项时不出侧栏 | 一级入口换到顶栏第二行横向滚动，侧栏是抽屉 |
 
 导航权限裁决是异步过程，必须在 `mount` 中调用 `Navigation::resolve` 预先生成可见导航树（公开无权限导航可用同步的 `resolve_public`）。
@@ -119,7 +119,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | 组件 / 能力 | 关键配置与运行行为 |
 | --- | --- |
 | `PanelLayout` 外壳 | `width(ContentWidth)`。含 `topbar_start`/`end`、`sidebar_header`/`footer`、`header_action`、`without_fixed_header`、`fixed_sidebar`、`without_sidebar` |
-| 侧栏折叠 | 展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
+| 侧栏折叠 | 桌面点侧栏底部的「收起侧边栏」，收起后只留图标，悬停提示「展开侧边栏」。它排在 `sidebar_footer` 与启动器之后，不随菜单滚动。`fixed_sidebar()` 时不出现。展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
 | 首字徽记与分组折叠 | 折叠态生成 `kxed-nav-initial` 与 `sdui-navigation-badge` 说明。`NavigationGroup::collapsible()`/`collapsed()` 由 `kxedNavGroup` 持久化 |
 | `Brand` 与骨架 | `Brand` 含 `logo_image*`、`wordmark_image*`。`NavigationItem`/`Link::skeleton` 写 `data-kxed-skeleton`（`RouteSkeleton`），`Table::route_skeleton()` 按表格声明给出形状 |
 | `tabs_bar()` 多标签栏 | 由 `kxedTabsBar` 在 `TABS_STORAGE_KEY`（`kxed-tabs` 或 `tabs_bar_scope`）记录访问路径并切换（不保活实例）。已登录时记录按登录身份分开保存，key 为 `<data-kxed-tabs-key>:<viewer>`，读回地址时只接受同源的站内路径，首个导航项固定为不可关闭的首页，溢出显示横向滚动箭头 |

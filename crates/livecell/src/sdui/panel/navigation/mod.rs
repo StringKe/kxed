@@ -30,6 +30,6 @@ pub use render::DEFAULT_NAVIGATION_LABEL;
 pub use resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 pub use tree::Navigation;
 
-pub(crate) use render::render_navigation;
+pub(crate) use render::{collapsed_tooltip, render_navigation};
 pub(crate) use split::sections;
 pub(crate) use top::render_top_navigation;

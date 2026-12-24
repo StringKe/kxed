@@ -31,13 +31,13 @@ const current = (page) => page.evaluate(() => [...document.querySelectorAll('.kx
 // 折叠收窄途中分组标题不被挤成竖排：逐个采样每个标题的高度都不超过一行；折叠后只留细分隔线，组间距与组内间距同量级，首组不留空隙。
 test('collapsing the sidebar never stacks a group title vertically and leaves only a divider between groups', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
-    await page.locator('.kxed-panel-toggle').waitFor()
+    await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     const wanted = await page.evaluate(() => document.querySelector('.kxed-panel').dataset.kxedSidebar === 'open')
     assert.ok(wanted, 'the sidebar starts expanded')
     const samples = await page.evaluate(async () => {
       const taken = []
       const take = () => taken.push([...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-group-label')].map((label) => ({ height: label.getBoundingClientRect().height, line: parseFloat(getComputedStyle(label).lineHeight) })))
-      document.querySelector('.kxed-panel-toggle').click()
+      document.querySelector('.kxed-panel-sidebar-collapse button').click()
       await new Promise((resolve) => {
         const timer = setInterval(take, 16)
         setTimeout(() => (clearInterval(timer), resolve()), 700)
@@ -129,12 +129,12 @@ test('a link declaring a skeleton shape gets that shape while its page loads', a
 // 折叠途中文字先淡出：侧栏收到一半宽以内时，任何分组标题与条目文字都已看不见，不会露出被截断的字。
 test('collapsing hides every label before the sidebar gets narrow enough to cut it', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
-    await page.locator('.kxed-panel-toggle').waitFor()
+    await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     const cut = await page.evaluate(async () => {
       const side = document.querySelector('.kxed-panel-sidebar')
       const labels = [...side.querySelectorAll('.kxed-nav-group-label, .kxed-nav-item-label')]
       const seen = []
-      document.querySelector('.kxed-panel-toggle').click()
+      document.querySelector('.kxed-panel-sidebar-collapse button').click()
       await new Promise((resolve) => {
         const started = performance.now()
         const frame = () => {
@@ -154,7 +154,7 @@ test('collapsing hides every label before the sidebar gets narrow enough to cut 
 // 视口跨过窄屏断点是自动换形态：抽屉开合与折叠偏好分开，桌面侧栏的栏宽、分组标题与文字都不播过渡，只有用户点折叠键才动。
 test('crossing the narrow breakpoint leaves the fold preference alone and plays no sidebar transition', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
-    await page.locator('.kxed-panel-toggle').waitFor()
+    await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedSidebarReady === 'true')
     await page.evaluate(() => {
       window.__ran = []
@@ -169,7 +169,7 @@ test('crossing the narrow breakpoint leaves the fold preference alone and plays 
     assert.deepEqual(await state(), ['open', 'closed'])
     assert.deepEqual(await page.evaluate(() => window.__ran), [])
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedSidebarReady === 'true')
-    await page.locator('.kxed-panel-toggle').click()
+    await page.locator('.kxed-panel-sidebar-collapse button').click()
     await page.waitForFunction(() => window.__ran.length > 0)
     assert.deepEqual(await state(), ['collapsed', 'closed'], 'a click on the toggle still animates the fold')
   })

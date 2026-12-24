@@ -83,6 +83,7 @@ fn top_ignores_a_fixed_or_removed_sidebar_because_the_drawer_is_its_only_narrow_
         html.contains("class=\"kxed-burger kxed-panel-toggle\""),
         "{html}"
     );
+    assert!(!html.contains("kxed-panel-sidebar-collapse"), "{html}");
 }
 
 #[test]

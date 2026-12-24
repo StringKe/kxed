@@ -89,6 +89,10 @@
   flex-shrink: 0;
   color: var(--kxed-muted);
 }
+/* 收起键是套用菜单项 class 的按钮，这里只清掉按钮外观，颜色比菜单项弱一档。 */
+.kxed-panel-sidebar-collapse { flex: none; }
+.kxed-panel-sidebar-collapse .kxed-nav-item { width: 100%; border: 0; background: none; color: var(--kxed-muted); font-family: inherit; text-align: start; cursor: pointer; }
+.kxed-panel-sidebar-collapse .kxed-nav-item:hover { background: var(--kxed-default-hover); }
 .kxed-panel-main { display: flex; flex-direction: column; min-width: 0; }
 
 /* border-box 让外框正好等于 --kxed-topbar-height：扣掉上下 8px 与 1px 底边仍放得下 36px 的控件，窄屏换行时各行也保留这层内边距。 */
@@ -201,8 +205,14 @@
   .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child):not(:nth-last-child(2)) { display: none; }
 }
 
+/* 桌面由侧栏底部的收起键折叠，顶栏三线键只在窄屏开合抽屉。 */
+@media (width >= 48rem) {
+  .kxed-panel .kxed-panel-toggle { display: none; }
+}
+
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
 @media (width < 48rem) {
+  .kxed-panel-sidebar-collapse { display: none; }
   .kxed-panel-backdrop {
     display: block;
     position: fixed;

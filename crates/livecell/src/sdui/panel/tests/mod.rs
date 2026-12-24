@@ -4,7 +4,7 @@ use super::{
     SubNavigation,
 };
 use crate::sdui::schema::Color;
-use crate::sdui::{render_to_string, Viewer};
+use crate::sdui::{render_to_string, SchemaNode, Viewer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod breadcrumb;
@@ -69,8 +69,24 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
     // 折叠是一次性 UI 偏好，不回传服务端，因此不应出现任何 wire 目标。
     assert!(!collapsible.contains("data-livecell-click"));
 
+    // 收起键的名称说的是点下去会发生什么，随状态切换；它排在下游页尾之后。
+    let open = PanelLayout::make()
+        .sidebar_footer(SchemaNode::raw_html("<p>build 7</p>"))
+        .render_to_string();
+    let (before, collapse) = open
+        .split_once("class=\"kxed-panel-sidebar-collapse\"")
+        .expect("collapse row");
+    assert!(before.contains("build 7"), "{open}");
+    assert!(
+        collapse.contains("aria-label=\"Collapse sidebar\""),
+        "{open}"
+    );
+    assert!(collapsible.contains("aria-label=\"Expand sidebar\""));
+    crate::sdui::csp_subset::assert_csp_subset(&open);
+
     let fixed = PanelLayout::make().fixed_sidebar().render_to_string();
     assert!(!fixed.contains("kxed-panel-toggle"));
+    assert!(!fixed.contains("kxed-panel-sidebar-collapse"));
     assert!(!fixed.contains("x-bind:data-kxed-sidebar"));
 
     let bare = PanelLayout::make().without_sidebar().render_to_string();
