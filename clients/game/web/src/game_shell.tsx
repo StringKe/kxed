@@ -24,6 +24,15 @@ export const DEFAULT_GAME_SHELL_MESSAGES: Readonly<GameShellMessages> = Object.f
   retry: 'Reconnect',
 })
 
+const SHELL_MESSAGE_KEYS: Readonly<Record<keyof GameShellMessages, string>> = {
+  loading: 'kxed-shell-loading',
+  rotateToPortrait: 'kxed-shell-rotate-to-portrait',
+  rotateToLandscape: 'kxed-shell-rotate-to-landscape',
+  reconnecting: 'kxed-shell-reconnecting',
+  disconnected: 'kxed-shell-disconnected',
+  retry: 'kxed-shell-retry',
+}
+
 export interface GameShellProps {
   connection?: Pick<Connection, 'status' | 'reconnectAttempt' | 'rttMs'>
   platform?: Pick<PlatformAdapter, 'info' | 'hidden' | 'safeArea'>
@@ -118,7 +127,7 @@ export function GameShell(props: GameShellProps): JSX.Element {
     if (directOverride !== undefined) return directOverride
     const custom = props.messages?.[key]
     if (custom !== undefined) return custom
-    const i18nKey = `kxed.shell.${key}`
+    const i18nKey = SHELL_MESSAGE_KEYS[key]
     if (props.i18n?.hasKey(i18nKey)) return props.i18n.t(i18nKey)
     return DEFAULT_GAME_SHELL_MESSAGES[key]
   }

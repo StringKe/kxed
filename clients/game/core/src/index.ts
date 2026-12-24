@@ -41,9 +41,7 @@ export {
   type GameI18n,
   type GameI18nDocumentLike,
   type GameI18nOptions,
-  type GameLocaleLoader,
-  type GameLocaleMessages,
-  type PreparedLocale,
+  type PreparedGameLocale,
 } from './i18n.js'
 
 export {

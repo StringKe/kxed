@@ -101,15 +101,10 @@ describe('GameShell', () => {
     const i18n = createGameI18n({
       initialLocale: 'en',
       applyDocumentAttributes: false,
-      messages: {
-        en: { 'kxed.shell.loading': 'Preparing assets...' },
-        'hi-IN': {
-          'kxed.shell.loading': 'लोड हो रहा है...',
-          'kxed.shell.rotateToPortrait': 'कृपया फ़ोन को सीधा करें',
-        },
-        'ur-IN': {
-          'kxed.shell.loading': 'لوڈ ہو رہا ہے...',
-        },
+      resources: {
+        en: 'kxed-shell-loading = Preparing assets...',
+        'hi-IN': 'kxed-shell-loading = लोड हो रहा है...\nkxed-shell-rotate-to-portrait = कृपया फ़ोन को सीधा करें',
+        'ur-IN': 'kxed-shell-loading = لوڈ ہو رہا ہے...',
       },
     })
 

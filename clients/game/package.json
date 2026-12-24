@@ -11,6 +11,7 @@
     "web"
   ],
   "overrides": {
+    "@kxed/fluent": "file:../fluent",
     "@kxed/solid": "file:../solid"
   },
   "scripts": {

@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | [@kxed/solid](../../clients/solid/README.md) | RPC 查询、服务端渲染、平台状态、PWA、子应用与更新 | `@solidjs/web` |
 | [@kxed/fluent](../../clients/fluent/README.md) | Fluent 文案、按需加载语言、在线更新文案 | 无，只用核心时也不需要 SolidJS |
-| [@kxed/game-core](../../clients/game/core/README.md) | 时钟、声音、分段加载词典、宿主桥 | `@kxed/solid` |
-| [@kxed/game-pixi](../../clients/game/pixi/README.md) | 渲染后端、视口、场景资源、动画与纹理释放 | `@kxed/solid`、`@kxed/game-core`、`pixi.js` 和 `gsap`，Spine 可选 |
+| [@kxed/game-core](../../clients/game/core/README.md) | 时钟、声音、多语言文案、宿主桥 | `@kxed/fluent`、`@kxed/solid` |
+| [@kxed/game-pixi](../../clients/game/pixi/README.md) | 渲染后端、视口、场景资源、动画与纹理释放 | `@kxed/fluent`、`@kxed/solid`、`@kxed/game-core`、`pixi.js` 和 `gsap`，Spine 可选 |
 | [@kxed/game-web](../../clients/game/web/README.md) | 挂载画布、显示加载与重连状态、倒计时 | `@kxed/solid`、`@solidjs/web`，游戏核心与 Pixi 包可选 |
 
 `clients/game` 只负责管理 npm 工作区。`@kxed/capacitor` 是私有的原生桥接包。接入这五个前端包不要求编译 Rust。
@@ -20,7 +20,7 @@
 
 ```bash
 npm install @kxed/solid@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
-npm install @kxed/game-core@alpha @kxed/game-pixi@alpha @kxed/game-web@alpha pixi.js@^8.0.0 gsap@^3.12.0
+npm install @kxed/fluent@alpha @kxed/game-core@alpha @kxed/game-pixi@alpha @kxed/game-web@alpha pixi.js@^8.0.0 gsap@^3.12.0
 ```
 
 使用 Spine 动画时另装 `@esotericsoftware/spine-pixi-v8@^4.2.0`。`alpha` 会随发布移动。需要复现构建时保留锁文件，按各包实际版本固定依赖。可用 `npm ls @kxed/solid solid-js @solidjs/web` 检查宿主与游戏是否解析到同一套运行时。
@@ -91,7 +91,7 @@ export function closeGame() {
 
 ## 维护者本地检查
 
-在仓库根目录按依赖顺序构建。游戏工作区通过本地覆盖使用刚构建的 Solid 包。
+在仓库根目录按依赖顺序构建。游戏工作区通过本地覆盖使用刚构建的 Fluent 和 Solid 包。
 
 ```bash
 (cd clients/fluent && npm ci && npm run build && npm run typecheck && npm test && npm pack --dry-run)

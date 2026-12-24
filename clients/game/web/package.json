@@ -1,6 +1,6 @@
 {
   "name": "@kxed/game-web",
-  "version": "0.0.19-alpha.1",
+  "version": "0.0.19-alpha.2",
   "description": "SolidJS game WebUI shell, SSR-safe PixiStage bridge (webglcontextlost recovery + ResizeObserver), GameShell and CountdownBar, built on @kxed/solid",
   "license": "MIT",
   "type": "module",
@@ -49,8 +49,8 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@kxed/game-core": "^0.0.19-alpha.1",
-    "@kxed/game-pixi": "^0.0.19-alpha.1",
+    "@kxed/game-core": "^0.0.19-alpha.7",
+    "@kxed/game-pixi": "^0.0.19-alpha.7",
     "@kxed/solid": "^0.0.19-alpha.1",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"

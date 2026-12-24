@@ -25,7 +25,7 @@ npm install @kxed/solid@alpha @kxed/game-web@alpha solid-js@^2.0.5 @solidjs/web@
 
 - `loading` 打开时隐藏重连层。`loadingProgress` 大于 0 且不超过 1 时按比例转换，`1` 表示 100%。其他有限数按百分比取整并限制在 0 到 100。
 - 连接交给 `connection`，重试动作通过 `onRetry` 接入。可用 `loadingSlot`、`reconnectSlot`、`orientationSlot` 自定义内容。
-- 文案优先使用各标签属性，再查 `messages`、`i18n` 下的 `kxed.shell.<键>`，最后使用 `DEFAULT_GAME_SHELL_MESSAGES` 英文文案。外壳会跟随语言和文字方向。
+- 文案优先使用各标签属性，再查 `messages`、`i18n` 下的 `kxed-shell-loading`、`kxed-shell-rotate-to-portrait`、`kxed-shell-rotate-to-landscape`、`kxed-shell-reconnecting`、`kxed-shell-disconnected`、`kxed-shell-retry`，最后使用 `DEFAULT_GAME_SHELL_MESSAGES` 英文文案。外壳会跟随语言和文字方向。
 
 `CountdownBar` 的 `targetTimeMs` 是截止时间戳。当前时间优先取 `now()`，其次是 `connection.serverNow()`，最后是 `Date.now()`。默认间隔 100 毫秒，最小 16 毫秒。剩余 5 秒进入警告态，到期调用 `onExpire`。用 `format` 选择 `seconds`、`mm:ss` 或 `ss.d`，也可提供 `formatter`。截止时间已经过去时也会触发到期回调。
 

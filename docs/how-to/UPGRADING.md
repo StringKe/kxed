@@ -92,6 +92,9 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 | `@kxed/game-pixi`：`texturePolicy`、`textureDestroyPolicy`、`StageTextureDestroyPolicy`、`destroy(boolean)` | 舞台销毁只销毁通过 `ownTexture()` 登记的纹理。销毁选项只剩 `removeView` 与 `preserveTextures` | 删除策略参数。原来靠 `'all'` 销毁的纹理逐个 `ownTexture()` 登记，见[舞台销毁](../../clients/game/pixi/README.md#销毁时保留共享纹理) |
 | `@kxed/game-pixi`：`restoreGsapTickerOnDestroy` | 默认 GSAP 驱动按舞台计数，最后一个舞台销毁时恢复全局 ticker | 删除该选项 |
 | `@kxed/game-core`：`AudioBackendAdapter` | `setMasterGain` 与 `setTrackGain` 必选。`AudioPlayRequest.volume` 只含调用方音量 | 实现两个方法，在后端把主音量、静音、分轨增益与 `volume` 相乘，见[音频后端](../../clients/game/core/README.md#音频解锁和中断恢复) |
+| `@kxed/game-core`：`createGameI18n` 的 `messages`、对象字典、`{score}` 占位符 | 文案改用 Fluent。`messages` 换成 `resources`，值是 FTL 文本。`loader` 返回 FTL 文本或 `?raw` 模块。需要另装 `@kxed/fluent` | 把字典改写成 `.ftl`：占位符写成 `{ $score }`，键名里的点换成 `-`，见[多语言文案](../../clients/game/core/README.md#多语言文案) |
+| `@kxed/game-core`：`GameLocaleLoader`、`GameLocaleMessages`、`PreparedLocale` | 前两个类型已删除，第三个改名为 `PreparedGameLocale` | 用 `GameI18nOptions['loader']` 和 `GameI18nOptions['resources']` 取类型 |
+| `@kxed/game-web`：`GameShell` 的 `kxed.shell.*` 键 | 改为 `kxed-shell-*`，驼峰名改成短横线，例如 `kxed-shell-rotate-to-portrait` | 按[外壳文案](../../clients/game/web/README.md#外壳和倒计时)改键名，没改的键会显示英文 |
 | `@kxed/solid`：子应用宿主请求头 | 只把 `idempotency-key` 交给 `executeSubRpc` 和 `streamSubRpc` | 需要其他请求头（如用户确认凭据）时，由宿主在自己的 `executeSubRpc` 实现里加入，不能由子应用代填，见[嵌入子应用](../../clients/solid/README.md#嵌入子应用) |
 | `rpc-ts`：`WsUnsequencedStreamPolicy.resubscribeDelayMs`、`WsSubscriptionStateEvent` | 重订间隔由 `WsOptions.reconnect` 设置。事件新增必填 `id` | 删除 `resubscribeDelayMs`，改在 `wsTransport` 传 `reconnect`。自己构造事件的测试代码补上 `id`，见[订阅重连](../../crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
 | `rpc-ts`：`ssrTransport` | `consumeOnce` 默认为 `true` | 需要同一份脱水数据多次命中时显式传 `consumeOnce: false` |

@@ -1,3 +1,4 @@
+import { localeDirection, parseLocale } from '@kxed/fluent'
 import type { SubAppTextDirection } from '@kxed/solid'
 
 export interface GameFontProfile {
@@ -6,9 +7,6 @@ export interface GameFontProfile {
   readonly letterSpacing: string
   readonly dir: SubAppTextDirection
 }
-
-const RTL_BASES = new Set(['ur', 'ar', 'fa', 'he', 'ps', 'sd', 'ug', 'yi'])
-const RTL_SCRIPTS = new Set(['arab', 'hebr', 'thaa', 'syrc', 'adlm', 'nkoo', 'rohg'])
 
 const DEVANAGARI_PROFILE: GameFontProfile = Object.freeze({
   fontFamily: '"Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif',
@@ -87,14 +85,7 @@ export const GAME_SYSTEM_FONT_STACKS: Readonly<Record<string, GameFontProfile>> 
 })
 
 export function normalizeLocaleTag(locale?: string): string {
-  if (!locale) return 'en'
-  const cleaned = locale.trim().replace(/_/g, '-')
-  if (!cleaned) return 'en'
-  const parts = cleaned.split('-').filter(Boolean)
-  if (parts.length === 0) return 'en'
-  const lang = parts[0]!.toLowerCase()
-  const rest = parts.slice(1).map((seg) => (seg.length === 2 ? seg.toUpperCase() : seg))
-  return [lang, ...rest].join('-')
+  return parseLocale(locale) ?? 'en'
 }
 
 export function getBaseLocale(locale: string): string {
@@ -110,9 +101,7 @@ function getScriptSubtag(locale: string): string | undefined {
 
 export function resolveTextDirection(locale: string, explicitDir?: SubAppTextDirection): SubAppTextDirection {
   if (explicitDir === 'ltr' || explicitDir === 'rtl') return explicitDir
-  const script = getScriptSubtag(locale)
-  if (script) return RTL_SCRIPTS.has(script) ? 'rtl' : 'ltr'
-  return RTL_BASES.has(getBaseLocale(locale)) ? 'rtl' : 'ltr'
+  return localeDirection(normalizeLocaleTag(locale))
 }
 
 export function getSystemFontProfile(locale: string, explicitDir?: SubAppTextDirection): GameFontProfile {
@@ -120,6 +109,6 @@ export function getSystemFontProfile(locale: string, explicitDir?: SubAppTextDir
   // 预设按语言基码建，脚本与基码不一致时借用同脚本的预设：阿拉伯文用 ur，拉丁文用默认。
   const base = script === 'arab' ? 'ur' : script === 'latn' ? 'default' : getBaseLocale(locale)
   const preset = GAME_SYSTEM_FONT_STACKS[base] ?? GAME_SYSTEM_FONT_STACKS.default!
-  const dir = explicitDir ?? preset.dir
+  const dir = resolveTextDirection(locale, explicitDir)
   return dir === preset.dir ? preset : { ...preset, dir }
 }

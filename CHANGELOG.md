@@ -17,6 +17,7 @@
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
 | 表单里用了 `RichText` | 取值是 HTML 字符串，框架不再过滤内容。跟随主干用过文档 JSON 的应用先转换存量数据，另接站内链接目标与旧版式样式。再改 `value`、`RichTextTool::Heading`、链接面板文案方法和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html) |
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
+| 小游戏使用 `createGameI18n` 或 `GameShell` 文案 | 文案改用 Fluent，字典、占位符和键名都要改写 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
 
@@ -24,8 +25,8 @@
 
 ### 新增
 
-- **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
-  - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid。
+- **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`@kxed/game-pixi@0.0.19-alpha.7`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
+  - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid，[`bindFluentText`](clients/game/pixi/README.md#显示多语言文字) 绑定 Pixi 文字节点。
   - 服务端新增 [`publish_messages` 与 `restore_messages`](crates/plugins/docs/I18N.md#发布客户端文案)，检查文案后经 Delivery 签名下发。客户端验签后整批换上，失败时保留正在显示的文案。`max_client_build` 防止旧文案盖住新版客户端自带的文案。
   - `kxed-i18n` 新增 `check_message_sources`，按客户端自带的默认语言核对键名和变量。
 - **测试可捕获当前线程日志（`kxed-core`：`testing`）**。新增 `CapturedLogs::install()` 与 `containing(text)`，按消息子串取事件的字段，供断言慢 poll、限流与仪表盘告警的日志字段。
@@ -748,6 +749,7 @@
 
 ### 变更
 
+- **小游戏文案改用 Fluent（`@kxed/game-core@0.0.19-alpha.7`、`@kxed/game-web@0.0.19-alpha.2`）**。`createGameI18n` 的 `messages` 换成 `resources`，`loader` 返回 FTL，`{score}` 写成 `{ $score }`。`GameShell` 的 `kxed.shell.*` 键改为 `kxed-shell-*`。迁移步骤见[前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换)。
 - **Fly 后台浅色页面底色改为 gray-0，去掉页头和表单底栏的横线，`Section` 标题改为标题栏（`kxed-livecell`：`fly`、`sdui`）**。
   - `--kxed-canvas` 浅色取值由白色改为 `--kxed-gray-0`，`--kxed-surface` 仍是白色，深色不变。`Panel`、`PageLayout`、账户页与登录页的底色随之变化，白色卡片在浅灰页面上更容易分辨。
   - 页头下方不再画通栏分割线，也不再留对应的下内边距。表单底栏上方不再画分隔线；分步表单和只有裸字段的表单，底栏在纸面里面，分隔线保留。

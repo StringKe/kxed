@@ -314,10 +314,10 @@ describe('AssetBundleManager 生命周期安全与场景引用计数', () => {
       initialLocale: 'en',
       applyDocumentAttributes: false,
       autoLoadInitial: false,
-      messages: { en: { loading: 'Loading...' } },
+      resources: { en: 'loading = Loading...' },
       loader: async (tag) => {
-        if (tag === 'en') return { loading: 'Loading...', start: 'Start' }
-        if (tag === 'hi') return { loading: 'लोड हो रहा है...', start: 'शुरू करें' }
+        if (tag === 'en') return 'loading = Loading...\nstart = Start'
+        if (tag === 'hi') return 'loading = लोड हो रहा है...\nstart = शुरू करें'
         return null
       },
     })

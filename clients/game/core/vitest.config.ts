@@ -15,7 +15,7 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     server: {
       deps: {
-        inline: [/solid-js/, /@solidjs\//, /@kxed\/solid/],
+        inline: [/solid-js/, /@solidjs\//, /@kxed\/solid/, /@kxed\/fluent/],
       },
     },
   },

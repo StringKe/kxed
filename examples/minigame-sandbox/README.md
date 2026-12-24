@@ -4,9 +4,11 @@
 
 ## 运行步骤
 
-在仓库根目录构建本地依赖和示例。两个页面都从同一份构建产物读取，开发机需要 npm。示例的四个 `@kxed` 依赖用相对目录引用。
+在仓库根目录构建本地依赖和示例。两个页面都从同一份构建产物读取，开发机需要 npm。示例的五个 `@kxed` 依赖用相对目录引用。
 
 ```bash
+npm ci --prefix clients/fluent
+npm --prefix clients/fluent run build
 npm ci --prefix clients/solid
 npm --prefix clients/solid run build
 npm ci --prefix clients/game
@@ -45,6 +47,6 @@ npm --prefix examples/minigame-sandbox run serve:game
 
 ## 实现与限制
 
-- [游戏逻辑](src/game.tsx)用内置字典启动，异步加载完整语言包和同语言的主题资源，再释放旧作用域。示例用内存资源模拟加载，接入真实资源见 [Pixi 资源包](../../clients/game/pixi/README.md)。
+- [游戏逻辑](src/game.tsx)用内置的首屏文案启动，异步加载[完整 FTL](src/locales/en.ftl)和同语言的主题资源，再释放旧作用域。示例用内存资源模拟加载，接入真实资源见 [Pixi 资源包](../../clients/game/pixi/README.md)。
 - [沙箱权限](src/host.tsx)按来源和 iframe 窗口校验握手，宿主授予约定的能力。修改协议时同时核对[宿主](../../clients/solid/README.md#嵌入子应用)和[游戏桥接](../../clients/game/core/README.md)。
 - [组件接入](../../clients/game/web/README.md)和[文字与动效指南](../../docs/how-to/GAME-UI-MOTION-TEXT.md)解释加载界面、安全区与多语言排版。

@@ -6,6 +6,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
+    "types": ["vite/client", "node"],
+    "paths": { "pixi.js": ["./node_modules/pixi.js"] },
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,

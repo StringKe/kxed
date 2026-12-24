@@ -6,7 +6,7 @@
 npm install @kxed/fluent@alpha
 ```
 
-核心不依赖界面框架。Solid 用 `@kxed/fluent/solid`。
+核心不依赖界面框架。Solid 用 `@kxed/fluent/solid`，Pixi 文字节点用 [`bindFluentText`](../game/pixi/README.md#显示多语言文字)，小游戏直接用 [`createGameI18n`](../game/core/README.md#多语言文案)。
 
 ## 快速接入
 

@@ -75,6 +75,8 @@ export {
   type TimelineControllerOptions,
 } from './timeline.js'
 
+export { bindFluentText, type FluentTextOptions } from './fluent_text.js'
+
 export {
   createSceneRoot,
   type DestroyableContainer,

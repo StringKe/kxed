@@ -3,7 +3,7 @@
 把 PixiJS 舞台、GSAP 时间轴和可选的 Spine 动画接到 [MasterClock](../core/README.md#主时钟) 上。页面挂载见 [最小接入示例](../../../docs/how-to/NPM-PACKAGES.md#最小接入示例)。
 
 ```bash
-npm install @kxed/solid@alpha @kxed/game-core@alpha @kxed/game-pixi@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5 pixi.js@^8.0.0 gsap@^3.12.0
+npm install @kxed/fluent@alpha @kxed/solid@alpha @kxed/game-core@alpha @kxed/game-pixi@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5 pixi.js@^8.0.0 gsap@^3.12.0
 ```
 
 需要 Spine 时另装 `@esotericsoftware/spine-pixi-v8@^4.2.0`，并核对动画资源版本。
@@ -55,6 +55,26 @@ export async function useButton(show: (bundle: Record<string, unknown>) => Promi
 - `TimelineController` 只管理已加入的时间轴。`setTimeScale` 接受有限正数。`skipAll` 推到结束并触发回调，`killAll` 直接结束。单独终止时同步 `remove`。
 - `ObjectPool` 负责预热、借出和归还。使用 `SpinePool.play` 可等待句柄的 `promise` 或调用 `interrupt`。借出时调用 `stage.registerSpine`，归还时解除注册。
 - `createSceneRoot` 把 Solid 订阅绑定到容器的销毁事件。`RollingNumber` 用位图文字显示滚动数字，支持 `rollTo`、`skip` 和 `setImmediate`。
+
+## 显示多语言文字
+
+`bindFluentText` 把一条文案绑到 `Text` 或 `BitmapText`。语言、参数或服务端发布的文案变化时原地更新，节点销毁时自动解除。
+
+```ts
+import { Text } from 'pixi.js'
+import type { GameI18n } from '@kxed/game-core'
+import { bindFluentText } from '@kxed/game-pixi'
+
+export function createScoreLabel(i18n: GameI18n, score: () => number): Text {
+  const label = new Text({ text: '', style: { fontSize: 32, fill: 0xffffff } })
+  bindFluentText(label, { i18n, key: 'score', args: () => ({ score: score() }) })
+  return label
+}
+```
+
+- 默认随语言更新字体、行高和字距，从右到左的语言左右对齐互换。样式由自己管理时传 `syncStyle: false`。
+- 位图文字的字体由图集决定，不随语言改变。图集里没有的文字会缺字，这类语言改用 `Text`。
+- 每帧变化的数字用 `RollingNumber`，不要用它反复重排整句。
 
 ## 销毁时保留共享纹理
 

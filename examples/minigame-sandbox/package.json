@@ -10,6 +10,7 @@
     "serve:game": "vite preview --host 127.0.0.1 --port 4174 --strictPort --bypass-lock"
   },
   "dependencies": {
+    "@kxed/fluent": "file:../../clients/fluent",
     "@kxed/game-core": "file:../../clients/game/core",
     "@kxed/game-pixi": "file:../../clients/game/pixi",
     "@kxed/game-web": "file:../../clients/game/web",

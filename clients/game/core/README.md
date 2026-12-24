@@ -3,7 +3,7 @@
 用主时钟驱动游戏，按宿主状态调整音频和语言。这个包不依赖 PixiJS。画布接入见 [npm 示例](../../../docs/how-to/NPM-PACKAGES.md#最小接入示例)。
 
 ```bash
-npm install @kxed/solid@alpha @kxed/game-core@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
+npm install @kxed/fluent@alpha @kxed/solid@alpha @kxed/game-core@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
 ```
 
 ## 主时钟
@@ -52,13 +52,31 @@ export function mountAudio(backend: AudioBackendAdapter) {
 - 成功后临时移除托管监听。平台中断通过 `subscribeInterruption` 或 `notifyInterrupted()` 通知控制器。回到前台恢复失败时重新进入 `locked` 并挂回监听。过期的尝试不会覆盖新结果。
 - 同一目标和同一配置只绑定一套监听。每次绑定都要配对解绑。`dispose()` 清除全部监听和订阅，底层播放器的资源仍由应用关闭。
 
-## 分段加载语言
+## 多语言文案
 
-`createGameI18n` 用 `messages` 提供首屏词条。有 `loader` 时默认在创建后异步补齐初始语言。需要自己捕获加载失败时，设置 `autoLoadInitial: false` 并等待 `setLocale`。`ready()` 表示完成了一次提交，或初始语言加载失败（此时只有内置词条可用），判断对应语言是否已加载用 `isLocaleLoaded(tag)`。同一语言包的在途请求只发一次。
+`createGameI18n` 在 [@kxed/fluent](../../fluent/README.md) 之上补充字体栈、宿主指定的文字方向和页面属性。文案用 FTL 编写，复数、数字和日期格式与服务端一致。
 
-查词按完整语言标签、逐段去掉末尾子标签（`zh-Hant-TW` 依次试 `zh-Hant`、`zh`）、`defaultLocale`（默认 `en`）的顺序回退。没有译文时 `t` 返回键名。插值只读参数对象的自有属性。`t` 返回纯文本，不做 HTML 转义，写入 `innerHTML` 前要自行转义。`fontProfile()` 提供字体栈、方向、行高和字距。默认同步页面的 `lang`、`dir` 与字体变量，嵌入其他页面时可用 `applyDocumentAttributes: false` 关闭。
+```ts
+import { createGameI18n } from '@kxed/game-core'
 
-只切换文字用 `await i18n.setLocale(tag)`。要同时替换语言图集时按[按语言加载图集](../../../docs/how-to/GAME-UI-MOTION-TEXT.md#按语言加载图集)调用 `prepare`。准备期间旧词典仍有效。较早的请求、同一份结果的重复提交和已释放实例的 `commit()` 都返回 `false`。
+const LOCALES: Record<string, () => Promise<{ default: string }>> = {
+  en: () => import('./locales/en.ftl?raw'),
+  hi: () => import('./locales/hi.ftl?raw'),
+}
+
+export const i18n = createGameI18n({
+  initialLocale: 'en',
+  resources: { en: 'loading = Loading...' },
+  loader: async (tag) => (await LOCALES[tag]?.()) ?? null,
+})
+```
+
+- `resources` 是首屏文案。有 `loader` 时默认在创建后异步补齐初始语言。需要自己捕获加载失败时，设置 `autoLoadInitial: false` 并等待 `setLocale`。
+- `ready()` 表示完成了一次提交，或初始语言加载失败（此时只有首屏文案可用）。判断某种语言是否已加载用 `isLocaleLoaded(tag)`。同一语言的在途请求只发一次。
+- `fontProfile()` 提供字体栈、方向、行高和字距。默认同步页面的 `lang`、`dir` 与字体变量，嵌入其他页面时可用 `applyDocumentAttributes: false` 关闭。
+- 传入 `updates` 后，用 `restoreMessages()` 和 `updateMessages()` [换上服务端发布的文案](../../fluent/README.md#换上服务端发布的文案)，不必重新发布游戏。
+
+只切换文字用 `await i18n.setLocale(tag)`。要同时替换语言图集时按[按语言加载图集](../../../docs/how-to/GAME-UI-MOTION-TEXT.md#按语言加载图集)调用 `prepare`。准备期间旧文案仍有效。较早的请求、同一份结果的重复提交和已释放实例的 `commit()` 都返回 `false`。
 
 ## 连接宿主
 

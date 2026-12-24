@@ -16,43 +16,16 @@ import {
 import { GameShell, PixiStage } from '@kxed/game-web'
 import '@kxed/game-web/styles.css'
 
-const BOOTSTRAP_MESSAGES: Record<string, Record<string, string>> = {
-  en: { title: 'Orbit Tap', 'kxed.shell.loading': 'Loading game...' },
-  'hi-IN': { title: 'ऑर्बिट टैप', 'kxed.shell.loading': 'लोड हो रहा है...' },
-  'ur-IN': { title: 'آربٹ ٹیپ', 'kxed.shell.loading': 'لوڈ ہو رہا ہے...' },
+const BOOTSTRAP_MESSAGES: Record<string, string> = {
+  en: 'title = Orbit Tap\nkxed-shell-loading = Loading game...',
+  'hi-IN': 'title = ऑर्बिट टैप\nkxed-shell-loading = लोड हो रहा है...',
+  'ur-IN': 'title = آربٹ ٹیپ\nkxed-shell-loading = لوڈ ہو رہا ہے...',
 }
 
-const FULL_MESSAGES: Record<string, Record<string, string>> = {
-  en: {
-    title: 'Orbit Tap',
-    scoreLabel: 'Score: {score}',
-    addScore: '+10 Score',
-    submitScore: 'Submit Score',
-    submitted: 'Submitted: {score}',
-    paused: 'Paused',
-    running: 'Running',
-    'kxed.shell.loading': 'Loading game...',
-  },
-  'hi-IN': {
-    title: 'ऑर्बिट टैप',
-    scoreLabel: 'स्कोर: {score}',
-    addScore: '+10 स्कोर',
-    submitScore: 'स्कोर भेजें',
-    submitted: 'भेजा गया: {score}',
-    paused: 'रुका हुआ',
-    running: 'चालू',
-    'kxed.shell.loading': 'लोड हो रहा है...',
-  },
-  'ur-IN': {
-    title: 'آربٹ ٹیپ',
-    scoreLabel: 'اسکور: {score}',
-    addScore: '+10 اسکور',
-    submitScore: 'اسکور بھیجیں',
-    submitted: 'بھیج دیا گیا: {score}',
-    paused: 'رکا ہوا',
-    running: 'جاری ہے',
-    'kxed.shell.loading': 'لوڈ ہو رہا ہے...',
-  },
+const FULL_MESSAGES: Record<string, () => Promise<{ default: string }>> = {
+  en: () => import('./locales/en.ftl?raw'),
+  'hi-IN': () => import('./locales/hi-IN.ftl?raw'),
+  'ur-IN': () => import('./locales/ur-IN.ftl?raw'),
 }
 
 const LOCALE_THEME_ACCENT: Record<string, number> = {
@@ -71,9 +44,9 @@ function MinigameApp() {
   })
   const i18n = createGameI18n({
     initialLocale: 'en',
-    messages: BOOTSTRAP_MESSAGES,
+    resources: BOOTSTRAP_MESSAGES,
     autoLoadInitial: false,
-    loader: async (tag) => FULL_MESSAGES[tag] ?? null,
+    loader: async (tag) => FULL_MESSAGES[tag]?.() ?? null,
   })
   const assets = createAssetBundleManager({
     backend: {
@@ -91,7 +64,7 @@ function MinigameApp() {
   const clock = createMasterClock({ autoPauseOnHidden: false })
   const audio = createAudioController({
     autoSuspendOnHidden: false,
-    backend: { play: () => undefined },
+    backend: { play: () => undefined, setMasterGain: () => {}, setTrackGain: () => {} },
   })
   const viewport = createViewportAdapter({
     portrait: { width: 390, height: 720 },
@@ -199,7 +172,7 @@ function MinigameApp() {
           }}
         >
           <strong data-testid="game-title">{i18n.t('title')}</strong>
-          <div data-testid="game-score">{i18n.t('scoreLabel', { score: score() })}</div>
+          <div data-testid="game-score">{i18n.t('score-label', { score: score() })}</div>
           <div style={{ 'font-size': '12px', color: '#94a3b8' }}>
             <span data-testid="game-mode">{bridge.mode}</span> ·{' '}
             <span data-testid="game-locale">{i18n.locale()}</span> ·{' '}
@@ -210,10 +183,10 @@ function MinigameApp() {
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button type="button" data-testid="btn-add-score" onClick={handleAddScore}>
-              {i18n.t('addScore')}
+              {i18n.t('add-score')}
             </button>
             <button type="button" data-testid="btn-submit-score" onClick={() => void handleSubmit()}>
-              {i18n.t('submitScore')}
+              {i18n.t('submit-score')}
             </button>
           </div>
           {submitStatus() ? <div data-testid="game-submit-status">{submitStatus()}</div> : null}
