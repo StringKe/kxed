@@ -50,6 +50,24 @@ kxed-i18n = "0.0.19-alpha"
 
 发布前可调用 `check_catalog_integrity(dir, &default_locale, &supported)`，查看 `is_clean()` 和 `issue_count()`。它以默认目录为基准检查翻译缺项、多余项、空值和变量集合。运行时能回退到英文，仍可能存在需要补齐的翻译。
 
+## 逐条读写 FTL
+
+翻译流程要拿到每条正文、改完再写回时，用 `read_messages` 和 `write_messages`：
+
+```rust
+use kxed_i18n::{read_messages, write_messages, Locale};
+
+fn main() -> Result<(), kxed_i18n::I18nError> {
+    let source = read_messages(&Locale::en(), "play = Play\nscore = Score { $n }\n")?;
+    let translated = [("play", "खेलें"), (source[1].key.as_str(), "स्कोर { $n }")];
+    let hindi = write_messages(&Locale::parse("hi-IN")?, translated)?;
+    assert_eq!(hindi, "play = खेलें\nscore = स्कोर { $n }\n");
+    Ok(())
+}
+```
+
+`MessageEntry` 带键、正文和变量名，比较两种语言的 `variables` 就能查出漏译或多写的变量。注释和术语不列出，写回时不会保留。没有正文或带属性的消息会报错。
+
 ## 数字、金额与日期
 
 基于编译内置的 [ICU4X](https://icu4x.unicode.org/) CLDR 数据进行确定性格式化，不依赖宿主机操作系统的 locale 环境：
@@ -59,6 +77,8 @@ kxed-i18n = "0.0.19-alpha"
 | `I18n::format_number(locale, val, digits)` | `1234567.891`、`Some(2)` | `1,234,567.89` | `1,234,567.89` |
 | `I18n::format_currency(locale, amount, code)` | `1234.5`、`"USD"` | `$1,234.50` | `US$1,234.50` |
 | `I18n::format_date(locale, iso_str, DateLength::Medium)` | `"2026-10-22"` | `Oct 22, 2026` | `2026年10月22日` |
+
+`I18n::format_number_with` 用 `NumberOptions` 分别控制最少、最多小数位和分组。`I18n::plural_category` 返回取值在该语言里的 CLDR 复数类别，`PluralKind::Ordinal` 用于序数。
 
 格式规则与 `.ftl` 内置函数用法：
 

@@ -1,3 +1,10 @@
+use crate::overlay::{format_message_source, validate_message_ftl};
+use crate::{I18nError, Locale};
+use fluent_bundle::FluentResource;
+use fluent_syntax::ast::{
+    CallArguments, Entry, Expression, InlineExpression, Message, Pattern, PatternElement, Resource,
+};
+use fluent_syntax::{parser, serializer};
 use std::collections::BTreeSet;
 
 /// 从 FTL 源码提取出的单条消息摘要：供按前缀导出与词库完整性检查共用。
@@ -8,199 +15,149 @@ pub(crate) struct ParsedMessage {
     pub(crate) variables: BTreeSet<String>,
 }
 
-/// 解析 FTL 源码中的顶层消息条目（忽略注释与 `-term` 术语），提取消息键、是否有主值以及全部外部变量名（`$var`）。
+/// 一条消息的键、FTL 正文与正文用到的外部变量。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MessageEntry {
+    pub key: String,
+    /// 等号右边的 FTL 写法，多行正文已去掉公共缩进，可以直接交给 [`write_messages`]。
+    pub value: String,
+    pub variables: BTreeSet<String>,
+}
+
+/// 按出现顺序列出一份 FTL 里的消息，供翻译和逐条核对。注释与术语不列出；没有正文或带属性的消息返回 [`I18nError::Syntax`]。
+pub fn read_messages(locale: &Locale, ftl: &str) -> Result<Vec<MessageEntry>, I18nError> {
+    let syntax_error = |errors: String| I18nError::Syntax {
+        locale: locale.to_string(),
+        errors,
+    };
+    if let Err((_, errors)) = FluentResource::try_new(ftl.to_owned()) {
+        return Err(syntax_error(crate::catalog::join_errors(errors.iter())));
+    }
+    let mut seen = BTreeSet::new();
+    messages(&parse(ftl))
+        .map(|message| {
+            let key = message.id.name.to_owned();
+            let value = match &message.value {
+                Some(value) if message.attributes.is_empty() => value,
+                _ => {
+                    return Err(syntax_error(format!(
+                        "message `{key}` must have a value and no attributes"
+                    )))
+                }
+            };
+            if !seen.insert(key.clone()) {
+                return Err(I18nError::Duplicate {
+                    locale: locale.to_string(),
+                    errors: format!("message `{key}`"),
+                });
+            }
+            let mut variables = BTreeSet::new();
+            pattern_variables(value, &mut variables);
+            Ok(MessageEntry {
+                value: pattern_source(message),
+                key,
+                variables,
+            })
+        })
+        .collect()
+}
+
+/// 把 `(键, FTL 正文)` 写成一份 FTL。每条先按 [`validate_message_ftl`] 核对，正文不能夹带别的消息。
+pub fn write_messages<'a>(
+    locale: &Locale,
+    entries: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<String, I18nError> {
+    let mut source = String::new();
+    for (key, value) in entries {
+        validate_message_ftl(locale, key, value)?;
+        source.push_str(&format_message_source(key, value));
+    }
+    Ok(source)
+}
+
+/// 列出 FTL 源码里的顶层消息，解析不了的片段跳过；属性里的变量也算这条消息的变量。
 pub(crate) fn extract_messages(source: &str) -> Vec<ParsedMessage> {
-    let normalized = source.replace("\r\n", "\n").replace('\r', "\n");
-    let lines: Vec<&str> = normalized.split('\n').collect();
-    let mut messages = Vec::new();
-    let mut index = 0;
-
-    while index < lines.len() {
-        let line = lines[index];
-        let Some((key, rest)) = parse_message_header(line) else {
-            index += 1;
-            continue;
-        };
-
-        let mut value_lines = Vec::new();
-        let mut attr_lines = Vec::new();
-        let mut in_attr = false;
-
-        if !rest.trim().is_empty() {
-            value_lines.push(rest);
-        }
-
-        index += 1;
-        while index < lines.len() {
-            let next = lines[index];
-            if next.is_empty() || next.starts_with(' ') || next.starts_with('\t') {
-                let trimmed = next.trim_start();
-                if is_attribute_header(trimmed) {
-                    in_attr = true;
-                    if let Some((_, attr_rest)) = trimmed.split_once('=') {
-                        attr_lines.push(attr_rest);
-                    }
-                } else if in_attr {
-                    attr_lines.push(next);
-                } else {
-                    value_lines.push(next);
-                }
-                index += 1;
-            } else {
-                break;
+    messages(&parse(source))
+        .map(|message| {
+            let mut variables = BTreeSet::new();
+            let attributes = message.attributes.iter().map(|attribute| &attribute.value);
+            for pattern in message.value.iter().chain(attributes) {
+                pattern_variables(pattern, &mut variables);
             }
-        }
-
-        let value_body = value_lines.join("\n");
-        let has_value = !value_body.trim().is_empty();
-        let mut variables = BTreeSet::new();
-        collect_pattern_variables(&value_body, &mut variables);
-        if !attr_lines.is_empty() {
-            let attr_body = attr_lines.join("\n");
-            collect_pattern_variables(&attr_body, &mut variables);
-        }
-
-        messages.push(ParsedMessage {
-            key: key.to_owned(),
-            has_value,
-            variables,
-        });
-    }
-
-    messages
+            ParsedMessage {
+                key: message.id.name.to_owned(),
+                has_value: message.value.is_some(),
+                variables,
+            }
+        })
+        .collect()
 }
 
-fn parse_message_header(line: &str) -> Option<(&str, &str)> {
-    let bytes = line.as_bytes();
-    let first = *bytes.first()?;
-    if !first.is_ascii_alphabetic() {
-        return None;
-    }
-    let mut end = 1;
-    while end < bytes.len() && is_ident_continue(bytes[end]) {
-        end += 1;
-    }
-    let key = &line[..end];
-    let after = line[end..].trim_start_matches([' ', '\t']);
-    let rest = after.strip_prefix('=')?;
-    Some((key, rest))
+fn parse(source: &str) -> Resource<&str> {
+    parser::parse(source).unwrap_or_else(|(partial, _)| partial)
 }
 
-fn is_attribute_header(trimmed: &str) -> bool {
-    let Some(rest) = trimmed.strip_prefix('.') else {
-        return false;
+fn messages<'a, 's>(resource: &'a Resource<&'s str>) -> impl Iterator<Item = &'a Message<&'s str>> {
+    resource.body.iter().filter_map(|entry| match entry {
+        Entry::Message(message) => Some(message),
+        _ => None,
+    })
+}
+
+/// 单独写出这条消息再去掉键名与序列化器加的 4 格缩进。
+fn pattern_source(message: &Message<&str>) -> String {
+    let bare = Message {
+        comment: None,
+        ..message.clone()
     };
-    let bytes = rest.as_bytes();
-    let Some(&first) = bytes.first() else {
-        return false;
-    };
-    if !first.is_ascii_alphabetic() {
-        return false;
+    let text = serializer::serialize(&Resource {
+        body: vec![Entry::Message(bare)],
+    });
+    let value = &text[message.id.name.len() + " =".len()..];
+    value
+        .trim_end_matches('\n')
+        .trim_start_matches([' ', '\n'])
+        .replace("\n    ", "\n")
+}
+
+fn pattern_variables(pattern: &Pattern<&str>, out: &mut BTreeSet<String>) {
+    for element in &pattern.elements {
+        if let PatternElement::Placeable { expression } = element {
+            expression_variables(expression, out);
+        }
     }
-    let mut end = 1;
-    while end < bytes.len() && is_ident_continue(bytes[end]) {
-        end += 1;
-    }
-    rest[end..].trim_start_matches([' ', '\t']).starts_with('=')
 }
 
-fn is_ident_continue(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-}
-
-/// 在 Fluent pattern 文本中扫描所有 `{ ... }` placeable 里的外部变量引用 `$var`。
-pub(crate) fn collect_pattern_variables(pattern: &str, out: &mut BTreeSet<String>) {
-    let bytes = pattern.as_bytes();
-    let mut cursor = 0;
-    scan_pattern(bytes, &mut cursor, false, out);
-}
-
-fn scan_pattern(bytes: &[u8], cursor: &mut usize, stop_at_brace: bool, out: &mut BTreeSet<String>) {
-    while *cursor < bytes.len() {
-        match bytes[*cursor] {
-            b'{' => {
-                *cursor += 1;
-                scan_placeable(bytes, cursor, out);
-            }
-            b'}' if stop_at_brace => return,
-            _ => {
-                *cursor += 1;
+fn expression_variables(expression: &Expression<&str>, out: &mut BTreeSet<String>) {
+    match expression {
+        Expression::Inline(inline) => inline_variables(inline, out),
+        Expression::Select { selector, variants } => {
+            inline_variables(selector, out);
+            for variant in variants {
+                pattern_variables(&variant.value, out);
             }
         }
     }
 }
 
-/// 扫描单个 `{ ... }` placeable：支持内联表达式、字符串字面量、嵌套 placeable 与 `->` 选择表达式。
-fn scan_placeable(bytes: &[u8], cursor: &mut usize, out: &mut BTreeSet<String>) {
-    let mut in_variants = false;
-    while *cursor < bytes.len() {
-        match bytes[*cursor] {
-            b'}' => {
-                *cursor += 1;
-                return;
-            }
-            b'"' if !in_variants => {
-                skip_string_literal(bytes, cursor);
-            }
-            b'$' if !in_variants => {
-                *cursor += 1;
-                if let Some(name) = read_identifier(bytes, cursor) {
-                    out.insert(name);
-                }
-            }
-            b'-' if !in_variants && bytes.get(*cursor + 1) == Some(&b'>') => {
-                *cursor += 2;
-                in_variants = true;
-            }
-            b'{' => {
-                *cursor += 1;
-                scan_placeable(bytes, cursor, out);
-            }
-            b'[' if in_variants => {
-                // 跳过变体键 `[one]` / `[other]`，之后继续以 pattern 模式扫描变体正文。
-                while *cursor < bytes.len() && bytes[*cursor] != b']' {
-                    *cursor += 1;
-                }
-                if *cursor < bytes.len() {
-                    *cursor += 1;
-                }
-            }
-            _ => {
-                *cursor += 1;
-            }
+fn inline_variables(inline: &InlineExpression<&str>, out: &mut BTreeSet<String>) {
+    match inline {
+        InlineExpression::VariableReference { id } => {
+            out.insert(id.name.to_owned());
         }
+        InlineExpression::Placeable { expression } => expression_variables(expression, out),
+        InlineExpression::FunctionReference { arguments, .. } => argument_variables(arguments, out),
+        InlineExpression::TermReference {
+            arguments: Some(arguments),
+            ..
+        } => argument_variables(arguments, out),
+        _ => {}
     }
 }
 
-fn skip_string_literal(bytes: &[u8], cursor: &mut usize) {
-    *cursor += 1; // opening `"`
-    while *cursor < bytes.len() {
-        match bytes[*cursor] {
-            b'\\' => {
-                *cursor += 2;
-            }
-            b'"' => {
-                *cursor += 1;
-                return;
-            }
-            _ => {
-                *cursor += 1;
-            }
-        }
+fn argument_variables(arguments: &CallArguments<&str>, out: &mut BTreeSet<String>) {
+    let named = arguments.named.iter().map(|argument| &argument.value);
+    for value in arguments.positional.iter().chain(named) {
+        inline_variables(value, out);
     }
-}
-
-fn read_identifier(bytes: &[u8], cursor: &mut usize) -> Option<String> {
-    let first = *bytes.get(*cursor)?;
-    if !first.is_ascii_alphabetic() {
-        return None;
-    }
-    let start = *cursor;
-    *cursor += 1;
-    while *cursor < bytes.len() && is_ident_continue(bytes[*cursor]) {
-        *cursor += 1;
-    }
-    std::str::from_utf8(&bytes[start..*cursor])
-        .ok()
-        .map(str::to_owned)
 }

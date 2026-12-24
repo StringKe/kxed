@@ -15,12 +15,14 @@ exclude = ["tests/**"]
 
 [dependencies]
 fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 fluent-langneg = { version = "0.13.1", features = ["cldr"] }
 icu_calendar = { workspace = true, features = ["compiled_data"] }
 icu_datetime = { workspace = true, features = ["compiled_data", "ixdtf"] }
 icu_decimal = { workspace = true, features = ["compiled_data"] }
 icu_experimental = { workspace = true, features = ["compiled_data"] }
 icu_locale_core = { workspace = true }
+icu_plurals = { workspace = true, features = ["compiled_data"] }
 icu_provider = { workspace = true }
 intl-memoizer = "0.5"
 thiserror = { workspace = true, default-features = true }

@@ -322,7 +322,7 @@ fn is_valid_message_key(key: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-fn format_message_source(key: &str, value: &str) -> String {
+pub(crate) fn format_message_source(key: &str, value: &str) -> String {
     let normalized = value.replace("\r\n", "\n").replace('\r', "\n");
     if !normalized.contains('\n') {
         return format!("{key} = {normalized}\n");

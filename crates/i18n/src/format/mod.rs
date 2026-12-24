@@ -14,6 +14,7 @@ use icu_decimal::input::Decimal;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
 use icu_decimal::DecimalFormatter;
 use icu_locale_core::locale;
+use icu_plurals::{PluralCategory, PluralRuleType, PluralRules};
 use std::str::FromStr;
 
 /// [`I18n::format_date`] 与 Fluent `DATETIME` 的 `dateStyle` 对应的长度，按 CLDR 的同名格式输出。
@@ -28,12 +29,82 @@ pub enum DateLength {
     Long,
 }
 
+/// 数字的小数位与分组写法，含义与 ECMA-402 的 `minimumFractionDigits`、`maximumFractionDigits` 和 `useGrouping` 相同。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NumberOptions {
+    pub min_fraction_digits: Option<u8>,
+    /// `None` 保留取值的最短十进制写法。
+    pub max_fraction_digits: Option<u8>,
+    pub grouping: bool,
+}
+
+impl Default for NumberOptions {
+    fn default() -> Self {
+        Self {
+            min_fraction_digits: None,
+            max_fraction_digits: None,
+            grouping: true,
+        }
+    }
+}
+
+/// 复数类别的用途：数量（`3 items`）或序数（`3rd`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PluralKind {
+    #[default]
+    Cardinal,
+    Ordinal,
+}
+
 impl I18n {
     /// 按语言分组并写小数点；`fraction_digits` 为 `None` 时保留取值的最短十进制写法，`Some(n)` 时四舍五入并补零到 n 位。
     /// 非有限数写成 `NaN`、`∞` 与 `-∞`。
     pub fn format_number(locale: &Locale, value: f64, fraction_digits: Option<u8>) -> String {
         let digits = fraction_digits.map(usize::from);
         number_text(&icu_locale(locale.as_str()), value, digits, digits, true)
+    }
+
+    /// 按 `options` 控制小数位与分组的 [`I18n::format_number`]。
+    pub fn format_number_with(locale: &Locale, value: f64, options: NumberOptions) -> String {
+        number_text(
+            &icu_locale(locale.as_str()),
+            value,
+            options.min_fraction_digits.map(usize::from),
+            options.max_fraction_digits.map(usize::from),
+            options.grouping,
+        )
+    }
+
+    /// 取值在该语言里的 CLDR 复数类别：`zero`、`one`、`two`、`few`、`many` 或 `other`。
+    /// 小数位影响结果：英文的 `1` 是 `one`，写成 `1.0` 时是 `other`。非有限数是 `other`。
+    pub fn plural_category(
+        locale: &Locale,
+        value: f64,
+        kind: PluralKind,
+        options: NumberOptions,
+    ) -> &'static str {
+        let Some(decimal) = rounded(
+            value,
+            options.min_fraction_digits.map(usize::from),
+            options.max_fraction_digits.map(usize::from),
+        ) else {
+            return "other";
+        };
+        let rule = match kind {
+            PluralKind::Cardinal => PluralRuleType::Cardinal,
+            PluralKind::Ordinal => PluralRuleType::Ordinal,
+        };
+        let locale = icu_locale(locale.as_str());
+        let rules = PluralRules::try_new((&locale).into(), rule.into())
+            .expect("compiled plural data covers every locale through root");
+        match rules.category_for(&decimal) {
+            PluralCategory::Zero => "zero",
+            PluralCategory::One => "one",
+            PluralCategory::Two => "two",
+            PluralCategory::Few => "few",
+            PluralCategory::Many => "many",
+            PluralCategory::Other => "other",
+        }
     }
 
     /// 金额按语言的货币格式输出，小数位取币种的标准位数（`USD` 两位、`JPY` 零位）。
@@ -78,15 +149,9 @@ pub(crate) fn number_text(
     max_fraction: Option<usize>,
     grouping: bool,
 ) -> String {
-    let Some(mut decimal) = decimal(value) else {
+    let Some(decimal) = rounded(value, min_fraction, max_fraction) else {
         return non_finite(value);
     };
-    if let Some(max) = max_fraction {
-        decimal.round(-position(max));
-    }
-    if let Some(min) = min_fraction {
-        decimal.absolute.pad_end(-position(min));
-    }
     let strategy = if grouping {
         GroupingStrategy::Auto
     } else {
@@ -97,6 +162,22 @@ pub(crate) fn number_text(
         .expect("compiled decimal data covers every locale through root");
     let text = formatter.format(&decimal).to_string();
     text
+}
+
+/// 四舍五入到 `max_fraction` 位再补零到 `min_fraction` 位；非有限数返回 `None`。
+fn rounded(
+    value: f64,
+    min_fraction: Option<usize>,
+    max_fraction: Option<usize>,
+) -> Option<Decimal> {
+    let mut decimal = decimal(value)?;
+    if let Some(max) = max_fraction {
+        decimal.round(-position(max));
+    }
+    if let Some(min) = min_fraction {
+        decimal.absolute.pad_end(-position(min));
+    }
+    Some(decimal)
 }
 
 /// f64 的 `Display` 是不带指数的最短往返写法，按它解析不会引入二进制尾数。

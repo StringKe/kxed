@@ -45,7 +45,8 @@ pub use cookie::{
 };
 pub use dir::load_dir;
 pub use direction::TextDirection;
-pub use format::DateLength;
+pub use format::{DateLength, NumberOptions, PluralKind};
+pub use ftl::{read_messages, write_messages, MessageEntry};
 pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
@@ -292,3 +293,7 @@ mod property_tests {
         }
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
