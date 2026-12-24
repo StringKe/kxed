@@ -1189,13 +1189,13 @@ Select::make("role").options_with(|ctx| {
 | 列表工具栏 | `ExportAction::make().in_toolbar()` 等 `Page` 动作移到工具栏。对其他作用域调用 `in_toolbar()` 会触发 panic |
 | 行内开关或选择器 | 用 `ActionToggleColumn` 或 `ActionSelectColumn` 绑定 `Record` 动作。`ActionState::table` 读取 `table.claimed_action_names()`，调用 `table.with_row_action_bindings(self.row_action_bindings())`，向列传递授权、显隐、禁用态及 `Direct`、`Popconfirm` 或 `Modal` 触发方式 |
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
-| 始终放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作 |
+| 放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作，「更多」里只会有它一项时直接平铺 |
 
 **行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行链接只落在只读单元格上，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
 
 每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 
-**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心，其余保持描边。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除始终放在菜单末尾分隔线后，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
+**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心，其余保持描边。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除放在菜单末尾分隔线后。名额够且「更多」里只会有一项时，这一项直接平铺，例如只有「编辑」和删除的详情页，窄屏也一样。删除无论在哪都是红色，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
 
 可对照[工具栏用例](../src/fly/resource/tests/toolbar_actions.rs)和[强制折叠用例](../src/fly/resource/tests/row_more_menu.rs)，再按[表格参考](SDUI-TABLES.md)配置窄屏展示。
 

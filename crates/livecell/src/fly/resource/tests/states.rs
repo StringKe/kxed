@@ -216,10 +216,11 @@ async fn row_operations_default_to_small_subtle_and_header_delete_folds_as_dange
     assert!(delete.contains("kxed-color-danger"), "{delete}");
     assert!(delete.contains("data-kxed-size=\"compact-xs\""), "{delete}");
 
-    // 编辑页头的删除收进「More」，菜单项仍是危险色。
-    let edit = header(&mount(&notes, "/notes/1/edit", None).await);
-    let (_, folded) = split_more(&edit);
-    assert!(folded.contains("kxed-color-danger"), "{edit}");
+    // 编辑页头只有删除一项时直接平铺，仍是危险色并要弹窗确认。
+    let edit = header(&mount(&Notes::seed(), "/notes/1/edit", None).await);
+    assert!(!edit.contains("menu:resource-page-header"), "{edit}");
+    assert!(!markers(&edit, "delete").is_empty(), "{edit}");
+    assert!(edit.contains("kxed-color-danger"), "{edit}");
 }
 
 #[tokio::test]
@@ -309,30 +310,25 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
         delete > folded.find("role=\"separator\"").unwrap(),
         "{view}"
     );
-
-    // 页头没有其他动作时删除也收进「More」，不在页头常驻。
-    let few = header(&mount(&Notes::seed(), "/notes/1/edit", None).await);
-    let (inline, folded) = split_more(&few);
-    assert!(markers(inline, "delete").is_empty(), "{few}");
-    assert_eq!(folded.matches("role=\"menuitem\"").count(), 1, "{few}");
-    assert!(!markers(folded, "delete").is_empty(), "{few}");
 }
 
+/// 编辑、一个动作与删除刚好占满三个名额：菜单里只会有删除，直接平铺在最后。
 #[tokio::test]
-async fn header_delete_always_folds_behind_the_other_actions() {
+async fn header_delete_sits_inline_and_last_when_it_would_be_alone_in_the_menu() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
     let view = header(&mount(&notes, "/notes/1", None).await);
-    let (inline, folded) = split_more(&view);
-    assert!(inline.contains("rename"), "{view}");
-    assert!(markers(inline, "delete").is_empty(), "{view}");
-    assert!(!markers(folded, "delete").is_empty(), "{view}");
+    assert!(!view.contains("menu:resource-page-header"), "{view}");
+    let delete = view
+        .find(&markers(&view, "delete")[0])
+        .expect("inline delete");
+    assert!(view.find("rename").expect("rename") < delete, "{view}");
     // 详情页的「编辑」是描边按钮，不再是实心主色。
-    let href = inline
+    let href = view
         .find("href=\"/notes/1/edit?from=view\"")
         .expect("edit link");
-    let tag_start = inline[..href].rfind('<').expect("edit tag");
-    let tag = &inline[tag_start..tag_start + inline[tag_start..].find('>').unwrap()];
+    let tag_start = view[..href].rfind('<').expect("edit tag");
+    let tag = &view[tag_start..tag_start + view[tag_start..].find('>').unwrap()];
     assert!(tag.contains("kxed-button-default"), "{tag}");
     assert!(!tag.contains("kxed-button-filled"), "{tag}");
 }
