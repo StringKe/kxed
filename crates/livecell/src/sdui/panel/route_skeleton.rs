@@ -23,11 +23,29 @@ pub enum RouteSkeleton {
     Detail,
     /// 页头（范围切换）、一排指标卡，其后是并排的图表卡与列表卡。
     Dashboard,
-    /// 从真实声明推出的形状：`Table::route_skeleton` 给出列表的，Fly 的 Resource 给出自己四个页面的。内容是框架内部格式，不要手写。
+    /// 从真实声明推出的形状：`Table::route_skeleton` 给出列表的，`RouteSkeleton::form` 给出表单的，Fly 的 Resource 给出自己四个页面的。内容是框架内部格式，不要手写。
     Shape(Arc<str>),
 }
 
 impl RouteSkeleton {
+    /// 与这份表单同形的占位：分节、栏数、跨列与字段高度都取自 `schema`，条件字段按空表单判断。设置页这类自定义页面在 `skeleton()` 里返回它。
+    #[cfg(feature = "fly")]
+    pub fn form(schema: &crate::sdui::Schema) -> Self {
+        Self::form_with_tabs(0, schema)
+    }
+
+    /// 同 [`Self::form`]，表单上方另有一条独立的页签（`PageTabs`）。页签数取自数据时写常见的个数。
+    #[cfg(feature = "fly")]
+    pub fn form_with_tabs(tabs: usize, schema: &crate::sdui::Schema) -> Self {
+        let body = crate::sdui::schema::shape::of(schema, &serde_json::json!({}));
+        let tabs = if tabs == 0 {
+            String::new()
+        } else {
+            format!("p{tabs}")
+        };
+        Self::Shape(format!("form/{tabs}{body}").into())
+    }
+
     pub fn token(&self) -> &str {
         match self {
             Self::List => "list",

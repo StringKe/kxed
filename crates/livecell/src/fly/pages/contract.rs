@@ -29,7 +29,7 @@ pub trait PageContract: Send + Sync + 'static {
         None
     }
 
-    /// 跨页导航在途时的占位骨架形状（如 `RouteSkeleton::Form` / `TabbedForm` / `Dashboard`）。
+    /// 跨页导航在途时的占位骨架形状。表单页用 `RouteSkeleton::form(&schema)` 按声明推导，看板用 `RouteSkeleton::Dashboard`。
     fn skeleton() -> Option<RouteSkeleton> {
         None
     }

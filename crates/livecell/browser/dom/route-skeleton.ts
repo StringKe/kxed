@@ -50,10 +50,12 @@ const declare = (name: string, steps = '') =>
     .join('')
 const styled = (style: string) => (style ? ` style="${style}"` : '')
 const section = (span: string) => `<div class="kxed-section" data-kxed-surface="auto"${styled(span)}>`
+// 没声明栏数的分节不套 kxed-grid，与真实分节一致：套上后，跨列的字段会撑出多余的列，把同一分节的其他字段挤没。
+const sectionBody = (steps: string) => `<div class="kxed-section-body${steps && ' kxed-grid'}"${styled(declare('cols', steps))}>`
 const sectionHead = `<div class="kxed-section-header"><h2>${block('kxed-sk-heading')}</h2></div>`
 const CONTAINERS: Record<string, (steps: string, span: string) => [string, string]> = {
-  s: (steps, span) => [`${section(span)}${sectionHead}<div class="kxed-section-body kxed-grid"${styled(declare('cols', steps))}>`, '</div></div>'],
-  h: (steps, span) => [`${section(span)}<div class="kxed-section-body kxed-grid"${styled(declare('cols', steps))}>`, '</div></div>'],
+  s: (steps, span) => [`${section(span)}${sectionHead}${sectionBody(steps)}`, '</div></div>'],
+  h: (steps, span) => [`${section(span)}${sectionBody(steps)}`, '</div></div>'],
   g: (steps, span) => [`<div class="kxed-grid"${styled(declare('cols', steps) + span)}>`, '</div>'],
   l: (steps, span) => [`<div class="kxed-infolist${steps && ' kxed-grid'}" data-kxed-surface="auto"${styled(declare('cols', steps) + span)}>`, '</div>'],
   t: (count, span) => [`<div class="kxed-tabs" data-kxed-surface="auto"${styled(span)}>${tabStrip(Number(count))}<div class="kxed-tab-panel">`, '</div></div>'],
@@ -96,9 +98,11 @@ function content(body: string): { html: string; framed: boolean } {
   return { html: html + closers.reverse().join(''), framed }
 }
 
-function formShape(body: string): string {
+// 开头的 p<n> 是表单上方独立的页签条，不在纸面里。
+function formShape(described: string): string {
+  const [, tabs, body] = /^(?:p(\d+))?(.*)$/.exec(described) ?? [, , described]
   const { html, framed } = content(body)
-  return `${pageHead(heading(), 0)}<div class="kxed-sk-form${framed ? '' : ' kxed-sk-paper'}"${framed ? '' : ' data-kxed-surface="card"'}>${html}<div class="kxed-sk-form-actions">${block('kxed-sk-button', 2)}</div></div>`
+  return `${pageHead(heading(), 0)}${tabs ? tabStrip(Number(tabs)) : ''}<div class="kxed-sk-form${framed ? '' : ' kxed-sk-paper'}"${framed ? '' : ' data-kxed-surface="card"'}>${html}<div class="kxed-sk-form-actions">${block('kxed-sk-button', 2)}</div></div>`
 }
 
 const detailHead = pageHead(`<div class="kxed-sk-titled">${block('kxed-sk-title')}${block('kxed-sk-badge')}</div>`, 2)

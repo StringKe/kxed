@@ -50,6 +50,8 @@
 - **后台可以统一设置保存后进详情与空值文字（`kxed-livecell`：`fly::panel`）**。
   - 新增 `PanelDefaults::open_view_after_save()`，以及单页的 `AfterCreate::View`、`EditPage::after_update(AfterUpdate)`。新建与编辑保存成功后进记录详情，没有查看权限时按原来的去处。不设置时行为不变。穷举匹配 `AfterCreate` 的代码要补上 `View`。
   - 新增 `PanelDefaults::empty_text(text)`，改掉表格、详情与数值格式化里默认的「—」。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
+- **自定义表单页的跳转占位按声明画（`kxed-livecell`：`sdui::panel`）**。`PageContract::skeleton()` 返回 `RouteSkeleton::form(&schema)`，占位的分节、栏数、跨列与字段高度就和真实表单一致。表单上方有独立页签时用 `RouteSkeleton::form_with_tabs(页签数, &schema)`。两者需要 `fly` 特性。
+
 - **详情页可以统一显示创建与更新的人和时间（`kxed-livecell`：`fly::panel`）**。
   - 新增 `PanelDefaults::record_trail(RecordTrail)`。有 `updated_at` 的记录在详情页末尾显示创建、更新的时间与操作人，姓名由应用给的解析器批量查。不设置时行为不变。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
 - **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](crates/kxed/src/testing/README.md) 支持保留 Mesh 通信或一并关闭 Mesh。

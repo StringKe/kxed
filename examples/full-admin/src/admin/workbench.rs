@@ -150,7 +150,7 @@ impl DashboardWidget for Notice {
             }
         }
         let edit =
-            Link::make("修改公告", self.0.url(settings::PATH)).skeleton(RouteSkeleton::TabbedForm);
+            Link::make("修改公告", self.0.url(settings::PATH)).skeleton(settings::skeleton());
         titled_with(
             "店铺公告与常用入口",
             "公告在店铺设置里维护",

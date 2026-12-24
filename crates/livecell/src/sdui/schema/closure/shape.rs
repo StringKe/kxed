@@ -231,8 +231,8 @@ pub(crate) fn of(schema: &crate::sdui::Schema, state: &serde_json::Value) -> Str
 mod tests {
     use super::of;
     use crate::sdui::{
-        ClosureCtx, Fieldset, FileUpload, Grid, Group, Repeater, RepeaterItem, RichText, Schema,
-        Section, Stack, Tab, Tabs, TextInput, Textarea, Toggle,
+        ClosureCtx, Fieldset, FileUpload, Grid, Group, Repeater, RepeaterItem, RichText,
+        RouteSkeleton, Schema, Section, Stack, Tab, Tabs, TextInput, Textarea, Toggle,
     };
     use serde_json::json;
 
@@ -289,6 +289,17 @@ mod tests {
             of(&schema, &json!({ "kind": "paid" })),
             "t2(i)c()ig2(i)",
             "conditional fields follow the initial form value"
+        );
+    }
+
+    #[test]
+    fn a_custom_form_page_declares_its_own_shape() {
+        let schema =
+            Schema::new().component(Section::make("Site").columns(2).child(Toggle::make("on")));
+        assert_eq!(RouteSkeleton::form(&schema).token(), "form/s2(b)");
+        assert_eq!(
+            RouteSkeleton::form_with_tabs(4, &schema).token(),
+            "form/p4s2(b)"
         );
     }
 

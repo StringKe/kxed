@@ -169,7 +169,7 @@ fn panel(variant: &Variant, shop: &Shop, members: &Members, ready: &FlyPanels) -
                     label("店铺设置", "settings"),
                     move || settings::Settings::new(settings.clone()),
                 )
-                .skeleton(RouteSkeleton::TabbedForm)
+                .skeleton(settings::skeleton())
                 .fly_page(move || market_rules::MarketRules::new(market_rules.clone()))
         })
         .group(label("异常页", "alert"), |panel| {

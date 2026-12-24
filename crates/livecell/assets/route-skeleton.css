@@ -276,6 +276,11 @@
   box-shadow: inset 0 -1px var(--kxed-divider);
 }
 
+/* 表单上方独立的页签条与正文的间距取真实页签的值，比页面分块的间距小。 */
+.kxed-sk-tabs + .kxed-sk-form {
+  margin-block-start: calc(var(--kxed-space-4) - var(--kxed-panel-gap, var(--kxed-space-5)));
+}
+
 .kxed-sk-tab {
   flex: 0 1 5rem;
   height: var(--kxed-font-size-sm);

@@ -185,7 +185,8 @@ impl PageContract for MarketRules {
     }
 
     fn skeleton() -> Option<RouteSkeleton> {
-        Some(RouteSkeleton::TabbedForm)
+        let form = Self::schema();
+        Some(RouteSkeleton::form_with_tabs(MARKETS.len(), &form))
     }
 
     fn header_status(&self, _ctx: &kxed::plugins::livecell::RenderCtx<'_>) -> Option<SchemaNode> {
@@ -321,9 +322,7 @@ impl PageContract for MarketRules {
             }
             return Ok(());
         }
-        if self.preview.handle_event(&event, ctx).await.is_applied() {
-            return Ok(());
-        }
+        let _ = self.preview.handle_event(&event, ctx).await;
         Ok(())
     }
 

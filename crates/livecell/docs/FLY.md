@@ -28,7 +28,7 @@
 | `resource(resource)` | 接收实现 `Clone` 的 `ResourceContract` 实例，一次注册列表、新建、详情、编辑四张页面 |
 | `relation::<P>(pages)` | 在父资源 `P` 下挂载关联 CRUD 页面，侧栏保持高亮父资源条目（见[关联 CRUD 页面](#关联-crud-页面)） |
 | `group(label, \|panel\| ..)` | 将闭包内注册的页面归入同一导航分组。`side` / `top` 下渲染分组标题，`mix` 下作为顶栏一级入口 |
-| `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`TabbedForm`、`Detail`。Resource 与 `dashboard` 自动声明） |
+| `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`Detail`，表单页用 `RouteSkeleton::form(&schema)`。Resource 与 `dashboard` 自动声明） |
 | `clear_on_forbidden_event()` | 内页事件被拒后清空原内容，保留外层导航。默认关闭，见[授权复核](#授权复核与超时收紧) |
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)`。表单页与列表、详情同宽，随内容区铺满 |
 | `without_collapsible_groups()` | 侧栏导航分组一直展开，分组标题不带折叠箭头；默认可折叠 |
@@ -241,7 +241,7 @@ impl DashboardWidget for TenantOrders {
 | 方法 | 作用与默认行为 |
 | --- | --- |
 | `route()` / `localized_label(page)` / `icon()` | 声明相对路径、导航与页头名称、侧栏图标。`is_in_navigation()` 返回 `false` 时隐藏导航但保留权限与页头壳层 |
-| `description(page)` / `skeleton()` | 静态默认副标题与站内跳转骨架屏（如 `RouteSkeleton::TabbedForm`） |
+| `description(page)` / `skeleton()` | 静态默认副标题与站内跳转骨架屏。表单页返回 `RouteSkeleton::form(&schema)`，分节、栏数与字段高度按 `schema` 画。表单上方有 `PageTabs` 时用 `RouteSkeleton::form_with_tabs(页签数, &schema)`，页签来自数据库时写常见个数 |
 | `allows(&self, viewer)` | 同时驱动侧栏可见性、挂载 403/503 及每次事件与查询的实时权限复核。默认返回 `Ok(true)` |
 | `mount(&mut self, ctx)` | 仅在 `allows` 放行后执行，适合同步维度 Tab 并加载表单、摘要与附属表 |
 | `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作；授权过滤、Popconfirm、Modal 校验与溢出「更多」由 `FlyPage` 自动托管 |

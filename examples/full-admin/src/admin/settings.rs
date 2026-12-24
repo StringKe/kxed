@@ -7,8 +7,8 @@ use crate::shop::orders::CARRIERS;
 use crate::shop::{cents, iso, yuan, CURRENCY};
 use kxed::plugins::livecell::sdui::{
     render_form, Anchor, AnchorLink, Button, CheckboxList, CheckboxOption, Color, Dehydrator,
-    FormState, NumberInput, ResourcePage, RichText, RichTextTool, Schema, SchemaRender, Section,
-    Slider, TextInput, TimePicker, Toggle, Validator,
+    FormState, NumberInput, ResourcePage, RichText, RichTextTool, RouteSkeleton, Schema,
+    SchemaRender, Section, Slider, TextInput, TimePicker, Toggle, Validator,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
@@ -39,6 +39,11 @@ const NOTICE_TOOLS: &[RichTextTool] = &[
 
 fn anchor_id(key: &str) -> String {
     format!("settings-{key}")
+}
+
+/// 跳到本页时的占位：一条分组导航加下面这份表单。
+pub fn skeleton() -> RouteSkeleton {
+    RouteSkeleton::form_with_tabs(GROUPS.len(), &Settings::schema())
 }
 
 pub struct Settings {
