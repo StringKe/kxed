@@ -5,8 +5,8 @@ use super::ListPage;
 use crate::fly::i18n;
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ActionOutcome;
-use crate::fly::resource::denied;
 use crate::fly::resource::feedback::notify_error;
+use crate::fly::resource::{audit, denied};
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::sdui::{
     cell_text, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, Viewer,
@@ -101,6 +101,8 @@ impl<R: ResourceContract> ListPage<R> {
         };
         match outcome {
             Ok(()) => {
+                audit::record_mutation::<R>(ctx.viewer(), "delete", [id.to_string()], &Value::Null)
+                    .await;
                 self.reload(ctx).await;
                 if !self.take_operation_feedback(ctx.viewer()) {
                     let resource = R::localized_label(&ctx).into();
@@ -246,6 +248,13 @@ impl<R: ResourceContract> ListPage<R> {
         self.reload(ctx).await;
         match outcome {
             Ok(()) => {
+                audit::record_mutation::<R>(
+                    ctx.viewer(),
+                    "reorder",
+                    keys.to_vec(),
+                    &serde_json::json!({ "ids": keys }),
+                )
+                .await;
                 if !self.take_operation_feedback(ctx.viewer()) {
                     let notice = i18n::text(&ctx, "fly-reordered", &[]);
                     ctx.notify("success", notice);

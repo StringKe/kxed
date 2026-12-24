@@ -38,8 +38,8 @@ const WINDOW: Duration = Duration::from_secs(60);
 /// 合并窗口最多同时跟踪的键数；键只由已登录操作者、资源与操作组成，伪造记录标识不会撑大它。
 const MAX_WINDOWS: usize = 4096;
 /// `kxed_audit_log` 的 `subject` 与 `action` 列宽。
-const MAX_SUBJECT_BYTES: usize = 64;
-const MAX_ACTION_BYTES: usize = 32;
+pub(super) const MAX_SUBJECT_BYTES: usize = 64;
+pub(super) const MAX_ACTION_BYTES: usize = 32;
 
 type Key = (String, String, String);
 
@@ -174,7 +174,7 @@ async fn write(
 }
 
 /// 与 `FlyRecordAudit` 同一换算：优先沿用已配置的 `FlyRecordAudit` / `FlyAccounts::audit_actor_type`，模拟登录记真实操作者，匿名页沿用当前调用链操作者。
-fn actor_of(app: &AppCtx, viewer: &Viewer) -> Result<Actor, String> {
+pub(super) fn actor_of(app: &AppCtx, viewer: &Viewer) -> Result<Actor, String> {
     #[cfg(feature = "livecell-fly")]
     {
         if let Some(audit) = app.state::<crate::livecell::FlyRecordAudit>() {
@@ -201,7 +201,7 @@ fn actor_of(app: &AppCtx, viewer: &Viewer) -> Result<Actor, String> {
     }
 }
 
-fn clip(text: &str, max: usize) -> &str {
+pub(super) fn clip(text: &str, max: usize) -> &str {
     let end = (0..=max.min(text.len()))
         .rev()
         .find(|&index| text.is_char_boundary(index))

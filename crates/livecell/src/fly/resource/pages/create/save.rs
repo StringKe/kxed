@@ -5,7 +5,7 @@ use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{form_write_error, notify_error};
 use crate::fly::resource::pages::{can_view, AfterCreate};
-use crate::fly::resource::{denied, ResourceContract};
+use crate::fly::resource::{audit, denied, ResourceContract};
 use crate::sdui::EventCtx;
 use crate::SubmitRejectionKind;
 
@@ -31,6 +31,7 @@ impl<R: ResourceContract> CreatePage<R> {
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
+                audit::record_mutation::<R>(ctx.viewer(), "create", [id.to_string()], &data).await;
                 let has_feedback = self
                     .resource
                     .feedback()

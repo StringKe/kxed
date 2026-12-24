@@ -1,6 +1,10 @@
 //! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持搜索框与 `kind`、`action`、`entity`、`subject_id`、`actor_id`、`request_id`、日期区间筛选，游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
 
 mod detail;
+mod history_format;
+mod history_relation;
+#[cfg(test)]
+mod history_relation_tests;
 mod labels;
 #[cfg(test)]
 mod tests;
@@ -16,6 +20,9 @@ use crate::sdui::{
     TableQuery, TableSort, TableState, TextEntry,
 };
 use detail::{changes_entry, summary_infolist};
+pub use history_relation::{
+    audit_history_relation, AuditHistoryAuthorizer, RecordAuditHistoryResource,
+};
 pub use labels::audit_entity_candidates;
 use labels::{action_label_key, color_of, entity_label_key, kind_label_key, KIND_COLORS};
 use serde_json::Value;

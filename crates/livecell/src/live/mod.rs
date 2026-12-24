@@ -37,6 +37,7 @@ pub use mount::{MountCtx, MountReason};
 pub(crate) use procedure::within;
 pub use procedure::{
     current_procedures, OwnedProcedures, ProcedureInfo, ProcedureKind, ProcedureRunner, Procedures,
+    ResourceMutation,
 };
 pub use query::QueryCtx;
 pub(crate) use streams::StreamSource;

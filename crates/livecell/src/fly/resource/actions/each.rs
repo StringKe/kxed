@@ -68,7 +68,18 @@ impl ActionState {
                 }
             };
             match called {
-                Ok(()) => succeeded += 1,
+                Ok(()) => {
+                    succeeded += 1;
+                    if action.procedure.is_none() {
+                        crate::fly::resource::audit::record_mutation::<R>(
+                            ctx.viewer(),
+                            &action.name,
+                            [id.to_string()],
+                            &prepared.data,
+                        )
+                        .await;
+                    }
+                }
                 Err(error) => failed.push(BulkItemFailure::new(
                     id.to_string(),
                     Some(error.localized_message(&ctx)),

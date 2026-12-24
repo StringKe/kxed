@@ -73,6 +73,16 @@ impl Features {
         self.declared.get(feature).map(|entry| &entry.meta)
     }
 
+    /// 是否没有任何已声明的功能开关。
+    pub fn is_empty(&self) -> bool {
+        self.declared.is_empty()
+    }
+
+    /// 已声明的功能开关数量。
+    pub fn declared_len(&self) -> usize {
+        self.declared.len()
+    }
+
     /// `feature` 对 `scope` 是否打开。`scope` 是应用选定的放量对象，如 `user:42` 或 `tenant:acme`，1 到 `MAX_SCOPE_BYTES` 字节；同一个 scope 在全部进程上得到同一结论。
     pub async fn is_active(&self, feature: &str, scope: &str) -> Result<bool, FeaturesError> {
         check_scope(scope)?;

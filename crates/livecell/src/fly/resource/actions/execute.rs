@@ -185,6 +185,20 @@ impl ActionState {
         let called = resource
             .run_action(ctx.viewer(), &action.name, &target, &prepared.data)
             .await;
+        if called.is_ok() {
+            let target_ids: Vec<String> = match &target {
+                ActionTarget::Page => Vec::new(),
+                ActionTarget::Record(id) => vec![id.to_string()],
+                ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
+            };
+            crate::fly::resource::audit::record_mutation::<R>(
+                ctx.viewer(),
+                &action.name,
+                target_ids,
+                &prepared.data,
+            )
+            .await;
+        }
         let outcome = Self::call_outcome(action, &key, called, ctx);
         Ok((outcome, Some(prepared.success_message)))
     }

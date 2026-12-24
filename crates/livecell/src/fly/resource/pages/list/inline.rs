@@ -1,9 +1,9 @@
 use super::ListPage;
 use crate::fly::i18n;
 use crate::fly::resource::access::authorize;
-use crate::fly::resource::denied;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::procedures as slots;
+use crate::fly::resource::{audit, denied};
 use crate::fly::resource::{
     ActionTarget, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
     ResourceOperation,
@@ -139,8 +139,8 @@ impl<R: ResourceContract> ListPage<R> {
                 Err(error) => Err(error),
             };
             (res, None)
-        } else if let Some(action_name) = inline_action {
-            self.run_inline_action(&action_name, &id, &edit.key, &patch, ctx)
+        } else if let Some(action_name) = &inline_action {
+            self.run_inline_action(action_name, &id, &edit.key, &patch, ctx)
                 .await
         } else {
             let require_update = slots
@@ -173,6 +173,10 @@ impl<R: ResourceContract> ListPage<R> {
             };
             (res, None)
         };
+        if outcome.is_ok() {
+            let op = inline_action.as_deref().unwrap_or("update");
+            audit::record_mutation::<R>(ctx.viewer(), op, [id.to_string()], &patch).await;
+        }
         self.reload(ctx).await;
         match outcome {
             Ok(()) if !self.take_operation_feedback(ctx.viewer()) => {

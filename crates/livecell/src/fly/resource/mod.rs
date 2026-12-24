@@ -2,6 +2,7 @@ mod access;
 mod access_slot;
 pub(crate) mod action_slot;
 pub(crate) mod actions;
+pub(crate) mod audit;
 mod contract;
 mod denied;
 mod embedded_relations;

@@ -119,7 +119,7 @@ fn action_filter() -> SelectFilter {
         )
 }
 
-fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
+pub(super) fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
     let field = format!("extras.{}", extra.key());
     let placeholder = extra.placeholder_text().unwrap_or(empty_text()).to_owned();
     match extra.kind() {

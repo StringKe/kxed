@@ -32,6 +32,31 @@ impl ProcedureInfo {
     }
 }
 
+/// Fly Resource 写操作成功后交给宿主写入操作审计日志的载荷。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResourceMutation {
+    pub entity: String,
+    pub operation: String,
+    pub subject_ids: Vec<String>,
+    pub payload: Value,
+}
+
+impl ResourceMutation {
+    pub fn new(
+        entity: impl Into<String>,
+        operation: impl Into<String>,
+        subject_ids: impl IntoIterator<Item = String>,
+        payload: Value,
+    ) -> Self {
+        Self {
+            entity: entity.into(),
+            operation: operation.into(),
+            subject_ids: subject_ids.into_iter().collect(),
+            payload,
+        }
+    }
+}
+
 /// 宿主的实现：`call` 走完整流水线；`admit_many` 只判身份、授权、记录绑定与 `can`，`keys` 为空时判一次；
 /// `validate` 只判身份、授权与 input 校验。失败统一是 `LiveError`，字段错误在 `fields` 里。
 pub trait ProcedureRunner: Send + Sync + 'static {
@@ -87,6 +112,15 @@ pub trait ProcedureRunner: Send + Sync + 'static {
         &'a self,
         _viewer: &'a Viewer,
         _rejection: super::SubmitRejection,
+    ) -> ComponentFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// Fly Resource 写操作成功后触发的自动审计钩子；缺省不落库。
+    fn resource_mutated<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _mutation: ResourceMutation,
     ) -> ComponentFuture<'a, ()> {
         Box::pin(async {})
     }
@@ -173,6 +207,11 @@ impl OwnedProcedures {
     /// 按本页 viewer 把一次在执行闸门被拦下的提交交给宿主扩展钩子。
     pub async fn submit_rejected(&self, rejection: super::SubmitRejection) {
         self.runner.submit_rejected(&self.viewer, rejection).await;
+    }
+
+    /// 按本页 viewer 把一次成功的 Fly Resource 写操作交给宿主记入审计日志。
+    pub async fn resource_mutated(&self, mutation: ResourceMutation) {
+        self.runner.resource_mutated(&self.viewer, mutation).await;
     }
 }
 

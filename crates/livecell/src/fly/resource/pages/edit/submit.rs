@@ -6,7 +6,7 @@ use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::form_write_error;
 use crate::fly::resource::pages::{can_view, AfterUpdate};
 use crate::fly::resource::{
-    denied, ResourceContract, ResourceError, ResourceOperation, ACTION_DISMISS_FEEDBACK,
+    audit, denied, ResourceContract, ResourceError, ResourceOperation, ACTION_DISMISS_FEEDBACK,
 };
 use crate::live::SubmitRejectionKind;
 use crate::sdui::{EventCtx, MountReason};
@@ -57,6 +57,9 @@ impl<R: ResourceContract> EditPage<R> {
             fields.insert(field.to_owned(), self.version.expected().clone());
         }
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
+        if outcome.is_ok() {
+            audit::record_mutation::<R>(ctx.viewer(), "update", [id.to_string()], &data).await;
+        }
         match outcome {
             Ok(()) if self.opens_view(ctx, &id).await => self.leave_for_view(&id, data, ctx),
             Ok(()) => {
@@ -261,6 +264,8 @@ impl<R: ResourceContract> EditPage<R> {
         }
         match outcome {
             Ok(()) => {
+                audit::record_mutation::<R>(ctx.viewer(), "delete", [id.to_string()], &Value::Null)
+                    .await;
                 let has_feedback = self
                     .resource
                     .feedback()

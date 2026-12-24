@@ -211,7 +211,15 @@ async fn create_row<R: ResourceContract>(
     let viewer = &request.viewer;
     ResourceError::validate_localized(&R::validator(), &data, viewer, &request.language)?;
     let submitted = R::dehydrator().apply_as(&data, viewer, RenderOperation::Event);
-    resource.create(viewer, &submitted).await.map(|_| ())
+    let id = resource.create(viewer, &submitted).await?;
+    crate::fly::resource::audit::record_mutation::<R>(
+        viewer,
+        "create",
+        [id.to_string()],
+        &submitted,
+    )
+    .await;
+    Ok(())
 }
 
 /// 字段错误写成「称呼：文案」，每个字段只取第一条：`required` 在前、其余按声明顺序，后面的规则多半是同一处输入的连带结果。

@@ -341,4 +341,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = ()> + Send {
         async {}
     }
+    fn audit_entity() -> Option<&'static str> {
+        None
+    }
+    fn audit_payload(_operation: &str, data: &Value) -> Value {
+        data.clone()
+    }
 }

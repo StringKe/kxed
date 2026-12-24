@@ -2,6 +2,7 @@
 
 mod coerce;
 mod denied;
+mod mutation;
 #[cfg(feature = "livecell-fly")]
 pub(crate) mod ops;
 mod typed;
@@ -20,7 +21,7 @@ use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr, RequestContext, StatusCode, ValidationRejection};
 use kxed_livecell::{
     ComponentFuture, DeniedSubmit, LiveError, LiveResult, LiveStream, ProcedureInfo, ProcedureKind,
-    ProcedureRunner, SubmitRejection, Viewer,
+    ProcedureRunner, ResourceMutation, SubmitRejection, Viewer,
 };
 use kxed_runtime::procedure::{
     self as procedure, CallRequest, Capabilities, IdentityResolution, Origin,
@@ -319,6 +320,18 @@ impl ProcedureRunner for HostProcedures {
         Box::pin(async move {
             if let Some(app) = self.app.get() {
                 denied::notify_hook(&app, viewer, rejection).await;
+            }
+        })
+    }
+
+    fn resource_mutated<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        mutation: ResourceMutation,
+    ) -> ComponentFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(app) = self.app.get() {
+                mutation::record(&app, viewer, mutation).await;
             }
         })
     }

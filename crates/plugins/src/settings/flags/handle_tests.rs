@@ -58,3 +58,56 @@ fn feature_snapshot_reads_declared_defaults_updates_and_unknown_flags() {
     let empty = FeatureSnapshot::default();
     assert!(!empty.is_enabled_sync("anything"));
 }
+
+#[test]
+fn features_is_empty_and_declared_len_reflect_declared_flags() {
+    use super::{DeclaredFeature, Features};
+    use crate::settings::flags::store::{FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture};
+    use crate::settings::FeatureMeta;
+    use std::sync::Arc;
+
+    struct NoopStore;
+    impl FeatureFlagStore for NoopStore {
+        fn load(
+            &self,
+        ) -> FeatureStoreFuture<'_, Result<Vec<FeatureOverrideRow>, crate::settings::FeaturesError>>
+        {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn write(
+            &self,
+            _: &str,
+            _: &str,
+            _: bool,
+        ) -> FeatureStoreFuture<'_, Result<(), crate::settings::FeaturesError>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn remove(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> FeatureStoreFuture<'_, Result<bool, crate::settings::FeaturesError>> {
+            Box::pin(async { Ok(false) })
+        }
+    }
+
+    let empty = Features::new(
+        HashMap::new(),
+        Arc::new(NoopStore),
+        FeatureSnapshot::default(),
+    );
+    assert!(empty.is_empty());
+    assert_eq!(empty.declared_len(), 0);
+
+    let mut declared = HashMap::new();
+    declared.insert(
+        Arc::from("beta"),
+        DeclaredFeature {
+            rollout: FeatureRollout::none(),
+            meta: FeatureMeta::default(),
+        },
+    );
+    let populated = Features::new(declared, Arc::new(NoopStore), FeatureSnapshot::default());
+    assert!(!populated.is_empty());
+    assert_eq!(populated.declared_len(), 1);
+}

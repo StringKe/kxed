@@ -40,6 +40,7 @@ pub(super) struct Shared {
     pub(super) app: AppCtx,
     action: String,
     metas: HashMap<String, FeatureMeta>,
+    hide_when_empty: bool,
 }
 
 impl Shared {
@@ -71,7 +72,15 @@ impl FeaturesPage {
             app,
             action: DEFAULT_FEATURES_ACTION.to_owned(),
             metas: HashMap::new(),
+            hide_when_empty: true,
         }))
+    }
+
+    /// 没有已声明功能开关时是否在侧栏自动隐藏入口（默认 `true`）；直访 URL 仍可展示空态页。
+    #[must_use]
+    pub fn hide_when_empty(mut self, hide: bool) -> Self {
+        Arc::make_mut(&mut self.shared).hide_when_empty = hide;
+        self
     }
 
     /// 覆盖运维准入动作 ID。
@@ -169,13 +178,21 @@ impl FeaturesPage {
         }
     }
 
-    /// 交给 `Panel::authorized_page` 的导航判定：只对运维显示条目，角色读不出时是 `Err`。
+    /// 交给 `Panel::authorized_page` 的导航判定：只对运维显示条目，无已声明开关且启用 `hide_when_empty` 时自动隐藏，角色读不出时是 `Err`。
     pub fn allows(
         &self,
         viewer: Viewer,
     ) -> impl Future<Output = Result<bool, String>> + Send + 'static {
         let shared = self.shared.clone();
         async move {
+            if shared.hide_when_empty
+                && shared
+                    .app
+                    .features()
+                    .is_ok_and(|features| features.is_empty())
+            {
+                return Ok(false);
+            }
             shared
                 .is_operator(&viewer)
                 .await

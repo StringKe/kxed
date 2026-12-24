@@ -12,7 +12,10 @@ mod requests;
 pub(crate) mod tests;
 
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
-pub use audit::{audit_entity_candidates, AuditLogResource};
+pub use audit::{
+    audit_entity_candidates, audit_history_relation, AuditHistoryAuthorizer, AuditLogResource,
+    RecordAuditHistoryResource,
+};
 pub use audit_log::{
     AuditActionLabelResolver, AuditActorBatchResolver, AuditActorMatch, AuditExtraColumnExtractor,
     AuditExtraColumnKind, AuditLogExtraColumn, AuditLogFilter, AuditLogPresenter, AuditLogRecord,

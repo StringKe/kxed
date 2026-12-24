@@ -213,6 +213,13 @@ impl<R: ResourceContract> ViewPage<R> {
         }
         match outcome {
             Ok(()) => {
+                crate::fly::resource::audit::record_mutation::<R>(
+                    ctx.viewer(),
+                    "delete",
+                    [id.to_string()],
+                    &Value::Null,
+                )
+                .await;
                 let has_feedback = self
                     .resource
                     .feedback()

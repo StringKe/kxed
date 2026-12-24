@@ -115,6 +115,33 @@ async fn non_operators_are_denied_and_operators_can_toggle_and_audit() {
     running.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn hides_nav_entry_when_no_features_declared_by_default_while_direct_visit_still_renders() {
+    let harness = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("database.max_connections", 1)
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("test_features_empty")))
+        .plugin(SettingsPlugin::new());
+    let mut running = harness.boot().await.unwrap();
+    let operator = viewer("1", "ops");
+
+    let page = FeaturesPage::new(running.app().clone());
+    assert!(!page.allows(operator.clone()).await.unwrap());
+
+    let shown = FeaturesPage::new(running.app().clone()).hide_when_empty(false);
+    assert!(shown.allows(operator.clone()).await.unwrap());
+
+    let runtime = LivecellRuntime::default();
+    runtime.page("/ops/features", move || page.clone()).unwrap();
+    let mounted = runtime
+        .mount("/ops/features", None, operator)
+        .await
+        .unwrap();
+    assert!(!mounted.html.is_empty());
+
+    running.shutdown().await.unwrap();
+}
+
 pub(super) fn row_slice<'a>(html: &'a str, feature: &str) -> &'a str {
     let marker = format!("data-feature=\"{feature}\"");
     let start = html

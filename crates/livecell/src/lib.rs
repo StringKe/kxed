@@ -68,8 +68,8 @@ pub use live::{
     current_procedures, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation,
     DeniedSubmit, EventCtx, FieldErrors, LiveComponent, LiveError, LiveErrorKind, LiveResult,
     LiveResultExt, LiveStream, MountCtx, MountReason, OwnedProcedures, PageChrome, ProcedureInfo,
-    ProcedureKind, ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, SubmitRejection,
-    SubmitRejectionHook, SubmitRejectionKind, Viewer, ViewerProfile, ViewerTenant,
+    ProcedureKind, ProcedureRunner, Procedures, QueryCtx, ResourceMutation, StreamItem, StreamSpec,
+    SubmitRejection, SubmitRejectionHook, SubmitRejectionKind, Viewer, ViewerProfile, ViewerTenant,
 };
 
 #[doc(hidden)]
