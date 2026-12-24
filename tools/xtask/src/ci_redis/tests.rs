@@ -203,9 +203,8 @@ fn nextest_oneline_list_parser_detects_matched_and_empty_outputs() {
 
 #[test]
 fn connect_any_falls_back_from_unreachable_address_to_live_listener() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let closed_addr = closed.local_addr().unwrap();
-    drop(closed);
+    // 临时端口释放后可能立刻被并行用例占用；1 号端口不在临时端口范围内，也没有服务监听。
+    let closed_addr = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
 
     let live = TcpListener::bind("127.0.0.1:0").unwrap();
     let live_addr = live.local_addr().unwrap();
