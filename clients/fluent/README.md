@@ -33,7 +33,20 @@ i18n.t('cart', { count: 2 })
 - `t` 返回纯文本，不做 HTML 转义。从右到左的语言会在变量两侧插入不可见的方向隔离符，比较或复制文本时要考虑它们。
 - 键名只能用字母、数字、`-` 和 `_`，以字母开头，不能带点。
 
-切换语言用 `await i18n.setLocale(tag)`。需要和图片等资源同时换上时，用 `prepare(tag)` 准备好，再调用返回值的 `commit()`。准备期间又切了别的语言时，`commit()` 返回 `false`。
+切换语言用 `await i18n.setLocale(tag)`。需要和图片等资源同时换上时，用 `prepare(tag)` 准备好，再调用返回值的 `commit()`。准备期间又切了别的语言时，`isStale()` 返回 `true`，`commit()` 返回 `false`。
+
+## 构建时检查译文
+
+运行时会跳过写错的条目，界面只会显示别的语言或键名。构建脚本或测试里用 `@kxed/fluent/check` 提前拦下：
+
+```ts
+import { checkTranslations } from '@kxed/fluent/check'
+
+const problems = checkTranslations(en, { hi, ur })
+if (problems.length > 0) throw new Error(JSON.stringify(problems, null, 2))
+```
+
+它列出缺的键、多出的键和变量不一致的键，语法错误和重复键直接抛 `SyntaxError`。`readMessages(ftl)` 逐条给出键、正文和变量名，可用于翻译流程。这个入口带完整的语法解析器，不要打进页面。
 
 ## 在 Solid 里使用
 

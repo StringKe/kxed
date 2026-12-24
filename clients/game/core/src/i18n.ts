@@ -52,6 +52,8 @@ export interface PreparedGameLocale {
   readonly locale: string
   readonly dir: SubAppTextDirection
   readonly fontProfile: GameFontProfile
+  /** 这份结果是否已经作废，此时 `commit()` 返回 `false`。准备图集等资源时用它提前停下。 */
+  isStale(): boolean
   commit(): boolean
 }
 
@@ -121,6 +123,7 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
       locale,
       dir: nextProfile.dir,
       fontProfile: nextProfile,
+      isStale: prepared.isStale,
       commit() {
         const previous = { profile, loaded }
         profile = nextProfile

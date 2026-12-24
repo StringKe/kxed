@@ -76,7 +76,7 @@ export const i18n = createGameI18n({
 - `fontProfile()` 提供字体栈、方向、行高和字距。默认同步页面的 `lang`、`dir` 与字体变量，嵌入其他页面时可用 `applyDocumentAttributes: false` 关闭。
 - 传入 `updates` 后，用 `restoreMessages()` 和 `updateMessages()` [换上服务端发布的文案](../../fluent/README.md#换上服务端发布的文案)，不必重新发布游戏。
 
-只切换文字用 `await i18n.setLocale(tag)`。要同时替换语言图集时按[按语言加载图集](../../../docs/how-to/GAME-UI-MOTION-TEXT.md#按语言加载图集)调用 `prepare`。准备期间旧文案仍有效。较早的请求、同一份结果的重复提交和已释放实例的 `commit()` 都返回 `false`。
+只切换文字用 `await i18n.setLocale(tag)`。要同时替换语言图集时按[按语言加载图集](../../../docs/how-to/GAME-UI-MOTION-TEXT.md#按语言加载图集)调用 `prepare`。准备期间旧文案仍有效。较早的请求、已经提交过的结果和已释放实例的 `isStale()` 返回 `true`，`commit()` 返回 `false`。准备图集时可以先查 `isStale()`，作废了就不必继续。
 
 ## 连接宿主
 

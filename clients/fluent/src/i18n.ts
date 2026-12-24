@@ -24,6 +24,8 @@ export type MessageUpdateResult =
 export interface PreparedLocale {
   readonly locale: string
   readonly dir: TextDirection
+  /** 这份结果是否已经作废，此时 `commit()` 返回 `false`。准备图片等资源时用它提前停下。 */
+  isStale(): boolean
   /** 换上这种语言。准备期间又切了别的语言、重复提交或实例已释放时返回 `false`。 */
   commit(): boolean
 }
@@ -131,11 +133,13 @@ export function createFluentI18n(options: FluentI18nOptions): FluentI18n {
       additions = await loadOverlay(used, next, overlay).catch(() => ({}))
     }
     let committed = false
+    const isStale = () => disposed || committed || ticket !== switches
     return {
       locale: next,
       dir: localeDirection(next),
+      isStale,
       commit() {
-        if (disposed || committed || ticket !== switches) return false
+        if (isStale()) return false
         committed = true
         if (used === index && Object.keys(additions).length > 0) {
           overlay = { ...overlay, ...additions }

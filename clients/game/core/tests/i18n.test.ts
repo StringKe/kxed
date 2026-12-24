@@ -104,7 +104,11 @@ describe('createGameI18n', () => {
     })
     const switchTo = async (locale: 'hi' | 'ur') => {
       const [prepared, atlas] = await Promise.all([i18n.prepare(locale), atlases[locale].promise])
-      if (prepared.commit()) activeAtlas = atlas
+      const stale = prepared.isStale()
+      const applied = prepared.commit()
+      expect(applied).toBe(!stale)
+      expect(prepared.isStale()).toBe(true)
+      if (applied) activeAtlas = atlas
     }
     const slow = switchTo('hi')
     const fast = switchTo('ur')
