@@ -301,7 +301,7 @@ async fn mirror_replication_waits_for_the_read_budget() {
         .await
         .unwrap();
     let store = running.state::<ObjectStoreClient>().unwrap();
-    let store = (*store)
+    let impatient = (*store)
         .clone()
         .with_timeout(std::time::Duration::from_millis(100));
     let (a, b) = (Path::from("a"), Path::from("b"));
@@ -313,7 +313,7 @@ async fn mirror_replication_waits_for_the_read_budget() {
     // 读者交出的段仍占 512 KiB，再复制 768 KiB 的对象需要的额度超过剩余。
     let big = Path::from("big");
     store.put(&big, vec![1u8; 768 * 1024]).await.unwrap();
-    let busy = store.copy(&big, &b).await.unwrap_err();
+    let busy = impatient.copy(&big, &b).await.unwrap_err();
     assert!(
         matches!(&busy, ObjectStoreError::Mirror { source, .. } if matches!(**source, ObjectStoreError::Busy)),
         "{busy:?}"
