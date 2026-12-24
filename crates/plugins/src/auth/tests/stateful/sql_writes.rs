@@ -1,11 +1,16 @@
 use crate::auth::{AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig};
-use kxed_core::testing::STORAGE_SETTLE;
+use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use std::{sync::Arc, time::Duration};
 
 pub(super) async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthStore>) {
-    let first = super::sessions(one, StatefulAuthConfig::default());
-    let second = super::sessions(two, StatefulAuthConfig::default());
+    // 写入在同一个库上排队，慢盘上会超过默认的 5 秒；这里核对锁冲突，不核对超时。
+    let config = StatefulAuthConfig {
+        operation_timeout: EVENT_LIMIT,
+        ..StatefulAuthConfig::default()
+    };
+    let first = super::sessions(one, config);
+    let second = super::sessions(two, config);
     let short = LoginOptions {
         lifetime_secs: Some(1),
         ..LoginOptions::default()

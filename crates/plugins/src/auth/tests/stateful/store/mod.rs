@@ -205,6 +205,8 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
 
     let config = StatefulAuthConfig {
         max_sessions_per_subject: 1,
+        // 16 个登录排队写同一个库，慢盘上会超过默认的 5 秒；这里核对的是并发结果，不是超时。
+        operation_timeout: kxed_core::testing::EVENT_LIMIT,
         ..StatefulAuthConfig::default()
     };
     let one = super::sessions(first, config);
