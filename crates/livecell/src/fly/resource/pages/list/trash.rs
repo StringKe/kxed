@@ -11,7 +11,7 @@ use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, R
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
     cell_text, Action, ClosureCtx, Color, ComponentEvent, ComponentOperation, EventCtx, Link,
-    LiveError, LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Table,
+    LiveError, LiveResult, MessageArg, RenderSink, SchemaComponent, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -43,13 +43,13 @@ impl<R: ResourceContract> ListPage<R> {
             return Some(
                 Link::make(label, index)
                     .variant_default()
-                    .skeleton(RouteSkeleton::List),
+                    .skeleton(self.routes.skeletons().list.clone()),
             );
         }
         self.access.allows(ResourceOperation::Restore).then(|| {
             Link::make(msg("fly-trash-open"), format!("{index}?{TRASHED}=1"))
                 .variant_default()
-                .skeleton(RouteSkeleton::List)
+                .skeleton(self.routes.skeletons().list.clone())
         })
     }
 

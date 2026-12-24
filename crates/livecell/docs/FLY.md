@@ -33,7 +33,7 @@
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)`。表单页与列表、详情同宽，随内容区铺满 |
 | `without_collapsible_groups()` | 侧栏导航分组一直展开，分组标题不带折叠箭头；默认可折叠 |
 | `tenant_parameter("tenant")` | 强制所有页面路径携带该租户参数，并在挂载与交互时与可信 `Viewer::tenant()` 比对 |
-| `defaults(PanelDefaults)` | 集中设置全站表格密度、分页模式、每页条数、默认排序、文本自动 trim 与日期/时区偏好（见[全局默认值与默认排序](#全局默认值与默认排序)） |
+| `defaults(PanelDefaults)` | 集中设置全站表格密度、分页模式、每页条数、默认排序、文本自动 trim 与日期/时区偏好（见[全局默认值与默认排序](#全局默认值与默认排序)）。改 `filters_layout` 时写在 `resource` 之前，列表页的跳转占位才会按它选形状 |
 | `brand(..)` / `topbar_item(..)` / `without_account_menu()` | 配置品牌标识、在默认账户菜单前追加顶栏项（闭包接收 `TopbarCtx`，在 `render` 期纯同步组合），或关闭/重排默认账户菜单 |
 
 #### 路由和返回地址
@@ -980,6 +980,7 @@ flowchart LR
   - 覆写 `ResourceContract::tree_parent()` 后切换为 `TableQuery::with_tree(parent)` 树形表格（根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，或小数据用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务）。
 - **列表顶部标签**
   - `ResourceContract::filter_tabs(viewer)` 是异步方法，可按 viewer 查库生成 `FilterTabs`（如只列员工可见的站点，每个 `TableTab` 用 `filter` 带上站点条件）。
+  - 实现了 `filter_tabs` 时让静态方法 `has_filter_tabs()` 返回 `true`，点进列表时的跳转占位才会画出页签条。
   - 列表页在列表授权通过后、每次写入后重新取数时调用它：首屏返回 `Err` 时整页显示错误，写入后返回 `Err` 时沿用旧标签并弹通知。
   - 地址里的 `tab` 已不在新标签组里时，取数与高亮都回落到默认标签。
   - 导出和 `header_summary` / `header_widgets` 收到的查询同样并入当前标签的附加筛选（`TableState::source_query`），范围与表格一致。

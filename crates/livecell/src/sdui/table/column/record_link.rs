@@ -71,7 +71,7 @@ impl RecordLink {
                     .attr("target", "_blank")
                     .attr("rel", "noopener noreferrer")
             } else {
-                declare_skeleton(attrs, self.skeleton)
+                declare_skeleton(attrs, self.skeleton.as_ref())
                     .data("livecell-navigate", "")
                     .attr("href", url)
             };

@@ -5,10 +5,10 @@ use super::span::{
     layouts_style, render_children, span_declarations, state_segment, style_attribute, GridColumns,
 };
 use crate::sdui::overlay::help_mark;
-use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, Condition, ElementKind,
-    IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
+    field_api::component_asset_builders, nested::collecting_hidden, shape, Closure, ClosureCtx,
+    ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent,
+    SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -155,6 +155,9 @@ impl Section {
         let collapsible = self.collapsible.get(ctx) || collapsed;
         let style = style_attribute(span_declarations(&self.span, ctx));
         let modifiers = self.modifiers(ctx, collapsible);
+        let block = shape::Block::section(self.show_heading, collapsible, collapsed);
+        let _shape = shape::open(ctx, block, &self.columns, &self.span);
+        let ctx = &ctx.shaped_if(!collapsed);
         if collapsible {
             self.render_disclosure(ctx, &modifiers, style, collapsed, sink);
         } else {
@@ -205,9 +208,8 @@ impl Section {
     }
 
     fn render_heading_suffix(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        for node in &self.heading_suffix {
-            node.render(ctx, sink);
-        }
+        let ctx = &ctx.shaped_if(false);
+        (self.heading_suffix.iter()).for_each(|node| node.render(ctx, sink));
     }
 
     /// `leading_suffix` 为真时标题后的控件排在正文最前面，折叠分节用它。

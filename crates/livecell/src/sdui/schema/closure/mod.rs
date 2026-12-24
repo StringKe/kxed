@@ -1,6 +1,7 @@
 mod lookup;
 mod position;
 mod record;
+pub(crate) mod shape;
 #[cfg(test)]
 mod tests;
 mod value;
@@ -32,6 +33,7 @@ pub struct ClosureCtx<'a> {
     collector: Option<&'a Collector>,
     include_hidden_containers: bool,
     paths: Option<&'a PathSink>,
+    shape: Option<&'a shape::ShapeSink>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
@@ -58,6 +60,7 @@ impl<'a> ClosureCtx<'a> {
             collector: None,
             include_hidden_containers: false,
             paths: None,
+            shape: None,
             locale: None,
             catalog: None,
             locked: false,

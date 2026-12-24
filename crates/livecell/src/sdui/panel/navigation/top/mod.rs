@@ -233,7 +233,9 @@ fn render_section_body(
                 TopEntry::Item(item) if !item.url_path().is_empty() => target_flags(attrs, item),
                 _ => declare_skeleton(
                     attrs.data("livecell-navigate", ""),
-                    entry.landing_item(ctx).and_then(|item| item.skeleton),
+                    entry
+                        .landing_item(ctx)
+                        .and_then(|item| item.skeleton.as_ref()),
                 ),
             };
             if active {

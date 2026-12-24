@@ -1698,6 +1698,12 @@
 
 - **单图字段换图后仍显示旧图（`kxed-livecell`：`sdui::fields`）**。旧文件的描述符带 `url` 时，上传成功后名称和大小换成新文件，图片和提交的 `url` 却还是旧的。现在单文件字段写回时带 `url: null`，旧地址不再保留。自己用 `$kxed.request.update` 写回上传结果的控件也要带上 `url: null`。
 
+- **跳转占位与列表页、表单页、详情页对不上（`kxed-livecell`：`sdui::table`、`sdui::panel`、`fly::resource`）**。
+  - Fly 的 Resource 在注册时按 `table_for`、`create_form`、`edit_form` 与 `detail` 的声明推出四个页面的占位：分节、栏数、跨列、页签、字段高度、筛选排布、列数、勾选列和图片列都与真实页面一致。进入新建、编辑、详情和返回列表的链接都带上目标页自己的形状，应用不用改代码。
+  - 列表有筛选标签时，在 `ResourceContract` 上实现 `has_filter_tabs()` 并返回 `true`，占位才画页签条。
+  - 注册时会用空记录调用一次 `detail()`。它 panic 时写一条 warn，详情链接改用通用详情形状。
+  - 破坏性变化：`RouteSkeleton` 新增 `Shape` 变体，不再实现 `Copy`，`token()` 改为借用 `&self`。按值重复使用的地方加 `.clone()`，穷尽匹配要补上新变体。`Table::route_skeleton()` 一律返回 `Shape`。token `--kxed-skeleton-form-width` 已删除。
+
 - **上传被拒的原因**。上传处理器用 `LiveError::invalid` 拒绝文件（422）时，上传控件显示处理器给出的文案，不再只显示「上传失败」。其余失败仍显示通用文案。
 
 - **表单控件**。手机上半星评分不再撑宽页面。深色主题下，只读分段控件的底色与可编辑状态区分开来。

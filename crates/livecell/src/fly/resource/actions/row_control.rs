@@ -49,18 +49,24 @@ pub(crate) struct RowLink {
 type RowUrl = dyn Fn(&str) -> Option<String> + Send + Sync;
 
 impl RowLink {
-    pub fn view(url: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
+    pub fn view(
+        skeleton: RouteSkeleton,
+        url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
         Self {
             label: "fly-view",
-            skeleton: RouteSkeleton::Detail,
+            skeleton,
             url: Arc::new(url),
         }
     }
 
-    pub fn edit(url: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
+    pub fn edit(
+        skeleton: RouteSkeleton,
+        url: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
         Self {
             label: "fly-edit",
-            skeleton: RouteSkeleton::Form,
+            skeleton,
             url: Arc::new(url),
         }
     }
@@ -69,7 +75,7 @@ impl RowLink {
         let url = (self.url)(id)?;
         Some(
             Link::make(crate::fly::i18n::msg(self.label), url)
-                .skeleton(self.skeleton)
+                .skeleton(self.skeleton.clone())
                 .subtle()
                 .color(Color::Gray),
         )

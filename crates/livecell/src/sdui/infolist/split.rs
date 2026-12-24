@@ -2,9 +2,10 @@
 
 use super::render::render_entry;
 use super::InfolistEntry;
+use crate::sdui::layouts::GridColumns;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, ClosureCtx, ElementKind, SchemaComponent, SchemaNode,
-    Surface,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
+    SchemaComponent, SchemaNode, Surface,
 };
 use crate::sdui::{push_assets, push_style, Assets, RenderSink, RenderSsr};
 
@@ -14,6 +15,17 @@ const MAX_WEIGHT: u16 = 12;
 struct SplitColumn {
     weight: u16,
     node: SchemaNode,
+}
+
+impl SplitColumn {
+    fn render_cell(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let span = ColumnSpan {
+            medium: Some(Closure::value(self.weight)),
+            ..ColumnSpan::default()
+        };
+        let _shape = shape::open(ctx, shape::Block::Grid, &GridColumns::default(), &span);
+        self.node.render_schema(ctx, sink);
+    }
 }
 
 /// 一行里的若干列。默认跟随主题的自适应栅格：容器窄到放不下时自动折成更少的列；`no_wrap` 改成按权重总数的固定栅格，所有列始终留在同一行。
@@ -107,6 +119,11 @@ impl Split {
             .map(|column| column.weight)
             .sum::<u16>()
             .max(1);
+        let columns = GridColumns {
+            medium: Some(Closure::value(u8::try_from(total).unwrap_or(u8::MAX))),
+            ..GridColumns::default()
+        };
+        let _shape = shape::open(ctx, shape::Block::Grid, &columns, &ColumnSpan::default());
         let class = ElementKind::INFOLIST_SPLIT.default_classes();
         let style = if self.wrap {
             format!("--kxed-cols-md:{total}")
@@ -118,7 +135,7 @@ impl Split {
                 @for (idx, column) in self.columns.iter().enumerate() key=idx {
                     <div style={self.column_style(column.weight)}>
                         {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
-                            column.node.render_schema(ctx, s);
+                            column.render_cell(ctx, s);
                         })}
                     </div>
                 }

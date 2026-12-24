@@ -1,8 +1,10 @@
 //! 行级外观合同：新增行标记、行内控件的 compact 档与行动作容器。断言只看渲染出的 HTML。
 
 use super::support::{users, Render};
-use crate::sdui::table::{FilterOption, ImageColumn, SelectFilter, Table, TextColumn};
-use crate::sdui::{Button, RouteSkeleton, SchemaComponentExt};
+use crate::sdui::table::{
+    FilterOption, FiltersLayout, ImageColumn, SelectFilter, Table, TextColumn,
+};
+use crate::sdui::{Button, SchemaComponentExt};
 
 fn row<'a>(html: &'a str, key: &str) -> &'a str {
     let start = html
@@ -13,33 +15,41 @@ fn row<'a>(html: &'a str, key: &str) -> &'a str {
     &html[open..end]
 }
 
-/// 跳转占位按这张表真实有的勾选、图片列与筛选器选形状，占位到内容之间不跳变。
+/// 跳转占位按这张表真实有的列、勾选、图片列与筛选器出形状，占位到内容之间不跳变。
 #[tokio::test]
-async fn the_list_skeleton_follows_the_selection_thumbnail_and_filters_the_table_really_has() {
+async fn the_list_skeleton_follows_the_columns_selection_and_filters_the_table_really_has() {
     let state = users(1).await;
-    let name = || TextColumn::make("name");
-    let status = || SelectFilter::make("status").options([FilterOption::new("on", "On")]);
-    let shape = |table: Table| table.route_skeleton();
-    let both = Table::make(&state)
-        .column(ImageColumn::make("avatar"))
-        .column(name())
-        .selectable()
-        .filter(status());
-    assert_eq!(shape(both), RouteSkeleton::ListMediaSelectable);
-    let media = Table::make(&state)
-        .column(ImageColumn::make("avatar"))
-        .column(name())
-        .filter(status());
-    assert_eq!(shape(media), RouteSkeleton::ListMedia);
-    let selectable = Table::make(&state)
-        .column(name())
-        .selectable()
-        .filter(status());
-    assert_eq!(shape(selectable), RouteSkeleton::ListSelectable);
-    let plain = Table::make(&state).column(name()).filter(status());
-    assert_eq!(shape(plain), RouteSkeleton::List);
-    let search_only = Table::make(&state).column(name()).searchable();
-    assert_eq!(shape(search_only), RouteSkeleton::ListSearch);
+    let table = || Table::make(&state).column(TextColumn::make("name"));
+    let filter = |name: &str| SelectFilter::make(name).options([FilterOption::new("on", "On")]);
+    let filtered = |layout| {
+        ["a", "b", "c", "d"]
+            .into_iter()
+            .fold(table(), |table, name| table.filter(filter(name)))
+            .filters_layout(layout)
+    };
+    for (table, shape) in [
+        (
+            table()
+                .column(ImageColumn::make("avatar"))
+                .selectable()
+                .filter(filter("status")),
+            "list/p0.2kmc",
+        ),
+        (table().searchable(), "list/n0.1fc"),
+        (filtered(FiltersLayout::Bar).searchable(), "list/b4.1fc"),
+        (
+            filtered(FiltersLayout::Query)
+                .visible_filter_count(3)
+                .searchable(),
+            "list/q3.1fec",
+        ),
+        (
+            filtered(FiltersLayout::Query).visible_filter_count(4),
+            "list/q4.1c",
+        ),
+    ] {
+        assert_eq!(table.route_skeleton().token(), shape);
+    }
 }
 
 #[tokio::test]

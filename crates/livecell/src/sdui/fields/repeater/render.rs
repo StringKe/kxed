@@ -7,6 +7,7 @@ use crate::sdui::schema::{
     field::FieldChrome,
     nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
+    shape::Leaf,
     ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 
 impl Repeater {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let prepared = self.field.prepare(ctx);
+        let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
         let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
         let keys: Vec<String> = {
             let ctx = prepared.ctx();

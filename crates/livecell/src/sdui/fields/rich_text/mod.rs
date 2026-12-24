@@ -15,6 +15,7 @@ use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
     nested::{register_import_upload, register_long_value, register_upload_context},
+    shape::Leaf,
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
@@ -193,6 +194,7 @@ impl RichText {
         sink: &mut RenderSink<'_>,
     ) {
         let (prepared, value) = self.field.bind(&self.value, parent_ctx);
+        let prepared = prepared.shaped(Leaf::Rich);
         let ctx = prepared.ctx();
         let locked = if self.field.is_disabled(&ctx) {
             Some("disabled")

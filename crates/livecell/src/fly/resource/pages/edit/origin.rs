@@ -14,9 +14,10 @@ impl<R: ResourceContract> EditPage<R> {
 
     /// 取消目标的占位形状：详情与列表版式不同，导航往返时占位要与到达的页面同形。
     pub(super) fn cancel_skeleton(&self) -> RouteSkeleton {
+        let pages = self.routes.skeletons();
         match self.view {
-            Some(_) => RouteSkeleton::Detail,
-            None => RouteSkeleton::List,
+            Some(_) => pages.record(false),
+            None => pages.list.clone(),
         }
     }
 

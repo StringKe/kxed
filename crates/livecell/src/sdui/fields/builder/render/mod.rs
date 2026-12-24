@@ -10,6 +10,7 @@ use crate::sdui::schema::{
     field::FieldChrome,
     nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
+    shape::Leaf,
     ClosureCtx, ElementKind,
 };
 use crate::sdui::store::rendered::RenderedCollection;
@@ -21,7 +22,7 @@ use std::collections::HashMap;
 
 impl Builder {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let prepared = self.field.prepare(ctx);
+        let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
         let (blocks, rendered) = self.resolve_blocks(&prepared.ctx(), &prepared.name);
         let identities: Vec<(String, String)> = {
             let ctx = prepared.ctx();

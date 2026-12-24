@@ -16,7 +16,7 @@ use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, RenderCtx, RenderSsr, RouteSkeleton, Style, Text, Variant, Viewer,
+    MountCtx, RenderCtx, RenderSsr, Style, Text, Variant, Viewer,
 };
 use serde_json::Value;
 
@@ -159,7 +159,7 @@ impl<R: ResourceContract> ViewPage<R> {
                     super::edit_from_view(&self.routes, &id.to_string(), &self.list),
                 )
                 .variant(Variant::Default)
-                .skeleton(RouteSkeleton::Form),
+                .skeleton(self.routes.skeletons().record(true)),
             );
         }
         if self.deletable

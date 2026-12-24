@@ -6,7 +6,8 @@ use super::render::render_entry;
 use super::InfolistEntry;
 use crate::hooks::{FormHook, HookPayload};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
+    IntoClosure,
 };
 use crate::sdui::{push_assets, push_style, Assets, AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
@@ -72,6 +73,8 @@ impl Infolist {
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let columns = &self.descriptions.columns;
+        let _shape = shape::open(ctx, shape::Block::Terms, columns, &ColumnSpan::default());
         let record = self.record.get(ctx);
         let record_ctx = ctx.for_record(&record);
         let payload = HookPayload::Infolist {

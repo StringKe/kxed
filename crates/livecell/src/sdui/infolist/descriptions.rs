@@ -21,7 +21,7 @@ pub(super) struct Descriptions {
     layout: DescriptionsLayout,
     size: Option<Closure<Size>>,
     density: Option<TableDensity>,
-    columns: GridColumns,
+    pub(super) columns: GridColumns,
     label_width: Option<Closure<String>>,
 }
 

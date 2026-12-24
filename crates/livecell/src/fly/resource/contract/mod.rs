@@ -81,6 +81,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn filter_tabs(&self, _viewer: &Viewer) -> impl ResourceReply<FilterTabs> {
         async { Ok(FilterTabs::new()) }
     }
+    /// 列表顶部有没有筛选标签，只影响点进列表时的占位：`filter_tabs` 要按 viewer 取数，占位出现在取数之前。实现了 `filter_tabs` 就返回 `true`。
+    fn has_filter_tabs() -> bool {
+        false
+    }
     /// 列表页分页模式，缺省 `Standard`；千万级大表可设为 `Simple` 跳过 `COUNT(*)`。
     fn pagination_mode() -> PaginationMode {
         PaginationMode::Standard

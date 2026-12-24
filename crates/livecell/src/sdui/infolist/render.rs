@@ -5,7 +5,7 @@ use super::InfolistEntry;
 use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::IconPosition;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::schema::{shape, Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
     push_assets, push_style, render_with_assets, AttrBag, AttrBagExt, RenderSink, Tooltip,
 };
@@ -24,6 +24,7 @@ pub(super) fn render_entry(
     if !chrome.visible.get(ctx) {
         return;
     }
+    shape::leaf(ctx, shape::Leaf::Term, &chrome.column_span);
     let span = chrome.column_span.style(ctx);
     let attrs = wrapper_attributes(chrome, ctx, span.as_deref());
     let body = crate::Lazy::new(|sink: &mut RenderSink<'_>| {

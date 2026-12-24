@@ -12,6 +12,7 @@ use crate::sdui::markdown::markdown_body;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
+    shape::Leaf,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
 };
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
@@ -86,6 +87,7 @@ impl MarkdownEditor {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
+        let prepared = prepared.shaped(Leaf::Editor);
         let ctx = prepared.ctx();
         let locked = !prepared.field().is_interactive(&ctx);
         let show_preview = self.preview.get(&ctx);

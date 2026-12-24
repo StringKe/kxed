@@ -5,8 +5,8 @@ use super::span::{
     layouts_style, render_children, span_declarations, style_attribute, GridColumns,
 };
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
+    IntoClosure, IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -60,6 +60,7 @@ impl Fieldset {
     layout_children_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let _shape = shape::open(ctx, shape::Block::Section, &self.columns, &self.span);
         let mut attrs = AttrBag::new()
             .class(ElementKind::FIELDSET.default_classes())
             .data(Surface::DATA, self.surface.get(ctx).name());
@@ -123,6 +124,7 @@ impl Grid {
     layout_children_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let _shape = shape::open(ctx, shape::Block::Grid, &self.columns, &self.span);
         let mut declarations = self.columns.declarations(ctx);
         declarations.extend(span_declarations(&self.span, ctx));
         let mut attrs = AttrBag::new().class(ElementKind::GRID.default_classes());

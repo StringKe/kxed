@@ -73,6 +73,10 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
         }
     }
 
+    fn has_filter_tabs() -> bool {
+        true
+    }
+
     async fn filter_tabs(&self, _viewer: &Viewer) -> Result<FilterTabs, ResourceError> {
         self.tab_calls.fetch_add(1, Ordering::SeqCst);
         if self.tabs_fail.load(Ordering::SeqCst) {
@@ -422,18 +426,30 @@ async fn panel_defaults_filters_layout_applies_to_list_page_when_not_overridden(
         }
     }
 
-    let queue = ReviewQueue::<false>::seeded();
-    let runtime = LivecellRuntime::default();
-    Panel::new("admin", "/admin", Arc::new(AllowAll))
-        .defaults(PanelDefaults::new().filters_layout(FiltersLayout::Bar))
-        .resource(queue)
-        .register(&runtime)
-        .expect("register panel with bar defaults");
+    for (layout, filters, skeleton) in [
+        (
+            FiltersLayout::Bar,
+            "class=\"kxed-bar-filter\"",
+            "list/b1.4tc",
+        ),
+        (FiltersLayout::Query, "kxed-query-filter", "list/q1.4tc"),
+    ] {
+        let runtime = LivecellRuntime::default();
+        Panel::new("admin", "/admin", Arc::new(AllowAll))
+            .defaults(PanelDefaults::new().filters_layout(layout))
+            .resource(ReviewQueue::<false>::seeded())
+            .register(&runtime)
+            .expect("register panel with a default filters layout");
 
-    let page = runtime
-        .test("/admin/review", Viewer::anonymous())
-        .await
-        .expect("mount list under bar defaults");
-    let html = crate::fly::strip_kx_anchors(page.html());
-    assert!(html.contains("class=\"kxed-bar-filter\""), "{html}");
+        let page = runtime
+            .test("/admin/review", Viewer::anonymous())
+            .await
+            .expect("mount list under panel defaults");
+        let html = crate::fly::strip_kx_anchors(page.html());
+        assert!(html.contains(filters), "{html}");
+        assert!(
+            html.contains(&format!("data-kxed-skeleton=\"{skeleton}\"")),
+            "{html}"
+        );
+    }
 }

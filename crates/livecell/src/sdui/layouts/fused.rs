@@ -5,8 +5,8 @@ use super::builders::{layout_children_builders, layout_visibility_builders};
 use super::span::{layouts_style, render_children, span_declarations, style_attribute};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaNode, SchemaSource,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
+    IntoClosure, IntoSchema, Schema, SchemaNode, SchemaSource,
 };
 use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
 
@@ -50,6 +50,9 @@ impl FusedGroup {
             }
             return;
         }
+        // 几个控件熔接成一行，占位也只画一个输入框。
+        shape::leaf(ctx, shape::Leaf::Input, &self.span);
+        let ctx = &ctx.shaped_if(false);
         let aria_label = self
             .label
             .as_ref()

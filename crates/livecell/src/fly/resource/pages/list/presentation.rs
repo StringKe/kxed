@@ -6,8 +6,8 @@ use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
 use crate::sdui::{
-    cell_text, Closure, ClosureCtx, Color, MessageArg, RouteSkeleton, Schema, StatusView, Table,
-    TableQuery, Text, Variant, ViewState,
+    cell_text, Closure, ClosureCtx, Color, MessageArg, Schema, StatusView, Table, TableQuery, Text,
+    Variant, ViewState,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -169,10 +169,8 @@ impl<R: ResourceContract> ListPage<R> {
                 };
                 super::embedded::child_url(&routes, page, &list, embedded.as_deref())
             });
-            table = table.record_skeleton(match self.record_target {
-                RecordTarget::Edit => RouteSkeleton::Form,
-                _ => RouteSkeleton::Detail,
-            });
+            let edits = self.record_target == RecordTarget::Edit;
+            table = table.record_skeleton(self.routes.skeletons().record(edits));
         }
         if self.table.has_active_filters() {
             table = table
@@ -254,11 +252,14 @@ impl<R: ResourceContract> ListPage<R> {
                     })
             })
         };
+        let pages = self.routes.skeletons();
         // 整行已能点进详情，「查看」只在资源要求时出现。
         let view = R::should_show_view_row_action()
-            .then(|| operation_url(ResourceOperation::View, false).map(RowLink::view))
-            .flatten();
-        let edit = operation_url(ResourceOperation::Update, true).map(RowLink::edit);
+            .then(|| operation_url(ResourceOperation::View, false))
+            .flatten()
+            .map(|url| RowLink::view(pages.record(false), url));
+        let edit = operation_url(ResourceOperation::Update, true)
+            .map(|url| RowLink::edit(pages.record(true), url));
         view.into_iter().chain(edit).collect()
     }
 
@@ -283,7 +284,7 @@ impl<R: ResourceContract> ListPage<R> {
                 Link::make(self.create_label(), self.create_url())
                     .variant(Variant::Filled)
                     .color(Color::Primary)
-                    .skeleton(RouteSkeleton::Form),
+                    .skeleton(self.routes.skeletons().create.clone()),
             );
         }
         self.actions.page(page, None, header)

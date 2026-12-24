@@ -18,10 +18,6 @@
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
-.kxed-route-skeleton.kxed-sk-form {
-  max-width: var(--kxed-skeleton-form-width);
-}
-
 .kxed-sk-block {
   display: block;
   min-width: 0;
@@ -84,12 +80,12 @@
   gap: var(--kxed-space-4);
 }
 
-.kxed-sk-filters .kxed-sk-field {
+.kxed-sk-filters > .kxed-sk-input {
   flex: 1 1 var(--kxed-skeleton-min-width);
 }
 
-.kxed-sk-toolbar {
-  justify-content: space-between;
+.kxed-sk-toolbar > .kxed-sk-button {
+  margin-inline-start: auto;
 }
 
 .kxed-sk-search {
@@ -109,10 +105,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-4);
+  min-height: var(--kxed-control-height-sm);
 }
 
-.kxed-sk-page-head > .kxed-sk-head {
+.kxed-sk-page-head > :is(.kxed-sk-head, .kxed-sk-titled) {
   flex: 1 1 auto;
+}
+
+.kxed-sk-titled {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
 }
 
 .kxed-sk-page-head .kxed-sk-actions {
@@ -123,8 +126,15 @@
   margin-inline-start: auto;
 }
 
-.kxed-sk-divider {
-  border-top: 1px dashed var(--kxed-divider);
+/* 工具条、表格与分页条的间距和筛选卡的内边距取真实列表的值，占位换成内容时表格不上下跳。 */
+.kxed-sk-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-sk-card.kxed-sk-filter-card {
+  padding: var(--kxed-space-3) var(--kxed-space-4);
 }
 
 .kxed-sk-card.kxed-sk-table {
@@ -158,7 +168,7 @@
 
 .kxed-sk-table-row {
   display: grid;
-  grid-template-columns: var(--kxed-sk-lead, ) 2fr repeat(5, minmax(0, 1fr));
+  grid-template-columns: var(--kxed-sk-lead, ) 2fr repeat(var(--kxed-sk-columns, 5), minmax(0, 1fr));
   align-items: center;
   gap: var(--kxed-space-4);
   padding: var(--kxed-space-3) var(--kxed-space-4);
@@ -185,11 +195,6 @@
   gap: var(--kxed-space-4);
   padding-block: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-divider);
-}
-
-.kxed-sk-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .kxed-sk-stats {
@@ -237,35 +242,38 @@
   gap: var(--kxed-panel-gap, var(--kxed-space-5));
 }
 
-.kxed-sk-terms {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--kxed-space-4) var(--kxed-space-5);
-}
-
 .kxed-sk-note {
   min-height: calc(var(--kxed-control-height-sm) * 3);
 }
 
+/* 页签条与真实页签同高，底线画在里面。 */
 .kxed-sk-tabs {
   display: flex;
+  align-items: center;
   gap: var(--kxed-space-5);
-  padding-bottom: var(--kxed-space-3);
-  border-bottom: 1px solid var(--kxed-divider);
+  height: var(--kxed-control-height-sm);
+  box-shadow: inset 0 -1px var(--kxed-divider);
 }
 
 .kxed-sk-tab {
   flex: 0 1 5rem;
-  height: var(--kxed-font-size-md);
+  height: var(--kxed-font-size-sm);
 }
 
-.kxed-sk-area {
-  height: calc(var(--kxed-control-height-sm) * 4);
+.kxed-sk-filter {
+  flex: 0 1 10rem;
+  height: var(--kxed-control-height-sm);
+}
+
+/* 查询卡底部居中的「展开」。 */
+.kxed-sk-more {
+  width: var(--kxed-control-height-xl);
+  height: var(--kxed-font-size-sm);
+  margin-inline: auto;
 }
 
 @media (width < 48rem) {
-  .kxed-sk-grid,
-  .kxed-sk-terms {
+  .kxed-sk-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

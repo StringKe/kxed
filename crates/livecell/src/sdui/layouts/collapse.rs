@@ -2,11 +2,11 @@
 //! 手风琴模式由三层保证互斥：浏览器的 `<details name>`、切换脚本收起同组其他面板、服务端只认第一个展开项。
 
 use super::builders::layout_visibility_builders;
-use super::span::{layouts_style, span_declarations, state_segment, style_attribute};
+use super::span::{layouts_style, span_declarations, state_segment, style_attribute, GridColumns};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
-    Schema, SchemaSource, Size, Surface,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, IntoClosure,
+    IntoSchema, Schema, SchemaSource, Size, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy,
@@ -213,6 +213,12 @@ impl Collapse {
             return;
         }
         let open = self.open_panels(ctx);
+        let _shape = shape::open(
+            ctx,
+            shape::Block::Headless,
+            &GridColumns::default(),
+            &self.span,
+        );
         let mut attrs = AttrBag::new()
             .class("kxed-collapse")
             .data(Surface::DATA, self.surface.get(ctx).name())
@@ -244,6 +250,9 @@ impl Collapse {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
+        // 面板标题占一行，收起的面板只有标题。
+        shape::leaf(ctx, shape::Leaf::Toggle, &ColumnSpan::default());
+        let ctx = &ctx.shaped_if(open);
         let disabled = panel.disabled.get(ctx);
         let size = self.size.get(ctx).data_value();
         let item_class = if panel.extra.is_some() {

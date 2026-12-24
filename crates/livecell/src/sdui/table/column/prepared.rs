@@ -234,7 +234,8 @@ impl<'a> PreparedColumn<'a> {
     fn column_link(&self) -> Option<RecordLink> {
         let url = self.column.url.as_ref()?.get(&self.ctx);
         let link = RecordLink::url(&url, self.column.open_in_new_tab);
-        (!url.is_empty() && !link.is_empty()).then(|| link.with_skeleton(self.column.skeleton))
+        (!url.is_empty() && !link.is_empty())
+            .then(|| link.with_skeleton(self.column.skeleton.clone()))
     }
 
     /// 标题列取值为空时要保留的入口，与有取值时同序：先列自己的 `url`，再整行点击行为。

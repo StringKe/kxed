@@ -103,7 +103,7 @@ pub(super) fn target_flags(mut attrs: AttrBag, item: &ResolvedItem) -> AttrBag {
     if !item.external {
         attrs = attrs.data("livecell-navigate", "");
     }
-    declare_skeleton(attrs, item.skeleton)
+    declare_skeleton(attrs, item.skeleton.as_ref())
 }
 
 pub(super) fn render_content(

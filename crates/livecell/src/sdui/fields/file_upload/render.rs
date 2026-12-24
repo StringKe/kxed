@@ -12,6 +12,7 @@ use crate::sdui::fields::local_button_html;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     nested::{register_direct_upload, register_rendered, register_upload_context},
+    shape::Leaf,
     Closure, ClosureCtx, ElementKind, PreparedField, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
@@ -43,7 +44,7 @@ pub(super) fn render_upload(
     parent_ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let prepared = field.prepare(parent_ctx);
+    let prepared = field.prepare(parent_ctx).shaped(Leaf::Media);
     let ctx = prepared.ctx();
     let multiple = core.multiple.get(&ctx);
     let policy = core.limits.resolve(&ctx);

@@ -133,7 +133,8 @@ impl Wizard {
         sink: &mut RenderSink<'_>,
     ) {
         if collecting(ctx) {
-            for step in &self.steps {
+            for (index, step) in self.steps.iter().enumerate() {
+                let ctx = &ctx.shaped_if(index == progress.active);
                 step.schema.get(ctx).render(ctx, sink);
             }
             return;

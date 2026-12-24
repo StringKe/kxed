@@ -64,21 +64,34 @@ async fn panels_default_to_the_side_layout_and_show_groups_as_sidebar_sections()
 }
 
 #[tokio::test]
-async fn resource_lists_declare_the_list_skeleton_so_navigation_shows_a_table_shaped_placeholder() {
-    let html = html(&grouped(None), "/admin/work").await;
-    let link = |href: &str| {
-        let at = html.find(&format!("href=\"{href}\"")).expect(href);
-        let start = html[..at].rfind("<a ").unwrap();
-        &html[start..start + html[start..].find('>').unwrap()]
-    };
+async fn links_to_every_resource_page_carry_the_shape_that_page_declares() {
+    let runtime = grouped(None);
+    let work = html(&runtime, "/admin/work").await;
+    let list = "data-kxed-skeleton=\"list/n0.2kc\"";
+    assert!(link(&work, "/admin/notes").contains(list), "{work}");
     assert!(
-        link("/admin/notes").contains("data-kxed-skeleton=\"list-search\""),
-        "{html}"
+        !link(&work, "/admin/work").contains("data-kxed-skeleton"),
+        "{work}"
     );
-    assert!(
-        !link("/admin/work").contains("data-kxed-skeleton"),
-        "{html}"
-    );
+
+    let notes = html(&runtime, "/admin/notes").await;
+    for (href, shape) in [
+        ("/admin/notes/create", "form/i"),
+        ("/admin/notes/1", "detail/l(x)"),
+        ("/admin/notes/1/edit", "form/i"),
+    ] {
+        let declared = format!("data-kxed-skeleton=\"{shape}\"");
+        assert!(link(&notes, href).contains(&declared), "{href}: {notes}");
+    }
+    let create = html(&runtime, "/admin/notes/create").await;
+    let main = &create[create.find("<main").expect("content")..];
+    assert!(link(main, "/admin/notes").contains(list), "{main}");
+}
+
+fn link<'a>(html: &'a str, href: &str) -> &'a str {
+    let at = html.find(&format!("href=\"{href}\"")).expect(href);
+    let start = html[..at].rfind("<a ").unwrap();
+    &html[start..start + html[start..].find('>').unwrap()]
 }
 
 #[tokio::test]
@@ -93,11 +106,7 @@ async fn a_custom_page_declares_its_own_skeleton_shape_after_its_registration() 
         .register(&runtime)
         .unwrap();
     let html = html(&runtime, "/admin/work").await;
-    let tag = |href: &str| {
-        let at = html.find(&format!("href=\"{href}\"")).expect(href);
-        let start = html[..at].rfind("<a ").unwrap();
-        &html[start..start + html[start..].find('>').unwrap()]
-    };
+    let tag = |href: &str| link(&html, href);
     assert!(tag("/admin/stats").contains("data-kxed-skeleton=\"dashboard\""));
     assert!(tag("/admin/settings").contains("data-kxed-skeleton=\"form-tabs\""));
     assert!(!tag("/admin/work").contains("data-kxed-skeleton"));

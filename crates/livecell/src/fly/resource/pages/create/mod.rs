@@ -302,7 +302,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                         .color(Color::Primary);
                     let cancel =
                         Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
-                            .skeleton(crate::sdui::RouteSkeleton::List);
+                            .skeleton(self.routes.skeletons().list.clone());
                     form::render(
                         ctx,
                         FormView {

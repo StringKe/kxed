@@ -76,7 +76,7 @@ pub(super) fn record_link(frame: &Frame<'_>, ctx: &ClosureCtx<'_>, record: &Reco
         if !url.is_empty() {
             let skeleton = match &rows.record_skeleton_by {
                 Some(by) => Some(by.get(ctx)),
-                None => rows.record_skeleton,
+                None => rows.record_skeleton.clone(),
             };
             return RecordLink::url(&url, rows.record_url_new_tab).with_skeleton(skeleton);
         }

@@ -1,0 +1,111 @@
+/* 跳转占位的表单与详情正文：分节、栅格与条目用真实组件的 class，这里只补外层间距和字段块的高度，数值取自 resource.css 与 field-shell.css。 */
+.kxed-sk-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-sk-form > :is(.kxed-section, .kxed-tabs) + :is(.kxed-section, .kxed-tabs) {
+  margin-block-start: var(--kxed-space-2);
+}
+
+.kxed-sk-paper {
+  padding: var(--kxed-space-6);
+}
+
+.kxed-sk-form-actions {
+  display: flex;
+  gap: var(--kxed-space-2);
+  padding-block: var(--kxed-space-3);
+}
+
+.kxed-sk-paper > .kxed-sk-form-actions {
+  border-top: 1px solid var(--kxed-divider);
+}
+
+/* 标题与标签的色块只有字高，上下留白补足真实行高。 */
+.kxed-sk-heading {
+  width: 22%;
+  height: var(--kxed-font-size-md);
+  margin-block: calc((1lh - var(--kxed-font-size-md)) / 2);
+}
+
+.kxed-sk-caption {
+  width: 30%;
+  height: var(--kxed-font-size-sm);
+  margin-block: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-md) - 1) / 2);
+}
+
+.kxed-field > .kxed-sk-caption {
+  margin-block-end: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-md) - 1) / 2 + var(--kxed-space-1));
+}
+
+/* 只读条目的取值行按复制键与徽标的高度留位。 */
+.kxed-infolist-entry > .kxed-sk-caption {
+  margin-block: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-sm) - 1) / 2);
+}
+
+.kxed-infolist-entry > .kxed-sk-line {
+  margin-block: calc((var(--kxed-control-height-compact-sm) - var(--kxed-font-size-sm)) / 2);
+}
+
+.kxed-sk-hint {
+  width: 45%;
+  height: var(--kxed-font-size-xs);
+  margin-block-end: var(--kxed-space-2);
+}
+
+.kxed-sk-area {
+  height: calc(var(--kxed-control-height-xl) * 1.3);
+}
+
+.kxed-sk-editor {
+  height: calc(var(--kxed-control-height-xl) * 3.5);
+}
+
+.kxed-sk-steps {
+  display: flex;
+  justify-content: space-between;
+  height: calc(var(--kxed-control-height-sm) * 2);
+  margin-block-end: var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+.kxed-sk-steps > div {
+  display: flex;
+  flex: 0 1 12rem;
+  align-items: center;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-sk-steps .kxed-sk-tab {
+  flex: 1 1 auto;
+}
+
+.kxed-sk-dot {
+  flex: none;
+  width: var(--kxed-control-height-xs);
+  height: var(--kxed-control-height-xs);
+  border-radius: var(--kxed-radius-pill);
+}
+
+.kxed-sk-upload {
+  height: calc(var(--kxed-control-height-xl) * 2);
+}
+
+.kxed-sk-rich {
+  height: calc(var(--kxed-control-height-xl) * 8);
+}
+
+.kxed-field.kxed-sk-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-sk-switch {
+  flex: none;
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-icon-size-md);
+  border-radius: var(--kxed-radius-pill);
+}

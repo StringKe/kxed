@@ -1,7 +1,9 @@
 //! Resource 的四条地址。页面之间只用 URL 跳转，列表到编辑带的是 id 而不是进程内句柄，因此浏览器回退、粘贴链接与换进程重挂都能重建同一页。
 
+use super::PageSkeletons;
 use crate::sdui::MountCtx;
 use percent_encoding::percent_decode_str;
+use std::sync::Arc;
 
 const CREATE_SEGMENT: &str = "create";
 const EDIT_SEGMENT: &str = "edit";
@@ -19,6 +21,7 @@ const MAX_RETURN_BYTES: usize = 2048;
 pub struct ResourceRoutes {
     base: String,
     id_param: String,
+    skeletons: Arc<PageSkeletons>,
 }
 
 impl ResourceRoutes {
@@ -27,7 +30,18 @@ impl ResourceRoutes {
         Self {
             base: normalize(base.as_ref()),
             id_param: "id".to_string(),
+            skeletons: Arc::default(),
         }
+    }
+
+    pub(crate) fn with_skeletons(mut self, skeletons: PageSkeletons) -> Self {
+        self.skeletons = Arc::new(skeletons);
+        self
+    }
+
+    /// 指向这几个页面的链接写的跳转占位。
+    pub(crate) fn skeletons(&self) -> &PageSkeletons {
+        &self.skeletons
     }
 
     /// 路由 pattern 里的参数名。宿主注册 `/users/{id}` 时用的名字必须与这里一致。
@@ -183,7 +197,10 @@ impl ResourceRoutes {
                 }
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(Self::new(segments.join("/")).with_id_param(&self.id_param))
+        Some(Self {
+            base: normalize(&segments.join("/")),
+            ..self.clone()
+        })
     }
 }
 

@@ -12,12 +12,12 @@ pub use position::{observe_wizard, WizardPosition};
 pub use status::{StepStatus, StepsVariant};
 pub use step::Step;
 
-use super::span::{span_declarations, style_attribute, token};
+use super::span::{span_declarations, style_attribute, token, GridColumns};
 use crate::sdui::schema::derived::{covers, FieldSet};
 use crate::sdui::schema::nested::{collecting, register_rendered};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    Size,
+    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
+    IntoClosure, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
@@ -127,6 +127,8 @@ impl Wizard {
         let name = self.name.get(ctx);
         let dom = token(&name, "wizard");
         let progress = self.progress(ctx);
+        let block = shape::Block::Steps(self.steps.len());
+        let _shape = shape::open(ctx, block, &GridColumns::default(), &self.span);
         if !collecting(ctx) {
             position::report(WizardPosition {
                 step: progress.active,

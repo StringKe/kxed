@@ -1,30 +1,18 @@
 use super::access::record_decision_timeout;
 use super::{routes, Entry, Panel, Shared, Visibility};
 use crate::fly::resource::transfer::{self, PanelGate, ResourceTransfer, TransferRoute};
-use crate::fly::resource::ActionKind;
+use crate::fly::resource::{ActionKind, PageSkeletons};
 use crate::fly::{
     CreatePage, EditPage, ListPage, ResourceAction, ResourceContract, ResourceOperation,
     ResourceRoutes, ViewPage,
 };
-use crate::sdui::table::{MemoryRecords, TableState};
 use crate::sdui::{
-    ComponentBox, LiveError, LivecellRuntime, MountCtx, MountError, ProcedureUsage, RouteSkeleton,
-    Viewer,
+    ComponentBox, LiveError, LivecellRuntime, MountCtx, MountError, ProcedureUsage, Viewer,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{timeout_at, Instant};
-
-/// 列表页跳转占位按 `R::table` 声明的图片列与筛选器出形状，只读列结构，不取数。勾选列由 Bulk 动作带出，不在 `R::table` 里，这里按 `R::actions` 补上，占位与真实表格才同形。
-fn list_skeleton<R: ResourceContract>(routes: &ResourceRoutes) -> RouteSkeleton {
-    let state = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])));
-    let table = R::table(&state);
-    if R::actions().iter().any(ResourceAction::is_bulk) {
-        return table.selectable().route_skeleton();
-    }
-    table.route_skeleton()
-}
 
 #[derive(Clone, Copy)]
 enum PageKind {
@@ -43,6 +31,9 @@ impl Panel {
         let declared = R::routes();
         let routes = ResourceRoutes::new(routes::join(&self.base, declared.base()))
             .with_id_param(declared.id_param());
+        let layout = self.shared.defaults.current_filters_layout();
+        let skeletons = PageSkeletons::of(&resource, &routes, layout);
+        let routes = routes.with_skeletons(skeletons);
         let factory = Arc::new(move || resource.clone());
         let source = factory.clone();
         let searched: Arc<dyn Fn() -> R + Send + Sync> = factory.clone();
@@ -93,7 +84,7 @@ impl Panel {
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 crumb,
                 group: self.group,
-                skeleton: matches!(kind, PageKind::List).then(|| list_skeleton::<R>(&routes)),
+                skeleton: matches!(kind, PageKind::List).then(|| routes.skeletons().list.clone()),
                 cluster: None,
                 cluster_root: None,
                 has_inner_page: true,

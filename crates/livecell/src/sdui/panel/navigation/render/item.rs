@@ -147,7 +147,7 @@ fn render_item_control(
             .attr("target", "_blank")
             .attr("rel", "noopener noreferrer");
     }
-    attrs = declare_skeleton(attrs, item.skeleton);
+    attrs = declare_skeleton(attrs, item.skeleton.as_ref());
     view! {
         <a ..&attrs>
             {Lazy::new(|s| render_item_content(item, ctx, initials, s))}

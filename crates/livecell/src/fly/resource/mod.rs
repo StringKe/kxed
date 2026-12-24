@@ -18,6 +18,7 @@ mod records;
 mod result_feedback;
 mod routes;
 mod secret_reveal;
+mod skeletons;
 #[cfg(test)]
 pub(crate) mod tests;
 #[doc(hidden)]
@@ -63,6 +64,7 @@ pub(crate) use secret_reveal::render_secret_reveal;
 pub use secret_reveal::{
     OneTimeSecret, SecretReveal, SecretRevealStore, ACTION_DISMISS_SECRET, DEFAULT_SECRET_TTL,
 };
+pub(crate) use skeletons::PageSkeletons;
 pub use transfer::{
     CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession, ImportErrorRow,
     ImportFormat, TemplateColumn, TransferDownload, TransferFormats,

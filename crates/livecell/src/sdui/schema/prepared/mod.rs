@@ -9,7 +9,7 @@ mod tests;
 pub use attributes::ChoiceControlKind;
 
 use super::field::{Field, FieldChrome};
-use super::{Closure, ClosureCtx, ElementKind, Size};
+use super::{shape, Closure, ClosureCtx, ElementKind, Size};
 use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
@@ -18,6 +18,7 @@ pub struct PreparedField<'a> {
     pub name: String,
     pub(super) field: Field,
     pub(super) base: ClosureCtx<'a>,
+    leaf: Option<shape::Leaf>,
 }
 
 impl<'a> PreparedField<'a> {
@@ -33,7 +34,14 @@ impl<'a> PreparedField<'a> {
             name,
             field,
             base: *ctx,
+            leaf: None,
         }
+    }
+
+    /// 控件比一行输入框高时声明高度档，跳转占位据此画同高的块；缺省按输入框或开关。
+    pub(crate) fn shaped(mut self, leaf: shape::Leaf) -> Self {
+        self.leaf = Some(leaf);
+        self
     }
 
     /// 记下控件当前值，让后续 `ctx()` 里的闭包能读到本字段的实时状态。
@@ -122,6 +130,17 @@ impl<'a> PreparedField<'a> {
         }
         if !visible {
             return;
+        }
+        if self.field.is_visible(&ctx) {
+            let leaf = self.leaf.unwrap_or(match chrome {
+                FieldChrome::Boolean => shape::Leaf::Toggle,
+                FieldChrome::Input | FieldChrome::Group => shape::Leaf::Input,
+            });
+            let record = match self.field.helper_text {
+                Some(_) => shape::noted_leaf,
+                None => shape::leaf,
+            };
+            record(&ctx, leaf, &self.field.column_span);
         }
         let mut attrs = self
             .wrapper_attributes(&ctx)

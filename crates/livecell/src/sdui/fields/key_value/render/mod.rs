@@ -6,7 +6,7 @@ use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::fields::{render_button, text_button, wire};
 use crate::sdui::schema::{
-    field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind, Size,
+    field::FieldChrome, prepared::PreparedField, shape::Leaf, ClosureCtx, ElementKind, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{render_to_string, view, AttrBagExt, Lazy, PreEscaped, RenderSink};
@@ -17,7 +17,7 @@ const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:ri
 
 impl KeyValue {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let prepared = self.field.prepare(ctx);
+        let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
         let (resolved, rendered) = {
             let ctx = prepared.ctx();
             let (entries, declared) = self.resolve_entries(&ctx, &prepared.name);

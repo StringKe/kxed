@@ -287,7 +287,7 @@ fn resolved_item(item: &NavigationItem, children: Vec<ResolvedItem>, path: &str)
         active: !item.url.is_empty() && item.is_active(path),
         external: item.external,
         new_tab: item.new_tab,
-        skeleton: item.skeleton,
+        skeleton: item.skeleton.clone(),
         children,
     }
 }

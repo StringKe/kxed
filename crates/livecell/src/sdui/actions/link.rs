@@ -159,7 +159,7 @@ impl Link {
         }
         if navigable && !self.external.get(ctx) {
             attrs = attrs.data("livecell-navigate", "");
-            if let Some(skeleton) = self.skeleton {
+            if let Some(skeleton) = &self.skeleton {
                 attrs = attrs.data("kxed-skeleton", skeleton.token());
             }
         }

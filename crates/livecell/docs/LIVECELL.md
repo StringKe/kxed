@@ -84,7 +84,7 @@ fn browser() -> impl View {
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise。字段 `Err` 保留 store 并写校验信息 |
 | 忙碌态（Busy） | 在途命令写 `aria-busy="true"`、`data-kxed-busy="true"`（按钮加 `aria-disabled="true"` 保焦点），超 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
-| 跨页导航反馈 | 超 `--kxed-delay-progress` 显示进度条与 `.kxed-route-skeleton`（`list`/`form`/`detail`/`dashboard` 各变体），完成后播 `kxed-fade` |
+| 跨页导航反馈 | 超 `--kxed-delay-progress` 显示进度条与 `.kxed-route-skeleton`（`list`/`form`/`detail`/`dashboard` 各预设，或 Resource 与表格按自己的声明推出的形状），完成后播 `kxed-fade` |
 | 页内与菜单高亮 | 跨页点击当下乐观高亮 `nav` 与 `.kxed-panel-tabs`。仅改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
 
 #### 脚本依赖与失败恢复

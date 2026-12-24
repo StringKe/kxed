@@ -114,17 +114,54 @@ test('a failed cross-page navigation or forced bfcache reset clears progress bar
   assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
 })
 
-test('each declared shape gets its own skeleton layout', async () => {
+async function drawn(shape) {
+  const root = pageRoot()
+  playLeave(root, new Promise(() => {}), new Node({ 'data-kxed-skeleton': shape }))
+  await sleep(30)
+  return root.main.children[0].innerHTML
+}
+
+const count = (html, part) => html.split(part).length - 1
+
+test('a described form draws the sections, columns and spans its page declares', async () => {
+  install('0.01s')
+  const form = await drawn('form/s1..2(mg(ii)a:..2)h(br)c()')
+  assert.match(form, /kxed-section-header[\s\S]*style="--kxed-cols:1;--kxed-cols-md:2;"[\s\S]*kxed-sk-upload[\s\S]*class="kxed-grid"[\s\S]*style="--kxed-span-md:2;"[^<]*>[\s\S]*kxed-sk-area/)
+  assert.equal(count(form, 'class="kxed-section"'), 3)
+  assert.equal(count(form, 'class="kxed-section-header"'), 2, 'an untitled section has no header')
+  assert.equal(count(form, 'class="kxed-section-body'), 2, 'a folded section is only its header')
+  assert.equal(count(form, 'kxed-sk-input'), 2)
+  assert.equal(count(form, '<div'), count(form, '</div>'))
+  assert.doesNotMatch(form, /kxed-sk-paper/)
+  assert.match(await drawn('form/ii'), /kxed-sk-paper/, 'bare fields share one card')
+  const tabs = await drawn('form/t3(i)')
+  assert.equal(count(tabs, 'kxed-sk-tab"'), 3)
+  const steps = await drawn('form/w3(i+e:2)')
+  assert.match(steps, /kxed-sk-paper[\s\S]*kxed-sk-steps[\s\S]*kxed-sk-hint[\s\S]*kxed-sk-input[\s\S]*kxed-sk-editor[\s\S]*kxed-sk-form-actions/)
+  assert.equal(count(steps, 'kxed-sk-dot'), 3)
+  const detail = await drawn('detail/s2(xx)s()k')
+  assert.equal(count(detail, 'kxed-infolist-entry'), 2)
+  assert.match(detail, /kxed-sk-line[\s\S]*kxed-sk-table-head/, 'custom content gets lines, embedded relations a table card')
+})
+
+test('a described list draws its own filter layout, column count and flags, and never echoes unknown text', async () => {
+  install('0.01s')
+  const bar = await drawn('list/b2.4tfkc')
+  assert.match(bar, /kxed-sk-tabs[\s\S]*kxed-sk-toolbar[\s\S]*kxed-sk-search[\s\S]*--kxed-sk-columns:3[\s\S]*kxed-sk-check/)
+  assert.equal(count(bar, 'kxed-sk-filter"'), 2)
+  assert.equal(count(bar, 'kxed-sk-filter-card'), 0)
+  const query = await drawn('list/q3.6fe')
+  assert.match(query, /kxed-sk-filter-card[\s\S]*kxed-sk-more/)
+  assert.equal(count(query, 'kxed-sk-input'), 3)
+  for (const shape of ['form/<b>zz', 'list/<b>', 'other/<b>']) assert.doesNotMatch(await drawn(shape), /<b>|zz/)
+})
+
+test('each preset shape gets its own skeleton layout', async () => {
   install('0.01s')
   const shapes = {}
-  for (const shape of ['list', 'list-select', 'list-media', 'list-media-select', 'list-search', 'form', 'form-tabs', 'detail', 'dashboard']) {
-    const root = pageRoot()
-    playLeave(root, new Promise(() => {}), new Node({ 'data-kxed-skeleton': shape }))
-    await sleep(30)
-    shapes[shape] = root.main.children[0].innerHTML
-  }
-  assert.match(shapes.list, /kxed-sk-filters[\s\S]*kxed-sk-toolbar[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-pager/)
-  assert.doesNotMatch(shapes.list, /kxed-sk-check|kxed-sk-thumb/)
+  for (const shape of ['list', 'list-select', 'list-media', 'list-media-select', 'list-search', 'form', 'form-tabs', 'detail', 'dashboard']) shapes[shape] = await drawn(shape)
+  assert.match(shapes.list, /kxed-sk-toolbar[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-pager/)
+  assert.doesNotMatch(shapes.list, /kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
   assert.match(shapes['list-select'], /kxed-sk-select[\s\S]*kxed-sk-check/)
   assert.doesNotMatch(shapes['list-select'], /kxed-sk-thumb/)
   assert.match(shapes['list-media'], /kxed-sk-media[\s\S]*kxed-sk-thumb/)
@@ -132,9 +169,9 @@ test('each declared shape gets its own skeleton layout', async () => {
   assert.match(shapes['list-media-select'], /kxed-sk-check[\s\S]*kxed-sk-thumb/)
   assert.match(shapes['list-search'], /kxed-sk-toolbar[\s\S]*kxed-sk-table-head/)
   assert.doesNotMatch(shapes['list-search'], /kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
-  assert.match(shapes.form, /kxed-sk-fields[\s\S]*kxed-sk-actions/)
-  assert.match(shapes['form-tabs'], /kxed-sk-tabs[\s\S]*kxed-sk-area[\s\S]*kxed-sk-actions/)
-  assert.match(shapes.detail, /kxed-sk-badge[\s\S]*kxed-sk-terms[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-grid/)
+  assert.match(shapes.form, /kxed-sk-input[\s\S]*kxed-sk-form-actions/)
+  assert.match(shapes['form-tabs'], /kxed-sk-tabs[\s\S]*kxed-sk-area[\s\S]*kxed-sk-form-actions/)
+  assert.match(shapes.detail, /kxed-sk-badge[\s\S]*kxed-infolist-entry[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-grid/)
   assert.doesNotMatch(shapes.detail, /kxed-sk-input/)
   assert.match(shapes.dashboard, /kxed-sk-stats[\s\S]*kxed-sk-chart/)
 })
@@ -150,7 +187,7 @@ test('a response inside the delay never shows a skeleton, and an undeclared link
   let finish
   playLeave(slow, new Promise((resolve) => (finish = resolve)), new Node())
   await sleep(80)
-  assert.doesNotMatch(slow.main.children[0].innerHTML, /kxed-sk-stat|kxed-sk-toolbar|kxed-sk-fields/)
+  assert.doesNotMatch(slow.main.children[0].innerHTML, /kxed-sk-stat|kxed-sk-toolbar|kxed-sk-input/)
   assert.match(slow.main.children[0].innerHTML, /kxed-sk-title/)
   finish()
 })

@@ -160,11 +160,10 @@
   --kxed-panel-max-height: 24rem;
   --kxed-editor-min-height: 10rem;
   --kxed-editor-max-height: 32rem;
-  /* 跨页导航占位里指标卡与图表卡的最小高度，输入框与指标卡的最小宽度，表单占位的限宽（与 Fly 表单页同宽）。 */
+  /* 跨页导航占位里指标卡与图表卡的最小高度，输入框与指标卡的最小宽度。 */
   --kxed-skeleton-stat-height: 5rem;
   --kxed-skeleton-chart-height: 14rem;
   --kxed-skeleton-min-width: 12rem;
-  --kxed-skeleton-form-width: 56rem;
   /* 自定义取色器、时间面板、滑块与数字步进器的固定几何与色板渐变。 */
   --kxed-color-hue-gradient: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
   --kxed-color-sat-white: linear-gradient(to right, #fff, transparent);

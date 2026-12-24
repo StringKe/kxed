@@ -3,12 +3,13 @@
 
 use super::syntax::CodeSyntax;
 use super::CodeEditor;
-use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind};
+use crate::sdui::schema::{field::FieldChrome, shape::Leaf, ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr};
 
 impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
+        let prepared = prepared.shaped(Leaf::Editor);
         let (wrap_attrs, show_line_numbers, textarea_attrs) = {
             let ctx = prepared.ctx();
             let options = serde_json::json!({ "tab": self.indent.get(&ctx) });

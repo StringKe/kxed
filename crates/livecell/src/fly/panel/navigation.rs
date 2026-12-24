@@ -42,8 +42,8 @@ pub(super) fn bind_with<'a>(
         if let Some(icon) = &label.icon {
             item = item.icon(icon.clone());
         }
-        if let Some(skeleton) = entry.skeleton {
-            item = item.skeleton(skeleton);
+        if let Some(skeleton) = &entry.skeleton {
+            item = item.skeleton(skeleton.clone());
         }
         let item = match &entry.visible {
             Some(visible) => {

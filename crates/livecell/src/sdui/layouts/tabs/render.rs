@@ -2,8 +2,8 @@
 
 use super::{Tab, Tabs, TabsType};
 use crate::sdui::layouts::query;
-use crate::sdui::layouts::span::{span_declarations, style_attribute, token};
-use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Surface};
+use crate::sdui::layouts::span::{span_declarations, style_attribute, token, GridColumns};
+use crate::sdui::schema::{shape, ClosureCtx, ElementKind, Size, Surface};
 use crate::sdui::{
     push_assets, push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
@@ -14,6 +14,8 @@ impl Tabs {
         crate::sdui::bundles::push_ui_extras(sink);
         let name = token(&self.name.get(ctx), "tabs");
         let active = self.resolve_active(ctx);
+        let block = shape::Block::Tabs(self.tabs.len());
+        let _shape = shape::open(ctx, block, &GridColumns::default(), &self.span);
         let ids: Vec<Ids> = (0..self.tabs.len())
             .map(|index| Ids::new(&name, index))
             .collect();
@@ -288,6 +290,7 @@ impl Tabs {
                 .locale
                 .clone()
                 .map(crate::sdui::rich_text::enter_language);
+            let ctx = &ctx.shaped_if(active == index);
             tab.schema.get(ctx).render(ctx, s);
         });
         crate::view! {
