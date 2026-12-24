@@ -103,7 +103,18 @@ let result = template.render(request).await?;
 
 ## 沙箱白名单与 4 宿主原语
 
-可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController`、`Event`、`EventTarget`、`CustomEvent`、`DOMException`、`Blob`、`File`、`atob`、`btoa`、`crypto`、`performance` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。`Intl` 只有 `DateTimeFormat`，`Intl.NumberFormat`、`Intl.Collator` 等其它成员都不存在。
+可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController`、`Event`、`EventTarget`、`CustomEvent`、`DOMException`、`Blob`、`File`、`atob`、`btoa`、`crypto`、`performance` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。
+
+`Intl` 有下列成员，第一次读取时才装入，`Intl.Collator`、`Intl.DisplayNames` 等其他成员不存在：
+
+| 成员 | 能用的写法 |
+| --- | --- |
+| `getCanonicalLocales` | 语言、文字、地区和变体，不接受 `-u-` 扩展 |
+| `NumberFormat` | `style` 为 `decimal` 或 `currency`，`useGrouping`，`decimal` 的最少和最多小数位。`notation`、`unit` 等没有实现的选项抛 `RangeError` |
+| `PluralRules` | `cardinal` 与 `ordinal`，最少和最多小数位 |
+| `DateTimeFormat` | 时区和按字段输出。`dateStyle` 只在时区为 UTC、长度为 `short`、`medium`、`long`，且 `timeStyle` 不写或为 `medium` 时生效，其他组合被忽略 |
+
+语言列表只取第一个，没有数据时按 `en` 输出。数据与 [`kxed-i18n`](../../i18n/README.md#数字金额与日期) 相同，所以 `@kxed/fluent` 可以直接在直出里使用。浏览器自带的数据版本可能不同，个别语言水合前后文字会有差别。
 
 严格禁用并在静态冒烟阶段拦截 `fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等（含 `node:` 与 `llrt:` 前缀）。
 

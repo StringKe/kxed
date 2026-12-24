@@ -16,6 +16,7 @@ mod csrf;
 mod degrade;
 mod diagnostics;
 mod integration_fixes;
+mod intl;
 mod origin_and_csp;
 mod rejections;
 mod render;

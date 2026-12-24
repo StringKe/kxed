@@ -14,7 +14,7 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
-fn request() -> KxedSsrRequest {
+pub(super) fn request() -> KxedSsrRequest {
     KxedSsrRequest {
         url: "https://site.test/".to_owned(),
         method: "GET".to_owned(),
@@ -191,7 +191,10 @@ async fn smoke_check_reports_script_error_details_like_the_production_sandbox() 
         .expect("renderer");
     let template = renderer.compile(intl).await.expect("compile");
     let result = template.render(request()).await.expect("render");
-    assert_eq!(result.html, "DateTimeFormat");
+    assert_eq!(
+        result.html,
+        "DateTimeFormat,getCanonicalLocales,NumberFormat,PluralRules"
+    );
     renderer.shutdown().await;
 }
 

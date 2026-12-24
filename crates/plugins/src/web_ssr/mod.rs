@@ -16,6 +16,7 @@ mod hook;
 mod http;
 mod http_assets;
 mod http_shell;
+mod intl;
 mod plugin;
 mod public_paths;
 mod rejections;

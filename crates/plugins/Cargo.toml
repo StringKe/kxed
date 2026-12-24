@@ -847,6 +847,7 @@ web-ssr = [
     "dep:const-hex",
     "dep:futures-util",
     "dep:getrandom",
+    "dep:kxed-i18n",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:kxed-web-site",

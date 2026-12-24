@@ -4614,11 +4614,13 @@ version = "0.0.19-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg",
+ "fluent-syntax",
  "icu_calendar",
  "icu_datetime",
  "icu_decimal",
  "icu_experimental",
  "icu_locale_core",
+ "icu_plurals",
  "icu_provider",
  "intl-memoizer",
  "serde_json",

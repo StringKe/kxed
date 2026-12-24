@@ -1,5 +1,6 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
 use crate::web_ssr::failure::format_js_value;
+use crate::web_ssr::intl::install_intl;
 use crate::web_ssr::timers::{install_controlled_timers, TimerGuard};
 use rquickjs::loader::{Loader, Resolver};
 use rquickjs::module::ModuleDef;
@@ -85,7 +86,7 @@ pub fn install_sandbox_globals<'js>(
     llrt_stream_web::init(ctx)?;
     llrt_url::init(ctx)?;
     llrt_util::init(ctx)?;
-    llrt_intl::init(ctx)?;
+    install_intl(ctx)?;
 
     install_controlled_timers(ctx, timer_guard.clone(), deadline)?;
     install_console(ctx, bridge.clone())?;
