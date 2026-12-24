@@ -119,7 +119,7 @@ async fn main() -> kxed::Result<()> {
 | [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 挂载实时页面与管理后台，接入文件存储 |
 | [Native Shell（`nsh`）](NSH.md) | `nsh`、`nsh-sql`、`nsh-ssr` | 客户端更新、静态托管和服务端渲染 |
 | [模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | 用 MiniJinja 渲染 HTML |
-| [多语言（`i18n`）](I18N.md) | `i18n`、`i18n-db` | 选择语言、翻译文案和校验错误 |
+| [多语言（`i18n`）](I18N.md) | `i18n`、`i18n-db`、`i18n-delivery` | 选择语言、翻译文案和校验错误，向客户端发布文案 |
 
 ### 配置与调试
 

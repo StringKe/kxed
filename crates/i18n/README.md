@@ -46,6 +46,8 @@ kxed-i18n = "0.0.19-alpha"
 
 应用静态文案可用 `CatalogBuilder::override_sources` 覆盖组件内置值。若要在运行中切换一小组翻译，先用 `validate_message_ftl` 检查单条键值，再用 `OverlayCatalog::from_entries` 构造覆盖目录。构造成功后，通过 `I18n::set_overlay` 切换，`I18n::clear_overlay` 恢复基础目录。每种语言先查覆盖层再查基础目录。例如默认语言是英文时，英文覆盖值不会抢在现有中文基础文案前面。
 
+只发布部分文案时用 `check_message_sources(baseline, &sources)`。它按客户端自带的默认语言核对键名和变量，译文可以少用变量，不能多用。[发布客户端文案](../plugins/docs/I18N.md#发布客户端文案)会自动执行这项检查。
+
 发布前可调用 `check_catalog_integrity(dir, &default_locale, &supported)`，查看 `is_clean()` 和 `issue_count()`。它以默认目录为基准检查翻译缺项、多余项、空值和变量集合。运行时能回退到英文，仍可能存在需要补齐的翻译。
 
 ## 数字、金额与日期

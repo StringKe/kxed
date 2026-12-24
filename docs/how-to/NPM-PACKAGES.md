@@ -7,11 +7,12 @@
 | 包 | 用途 | 除 SolidJS 外需要的依赖 |
 | --- | --- | --- |
 | [@kxed/solid](../../clients/solid/README.md) | RPC 查询、服务端渲染、平台状态、PWA、子应用与更新 | `@solidjs/web` |
+| [@kxed/fluent](../../clients/fluent/README.md) | Fluent 文案、按需加载语言、在线更新文案 | 无，只用核心时也不需要 SolidJS |
 | [@kxed/game-core](../../clients/game/core/README.md) | 时钟、声音、分段加载词典、宿主桥 | `@kxed/solid` |
 | [@kxed/game-pixi](../../clients/game/pixi/README.md) | 渲染后端、视口、场景资源、动画与纹理释放 | `@kxed/solid`、`@kxed/game-core`、`pixi.js` 和 `gsap`，Spine 可选 |
 | [@kxed/game-web](../../clients/game/web/README.md) | 挂载画布、显示加载与重连状态、倒计时 | `@kxed/solid`、`@solidjs/web`，游戏核心与 Pixi 包可选 |
 
-`clients/game` 只负责管理 npm 工作区。`@kxed/capacitor` 是私有的原生桥接包。接入这四个前端包不要求编译 Rust。
+`clients/game` 只负责管理 npm 工作区。`@kxed/capacitor` 是私有的原生桥接包。接入这五个前端包不要求编译 Rust。
 
 ## 安装命令
 
@@ -93,6 +94,7 @@ export function closeGame() {
 在仓库根目录按依赖顺序构建。游戏工作区通过本地覆盖使用刚构建的 Solid 包。
 
 ```bash
+(cd clients/fluent && npm ci && npm run build && npm run typecheck && npm test && npm pack --dry-run)
 (cd clients/solid && npm ci && npm run build && npm run typecheck && npm test && npm pack --dry-run)
 (cd clients/game && npm ci && npm run build && npm run typecheck && npm test)
 (cd clients/game/core && npm pack --dry-run)
@@ -104,9 +106,9 @@ export function closeGame() {
 
 ## 版本与发布
 
-[Publish NPM Packages](../../.github/workflows/publish-npm.yml) 使用各包自己的 `package.json` 判断版本。四个包的基础版本 `X.Y.Z` 必须一致，预发布后缀可以不同。例如同一基础版本下，`game-core` 可发布 `alpha.5`，`game-pixi` 可发布 `alpha.6`。升级某个包时还要核对依赖方的 `peerDependencies` 下限。
+[Publish NPM Packages](../../.github/workflows/publish-npm.yml) 使用各包自己的 `package.json` 判断版本。五个包的基础版本 `X.Y.Z` 必须一致，预发布后缀可以不同。例如同一基础版本下，`game-core` 可发布 `alpha.5`，`game-pixi` 可发布 `alpha.6`。升级某个包时还要核对依赖方的 `peerDependencies` 下限。
 
 1. 先在工作流选择目标 `ref`，手动勾选 `dry_run`，核对构建、测试与打包清单。关闭 `dry_run` 会尝试实际发布。
 2. 自动发布匹配 `npm-v0.0.*` 或 `v0.0.*` 的推送标签。去掉可选的 `npm-` 后，标签必须与至少一个包的 `v<完整版本>` 相同。
 3. `dist_tag=auto` 根据 `@kxed/solid` 的版本为本次所有包选择标签。`alpha` 和 `beta` 使用同名标签，`rc` 使用 `next`，其余使用 `latest`。手动发布可以显式选择 `alpha`、`beta` 或 `latest`。
-4. 发布步骤需要仓库密钥 `NPM_TOKEN`。顺序为 `solid`、`game-core`、`game-pixi`、`game-web`。已经存在的同名同版本包会跳过。中断后先核对各包版本和标签，再决定是否重跑。
+4. 发布步骤需要仓库密钥 `NPM_TOKEN`。顺序为 `fluent`、`solid`、`game-core`、`game-pixi`、`game-web`。已经存在的同名同版本包会跳过。中断后先核对各包版本和标签，再决定是否重跑。

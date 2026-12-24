@@ -24,6 +24,10 @@
 
 ### 新增
 
+- **客户端可以使用 Fluent 文案，并在线换上新文案（`@kxed/fluent@0.0.19-alpha.1`、`kxed-i18n`、`kxed-plugins`：`i18n-delivery`）**。
+  - 新包 [`@kxed/fluent`](clients/fluent/README.md) 在浏览器和 WebView 里解析 FTL，`NUMBER`、`DATETIME`、语言回退与服务端一致，两端跑同一份对照样例。`@kxed/fluent/solid` 接入 Solid。
+  - 服务端新增 [`publish_messages` 与 `restore_messages`](crates/plugins/docs/I18N.md#发布客户端文案)，检查文案后经 Delivery 签名下发。客户端验签后整批换上，失败时保留正在显示的文案。`max_client_build` 防止旧文案盖住新版客户端自带的文案。
+  - `kxed-i18n` 新增 `check_message_sources`，按客户端自带的默认语言核对键名和变量。
 - **测试可捕获当前线程日志（`kxed-core`：`testing`）**。新增 `CapturedLogs::install()` 与 `containing(text)`，按消息子串取事件的字段，供断言慢 poll、限流与仪表盘告警的日志字段。
 - **默认记录投影可以带上详情读取的表单外字段（`kxed-livecell`：`fly::resource`）**。
   - `ResourceContract` 新增 `detail_fields()`：自定义 `detail()` 读取、又不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认 `record_value` 一并带上。此前这些字段被投影悄悄去掉，详情显示空值或否定值。用法见 [Fly 手册](crates/livecell/docs/FLY.md)。

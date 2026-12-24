@@ -4621,6 +4621,7 @@ dependencies = [
  "icu_locale_core",
  "icu_provider",
  "intl-memoizer",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",

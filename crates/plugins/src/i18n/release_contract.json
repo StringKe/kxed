@@ -1,0 +1,17 @@
+{
+  "publicKeyBase64": "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=",
+  "build": 7,
+  "minClientBuild": 3,
+  "maxClientBuild": 9,
+  "sources": {
+    "en": "title = Orbit Tap\nscore = Score: { NUMBER($n) }\n",
+    "zh-CN": "title = 轨道点击\n"
+  },
+  "files": {
+    "pack.json": "{\"id\":\"messages\",\"version\":\"7\",\"build\":7,\"minShellBuild\":3,\"url\":\"assets/index-7-5acae4a310d92ab5.json\",\"sha256\":\"5acae4a310d92ab54b3af417d2a10e0435329633d5917735d49ef5851dad0d80\",\"size\":330,\"publishedAt\":1798092461373}",
+    "pack.json.sig": "GqB/iyNRR7miYXkgSdPRItacqvtXQ5gG3l4yBJadhmUAjnVY6MAvlcoxuAIBgVkREz61I8EjqkhQ7lzs44TCCg==",
+    "assets/index-7-5acae4a310d92ab5.json": "{\"format\":1,\"build\":7,\"minClientBuild\":3,\"maxClientBuild\":9,\"locales\":{\"en\":{\"file\":\"en-d8238c80dc799dc6.ftl\",\"sha256\":\"d8238c80dc799dc6ef0c784d3539eb3c23c2c0cd63dd7dcfe8eb7ba6a69d5e29\",\"size\":48},\"zh-CN\":{\"file\":\"zh-CN-09796bccda67bb8a.ftl\",\"sha256\":\"09796bccda67bb8a5aa1cf22a86f0f3b984340d3bf7b39f7cda4a066613e80d7\",\"size\":21}}}",
+    "assets/en-d8238c80dc799dc6.ftl": "title = Orbit Tap\nscore = Score: { NUMBER($n) }\n",
+    "assets/zh-CN-09796bccda67bb8a.ftl": "title = 轨道点击\n"
+  }
+}

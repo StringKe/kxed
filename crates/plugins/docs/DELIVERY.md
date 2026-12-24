@@ -56,6 +56,8 @@ async fn main() -> kxed::Result<()> {
 
 `build` 或吊销序号回退会返回 409。需要恢复旧内容时，以更高构建号和新资产文件名重新发布，避免复用已经长缓存的 URL。非法输入返回 400，缺少目标资源返回 404，存储或签名异常返回 500。参见[发布边界测试](../src/delivery/tests/edge_cases.rs)。
 
+客户端界面文案也走分包发布，用 [`publish_messages`](I18N.md#发布客户端文案)，不要直接调用 `publish_pack`。
+
 ### 按比例提供更新
 
 `DeliveryRollout::new(percentage, salt)` 将比例限制到 100 以内。应用用 `matches(subject)` 判断某台设备、用户或租户是否命中，或用 `select(subject, &candidate, &fallback)` 选取记录。保持主体和盐值不变，从 10% 放量到 30% 时原先命中的主体仍命中。

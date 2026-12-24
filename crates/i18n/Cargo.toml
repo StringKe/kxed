@@ -28,6 +28,7 @@ tracing = { workspace = true, default-features = true }
 unic-langid = "0.9"
 
 [dev-dependencies]
+serde_json = { workspace = true, features = ["std"] }
 tempfile = { workspace = true, default-features = true }
 
 [package.metadata.docs.rs]

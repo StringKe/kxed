@@ -65,6 +65,7 @@ jobs:
           const fs = require('node:fs');
 
           const packages = [
+            { dir: 'clients/fluent', expectedName: '@kxed/fluent' },
             { dir: 'clients/solid', expectedName: '@kxed/solid' },
             { dir: 'clients/game/core', expectedName: '@kxed/game-core' },
             { dir: 'clients/game/pixi', expectedName: '@kxed/game-pixi' },
@@ -125,8 +126,17 @@ jobs:
 
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${primaryVersion}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_tag=${distTag}\n`);
-          console.log(`Validated 4 @kxed frontend packages: ${JSON.stringify(Object.fromEntries(pkgVersions))} (dist-tag: ${distTag})`);
+          console.log(`Validated 5 @kxed frontend packages: ${JSON.stringify(Object.fromEntries(pkgVersions))} (dist-tag: ${distTag})`);
           EOF
+
+      - name: Install, build, typecheck, and test @kxed/fluent
+        working-directory: clients/fluent
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
 
       - name: Install, build, typecheck, and test @kxed/solid
         working-directory: clients/solid
@@ -149,7 +159,7 @@ jobs:
       - name: Audit tarball contents (npm pack --dry-run)
         run: |
           set -euo pipefail
-          for dir in clients/solid clients/game/core clients/game/pixi clients/game/web; do
+          for dir in clients/fluent clients/solid clients/game/core clients/game/pixi clients/game/web; do
             echo "=== npm pack --dry-run: ${dir} ==="
             (cd "${dir}" && npm pack --dry-run)
           done
@@ -167,6 +177,7 @@ jobs:
             exit 1
           fi
           for entry in \
+            "clients/fluent:@kxed/fluent" \
             "clients/solid:@kxed/solid" \
             "clients/game/core:@kxed/game-core" \
             "clients/game/pixi:@kxed/game-pixi" \

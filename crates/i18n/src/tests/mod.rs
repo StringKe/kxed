@@ -1,10 +1,12 @@
 mod catalog;
 mod check;
+mod conformance;
 mod direction;
 mod export;
 mod format;
 mod negotiate;
 mod overlay;
+mod source_check;
 
 use super::*;
 use std::fs;

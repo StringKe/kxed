@@ -22,6 +22,10 @@ mod metrics;
 mod notification;
 mod plugin;
 mod preferred;
+#[cfg(feature = "i18n-delivery")]
+mod release;
+#[cfg(all(test, feature = "i18n-delivery"))]
+mod release_tests;
 mod reload;
 mod request;
 #[cfg(test)]
@@ -47,12 +51,13 @@ pub use db::{
     TranslationUpdated, TRANSLATIONS_TABLE, TRANSLATIONS_TABLE_SUFFIX,
 };
 pub use kxed_i18n::{
-    check_catalog_integrity, check_setup, cookie_locale, cookie_locale_named, load_dir,
-    locale_set_cookie, locale_set_cookie_named, negotiate, validate_message_ftl, Catalog,
-    CatalogBuilder, CatalogLookup, DateLength, I18n, I18nError, I18nIntegrityReport, Language,
-    Locale, LocaleInputs, LocaleKeyIssue, MessageArg, OverlayCatalog, PageLanguage,
-    PlaceholderMismatch, SyntaxIssue, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
-    MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    check_catalog_integrity, check_message_sources, check_setup, cookie_locale,
+    cookie_locale_named, load_dir, locale_set_cookie, locale_set_cookie_named, negotiate,
+    validate_message_ftl, Catalog, CatalogBuilder, CatalogLookup, DateLength, I18n, I18nError,
+    I18nIntegrityReport, Language, Locale, LocaleInputs, LocaleKeyIssue, MessageArg,
+    MessageSourceIssue, MessageSourceProblem, OverlayCatalog, PageLanguage, PlaceholderMismatch,
+    SyntaxIssue, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES,
+    MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
 pub use notification::{NotificationLocale, RenderedNotification};
@@ -60,6 +65,12 @@ pub use notification::{NotificationLocale, RenderedNotification};
 pub(crate) use plugin::resolve_cookie_name;
 pub use plugin::{I18nCapability, I18nPlugin};
 pub use preferred::PreferredLocale;
+#[cfg(feature = "i18n-delivery")]
+#[cfg_attr(docsrs, doc(cfg(feature = "i18n-delivery")))]
+pub use release::{
+    publish_messages, restore_messages, MessageRelease, MessageReleaseError, MessageTarget,
+    DEFAULT_MESSAGE_PACK_ID,
+};
 pub use request::{LocaleCookie, RequestLanguage};
 pub use route_policy::{build_locale_prefix_redirect, extract_path_locale, RouteLocaleRule};
 pub use setup::LanguageSetup;

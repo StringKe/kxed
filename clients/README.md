@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 用 TypeScript 调用后端 | [生成客户端](../crates/plugins/docs/RPC-TS.md) | 从当前服务导出契约，选择 HTTP、WebSocket 或宿主传输 |
 | 给 Solid 页面接入 RPC、服务端渲染或 PWA | [@kxed/solid](solid/README.md) | 传入 transport、请求上下文与更新桥 |
+| 用 Fluent 文案，并在线更新文案 | [@kxed/fluent](fluent/README.md) | 提供自带文案、公钥和客户端构建号，决定检查更新的时机 |
 | 挂载游戏画布、管理音频与场景资源 | [小游戏](game/README.md) | 提供资源、音频后端与场景生命周期 |
 | 已有 Tauri 工程 | [kxed-tauri](tauri/README.md) | 配置命令权限，启动嵌入应用，管理窗口与退出 |
 | 自行管理桌面窗口、iOS 或 Android WebView | [kxed-webview](webview/README.md) | 连接原生桥、平台凭据与资源协议 |

@@ -1,0 +1,370 @@
+{
+  "defaultLocale": "en",
+  "sources": {
+    "en": "hello = Hello, { $name }!\nraw = { $n }\nfixed = { NUMBER($n, minimumFractionDigits: 2, maximumFractionDigits: 2) }\nrounded = { NUMBER($n, maximumFractionDigits: 1) }\nplain = { NUMBER($n, useGrouping: \"false\") }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\njpy = { NUMBER($n, style: \"currency\", currency: \"JPY\") }\nday-short = { DATETIME($at, dateStyle: \"short\") }\nday = { DATETIME($at) }\nday-long = { DATETIME($at, dateStyle: \"long\") }\nitems = { $n ->\n    [0] No items\n    [one] One item\n   *[other] { $n } items\n}\nplace = { NUMBER($n, type: \"ordinal\") ->\n    [one] { $n }st\n    [two] { $n }nd\n    [few] { $n }rd\n   *[other] { $n }th\n}\n-brand = Kxed\nabout = About { -brand }\nnested = { hello } { about }\nonly-en = English only\n",
+    "zh-CN": "hello = 你好，{ $name }！\nraw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nday-short = { DATETIME($at, dateStyle: \"short\") }\nday = { DATETIME($at) }\nitems = { $n } 件\n",
+    "de": "raw = { $n }\nfixed = { NUMBER($n, minimumFractionDigits: 2, maximumFractionDigits: 2) }\n",
+    "hi": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nitems = { $n ->\n    [one] { $n } चीज़\n   *[other] { $n } चीज़ें\n}\n",
+    "pt-BR": "raw = { $n }\nitems = { $n ->\n    [one] { $n } item\n   *[other] { $n } itens\n}\n",
+    "ur": "hello = سلام { $name }\nraw = { $n }\n",
+    "tlh": "raw = { $n }\nday = { DATETIME($at) }\n",
+    "ur-IN": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nday = { DATETIME($at) }\n",
+    "bn": "raw = { $n }\nusd = { NUMBER($n, style: \"currency\", currency: \"USD\") }\nday = { DATETIME($at) }\n"
+  },
+  "cases": [
+    {
+      "locale": "en",
+      "key": "hello",
+      "args": {
+        "name": "Ada"
+      },
+      "text": "Hello, Ada!"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "hello",
+      "args": {
+        "name": "Ada"
+      },
+      "text": "你好，Ada！"
+    },
+    {
+      "locale": "ur",
+      "key": "hello",
+      "args": {
+        "name": "Ada"
+      },
+      "text": "سلام ⁨Ada⁩"
+    },
+    {
+      "locale": "en",
+      "key": "raw",
+      "args": {
+        "n": 1234567.891
+      },
+      "text": "1,234,567.891"
+    },
+    {
+      "locale": "en",
+      "key": "raw",
+      "args": {
+        "n": 0.123456
+      },
+      "text": "0.123456"
+    },
+    {
+      "locale": "en",
+      "key": "raw",
+      "args": {
+        "n": 0.1
+      },
+      "text": "0.1"
+    },
+    {
+      "locale": "en",
+      "key": "raw",
+      "args": {
+        "n": -12
+      },
+      "text": "-12"
+    },
+    {
+      "locale": "de",
+      "key": "raw",
+      "args": {
+        "n": 12345.5
+      },
+      "text": "12.345,5"
+    },
+    {
+      "locale": "hi",
+      "key": "raw",
+      "args": {
+        "n": 1234567
+      },
+      "text": "12,34,567"
+    },
+    {
+      "locale": "pt-BR",
+      "key": "raw",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "1.234,5"
+    },
+    {
+      "locale": "tlh",
+      "key": "raw",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "1,234.5"
+    },
+    {
+      "locale": "en",
+      "key": "fixed",
+      "args": {
+        "n": 3.5
+      },
+      "text": "3.50"
+    },
+    {
+      "locale": "de",
+      "key": "fixed",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "1.234,50"
+    },
+    {
+      "locale": "en",
+      "key": "rounded",
+      "args": {
+        "n": 1234.56
+      },
+      "text": "1,234.6"
+    },
+    {
+      "locale": "en",
+      "key": "plain",
+      "args": {
+        "n": 12345
+      },
+      "text": "12345"
+    },
+    {
+      "locale": "en",
+      "key": "usd",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "$1,234.50"
+    },
+    {
+      "locale": "en",
+      "key": "usd",
+      "args": {
+        "n": -1234.5
+      },
+      "text": "-$1,234.50"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "usd",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "US$1,234.50"
+    },
+    {
+      "locale": "hi",
+      "key": "usd",
+      "args": {
+        "n": 1234567.5
+      },
+      "text": "$12,34,567.50"
+    },
+    {
+      "locale": "en",
+      "key": "jpy",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "¥1,235"
+    },
+    {
+      "locale": "en",
+      "key": "day-short",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "10/22/26"
+    },
+    {
+      "locale": "en",
+      "key": "day",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "Oct 22, 2026"
+    },
+    {
+      "locale": "en",
+      "key": "day-long",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "October 22, 2026"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "day",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "2026年10月22日"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "day-short",
+      "args": {
+        "at": "2026-10-22T09:05:07+08:00"
+      },
+      "text": "2026/10/22 09:05:07"
+    },
+    {
+      "locale": "tlh",
+      "key": "day",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "Oct 22, 2026"
+    },
+    {
+      "locale": "en",
+      "key": "items",
+      "args": {
+        "n": 0
+      },
+      "text": "No items"
+    },
+    {
+      "locale": "en",
+      "key": "items",
+      "args": {
+        "n": 1
+      },
+      "text": "One item"
+    },
+    {
+      "locale": "en",
+      "key": "items",
+      "args": {
+        "n": 1200
+      },
+      "text": "1,200 items"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "items",
+      "args": {
+        "n": 1
+      },
+      "text": "1 件"
+    },
+    {
+      "locale": "hi",
+      "key": "items",
+      "args": {
+        "n": 0
+      },
+      "text": "0 चीज़"
+    },
+    {
+      "locale": "hi",
+      "key": "items",
+      "args": {
+        "n": 2
+      },
+      "text": "2 चीज़ें"
+    },
+    {
+      "locale": "pt-BR",
+      "key": "items",
+      "args": {
+        "n": 0
+      },
+      "text": "0 item"
+    },
+    {
+      "locale": "en",
+      "key": "place",
+      "args": {
+        "n": 2
+      },
+      "text": "2nd"
+    },
+    {
+      "locale": "en",
+      "key": "place",
+      "args": {
+        "n": 11
+      },
+      "text": "11th"
+    },
+    {
+      "locale": "en",
+      "key": "nested",
+      "args": {
+        "name": "Ada"
+      },
+      "text": "Hello, Ada! About Kxed"
+    },
+    {
+      "locale": "zh-CN",
+      "key": "only-en",
+      "args": {},
+      "text": "English only"
+    },
+    {
+      "locale": "en",
+      "key": "hello",
+      "args": {},
+      "text": "Hello, {$name}!"
+    },
+    {
+      "locale": "en",
+      "key": "not-defined",
+      "args": {},
+      "text": "not-defined"
+    },
+    {
+      "locale": "ur-IN",
+      "key": "raw",
+      "args": {
+        "n": 1234567.891
+      },
+      "text": "۱٬۲۳۴٬۵۶۷٫۸۹۱"
+    },
+    {
+      "locale": "ur-IN",
+      "key": "usd",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "$۱٬۲۳۴٫۵۰"
+    },
+    {
+      "locale": "ur-IN",
+      "key": "day",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "۲۲ اکتوبر، ۲۰۲۶"
+    },
+    {
+      "locale": "bn",
+      "key": "raw",
+      "args": {
+        "n": 1234567.891
+      },
+      "text": "১২,৩৪,৫৬৭.৮৯১"
+    },
+    {
+      "locale": "bn",
+      "key": "usd",
+      "args": {
+        "n": 1234.5
+      },
+      "text": "১,২৩৪.৫০ US$"
+    },
+    {
+      "locale": "bn",
+      "key": "day",
+      "args": {
+        "at": "2026-10-22"
+      },
+      "text": "২২ অক্টো, ২০২৬"
+    }
+  ]
+}

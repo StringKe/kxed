@@ -137,7 +137,7 @@ tests/                     工作区级黑盒进程测试、部署静态审计�
   repo/                    验证发布 tarball 独立可用性的外部消费者工程集合
 
 tools/xtask/               全 Rust 编写的门禁、文档与代码形状审计、clients 管理、测试服务与故障注入工具
-clients/                   独立跨端客户端工作区与前端基座（core、tauri、capacitor、webview、solid、game）
+clients/                   独立跨端客户端工作区与前端基座（core、tauri、capacitor、webview、fluent、solid、game）
 fuzz/                      nightly cargo-fuzz 独立工作区（锁文件由 xtask 从根锁派生）
   src/                     全仓 fuzz target 登记表与有效初始种子生成器
   fuzz_targets/            与登记表一一对应的 libFuzzer 入口文件

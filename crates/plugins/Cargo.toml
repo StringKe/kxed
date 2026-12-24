@@ -301,6 +301,7 @@ i18n = [
     "dep:tokio",
     "dep:tracing",
 ]
+i18n-delivery = ["i18n", "delivery", "dep:bytes", "dep:thiserror"]
 i18n-db = [
     "i18n",
     "seaorm",

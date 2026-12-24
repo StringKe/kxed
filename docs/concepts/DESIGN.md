@@ -43,7 +43,7 @@
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SlotLeaseError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`SmsError`、`SmsDeliveryStatus`、`SmsReportOutcome`、`RollbackError`、`TimedTransactionError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`SettingsTablesError`、`StateMachineError`、`StoreError`、`ConsensusError`、`FlowError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），`AccountLifecycleEvent`，`SubmitRejection`、`SubmitRejectionKind`，`SseWriteError`，统一渲染钩子类型（`RenderHookSlot`、`HookScope`、`HookLayoutKind`、`HookResourcePageKind`、`HookAccountPageKind`、`HookPayload`、`DocumentHook`、`ShellHook`、`PageHook`、`ResourceHook`、`TableHook`、`FormHook`、`DashboardHook`、`AccountHook`、`OverlayHook`），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`、`FilterValueError`、`FilterValueErrorKind`
-- i18n：`I18nError`（`kxed-i18n`）
+- i18n：`I18nError`、`MessageSourceProblem`（`kxed-i18n`），客户端文案发布的 `MessageReleaseError`
 - Fly：`AccountError`、`AccountTablesError`、`ApiTokenError`、`StoreError`、`ResourceError`、`SheetError`、`TimezoneError`
 
 `TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同与固定协议体的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。不加属性的类型包括：

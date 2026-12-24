@@ -82,6 +82,7 @@ domain-events-mesh = ["domain-events", "mesh", "kxed-plugins/domain-events-mesh"
 http-client = ["dep:kxed-plugins", "kxed-plugins/http-client"]
 i18n = ["dep:kxed-plugins", "kxed-plugins/i18n"]
 i18n-db = ["i18n", "kxed-plugins/i18n-db"]
+i18n-delivery = ["i18n", "delivery", "kxed-plugins/i18n-delivery"]
 identity = ["dep:kxed-plugins", "kxed-plugins/identity"]
 identity-sql = ["identity", "kxed-plugins/identity-sql"]
 identity-sqlite = ["identity-sql", "kxed-plugins/identity-sqlite"]

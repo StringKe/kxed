@@ -83,7 +83,7 @@
 
 | 任务 | 主包特性 | 使用条件和参考 |
 | --- | --- | --- |
-| 渲染 HTML、加载翻译或模板 | `view`、`i18n`、`i18n-db`、`templates`、`templates-autoreload` | [编译期视图](../../crates/view/README.md)、[翻译资源](../../crates/plugins/docs/I18N.md)、[运行时模板](../../crates/plugins/docs/TEMPLATES.md) |
+| 渲染 HTML、加载翻译或模板 | `view`、`i18n`、`i18n-db`、`i18n-delivery`、`templates`、`templates-autoreload` | [编译期视图](../../crates/view/README.md)、[翻译资源](../../crates/plugins/docs/I18N.md)、[运行时模板](../../crates/plugins/docs/TEMPLATES.md) |
 | 保持交互页面状态并上传文件 | `livecell`、`livecell-sdui`、`livecell-object-store` | [Livecell](../../crates/livecell/docs/LIVECELL.md) 管理会话，[SDUI](../../crates/livecell/docs/SDUI.md) 提供组件，[上传](../../crates/plugins/docs/LIVECELL.md) 关联对象存储 |
 | 建管理后台和调整运行期设置 | `livecell-fly`、`livecell-fly-seaorm`、`settings`、`settings-fly` | [Fly](../../crates/livecell/docs/FLY.md) 选存储并授权，跟着[表单教程](../guide/34-fly-records.md)限定允许提交的字段。[设置](../../crates/plugins/docs/SETTINGS.md)和[功能开关](../../crates/plugins/docs/FEATURES.md)可接入后台 |
 | 构建前端和首屏直出 | `vite`、`web-ssr` | [Vite](../../crates/plugins/docs/VITE.md) 生成构建资源，[服务端渲染](../../crates/plugins/docs/WEB-SSR.md) 需要服务端入口。前端依赖见 [npm 包](../how-to/NPM-PACKAGES.md) |

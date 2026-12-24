@@ -30,6 +30,7 @@ mod language;
 mod locale;
 mod negotiate;
 mod overlay;
+mod source_check;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +50,7 @@ pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
 pub use overlay::{validate_message_ftl, CatalogLookup, OverlayCatalog};
+pub use source_check::{check_message_sources, MessageSourceIssue, MessageSourceProblem};
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
