@@ -1,26 +1,26 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 mod defaults;
 mod projection;
-use super::procedures::{self as slots, slot_write, ResourceProcedures};
 use super::{
-    ActionTarget, EmbeddedRelation, RecordHeading, ResourceAccess, ResourceAction, ResourceError,
-    ResourceFeedbackStore, ResourceRoutes, SecretRevealStore,
+    procedures::{self as slots, slot_write, ResourceProcedures},
+    ActionTarget, EmbeddedRelation, OperationPreview as Preview, RecordHeading, ResourceAccess,
+    ResourceAction, ResourceFeedbackStore, ResourceRoutes, SecretRevealStore,
 };
-use crate::hooks::{RenderHookCtx, ResourceHook};
-use crate::sdui::table::{FilterTabs, PaginationMode};
-use crate::sdui::{
-    Dehydrator, FieldChange, FormChangeCtx, Infolist, Link, MountReason, PageLanguage, PreEscaped,
-    RecordPage, RenderSink, Schema, SearchQuery, SharedRecordSource, Table, TableQuery, TableState,
-    Validator, Viewer,
+use crate::{
+    fly::parts::form::FormConfirm as Confirm,
+    hooks::{RenderHookCtx, ResourceHook},
+    sdui::{
+        table::{FilterTabs, PaginationMode},
+        Dehydrator, FieldChange, FormChangeCtx as ChangeCtx, Infolist, Link, MountReason,
+        PageLanguage, PreEscaped, RecordPage, RenderSink, Schema, SearchQuery, SharedRecordSource,
+        Table, TableQuery, TableState, Validator, Viewer,
+    },
+    SubmitRejection as Rejection,
 };
+pub use defaults::ResourceReply;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
-
-/// `ResourceContract` 异步方法的返回约束：可跨线程、产出 `Result<T, ResourceError>` 的 future，实现方照常写 `async fn`。
-pub trait ResourceReply<T>: Future<Output = Result<T, ResourceError>> + Send {}
-impl<T, F: Future<Output = Result<T, ResourceError>> + Send> ResourceReply<T> for F {}
-
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl ResourceReply` 是为了页面的 mount 与 event future 可跨线程。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` 未实现 `ResourceContract`",
@@ -37,7 +37,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     /// 单数的稳定名字：默认路由、日志与不翻译的界面用它，页面显示的资源名取 `localized_label`。
     fn label() -> String;
-    /// 复数的稳定名字，默认路由由它规整。默认与单数相同：kxed 不做词形变化。
     fn plural_label() -> String {
         Self::label()
     }
@@ -146,11 +145,9 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn validator() -> Validator {
         Validator::from_schema(Self::form())
     }
-    /// 新建页保存前的实例级服务端校验，默认从 `self.create_form()` 派生。
     fn create_validator(&self) -> Validator {
         Validator::from_schema(self.create_form())
     }
-    /// 编辑页保存前的实例级服务端校验，默认从 `self.edit_form()` 派生。
     fn edit_validator(&self) -> Validator {
         Validator::from_schema(self.edit_form())
     }
@@ -181,10 +178,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 详情页加载记录时的异步投影钩子，默认委托 `record_value`；需要异步查表翻译外键雪花 ID 等只读展示字段时覆盖此方法。
     fn view_record_value(
         &self,
-        _viewer: &Viewer,
-        record: &Self::Record,
+        _: &Viewer,
+        r: &Self::Record,
     ) -> impl Future<Output = Value> + Send {
-        std::future::ready(Self::record_value(record))
+        std::future::ready(Self::record_value(r))
     }
     /// 一条记录的身份；默认取 `record_value` 里 `key_field` 的文本再按 `FromStr` 解析，`key_field` 必须与 `Self::Id` 的文本形式一致。
     fn record_id(record: &Self::Record) -> Self::Id {
@@ -194,7 +191,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn blank_form(&self) -> Value {
         Value::Object(Map::new())
     }
-    /// 按当前 viewer 生成新建表单初始值，默认委托 `blank_form()`。
     fn blank_form_for(&self, _viewer: &Viewer) -> Value {
         self.blank_form()
     }
@@ -202,29 +198,23 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn procedures() -> Option<ResourceProcedures> {
         None
     }
-    /// 资源是否支持新建记录。使用 procedure 槽位时默认按 `procedures.create.is_some()` 判定，否则默认 `true`。
     fn supports_create(&self) -> bool {
         Self::procedures().is_none_or(|procedures| procedures.create.is_some())
     }
-    /// 资源是否支持删除记录。使用 procedure 槽位时默认按 `procedures.delete.is_some()` 判定，否则默认 `true`。
     fn supports_delete(&self) -> bool {
         Self::procedures().is_none_or(|procedures| procedures.delete.is_some())
     }
     /// 每次加载和事件重新读取权限；不能把角色或租户归属从浏览器字段中取回。缺省从槽位的 `admit` 派生，没有槽位时拒绝并写 warn。
-    fn access(
-        &self,
-        _viewer: &Viewer,
-        id: Option<&Self::Id>,
-    ) -> impl ResourceReply<ResourceAccess> {
+    fn access(&self, _: &Viewer, id: Option<&Self::Id>) -> impl ResourceReply<ResourceAccess> {
         defaults::access::<Self>(id.map(ToString::to_string))
     }
     /// 按页批量裁决多条记录权限：导出与列表翻页优先调用它以消除逐行 `access` 的 N+1 查询，返回值必须与 `ids` 等长且同序；缺省并发回退 `access`。
     fn authorize_batch(
         &self,
-        viewer: &Viewer,
+        v: &Viewer,
         ids: &[Self::Id],
     ) -> impl ResourceReply<Vec<ResourceAccess>> {
-        defaults::authorize_batch(self, viewer, ids)
+        defaults::authorize_batch(self, v, ids)
     }
     /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计；平铺列表只实现这一个方法即可。
     fn list(&self, viewer: &Viewer, query: &TableQuery) -> impl ResourceReply<RecordPage> {
@@ -244,10 +234,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// `Panel::with_global_search` 顶栏搜索取数：在 `access(viewer, None)` 放行 `List` 后调用，按 `query.term()` 返回至多 `query.limit()` 条记录，每条再经 `access` 核对 `View`。
     fn global_search(
         &self,
-        _viewer: &Viewer,
-        query: &SearchQuery,
+        _: &Viewer,
+        q: &SearchQuery,
     ) -> impl ResourceReply<Option<Vec<Self::Record>>> {
-        projection::default_global_search::<Self>(query)
+        projection::default_global_search::<Self>(q)
     }
     /// 只读 Resource 的 `access` 不放行写入，无需实现三个写操作；若 `access` 放行却未实现，页面提示操作未开放并记录 warn 日志。
     fn create(&self, _viewer: &Viewer, data: &Value) -> impl ResourceReply<Self::Id> {
@@ -255,18 +245,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
     fn update(&self, _viewer: &Viewer, id: &Self::Id, data: &Value) -> impl ResourceReply<()> {
-        let input = slots::with_id(data, id);
-        slot_write::<Self>(|procedures| procedures.update, "update", input)
+        slot_write::<Self>(|p| p.update, "update", slots::with_id(data, id))
     }
     /// 单列行内编辑，默认优先走 `patch` 槽位，否则委托给 `update`。
-    fn inline_edit(
-        &self,
-        viewer: &Viewer,
-        id: &Self::Id,
-        _column: &str,
-        data: &Value,
-    ) -> impl ResourceReply<()> {
-        defaults::inline_edit(self, viewer, id, data)
+    fn inline_edit(&self, v: &Viewer, id: &Self::Id, _: &str, d: &Value) -> impl ResourceReply<()> {
+        defaults::inline_edit(self, v, id, d)
     }
     /// 拖拽重排回调，接收排序后的主键列表；默认走 `reorder` 槽位或返回未实现错误。
     fn reorder(&self, _viewer: &Viewer, ids: &[Self::Id]) -> impl ResourceReply<()> {
@@ -289,8 +272,8 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 缺省从动作槽位的 `admit` 派生，没有槽位时拒绝；批量动作在任何写入前逐条重新检查。
     fn authorize_action(
         &self,
-        _viewer: &Viewer,
-        _action: &str,
+        _: &Viewer,
+        _: &str,
         id: Option<&Self::Id>,
     ) -> impl ResourceReply<bool> {
         defaults::authorize_action::<Self>(id.map(ToString::to_string))
@@ -298,29 +281,24 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 缺省调用动作槽位，input 是 `{ action, id }` 或 `{ action, ids, data }`；没有槽位时是「这项操作还没有开放」。
     fn run_action(
         &self,
-        _viewer: &Viewer,
-        action: &str,
-        target: &ActionTarget<Self::Id>,
-        data: &Value,
+        _: &Viewer,
+        a: &str,
+        t: &ActionTarget<Self::Id>,
+        d: &Value,
     ) -> impl ResourceReply<()> {
-        let (id, ids) = super::action_slot::target(target);
-        defaults::run_action::<Self>(action.to_owned(), id, ids, data.clone())
+        let (id, ids) = super::action_slot::target(t);
+        defaults::run_action::<Self>(a.to_owned(), id, ids, d.clone())
     }
     /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行。
-    fn mount_form(
-        &self,
-        _viewer: &Viewer,
-        _reason: MountReason,
-        form: Value,
-    ) -> impl ResourceReply<Value> {
+    fn mount_form(&self, _: &Viewer, _: MountReason, form: Value) -> impl ResourceReply<Value> {
         async move { Ok(form) }
     }
     /// 新建与编辑页字段值真正变化后调用，`form` 改同表单字段或写 `$` 开头的展示状态；同一页事件串行，查询结果总在下一次输入前写完。见 `FLY.md`「字段变化后查数据」。
     fn on_form_change(
         &self,
-        _viewer: &Viewer,
-        _change: &FieldChange,
-        _form: &mut FormChangeCtx<'_, '_>,
+        _: &Viewer,
+        _: &FieldChange,
+        _: &mut ChangeCtx<'_, '_>,
     ) -> impl ResourceReply<()> {
         async { Ok(()) }
     }
@@ -328,19 +306,39 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn secret_reveal(&self) -> Option<&SecretRevealStore> {
         None
     }
-    /// 绑定当前操作者与本次命令结果的页面级操作反馈存储；`create`、`update`、`delete`、`restore`、
-    /// `run_action`、`mount_form` 或 `on_form_change` 写入 `Alert` 后，在当前页或跳转后的目标页顶部持久显示，直到关闭或下一次写操作。
+    /// 绑定当前操作者与本次命令结果的页面级操作反馈存储；写操作或表单钩子写入 `Alert` 后，在当前页或跳转后的目标页顶部持久显示，直到关闭或下一次写操作。
     fn feedback(&self) -> Option<&ResourceFeedbackStore> {
         None
     }
     /// 提交在执行闸门（越权、表单校验、版本冲突）被拦下时的可选审计回调；渲染期权限预检绝不触发。
-    fn on_submit_rejected(
-        &self,
-        _viewer: &Viewer,
-        _rejection: &crate::SubmitRejection,
-    ) -> impl Future<Output = ()> + Send {
+    fn on_submit_rejected(&self, _: &Viewer, _: &Rejection) -> impl Future<Output = ()> + Send {
         async {}
     }
+    /// 新建保存前（校验与脱水通过后）的可选条件确认钩子；返回 `Some` 时挂起确认弹窗，不立即写入。
+    fn confirm_create(&self, _: &Viewer, _: &Value) -> impl ResourceReply<Option<Confirm>> {
+        async { Ok(None) }
+    }
+    /// 编辑保存前（校验与脱水通过后）的可选条件确认钩子；返回 `Some` 时挂起确认弹窗，不立即写入。
+    fn confirm_update(
+        &self,
+        _: &Viewer,
+        _: &Self::Id,
+        _: &Value,
+        _: &Value,
+    ) -> impl ResourceReply<Option<Confirm>> {
+        async { Ok(None) }
+    }
+    /// 声明了 `.with_preview()` 的动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 直接执行 `run_action`。
+    fn preview_action(
+        &self,
+        _: &Viewer,
+        _: &str,
+        _: &ActionTarget<Self::Id>,
+        _: &Value,
+    ) -> impl ResourceReply<Option<Preview>> {
+        async { Ok(None) }
+    }
+    /// 开启 Fly 写操作自动审计时返回审计实体名（opt-in，缺省 `None`）；`audit_payload` 用于脱敏或精简载荷。
     fn audit_entity() -> Option<&'static str> {
         None
     }

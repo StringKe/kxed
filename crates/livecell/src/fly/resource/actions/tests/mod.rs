@@ -1,6 +1,7 @@
 mod bindings;
 mod execution;
 mod modal_record;
+mod preview;
 mod support;
 
 use super::*;

@@ -1,6 +1,9 @@
 //! 新建与编辑页共用的表单外壳：字段、服务错误、提交区自上而下排列，服务错误因此贴着提交按钮常驻。
 //! 外壳声明离开前确认，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，只有提交超限的说明换成提到明细行的后台版本。
 
+use crate::fly::parts::form::confirm::{
+    FormConfirm, FormConfirmView, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+};
 use crate::fly::parts::form::shell::{render_form_shell, FormShell};
 use crate::fly::resource::{ResourceContract, ResourceError};
 use crate::sdui::{
@@ -67,6 +70,7 @@ pub(super) struct FormView<'a> {
     pub submit: Button,
     pub cancel: Link,
     pub error: Option<&'a str>,
+    pub pending_confirm: Option<&'a FormConfirm>,
     pub unsaved: bool,
     /// 分步表单在最后一步之前也能提交：编辑页能在任一步保存，新建页要走完全部步骤。
     pub submit_any_step: bool,
@@ -101,6 +105,11 @@ pub(super) fn render_with_validation<'a>(
             validate_submit,
             submit_any_step: view.submit_any_step,
             fallback_operation,
+            pending_confirm: view.pending_confirm.map(|confirm| FormConfirmView {
+                confirm,
+                confirm_action: ACTION_SAVE_CONFIRM.to_owned(),
+                cancel_action: ACTION_SAVE_CANCEL_CONFIRM.to_owned(),
+            }),
         },
     )
 }
@@ -128,6 +137,7 @@ mod tests {
             submit: Button::make("Save"),
             cancel: Link::make("Cancel", "/users"),
             error: Some("save failed"),
+            pending_confirm: None,
             unsaved: true,
             submit_any_step: true,
         }

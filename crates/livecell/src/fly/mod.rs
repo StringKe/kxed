@@ -46,9 +46,10 @@ pub use panel::{
 };
 pub use parts::{
     merge_schema_states, parse_tab_query, with_tab_query, DraftVersion, FlyForm, FlyFormOutcome,
-    FlyFormRender, FlyFormSubmitRejection, FlyTable, PageActionOutcome, PageActions, PageTabItem,
-    PageTabs, PendingPageAction, ValidatedPageAction, ACTION_FORM_RELOAD, ACTION_FORM_SAVE,
-    ACTION_SELECT_PAGE_TAB,
+    FlyFormRender, FlyFormSubmitRejection, FlyTable, FormConfirm, PageActionOutcome,
+    PageActionPhase, PageActions, PageTabItem, PageTabs, PendingPageAction, PendingSaveConfirm,
+    ValidatedPageAction, ACTION_FORM_RELOAD, ACTION_FORM_SAVE, ACTION_SAVE_CANCEL_CONFIRM,
+    ACTION_SAVE_CONFIRM, ACTION_SELECT_PAGE_TAB,
 };
 pub use relation::RelationPages;
 pub use resource::{

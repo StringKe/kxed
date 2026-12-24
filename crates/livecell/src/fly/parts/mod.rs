@@ -8,10 +8,13 @@ pub mod tabs;
 #[cfg(test)]
 mod tests;
 
-pub use actions::{PageActionOutcome, PageActions, PendingPageAction, ValidatedPageAction};
+pub use actions::{
+    PageActionOutcome, PageActionPhase, PageActions, PendingPageAction, ValidatedPageAction,
+};
 pub use form::{
-    DraftVersion, FlyForm, FlyFormOutcome, FlyFormRender, FlyFormSubmitRejection,
-    ACTION_FORM_RELOAD, ACTION_FORM_SAVE,
+    DraftVersion, FlyForm, FlyFormOutcome, FlyFormRender, FlyFormSubmitRejection, FormConfirm,
+    PendingSaveConfirm, ACTION_FORM_RELOAD, ACTION_FORM_SAVE, ACTION_SAVE_CANCEL_CONFIRM,
+    ACTION_SAVE_CONFIRM,
 };
 pub use table::FlyTable;
 pub use tabs::{parse_tab_query, with_tab_query, PageTabItem, PageTabs, ACTION_SELECT_PAGE_TAB};

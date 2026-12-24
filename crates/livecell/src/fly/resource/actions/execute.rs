@@ -1,4 +1,5 @@
 use super::bulk::{format_bulk_report, BulkReport};
+use super::preview::CallPhase;
 use super::procedure::{self, denied};
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
@@ -6,7 +7,9 @@ use crate::fly::resource::feedback::notify_error;
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::table::MAX_PER_PAGE;
-use crate::sdui::{modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState};
+use crate::sdui::{
+    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -45,9 +48,8 @@ impl ActionState {
     }
 
     fn called_action(&self, event: &ComponentEvent) -> Option<&ResourceAction> {
-        self.actions
-            .iter()
-            .find(|action| event.target == self.method_for(&action.name))
+        self.match_action_call(&event.target)
+            .map(|(idx, _)| &self.actions[idx])
     }
 
     pub(crate) fn keep_modal(
@@ -79,9 +81,28 @@ impl ActionState {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
         };
-        let action = self.called_action(event)?;
-        let modal_key = self.modal_key(action, params);
-        let outcome = match self.execute(resource, action, params, ctx, selection).await {
+        let (idx, phase) = self.match_action_call(&event.target)?;
+        let action = self.actions[idx].clone();
+        if phase == CallPhase::PreviewBack {
+            return Some(self.handle_preview_back(&action, params, ctx));
+        }
+        let modal_key = self.modal_key(&action, params);
+        let result = match phase {
+            CallPhase::Preview => {
+                self.execute_preview(resource, &action, params, ctx, selection)
+                    .await
+            }
+            CallPhase::Execute if action.has_preview() => {
+                self.execute_confirmed_preview(resource, &action, params, ctx, selection)
+                    .await
+            }
+            CallPhase::Execute => {
+                self.execute(resource, &action, params, ctx, selection)
+                    .await
+            }
+            CallPhase::PreviewBack => unreachable!(),
+        };
+        let outcome = match result {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));
                 if let Some(key) = modal_key {
@@ -89,6 +110,8 @@ impl ActionState {
                     if let Some(form) = self.forms.get_mut(&key) {
                         *form = FormState::scoped(scope.clone());
                     }
+                    self.previews.remove(&key);
+                    ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
                     ctx.write_field(modal_open_field(&key), Value::Bool(false));
                     ctx.write_field(scope, Value::Object(Default::default()));
                 }
@@ -103,7 +126,7 @@ impl ActionState {
             Ok((outcome, _)) => outcome,
             Err(error) => {
                 if let Some(key) = modal_key {
-                    super::apply_action_call_error(action, &key, &error, ctx, true);
+                    super::apply_action_call_error(&action, &key, &error, ctx, true);
                 } else {
                     notify_error(ctx, &error);
                 }
@@ -166,17 +189,12 @@ impl ActionState {
         }
         let Some(prepared) = self.prepare_submit(action, &key, raw_id, selection, selected, ctx)?
         else {
-            let target_ids: Vec<String> = match &target {
-                ActionTarget::Page => Vec::new(),
-                ActionTarget::Record(id) => vec![id.to_string()],
-                ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
-            };
             crate::fly::resource::denied::rejected_on(
                 resource,
                 ctx.viewer(),
                 &action.name,
                 crate::SubmitRejectionKind::Validation,
-                target_ids,
+                super::target_ids(&target),
                 ctx.error_fields(),
             )
             .await;
@@ -186,15 +204,11 @@ impl ActionState {
             .run_action(ctx.viewer(), &action.name, &target, &prepared.data)
             .await;
         if called.is_ok() {
-            let target_ids: Vec<String> = match &target {
-                ActionTarget::Page => Vec::new(),
-                ActionTarget::Record(id) => vec![id.to_string()],
-                ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
-            };
+            let ids = super::target_ids(&target);
             crate::fly::resource::audit::record_mutation::<R>(
                 ctx.viewer(),
                 &action.name,
-                target_ids,
+                ids,
                 &prepared.data,
             )
             .await;
@@ -252,7 +266,7 @@ impl ActionState {
         }
     }
 
-    fn target<R: ResourceContract>(
+    pub(super) fn target<R: ResourceContract>(
         &self,
         action: &ResourceAction,
         params: &[Value],
@@ -327,21 +341,5 @@ impl ActionState {
             ids.push(self.record_id::<R>(raw)?);
         }
         Ok(ids)
-    }
-
-    fn record_id<R: ResourceContract>(&self, raw: &str) -> Result<R::Id, ResourceError> {
-        if !self.records.contains(raw) {
-            return Err(Self::denied());
-        }
-        let id = raw.parse::<R::Id>().map_err(|_| Self::denied())?;
-        if id.to_string() != raw {
-            return Err(Self::denied());
-        }
-        Ok(id)
-    }
-
-    /// 带 Fly 目录条目，通知时按事件的 page locale 显示。
-    pub(super) fn denied() -> ResourceError {
-        ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied")
     }
 }

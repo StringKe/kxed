@@ -192,6 +192,13 @@ impl Action {
     }
 
     #[cfg(feature = "fly")]
+    pub(crate) fn map_modal(mut self, f: impl FnOnce(Modal) -> Modal) -> Self {
+        let modal = self.modal.take().unwrap_or_default();
+        self.modal = Some(f(modal));
+        self
+    }
+
+    #[cfg(feature = "fly")]
     pub(crate) fn bound_record(&self) -> Option<Arc<Value>> {
         self.record.clone()
     }

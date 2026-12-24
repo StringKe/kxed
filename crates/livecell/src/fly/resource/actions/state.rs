@@ -8,6 +8,12 @@ use futures_util::FutureExt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone, Debug)]
+pub(super) struct PendingActionPreview {
+    pub data: Value,
+    pub success_message: String,
+}
+
 pub(crate) struct ActionState {
     pub(super) actions: Vec<ResourceAction>,
     pub(super) allowed: BTreeMap<String, BTreeSet<Option<String>>>,
@@ -17,6 +23,7 @@ pub(crate) struct ActionState {
     pub(super) namespace: Option<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
+    pub(super) previews: BTreeMap<String, PendingActionPreview>,
     pub(super) row_inline_limit: usize,
 }
 
@@ -64,6 +71,7 @@ impl ActionState {
             namespace: None,
             bulk: false,
             forms: BTreeMap::new(),
+            previews: BTreeMap::new(),
             row_inline_limit: 2,
         }
     }
@@ -213,6 +221,7 @@ impl ActionState {
             }
         }
         self.forms.retain(|key, _| keys.contains(key));
+        self.previews.retain(|key, _| keys.contains(key));
         for key in keys {
             self.forms
                 .entry(key.clone())
@@ -228,9 +237,18 @@ impl ActionState {
     }
 
     pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
-        self.forms
-            .values_mut()
-            .any(|form| form.apply(event, fields))
+        let mut matched_key = None;
+        for (key, form) in &mut self.forms {
+            if form.apply(event, fields) {
+                matched_key = Some(key.clone());
+                break;
+            }
+        }
+        if let Some(key) = matched_key {
+            self.previews.remove(&key);
+            return true;
+        }
+        false
     }
 
     /// `actions()` 声明的内置导出/导入动作；按触发事件目标匹配。
@@ -256,5 +274,22 @@ impl ActionState {
         self.record_values.clear();
         self.viewer = None;
         self.forms.clear();
+        self.previews.clear();
+    }
+
+    pub(super) fn record_id<R: ResourceContract>(&self, raw: &str) -> Result<R::Id, ResourceError> {
+        if !self.records.contains(raw) {
+            return Err(Self::denied());
+        }
+        let id = raw.parse::<R::Id>().map_err(|_| Self::denied())?;
+        if id.to_string() != raw {
+            return Err(Self::denied());
+        }
+        Ok(id)
+    }
+
+    /// 带 Fly 目录条目，通知时按事件的 page locale 显示。
+    pub(super) fn denied() -> ResourceError {
+        ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied")
     }
 }

@@ -162,6 +162,9 @@ pub(crate) fn build_header_control(
         .action(method)
         .key(key)
         .arguments(arguments);
+    if action.has_preview() {
+        act = act.map_modal(|modal| action.apply_preview_to_modal(modal));
+    }
     *act.chrome_mut() = action.resolved_chrome(act.chrome().clone());
     if let Some(rec) = &record {
         act = act.with_record(rec.clone());

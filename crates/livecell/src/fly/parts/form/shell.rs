@@ -1,5 +1,6 @@
 //! 统一表单外壳：`FlyForm`、`CreatePage` 与 `EditPage` 共用同一套字段、错误条、操作区与渲染钩子编排。
 
+use super::confirm::{render_confirm_modal, FormConfirmView};
 use crate::fly::i18n;
 use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::{
@@ -24,6 +25,7 @@ pub(crate) struct FormShell<'a> {
     /// 分步表单在最后一步之前是否允许提前提交：编辑与设置页通常允许，新建页走完最后一步再提交。
     pub submit_any_step: bool,
     pub fallback_operation: &'static str,
+    pub pending_confirm: Option<FormConfirmView<'a>>,
 }
 
 pub(crate) fn render_form_shell<'a>(
@@ -116,6 +118,9 @@ pub(crate) fn render_form_shell<'a>(
             }
             {Lazy::new(|s: &mut RenderSink<'_>| {
                 ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
+                if let Some(ref confirm) = shell.pending_confirm {
+                    render_confirm_modal(&ctx, confirm, s);
+                }
             })}
         </div>
     };

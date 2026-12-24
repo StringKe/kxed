@@ -1,5 +1,6 @@
 //! Action::slide_over() 渲染：复用 `Drawer` 侧滑抽屉，保留 `$modal:<key>` 表单作用域与含表单防误触关闭。
 
+use super::preview::{preview_back_action, step1_submit_action, step1_submit_label, PreviewState};
 use super::{modal_scope, Modal};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
@@ -24,14 +25,19 @@ pub(super) fn render(
     sink: &mut RenderSink<'_>,
 ) {
     let scope_name = modal_scope(key);
+    let preview = PreviewState::from_scope(ctx, &scope_name);
     let form_ctx = modal.form_ctx(ctx, &scope_name);
     let mut form_buf = HtmlBuffer::new();
     {
         let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);
-        modal
-            .schema
-            .get(&form_ctx)
-            .render(&form_ctx, &mut form_sink);
+        if let Some(ref preview) = preview {
+            preview.render_card(&mut form_sink);
+        } else {
+            modal
+                .schema
+                .get(&form_ctx)
+                .render(&form_ctx, &mut form_sink);
+        }
     }
     let form_html = form_buf.into_string();
     let backdrop_close = modal.resolve_backdrop_close(ctx, &form_html);
@@ -52,20 +58,35 @@ pub(super) fn render(
     }
     let body_html = body_buf.into_string();
 
-    let cancel = Button::make(modal.cancel_label.get(ctx))
-        .variant_default()
-        .alpine("x-on:click", "kxedSet(false)");
-    let submit = Button::make(modal.submit_label.get(ctx))
-        .color(modal.resolve_color(ctx, chrome.color.get(ctx)))
-        .action(action.to_string())
-        .arguments(arguments)
-        .metadata(metadata)
-        .extra_attribute("data-livecell-validate", "true");
+    let (secondary, submit) = if let Some(ref preview) = preview {
+        let back = Button::make(ctx.sdui("sdui-wizard-back"))
+            .variant_default()
+            .action(preview_back_action(action))
+            .arguments(arguments.clone())
+            .metadata(metadata.clone());
+        let confirm = Button::make(preview.resolve_confirm_label(modal, ctx))
+            .color(preview.resolve_confirm_color(modal, ctx, chrome.color.get(ctx)))
+            .action(action.to_string())
+            .arguments(arguments)
+            .metadata(metadata);
+        (back, confirm)
+    } else {
+        let cancel = Button::make(modal.cancel_label.get(ctx))
+            .variant_default()
+            .alpine("x-on:click", "kxedSet(false)");
+        let submit = Button::make(step1_submit_label(modal, ctx))
+            .color(modal.resolve_color(ctx, chrome.color.get(ctx)))
+            .action(step1_submit_action(modal, action))
+            .arguments(arguments)
+            .metadata(metadata)
+            .extra_attribute("data-livecell-validate", "true");
+        (cancel, submit)
+    };
     let mut footer_buf = HtmlBuffer::new();
     {
         let mut footer_sink = RenderSink::new(&mut footer_buf, sink.assets);
         let footer_ctx = ctx.without_position();
-        cancel.render_with_context(&footer_ctx, &mut footer_sink);
+        secondary.render_with_context(&footer_ctx, &mut footer_sink);
         submit.render_with_context(&footer_ctx, &mut footer_sink);
     }
     let footer_html = footer_buf.into_string();

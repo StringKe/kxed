@@ -4,17 +4,34 @@ use super::PageActions;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::{apply_action_call_error, apply_preset_values};
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::{ResourceError, ResourceErrorKind};
-use crate::sdui::{ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, RenderOperation};
+use crate::fly::resource::OperationPreview;
+use crate::fly::{ResourceAction, ResourceError, ResourceErrorKind};
+use crate::sdui::actions::modal_open_field;
+use crate::sdui::{
+    modal_field, modal_scope, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState,
+    RenderOperation,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
+
+/// 页面动作两步预览阶段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageActionPhase {
+    Execute,
+    Preview,
+    PreviewBack,
+}
 
 /// 页面动作分派结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageActionOutcome {
     /// 动作执行成功并已发送完成通知。
     Succeeded { action: String },
+    /// 预览摘要已生成并挂起等待二次确认。
+    PreviewPending { action: String },
+    /// 已返回预览第 1 步，保留表单输入。
+    PreviewCancelled { action: String },
     /// 当前 viewer 无权执行或动作当前不可见，已发送拒绝通知。
     Denied,
     /// Modal 表单校验未通过，字段错误已写入事件上下文。
@@ -29,6 +46,8 @@ pub struct PendingPageAction {
     name: String,
     key: String,
     procedure: Option<&'static str>,
+    phase: PageActionPhase,
+    has_preview: bool,
 }
 
 impl PendingPageAction {
@@ -38,6 +57,14 @@ impl PendingPageAction {
 
     pub const fn bound_procedure(&self) -> Option<&'static str> {
         self.procedure
+    }
+
+    pub const fn phase(&self) -> PageActionPhase {
+        self.phase
+    }
+
+    pub const fn has_preview(&self) -> bool {
+        self.has_preview
     }
 }
 
@@ -70,23 +97,92 @@ impl ValidatedPageAction {
 }
 
 impl PageActions {
-    /// 两步分派第 1 步：识别事件是否命中本控制器的某个页面动作。
+    /// 两步分派第 1 步：识别事件是否命中本控制器的某个页面动作（含 `.preview` / `.preview_back`）。
     pub fn match_call(&self, event: &ComponentEvent) -> Option<PendingPageAction> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
         };
-        let action = self
-            .actions
-            .iter()
-            .find(|action| event.target == self.method_for(action.name()))?;
         if !params.is_empty() {
             return None;
         }
-        Some(PendingPageAction {
-            name: action.name().to_owned(),
-            key: self.action_key(action.name()),
-            procedure: action.bound_procedure(),
-        })
+        for action in &self.actions {
+            let method = self.method_for(action.name());
+            let phase = if event.target == method {
+                PageActionPhase::Execute
+            } else if action.has_preview()
+                && event.target == ResourceAction::preview_method(&method)
+            {
+                PageActionPhase::Preview
+            } else if action.has_preview()
+                && event.target == ResourceAction::preview_back_method(&method)
+            {
+                PageActionPhase::PreviewBack
+            } else {
+                continue;
+            };
+            return Some(PendingPageAction {
+                name: action.name().to_owned(),
+                key: self.action_key(action.name()),
+                procedure: action.bound_procedure(),
+                phase,
+                has_preview: action.has_preview(),
+            });
+        }
+        None
+    }
+
+    /// 挂起两步预览结果并写入 `$confirm`，保持弹窗打开。
+    pub fn store_preview(
+        &mut self,
+        validated: ValidatedPageAction,
+        preview: &OperationPreview,
+        ctx: &mut EventCtx<'_>,
+    ) -> PageActionOutcome {
+        let key = validated.key.clone();
+        let name = validated.name.clone();
+        self.previews.insert(key.clone(), validated);
+        ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
+        PageActionOutcome::PreviewPending { action: name }
+    }
+
+    /// 取消预览返回第 1 步，清空 `$confirm` 但保留表单输入。
+    pub fn cancel_preview(
+        &mut self,
+        pending: &PendingPageAction,
+        ctx: &mut EventCtx<'_>,
+    ) -> PageActionOutcome {
+        self.previews.remove(&pending.key);
+        ctx.write_field(modal_field(&pending.key, "$confirm"), Value::Null);
+        PageActionOutcome::PreviewCancelled {
+            action: pending.name.clone(),
+        }
+    }
+
+    /// 取回第 1 步缓存的预览载荷；未经过预览直接伪造第 2 步时拒绝执行。
+    pub fn take_preview(
+        &self,
+        pending: &PendingPageAction,
+        allowed: bool,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<ValidatedPageAction, PageActionOutcome> {
+        let permitted = match pending.procedure {
+            Some(_) => self.allowed.contains(&pending.name),
+            None => allowed,
+        };
+        if !permitted {
+            notify_error(ctx, &denied_error());
+            return Err(PageActionOutcome::Denied);
+        }
+        let Some(validated) = self.previews.get(&pending.key).cloned() else {
+            let error = denied_error();
+            if let Some(action) = self.actions.iter().find(|a| a.name() == pending.name) {
+                apply_action_call_error(action, &pending.key, &error, ctx, true);
+            } else {
+                notify_error(ctx, &error);
+            }
+            return Err(PageActionOutcome::Denied);
+        };
+        Ok(validated)
     }
 
     /// 两步分派第 2 步：核对放行结果与显隐规则，完成 Modal 表单校验、脱水、文本 trim 与预置值合并。
@@ -157,15 +253,30 @@ impl PageActions {
             .map_err(ResourceError::from)
     }
 
-    /// 两步分派第 3 步：收尾执行结果，成功发 toast，失败将字段错/表单错落回 Modal 并在需要时发通知。
+    /// 两步分派第 3 步：收尾执行结果，成功发 toast 并关闭弹窗/清理预览态，失败将字段错/表单错落回 Modal 并在需要时发通知。
     pub fn finish_call(
-        &self,
+        &mut self,
         validated: ValidatedPageAction,
         result: Result<(), ResourceError>,
         ctx: &mut EventCtx<'_>,
     ) -> PageActionOutcome {
         match result {
             Ok(()) => {
+                self.previews.remove(&validated.key);
+                let has_modal = self
+                    .actions
+                    .iter()
+                    .find(|a| a.name() == validated.name)
+                    .is_some_and(|a| a.effective_modal().is_some());
+                if has_modal {
+                    let scope = modal_scope(&validated.key);
+                    if let Some(form) = self.forms.get_mut(&validated.key) {
+                        *form = FormState::scoped(scope.clone());
+                    }
+                    ctx.write_field(modal_field(&validated.key, "$confirm"), Value::Null);
+                    ctx.write_field(modal_open_field(&validated.key), Value::Bool(false));
+                    ctx.write_field(scope, Value::Object(Default::default()));
+                }
                 ctx.notify("success", validated.success_message);
                 PageActionOutcome::Succeeded {
                     action: validated.name,

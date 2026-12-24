@@ -3,15 +3,18 @@
 use super::CreatePage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::feedback::{form_write_error, notify_error};
 use crate::fly::resource::pages::{can_view, AfterCreate};
 use crate::fly::resource::{audit, denied, ResourceContract};
 use crate::sdui::EventCtx;
 use crate::SubmitRejectionKind;
+use serde_json::Value;
 
 impl<R: ResourceContract> CreatePage<R> {
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
+        self.pending_confirm = None;
         let validator = self.resource.create_validator();
         let dehydrator = self.resource.create_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
@@ -28,6 +31,33 @@ impl<R: ResourceContract> CreatePage<R> {
             return;
         };
         PanelDefaults::current().normalize_json_text(&mut data);
+        match self.resource.confirm_create(ctx.viewer(), &data).await {
+            Ok(Some(confirm)) => {
+                self.pending_confirm = Some(PendingSaveConfirm::new(confirm, data));
+                return;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(ctx.viewer());
+                }
+                self.form_error = form_write_error(ctx, &error);
+                denied::report_on(&self.resource, ctx.viewer(), &error, "create", []).await;
+                return;
+            }
+        }
+        self.commit_create(data, ctx).await;
+    }
+
+    pub(super) async fn confirm_save(&mut self, ctx: &mut EventCtx<'_>) {
+        let Some(pending) = self.pending_confirm.take() else {
+            return;
+        };
+        self.form_error = None;
+        self.commit_create(pending.data, ctx).await;
+    }
+
+    async fn commit_create(&mut self, data: Value, ctx: &mut EventCtx<'_>) {
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {

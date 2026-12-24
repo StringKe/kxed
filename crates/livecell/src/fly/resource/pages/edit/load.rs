@@ -1,16 +1,49 @@
 use super::EditPage;
+use crate::fly::i18n;
+use crate::fly::resource::feedback::form_write_error;
 use crate::fly::resource::{
-    access::authorize, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
+    access::authorize, denied, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
     ACTION_DISMISS_FEEDBACK,
 };
-use crate::sdui::{FormState, MountReason, ProcedureRunner, Viewer};
+use crate::live::SubmitRejectionKind;
+use crate::sdui::{EventCtx, FormState, MountReason, ProcedureRunner, Viewer};
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
+    pub(super) async fn confirm_save(&mut self, ctx: &mut EventCtx<'_>) {
+        let Some(pending) = self.pending_confirm.take() else {
+            return;
+        };
+        let Some(id) = self.id.clone() else {
+            return;
+        };
+        if self.refresh_pending {
+            self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
+            return;
+        }
+        self.form_error = None;
+        if self.version.requires_reload() {
+            self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
+            denied::rejected_on(
+                &self.resource,
+                ctx.viewer(),
+                "update",
+                SubmitRejectionKind::VersionConflict,
+                [id.to_string()],
+                [],
+            )
+            .await;
+            return;
+        }
+        self.commit_update(&id, pending.data, R::version_field(), ctx)
+            .await;
+    }
+
     pub(super) fn fail_auth(&mut self, error: ResourceError) {
         self.access = ResourceAccess::none();
         self.record = Value::Null;
         self.form = FormState::new();
+        self.pending_confirm = None;
         self.actions.clear();
         self.revealed_secret = None;
         self.feedback.clear();

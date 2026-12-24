@@ -1,8 +1,8 @@
 use super::ToggleAction;
 use crate::sdui::actions::{Action, Modal};
-use crate::sdui::schema::{lookup, Closure, ClosureCtx, Color};
+use crate::sdui::schema::{lookup, Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{Popconfirm, PreEscaped, RenderSink};
+use crate::sdui::{OverlayPlacement, Popconfirm, PreEscaped, RenderSink};
 use serde_json::Value;
 
 /// 切换动作在某行或当前记录上下文下的求值结果，供渲染、`ActionSet` 与 Fly 复用。
@@ -16,6 +16,9 @@ pub(crate) struct ToggleResolution {
     pub(crate) confirm_title: Option<String>,
     pub(crate) confirm_description: Option<String>,
     pub(crate) confirm_color: Color,
+    pub(crate) confirm_label: Option<String>,
+    pub(crate) cancel_label: Option<String>,
+    pub(crate) popconfirm_placement: Option<OverlayPlacement>,
     pub(crate) use_modal: bool,
     pub(crate) color: Color,
     icon: Option<PreEscaped<String>>,
@@ -23,6 +26,41 @@ pub(crate) struct ToggleResolution {
 }
 
 impl ToggleAction {
+    pub fn confirm_turn_off_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.turn_off.confirm_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn cancel_turn_off_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.turn_off.cancel_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn confirm_turn_on_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.turn_on.confirm_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn cancel_turn_on_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.turn_on.cancel_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn confirm_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.confirm_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn cancel_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.cancel_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn popconfirm_placement(mut self, placement: OverlayPlacement) -> Self {
+        self.popconfirm_placement = Some(placement);
+        self
+    }
+
     pub(crate) fn resolve_toggle(&self, ctx: &ClosureCtx<'_>) -> ToggleResolution {
         let currently_on = if let Some(state) = &self.state {
             state.get(ctx)
@@ -74,6 +112,17 @@ impl ToggleAction {
             confirm_title: side.confirm_title.as_ref().map(|t| t.get(ctx)),
             confirm_description: side.confirm_description.as_ref().map(|d| d.get(ctx)),
             confirm_color,
+            confirm_label: side
+                .confirm_label
+                .as_ref()
+                .or(self.confirm_label.as_ref())
+                .map(|l| l.get(ctx)),
+            cancel_label: side
+                .cancel_label
+                .as_ref()
+                .or(self.cancel_label.as_ref())
+                .map(|l| l.get(ctx)),
+            popconfirm_placement: self.popconfirm_placement,
             use_modal: self.use_modal,
             color,
             icon: side
@@ -122,7 +171,7 @@ impl ToggleAction {
                 let mut pop = Popconfirm::make(name)
                     .title(title)
                     .confirm_color(res.confirm_color)
-                    .placement(self.popconfirm_placement)
+                    .placement(res.popconfirm_placement.unwrap_or(OverlayPlacement::Top))
                     .resolved_wire(arguments, metadata);
                 pop.chrome = chrome;
                 if let Some(key) = key {
@@ -131,12 +180,24 @@ impl ToggleAction {
                 if let Some(desc) = res.confirm_description {
                     pop = pop.description(desc);
                 }
+                if let Some(label) = res.confirm_label {
+                    pop = pop.confirm_label(label);
+                }
+                if let Some(label) = res.cancel_label {
+                    pop = pop.cancel_label(label);
+                }
                 pop.render_with_context(ctx, sink);
                 return;
             }
             let mut m = Modal::make(title).color(res.confirm_color);
             if let Some(desc) = res.confirm_description {
                 m = m.description(desc);
+            }
+            if let Some(label) = res.confirm_label {
+                m = m.submit_label(label);
+            }
+            if let Some(label) = res.cancel_label {
+                m = m.cancel_label(label);
             }
             modal = Some(m);
         }

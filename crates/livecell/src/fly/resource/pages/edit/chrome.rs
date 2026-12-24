@@ -1,9 +1,13 @@
-use super::EditPage;
+use super::super::form::{self, FormView};
+use super::{submit, EditPage};
 use crate::fly::i18n;
+use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::actions::PageHeader;
 use crate::fly::resource::feedback::header_delete;
-use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
-use crate::sdui::{MessageArg, PageLanguage};
+use crate::fly::resource::{
+    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ACTION_SAVE,
+};
+use crate::sdui::{Button, Color, Link, MessageArg, PageLanguage, RenderCtx, RenderSsr};
 
 impl<R: ResourceContract> EditPage<R> {
     pub(super) fn edit_heading(&self, record: impl Into<MessageArg>) -> String {
@@ -42,5 +46,35 @@ impl<R: ResourceContract> EditPage<R> {
         let id = self.id.as_ref().map(ToString::to_string);
         self.actions
             .page(page, id.as_deref().map(|id| (id, &self.record)), header)
+    }
+
+    pub(super) fn render_form<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        let submit = if self.refresh_pending {
+            Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
+                .action(submit::ACTION_RELOAD)
+                .color(Color::Primary)
+        } else {
+            Button::make(i18n::label(&ctx, &self.submit_label))
+                .action(ACTION_SAVE)
+                .color(Color::Primary)
+        };
+        form::render_with_validation(
+            ctx,
+            FormView {
+                schema: self.resource.edit_form(),
+                key: Some(self.version.form_key()),
+                submit,
+                cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url())
+                    .skeleton(self.cancel_skeleton()),
+                error: self.form_error.as_deref(),
+                pending_confirm: self
+                    .pending_confirm
+                    .as_ref()
+                    .map(PendingSaveConfirm::confirm),
+                unsaved: !self.refresh_pending && (self.form.is_dirty() || self.version.restored()),
+                submit_any_step: true,
+            },
+            !self.refresh_pending,
+        )
     }
 }

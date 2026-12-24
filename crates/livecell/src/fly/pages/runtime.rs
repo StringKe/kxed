@@ -3,7 +3,7 @@
 
 use super::{PageBody, PageContract, PageState};
 use crate::fly::i18n;
-use crate::fly::parts::{PageActionOutcome, PageActions};
+use crate::fly::parts::PageActions;
 use crate::fly::resource::feedback::{failure_view, notify_error};
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
@@ -15,8 +15,8 @@ use serde_json::Value;
 
 /// 将 `PageContract` 适配为 `LiveComponent` 的一等公民页面容器。
 pub struct FlyPage<P: PageContract> {
-    page: P,
-    actions: PageActions,
+    pub(super) page: P,
+    pub(super) actions: PageActions,
     error: Option<ResourceError>,
     location: String,
     language: Language,
@@ -64,7 +64,7 @@ impl<P: PageContract> FlyPage<P> {
         }
     }
 
-    async fn refresh_actions(
+    pub(super) async fn refresh_actions(
         &mut self,
         viewer: &Viewer,
         runner: Option<&dyn ProcedureRunner>,
@@ -81,57 +81,11 @@ impl<P: PageContract> FlyPage<P> {
             .await
     }
 
-    async fn dispatch_page_action(
+    pub(super) fn handle_runtime_error(
         &mut self,
-        event: &ComponentEvent,
+        error: ResourceError,
         ctx: &mut EventCtx<'_>,
-    ) -> Option<LiveResult> {
-        let pending = self.actions.match_call(event)?;
-        let runner = ctx.procedures().ok().map(|p| p.runner());
-        if pending.bound_procedure().is_some() {
-            if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
-                return Some(self.handle_runtime_error(error, ctx));
-            }
-        }
-        let allowed = if pending.bound_procedure().is_some() {
-            true
-        } else {
-            match self
-                .page
-                .authorize_action(ctx.viewer(), pending.name())
-                .await
-            {
-                Ok(allowed) => allowed,
-                Err(error) => return Some(self.handle_runtime_error(error, ctx)),
-            }
-        };
-        let validated = match self.actions.validate_call(pending, allowed, ctx) {
-            Ok(validated) => validated,
-            Err(PageActionOutcome::Denied) => {
-                let runner = ctx.procedures().ok().map(|p| p.runner());
-                let _ = self.refresh_actions(ctx.viewer(), runner).await;
-                return Some(Ok(()));
-            }
-            Err(_) => return Some(Ok(())),
-        };
-        let result = if validated.bound_procedure().is_some() {
-            self.actions.execute_procedure(&validated, ctx).await
-        } else {
-            self.page
-                .run_action(validated.name(), validated.data(), ctx)
-                .await
-        };
-        let outcome = self.actions.finish_call(validated, result, ctx);
-        if matches!(outcome, PageActionOutcome::Succeeded { .. }) {
-            let runner = ctx.procedures().ok().map(|p| p.runner());
-            if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
-                return Some(self.handle_runtime_error(error, ctx));
-            }
-        }
-        Some(Ok(()))
-    }
-
-    fn handle_runtime_error(&mut self, error: ResourceError, ctx: &mut EventCtx<'_>) -> LiveResult {
+    ) -> LiveResult {
         if error.kind() == ResourceErrorKind::Denied {
             self.fail_terminal(error.clone());
             return Err(LiveError::from(error));

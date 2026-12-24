@@ -23,6 +23,8 @@ pub(super) struct DirectionSide {
     pub confirm_title: Option<Closure<String>>,
     pub confirm_description: Option<Closure<String>>,
     pub confirm_color: Option<Closure<Color>>,
+    pub confirm_label: Option<Closure<String>>,
+    pub cancel_label: Option<Closure<String>>,
 }
 
 #[derive(Clone)]
@@ -45,7 +47,9 @@ pub struct ToggleAction {
     pub(super) off_value: Value,
     pub(super) turn_on: DirectionSide,
     pub(super) turn_off: DirectionSide,
-    pub(super) popconfirm_placement: OverlayPlacement,
+    pub(super) confirm_label: Option<Closure<String>>,
+    pub(super) cancel_label: Option<Closure<String>>,
+    pub(super) popconfirm_placement: Option<OverlayPlacement>,
     pub(super) use_modal: bool,
 }
 
@@ -70,7 +74,9 @@ impl ToggleAction {
             off_value: Value::Bool(false),
             turn_on: DirectionSide::default(),
             turn_off: DirectionSide::default(),
-            popconfirm_placement: OverlayPlacement::Top,
+            confirm_label: None,
+            cancel_label: None,
+            popconfirm_placement: None,
             use_modal: false,
         }
     }
@@ -214,11 +220,6 @@ impl ToggleAction {
     ) -> Self {
         self.confirm_turn_on(turn_on_title)
             .confirm_turn_off(turn_off_title)
-    }
-
-    pub fn popconfirm_placement(mut self, placement: OverlayPlacement) -> Self {
-        self.popconfirm_placement = placement;
-        self
     }
 
     pub fn requires_modal_confirmation(mut self) -> Self {

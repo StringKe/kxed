@@ -1,5 +1,6 @@
 //! modal 的 HTML：开合 input、遮罩外壳，以及仅在打开时渲染的面板（对话框语义、焦点陷阱与作用域化的表单）。表单节点在 `$modal:<key>` 作用域下渲染，字段名因此与页面字段互不覆盖。
 
+use super::preview::{preview_back_action, step1_submit_action, step1_submit_label, PreviewState};
 use super::{Modal, CLOSE_EXPRESSION};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::schema::{ClosureCtx, Color, ElementKind};
@@ -136,11 +137,16 @@ fn write_panel(
         .map(|description| description.get(ctx));
 
     let scope = super::modal_scope(key);
+    let preview = PreviewState::from_scope(ctx, &scope);
     let form = modal.form_ctx(ctx, &scope);
     let mut body_buf = HtmlBuffer::new();
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
-        modal.schema.get(&form).render(&form, &mut body_sink);
+        if let Some(ref preview) = preview {
+            preview.render_card(&mut body_sink);
+        } else {
+            modal.schema.get(&form).render(&form, &mut body_sink);
+        }
     }
     let body_html = body_buf.into_string();
 
@@ -173,6 +179,7 @@ fn write_panel(
             action,
             arguments.clone(),
             metadata.clone(),
+            preview.as_ref(),
             sink,
         );
     });
@@ -261,18 +268,35 @@ fn write_footer(
     action: &str,
     arguments: Vec<Value>,
     metadata: Value,
+    preview: Option<&PreviewState>,
     sink: &mut RenderSink<'_>,
 ) {
-    let cancel = Button::make(modal.cancel_label.get(ctx))
-        .variant_default()
-        .alpine("x-on:click", CLOSE_EXPRESSION);
-    let submit = Button::make(modal.submit_label.get(ctx))
-        .color(modal.resolve_color(ctx, trigger_color))
-        .action(action.to_string())
-        .arguments(arguments)
-        .metadata(metadata)
-        .extra_attribute("data-kxed-modal-path", super::modal_open_field(key))
-        .extra_attribute("data-livecell-validate", "true");
+    let (secondary, submit) = if let Some(preview) = preview {
+        let back = Button::make(ctx.sdui("sdui-wizard-back"))
+            .variant_default()
+            .action(preview_back_action(action))
+            .arguments(arguments.clone())
+            .metadata(metadata.clone());
+        let confirm = Button::make(preview.resolve_confirm_label(modal, ctx))
+            .color(preview.resolve_confirm_color(modal, ctx, trigger_color))
+            .action(action.to_string())
+            .arguments(arguments)
+            .metadata(metadata)
+            .extra_attribute("data-kxed-modal-path", super::modal_open_field(key));
+        (back, confirm)
+    } else {
+        let cancel = Button::make(modal.cancel_label.get(ctx))
+            .variant_default()
+            .alpine("x-on:click", CLOSE_EXPRESSION);
+        let submit = Button::make(step1_submit_label(modal, ctx))
+            .color(modal.resolve_color(ctx, trigger_color))
+            .action(step1_submit_action(modal, action))
+            .arguments(arguments)
+            .metadata(metadata)
+            .extra_attribute("data-kxed-modal-path", super::modal_open_field(key))
+            .extra_attribute("data-livecell-validate", "true");
+        (cancel, submit)
+    };
     let payload = HookPayload::Overlay {
         id: Some(key),
         kind: "modal",
@@ -281,7 +305,7 @@ fn write_footer(
         if let Some(rc) = ctx.render_ctx() {
             rc.render_hook_to(OverlayHook::ModalFooterBefore, payload, sink);
         }
-        cancel.render_with_context(ctx, sink);
+        secondary.render_with_context(ctx, sink);
         submit.render_with_context(ctx, sink);
         if let Some(rc) = ctx.render_ctx() {
             rc.render_hook_to(OverlayHook::ModalFooterAfter, payload, sink);

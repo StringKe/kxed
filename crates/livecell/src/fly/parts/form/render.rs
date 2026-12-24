@@ -1,5 +1,6 @@
 //! `FlyForm` 的渲染配置与自由表单外壳装配。
 
+use super::confirm::FormConfirmView;
 use super::shell::{render_form_shell, FormShell};
 use super::FlyForm;
 use crate::fly::i18n;
@@ -100,6 +101,14 @@ impl FlyForm {
                     .color(Color::Primary),
             )
         };
+        let pending_confirm = self
+            .pending_confirm
+            .as_ref()
+            .map(|pending| FormConfirmView {
+                confirm: &pending.confirm,
+                confirm_action: self.confirm_action_name(),
+                cancel_action: self.cancel_confirm_action_name(),
+            });
         render_form_shell(
             ctx,
             FormShell {
@@ -115,6 +124,7 @@ impl FlyForm {
                 validate_submit: !self.refresh_pending,
                 submit_any_step: self.submit_any_step,
                 fallback_operation: options.operation.unwrap_or("form"),
+                pending_confirm,
             },
         )
     }

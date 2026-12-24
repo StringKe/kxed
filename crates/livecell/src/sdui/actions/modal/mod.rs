@@ -1,5 +1,6 @@
 //! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合写在 `modal_open_field` 下，关着时只渲染遮罩外壳，打开后由那次 store 写入触发的重绘取回面板。
 
+mod preview;
 mod render;
 #[cfg(test)]
 mod render_tests;
@@ -70,6 +71,9 @@ pub struct Modal {
     slide_over: Closure<bool>,
     slide_over_placement: DrawerPlacement,
     fill_from_record: bool,
+    preview: bool,
+    preview_submit_label: Option<Closure<String>>,
+    preview_confirm_label: Option<Closure<String>>,
     assets: Assets,
 }
 
@@ -93,6 +97,9 @@ impl Default for Modal {
             slide_over: Closure::value(false),
             slide_over_placement: DrawerPlacement::End,
             fill_from_record: false,
+            preview: false,
+            preview_submit_label: None,
+            preview_confirm_label: None,
             assets: Assets::default(),
         }
     }
@@ -211,6 +218,24 @@ impl Modal {
     /// 表单打开时对尚未在 store 改写的字段自动回落到当前记录值。
     pub fn fill_from_record(mut self) -> Self {
         self.fill_from_record = true;
+        self
+    }
+
+    /// 启用两步预览确认：第 1 步提交派发 `"{action}.preview"`，展示摘要后第 2 步派发 `action`。
+    pub fn with_preview(mut self) -> Self {
+        self.preview = true;
+        self
+    }
+
+    /// 两步预览第 1 步的提交按钮文案。
+    pub fn preview_submit_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.preview_submit_label = Some(label.into_closure());
+        self
+    }
+
+    /// 两步预览第 2 步的确认执行按钮文案。
+    pub fn preview_confirm_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.preview_confirm_label = Some(label.into_closure());
         self
     }
 

@@ -1,8 +1,8 @@
 use super::state::{action_key_for_namespace, method_for_namespace, ActionState};
 use super::{ActionScope, ResourceAction};
 use crate::sdui::{
-    BoundRowAction, ClosureCtx, Color, Modal, OverlayPlacement, RenderOperation, RowActionBindings,
-    Viewer,
+    BoundRowAction, ClosureCtx, Color, IntoClosure, Modal, OverlayPlacement, RenderOperation,
+    RowActionBindings, Viewer,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +15,40 @@ struct ActionRowBindings {
     records: BTreeSet<String>,
     record_values: BTreeMap<String, Value>,
     viewer: Viewer,
+}
+
+impl ResourceAction {
+    /// 便捷配置开关开启方向的确认标题，直接转发到 `configure_toggle`。
+    #[must_use]
+    pub fn confirm_turn_on(self, title: impl IntoClosure<String>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_on(title))
+    }
+
+    #[must_use]
+    pub fn confirm_turn_on_description(self, description: impl IntoClosure<String>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_on_description(description))
+    }
+
+    #[must_use]
+    pub fn confirm_turn_on_color(self, color: impl IntoClosure<Color>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_on_color(color))
+    }
+
+    /// 便捷配置开关关闭方向的确认标题，直接转发到 `configure_toggle`。
+    #[must_use]
+    pub fn confirm_turn_off(self, title: impl IntoClosure<String>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_off(title))
+    }
+
+    #[must_use]
+    pub fn confirm_turn_off_description(self, description: impl IntoClosure<String>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_off_description(description))
+    }
+
+    #[must_use]
+    pub fn confirm_turn_off_color(self, color: impl IntoClosure<Color>) -> Self {
+        self.configure_toggle(|toggle| toggle.confirm_turn_off_color(color))
+    }
 }
 
 impl ActionState {
@@ -146,6 +180,12 @@ fn resolve_mode(
                 if let Some(desc) = res.confirm_description {
                     modal = modal.description(desc);
                 }
+                if let Some(label) = res.confirm_label {
+                    modal = modal.submit_label(label);
+                }
+                if let Some(label) = res.cancel_label {
+                    modal = modal.cancel_label(label);
+                }
                 BoundRowAction::modal(method, key, modal, arguments)
                     .label(res.label)
                     .color(res.color)
@@ -153,9 +193,15 @@ fn resolve_mode(
             Some(title) => {
                 let mut bound = BoundRowAction::popconfirm(method, key, title, arguments)
                     .confirm_color(res.confirm_color)
-                    .placement(OverlayPlacement::Start);
+                    .placement(res.popconfirm_placement.unwrap_or(OverlayPlacement::Start));
                 if let Some(desc) = res.confirm_description {
                     bound = bound.description(desc);
+                }
+                if let Some(label) = res.confirm_label {
+                    bound = bound.confirm_label(label);
+                }
+                if let Some(label) = res.cancel_label {
+                    bound = bound.cancel_label(label);
                 }
                 bound
             }

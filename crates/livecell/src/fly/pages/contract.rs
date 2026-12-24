@@ -68,6 +68,17 @@ pub trait PageContract: Send + Sync + 'static {
         std::future::ready(Ok(true))
     }
 
+    /// 声明了 `.with_preview()` 的页头动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 直接执行 `run_action`。
+    fn preview_action(
+        &self,
+        _viewer: &Viewer,
+        _action: &str,
+        _data: &Value,
+    ) -> impl Future<Output = Result<Option<crate::fly::resource::OperationPreview>, ResourceError>> + Send
+    {
+        std::future::ready(Ok(None))
+    }
+
     /// 执行页头动作（已通过实时鉴权与 Modal 表单校验），可直接刷新表单与附属表。
     fn run_action(
         &mut self,

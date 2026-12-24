@@ -1,11 +1,15 @@
 //! 脱离 `ResourceContract` 的有状态表单控制器：封装 `FormState`、乐观锁与重挂恢复、`Select::options_async`、
 //! 脏态与离开确认、保存后回读刷新保护、字段错与表单错回显及上传上下文绑定。
 
+pub(crate) mod confirm;
 mod lifecycle;
 mod render;
 pub(crate) mod shell;
 pub(crate) mod version;
 
+pub use confirm::{
+    FormConfirm, PendingSaveConfirm, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+};
 pub use lifecycle::{FlyFormOutcome, FlyFormSubmitRejection};
 pub use render::FlyFormRender;
 pub use version::DraftVersion;
@@ -29,6 +33,7 @@ pub struct FlyForm {
     version_field: Option<String>,
     version: DraftVersion,
     form_error: Option<String>,
+    pending_confirm: Option<PendingSaveConfirm>,
     refresh_pending: bool,
     upload_page: Option<(String, Option<String>)>,
     submit_action: String,
@@ -48,6 +53,7 @@ impl FlyForm {
             version_field: None,
             version: DraftVersion::default(),
             form_error: None,
+            pending_confirm: None,
             refresh_pending: false,
             upload_page: None,
             submit_action: ACTION_FORM_SAVE.to_owned(),
@@ -199,6 +205,7 @@ impl FlyForm {
         self.version.saved();
         self.refresh_pending = false;
         self.form_error = None;
+        self.pending_confirm = None;
     }
 
     /// 清空全部状态，通常在权限撤销或终局错误时调用。
@@ -210,16 +217,21 @@ impl FlyForm {
         self.record = Value::Object(Map::new());
         self.version.reset();
         self.form_error = None;
+        self.pending_confirm = None;
         self.refresh_pending = false;
     }
 
-    /// 认领属于本表单的字段更新并触发已注册的服务端变化回调。
+    /// 认领属于本表单的字段更新并触发已注册的服务端变化回调；字段变更时自动清空挂起的保存确认态。
     pub fn handle_event(
         &mut self,
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
     ) -> Option<FieldChange> {
-        self.form.handle_event(event, ctx)
+        let change = self.form.handle_event(event, ctx)?;
+        if change.is_changed() {
+            self.pending_confirm = None;
+        }
+        Some(change)
     }
 
     pub fn is_submit_event(&self, event: &ComponentEvent) -> bool {

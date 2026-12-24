@@ -2,26 +2,47 @@
 
 use crate::fly::audit::AuditStamp;
 use crate::fly::resource::{ActionScope, ActionTarget, ResourceError};
-use crate::sdui::Viewer;
+use crate::sdui::{Color, Viewer};
 use serde_json::Value;
 
 /// R2 干跑影响摘要：用于高影响操作执行前的二次确认。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationPreview {
+    pub title: Option<String>,
     pub summary: String,
     pub affected_count: Option<usize>,
     pub details: Vec<String>,
+    pub color: Option<Color>,
+    pub confirm_label: Option<String>,
     pub confirm_token: Option<String>,
 }
 
 impl OperationPreview {
     pub fn new(summary: impl Into<String>) -> Self {
         Self {
+            title: None,
             summary: summary.into(),
             affected_count: None,
             details: Vec::new(),
+            color: None,
+            confirm_label: None,
             confirm_token: None,
         }
+    }
+
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn confirm_label(mut self, label: impl Into<String>) -> Self {
+        self.confirm_label = Some(label.into());
+        self
     }
 
     pub fn affected_count(mut self, count: usize) -> Self {
@@ -42,6 +63,28 @@ impl OperationPreview {
     pub fn confirm_token(mut self, token: impl Into<String>) -> Self {
         self.confirm_token = Some(token.into());
         self
+    }
+
+    pub(crate) fn to_confirm_json(&self) -> Value {
+        let color = self.color.map(|c| match c {
+            Color::Primary => "primary",
+            Color::Gray => "gray",
+            Color::Success => "success",
+            Color::Warning => "warning",
+            Color::Danger => "danger",
+            Color::Info => "info",
+            _ => "primary",
+        });
+        serde_json::json!({
+            "pending": true,
+            "title": self.title,
+            "summary": self.summary,
+            "affected_count": self.affected_count,
+            "details": self.details,
+            "color": color,
+            "confirm_label": self.confirm_label,
+            "confirm_token": self.confirm_token,
+        })
     }
 }
 

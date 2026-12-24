@@ -257,3 +257,79 @@ fn the_confirm_button_follows_warning_colors_and_falls_back_to_primary() {
         assert_eq!(confirm_color_for(action), confirm);
     }
 }
+
+#[tokio::test]
+async fn toggle_confirm_passes_placement_labels_and_resource_action_shortcuts() {
+    let contract = MockContract::default();
+    let mut state =
+        ActionState::for_list(vec![ResourceAction::new("publish", ActionScope::Record)
+            .toggle("published")
+            .confirm_turn_on("确认发布？")
+            .confirm_turn_on_description("发布后全站可见")
+            .confirm_turn_on_color(Color::Success)
+            .confirm_turn_off("确认下线？")
+            .confirm_turn_off_description("下线后立即不可访问")
+            .confirm_turn_off_color(Color::Danger)
+            .configure_toggle(|t| {
+                t.popconfirm_placement(OverlayPlacement::End)
+                    .confirm_turn_on_label("立即发布")
+                    .cancel_turn_on_label("先不发")
+                    .confirm_turn_off_label("立即下线")
+                    .cancel_turn_off_label("保留")
+            })]);
+    state
+        .refresh_rows(
+            &contract,
+            &Viewer::anonymous(),
+            None,
+            ["1".to_owned(), "2".to_owned()],
+        )
+        .await
+        .unwrap();
+    state.set_record_values([
+        ("1".to_owned(), json!({"id": 1, "published": false})),
+        ("2".to_owned(), json!({"id": 2, "published": true})),
+    ]);
+    let bindings = state.row_action_bindings();
+    let ctx = ClosureCtx::empty();
+
+    match bindings.resolve("publish", "1", &ctx).unwrap() {
+        BoundRowAction::Popconfirm {
+            title,
+            description,
+            confirm_label,
+            cancel_label,
+            confirm_color,
+            placement,
+            ..
+        } => {
+            assert_eq!(title, "确认发布？");
+            assert_eq!(description.as_deref(), Some("发布后全站可见"));
+            assert_eq!(confirm_label.as_deref(), Some("立即发布"));
+            assert_eq!(cancel_label.as_deref(), Some("先不发"));
+            assert_eq!(confirm_color, Color::Success);
+            assert_eq!(placement, OverlayPlacement::End);
+        }
+        _ => panic!("expected popconfirm for turn_on"),
+    }
+
+    match bindings.resolve("publish", "2", &ctx).unwrap() {
+        BoundRowAction::Popconfirm {
+            title,
+            description,
+            confirm_label,
+            cancel_label,
+            confirm_color,
+            placement,
+            ..
+        } => {
+            assert_eq!(title, "确认下线？");
+            assert_eq!(description.as_deref(), Some("下线后立即不可访问"));
+            assert_eq!(confirm_label.as_deref(), Some("立即下线"));
+            assert_eq!(cancel_label.as_deref(), Some("保留"));
+            assert_eq!(confirm_color, Color::Danger);
+            assert_eq!(placement, OverlayPlacement::End);
+        }
+        _ => panic!("expected popconfirm for turn_off"),
+    }
+}

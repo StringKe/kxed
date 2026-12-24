@@ -4,7 +4,7 @@
 mod dispatch;
 mod render;
 
-pub use dispatch::{PageActionOutcome, PendingPageAction, ValidatedPageAction};
+pub use dispatch::{PageActionOutcome, PageActionPhase, PendingPageAction, ValidatedPageAction};
 
 use crate::fly::authorize_bounded;
 use crate::fly::resource::actions::{
@@ -23,6 +23,7 @@ pub struct PageActions {
     pub(super) viewer: Option<Viewer>,
     pub(super) namespace: Option<String>,
     pub(super) forms: BTreeMap<String, FormState>,
+    pub(super) previews: BTreeMap<String, ValidatedPageAction>,
     pub(super) inline_limit: usize,
 }
 
@@ -43,6 +44,7 @@ impl PageActions {
             viewer: None,
             namespace: None,
             forms: BTreeMap::new(),
+            previews: BTreeMap::new(),
             inline_limit: HEADER_ACTION_LIMIT,
         }
     }
@@ -87,9 +89,13 @@ impl PageActions {
     }
 
     pub fn matches_target(&self, target: &str) -> bool {
-        self.actions
-            .iter()
-            .any(|action| self.method_for(action.name()) == target)
+        self.actions.iter().any(|action| {
+            let method = self.method_for(action.name());
+            target == method
+                || (action.has_preview()
+                    && (target == ResourceAction::preview_method(&method)
+                        || target == ResourceAction::preview_back_method(&method)))
+        })
     }
 
     /// 并发裁决所有声明的页面动作并维护 Modal 独立表单状态；遇到重复动作名直接返回错误。
@@ -146,22 +152,33 @@ impl PageActions {
         self.sync_grants(viewer, allowed);
     }
 
-    /// 认领 Modal 表单字段更新事件。
+    /// 认领 Modal 表单字段更新事件；字段变化时清空该动作挂起的预览态。
     pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
-        self.forms
-            .values_mut()
-            .any(|form| form.apply(event, fields))
+        let mut matched_key = None;
+        for (key, form) in &mut self.forms {
+            if form.apply(event, fields) {
+                matched_key = Some(key.clone());
+                break;
+            }
+        }
+        if let Some(key) = matched_key {
+            self.previews.remove(&key);
+            return true;
+        }
+        false
     }
 
     pub fn clear(&mut self) {
         self.allowed.clear();
         self.viewer = None;
         self.forms.clear();
+        self.previews.clear();
     }
 
     fn sync_grants(&mut self, viewer: &Viewer, allowed: BTreeSet<String>) {
         let keys: BTreeSet<String> = allowed.iter().map(|name| self.action_key(name)).collect();
         self.forms.retain(|key, _| keys.contains(key));
+        self.previews.retain(|key, _| keys.contains(key));
         for key in keys {
             self.forms
                 .entry(key.clone())

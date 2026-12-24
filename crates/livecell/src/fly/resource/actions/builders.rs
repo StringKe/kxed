@@ -310,18 +310,6 @@ impl ResourceAction {
         self.modal.as_ref().is_some_and(Modal::fills_from_record) || self.action.fills_from_record()
     }
 
-    pub(crate) fn effective_modal(&self) -> Option<Modal> {
-        if let Some(modal) = &self.modal {
-            return Some(modal.clone());
-        }
-        let schema = self.action.modal_form()?;
-        let mut modal = Modal::default().schema(schema);
-        if self.action.fills_from_record() {
-            modal = modal.fill_from_record();
-        }
-        Some(modal)
-    }
-
     pub(crate) fn resolve_success_text(
         &self,
         ctx: &ClosureCtx<'_>,

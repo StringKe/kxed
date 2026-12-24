@@ -25,6 +25,8 @@ pub enum FlyFormOutcome {
     Saved,
     /// 持久化成功，但回读失败，表单已切入受保护只读刷新态。
     SavedReloadFailed,
+    /// 命中保存前条件确认，弹窗已挂起，尚未落库。
+    PendingConfirm,
     /// 持久化或前置校验未通过，字段错与表单错已回显。
     Failed,
 }
@@ -230,12 +232,31 @@ impl FlyForm {
         let Ok(data) = self.prepare_submit(&validator, &dehydrator, ctx) else {
             return FlyFormOutcome::Failed;
         };
+        self.pending_confirm = None;
+        self.commit_save_and_reload(&dehydrator, data, ctx, save, reload)
+            .await
+    }
+
+    pub(super) async fn commit_save_and_reload<S, SFut, R, RFut>(
+        &mut self,
+        dehydrator: &Dehydrator,
+        data: Value,
+        ctx: &mut EventCtx<'_>,
+        save: S,
+        reload: R,
+    ) -> FlyFormOutcome
+    where
+        S: FnOnce(Value) -> SFut,
+        SFut: Future<Output = Result<(), ResourceError>>,
+        R: FnOnce() -> RFut,
+        RFut: Future<Output = Result<Value, ResourceError>>,
+    {
         if let Err(error) = save(data.clone()).await {
             self.apply_save_error(ctx, &error);
             return FlyFormOutcome::Failed;
         }
         let reloaded = reload().await;
-        if self.finish_save(ctx, &dehydrator, &data, reloaded) {
+        if self.finish_save(ctx, dehydrator, &data, reloaded) {
             self.notify_saved(ctx);
             FlyFormOutcome::Saved
         } else {

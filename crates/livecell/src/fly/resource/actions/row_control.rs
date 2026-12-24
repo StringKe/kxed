@@ -201,6 +201,9 @@ pub(super) fn build_row_control(
         .action(method)
         .key(key)
         .arguments(arguments);
+    if action.has_preview() {
+        act = act.map_modal(|modal| action.apply_preview_to_modal(modal));
+    }
     *act.chrome_mut() = action.resolved_chrome(act.chrome().clone());
     RowControl::Action(Box::new(act))
 }
@@ -222,17 +225,29 @@ pub(super) fn resolve_toggle_control(
             let mut pop = Popconfirm::make(method)
                 .title(title)
                 .confirm_color(res.confirm_color)
-                .placement(placement)
+                .placement(res.popconfirm_placement.unwrap_or(placement))
                 .row_bound(key, arguments);
             pop.chrome = chrome;
             if let Some(desc) = res.confirm_description {
                 pop = pop.description(desc);
+            }
+            if let Some(label) = res.confirm_label {
+                pop = pop.confirm_label(label);
+            }
+            if let Some(label) = res.cancel_label {
+                pop = pop.cancel_label(label);
             }
             return ResolvedControl::Popconfirm(Box::new(pop));
         }
         let mut modal = Modal::make(title).color(res.confirm_color);
         if let Some(desc) = res.confirm_description {
             modal = modal.description(desc);
+        }
+        if let Some(label) = res.confirm_label {
+            modal = modal.submit_label(label);
+        }
+        if let Some(label) = res.cancel_label {
+            modal = modal.cancel_label(label);
         }
         let mut act = Action::make(method)
             .key(key)

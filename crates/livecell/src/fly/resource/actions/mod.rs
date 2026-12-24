@@ -6,6 +6,7 @@ mod execute;
 mod header;
 mod header_control;
 mod presentation;
+mod preview;
 mod procedure;
 mod row_control;
 mod state;
@@ -73,6 +74,9 @@ pub struct ResourceAction {
     custom_popconfirm: Option<Popconfirm>,
     toggle: Option<ToggleAction>,
     modal: Option<Modal>,
+    with_preview: bool,
+    preview_submit_label: Option<Closure<String>>,
+    preview_confirm_label: Option<Closure<String>>,
     value_field: Option<String>,
     preset_values: Map<String, Value>,
     column_only: bool,
@@ -115,6 +119,9 @@ impl ResourceAction {
             custom_popconfirm: None,
             toggle: None,
             modal: None,
+            with_preview: false,
+            preview_submit_label: None,
+            preview_confirm_label: None,
             value_field: None,
             preset_values: Map::new(),
             column_only: false,
@@ -281,6 +288,32 @@ impl ResourceAction {
         self.toggle.is_some()
     }
 
+    pub(crate) const fn has_preview(&self) -> bool {
+        self.with_preview
+    }
+
+    pub(crate) fn apply_preview_to_modal(&self, mut modal: Modal) -> Modal {
+        if !self.with_preview {
+            return modal;
+        }
+        modal = modal.with_preview();
+        if let Some(label) = &self.preview_submit_label {
+            modal = modal.preview_submit_label(label.clone());
+        }
+        if let Some(label) = &self.preview_confirm_label {
+            modal = modal.preview_confirm_label(label.clone());
+        }
+        modal
+    }
+
+    pub(crate) fn preview_method(method: &str) -> String {
+        format!("{method}.preview")
+    }
+
+    pub(crate) fn preview_back_method(method: &str) -> String {
+        format!("{method}.preview_back")
+    }
+
     pub fn method(&self) -> String {
         format!("$resource.action.{}", self.name)
     }
@@ -291,5 +324,13 @@ impl ResourceAction {
             Some(record) => format!("{}:{record}", self.method()),
             None => self.method(),
         }
+    }
+}
+
+pub(super) fn target_ids<I: std::fmt::Display>(target: &ActionTarget<I>) -> Vec<String> {
+    match target {
+        ActionTarget::Page => Vec::new(),
+        ActionTarget::Record(id) => vec![id.to_string()],
+        ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
     }
 }

@@ -5,6 +5,9 @@ mod save;
 use super::form::{self, FormView};
 use super::{runner_of, AfterCreate};
 use crate::fly::i18n;
+use crate::fly::parts::form::{
+    PendingSaveConfirm, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -37,6 +40,7 @@ pub struct CreatePage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
+    pending_confirm: Option<PendingSaveConfirm>,
     revealed_secret: Option<OneTimeSecret>,
     feedback: PageFeedback,
     /// 面包屑末段只写「新建」：上一段已是资源列表名，再写「新建订单」就重复了。
@@ -65,6 +69,7 @@ impl<R: ResourceContract> CreatePage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
+            pending_confirm: None,
             revealed_secret: None,
             feedback: PageFeedback::default(),
             crumb: i18n::text(&Language::default(), "fly-create-breadcrumb", &[]),
@@ -124,6 +129,7 @@ impl<R: ResourceContract> CreatePage<R> {
 
     fn fail_page(&mut self, error: ResourceError) {
         self.form = FormState::new();
+        self.pending_confirm = None;
         self.actions.clear();
         self.revealed_secret = None;
         self.feedback.clear();
@@ -231,6 +237,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             return Ok(());
         }
         if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+            self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),
                 ctx.viewer(),
@@ -272,17 +279,13 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             }
             return Ok(());
         }
-        if event.target == ACTION_DISMISS_SECRET {
-            self.revealed_secret = None;
-            return Ok(());
+        match event.target.as_str() {
+            ACTION_SAVE => self.save(ctx).await,
+            ACTION_SAVE_CONFIRM => self.confirm_save(ctx).await,
+            ACTION_SAVE_CANCEL_CONFIRM => self.pending_confirm = None,
+            ACTION_DISMISS_SECRET => self.revealed_secret = None,
+            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
         }
-        if event.target != ACTION_SAVE {
-            return Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            )));
-        }
-        self.save(ctx).await;
         Ok(())
     }
 
@@ -311,6 +314,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                             submit,
                             cancel,
                             error: self.form_error.as_deref(),
+                            pending_confirm: self
+                                .pending_confirm
+                                .as_ref()
+                                .map(PendingSaveConfirm::confirm),
                             unsaved: self.form.is_dirty(),
                             submit_any_step: false,
                         },

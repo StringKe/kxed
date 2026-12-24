@@ -8,9 +8,12 @@ mod version;
 
 pub(crate) use origin::{edit_from_view, view_return};
 
-use super::form::{self, FormView};
+use super::form;
 use super::{runner_of, AfterUpdate};
 use crate::fly::i18n;
+use crate::fly::parts::form::{
+    PendingSaveConfirm, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+};
 use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
     access::authorize, actions::ActionState, render_secret_reveal, OneTimeSecret, PageFeedback,
@@ -18,7 +21,7 @@ use crate::fly::resource::{
     ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
-use crate::sdui::{Button, Color, FormState, Link};
+use crate::sdui::FormState;
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
     LiveResult, MountCtx, RenderCtx, RenderSsr, Style, Text,
@@ -49,6 +52,7 @@ pub struct EditPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
+    pending_confirm: Option<PendingSaveConfirm>,
     refresh_pending: bool,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
@@ -85,6 +89,7 @@ impl<R: ResourceContract> EditPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
+            pending_confirm: None,
             refresh_pending: false,
             language: Language::default(),
             revealed_secret: None,
@@ -227,6 +232,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             return Ok(());
         }
         if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+            self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),
                 ctx.viewer(),
@@ -276,6 +282,8 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         }
         match event.target.as_str() {
             ACTION_SAVE => self.save(ctx).await,
+            ACTION_SAVE_CONFIRM => self.confirm_save(ctx).await,
+            ACTION_SAVE_CANCEL_CONFIRM => self.pending_confirm = None,
             ACTION_DISMISS_SECRET => self.revealed_secret = None,
             submit::ACTION_RELOAD => self.reload_record(ctx).await,
             ACTION_DELETE => self.delete(ctx).await,
@@ -292,35 +300,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             || (self.chrome(), self.list.clone(), self.location.clone()),
             |ctx, sink| {
                 self.version.remember(&ctx, R::version_field());
-                let form = || {
-                    let submit = if self.refresh_pending {
-                        Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
-                            .action(submit::ACTION_RELOAD)
-                            .color(Color::Primary)
-                    } else {
-                        Button::make(i18n::label(&ctx, &self.submit_label))
-                            .action(ACTION_SAVE)
-                            .color(Color::Primary)
-                    };
-                    form::render_with_validation(
-                        ctx,
-                        FormView {
-                            schema: self.resource.edit_form(),
-                            key: Some(self.version.form_key()),
-                            submit,
-                            cancel: Link::make(
-                                i18n::label(&ctx, &self.cancel_label),
-                                self.cancel_url(),
-                            )
-                            .skeleton(self.cancel_skeleton()),
-                            error: self.form_error.as_deref(),
-                            unsaved: !self.refresh_pending
-                                && (self.form.is_dirty() || self.version.restored()),
-                            submit_any_step: true,
-                        },
-                        !self.refresh_pending,
-                    )
-                };
+                let form = || self.render_form(ctx);
                 let body = Lazy::new(|s| {
                     crate::store::rendered::upload_page(
                         Some(self.routes.key().to_owned()),

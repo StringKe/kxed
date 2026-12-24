@@ -3,6 +3,7 @@
 use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::feedback::form_write_error;
 use crate::fly::resource::pages::{can_view, AfterUpdate};
 use crate::fly::resource::{
@@ -24,6 +25,7 @@ impl<R: ResourceContract> EditPage<R> {
             return;
         }
         self.form_error = None;
+        self.pending_confirm = None;
         if self.version.requires_reload() {
             self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
             denied::rejected_on(
@@ -56,19 +58,56 @@ impl<R: ResourceContract> EditPage<R> {
         if let (Some(field), Value::Object(fields)) = (version, &mut data) {
             fields.insert(field.to_owned(), self.version.expected().clone());
         }
-        let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
+        match self
+            .resource
+            .confirm_update(ctx.viewer(), &id, &self.record, &data)
+            .await
+        {
+            Ok(Some(confirm)) => {
+                self.pending_confirm = Some(PendingSaveConfirm::new(confirm, data));
+                return;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                self.feedback.clear();
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(ctx.viewer());
+                }
+                self.form_error = form_write_error(ctx, &error);
+                denied::report_on(
+                    &self.resource,
+                    ctx.viewer(),
+                    &error,
+                    "update",
+                    [id.to_string()],
+                )
+                .await;
+                return;
+            }
+        }
+        self.commit_update(&id, data, version, ctx).await;
+    }
+
+    pub(super) async fn commit_update(
+        &mut self,
+        id: &R::Id,
+        data: Value,
+        version: Option<&str>,
+        ctx: &mut EventCtx<'_>,
+    ) {
+        let outcome = self.resource.update(ctx.viewer(), id, &data).await;
         if outcome.is_ok() {
             audit::record_mutation::<R>(ctx.viewer(), "update", [id.to_string()], &data).await;
         }
         match outcome {
-            Ok(()) if self.opens_view(ctx, &id).await => self.leave_for_view(&id, data, ctx),
+            Ok(()) if self.opens_view(ctx, id).await => self.leave_for_view(id, data, ctx),
             Ok(()) => {
                 let has_feedback = self.feedback.replace_taken(
                     self.resource.feedback(),
                     ctx.viewer(),
                     ACTION_DISMISS_FEEDBACK,
                 );
-                if self.refresh_form(version, &id, &data, ctx).await {
+                if self.refresh_form(version, id, &data, ctx).await {
                     self.form.fill(self.record.clone());
                     self.version.saved();
                     self.refresh_pending = false;
@@ -167,6 +206,7 @@ impl<R: ResourceContract> EditPage<R> {
         self.version.saved();
         self.version.replace_form();
         self.refresh_pending = false;
+        self.pending_confirm = None;
         self.form_error = None;
     }
 
@@ -239,6 +279,7 @@ impl<R: ResourceContract> EditPage<R> {
 
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
+        self.pending_confirm = None;
         if !self.deletable
             || !self.resource.supports_delete()
             || !self.access.allows(ResourceOperation::Delete)
