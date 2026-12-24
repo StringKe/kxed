@@ -218,7 +218,7 @@ cargo run -- orders backlog
 | 命令 | 用途 |
 | --- | --- |
 | `serve`、`about` | 启动服务、查看应用版本和已注册插件 |
-| `ai describe`、`ai create`、`routes` | 导出契约、生成开发规则、列出路由 |
+| `ai describe`、`ai create`、`ai docs show`、`ai page plan`、`routes` | 导出契约、生成受管开发规则、检索同版文档、生成 Fly 页面计划、列出路由 |
 | `config check`、`doctor` | 预检配置、诊断插件和依赖 |
 | `drain`、`probe ready`、`probe live` | 排空任务、探测就绪和存活状态 |
 | `config show`、`credentials show`、`credentials update` | 查看配置、解密或更新凭据。`credentials show` 会输出明文 |

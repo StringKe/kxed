@@ -1,6 +1,9 @@
-//! 面向编码 AI 代理的内建离线命令：`ai describe` 将当前二进制编译期登记的全部契约、路由与配置预检汇总导出，`ai create` 按本二进制实际启用的 feature 与插件生成精准裁剪的 `AGENTS.md` 开发规则。
+//! 面向编码 AI 代理的内建离线命令：`ai describe` 导出编译期契约与配置预检，`ai create` 生成或安全更新受管 `AGENTS.md`，`ai docs show` 按任务或类型检索同版文档，`ai page plan` 输出 Fly 页面选型与计划模板。
 
 mod diagnostics;
+mod docs;
+mod managed;
+mod plan;
 mod rules;
 
 use super::{about, flag, optional, ready, routes, Builtin, BuiltinOutcome};
@@ -25,8 +28,7 @@ pub(super) const DESCRIBE: Builtin = Builtin {
 
 pub(super) const CREATE: Builtin = Builtin {
     path: &["ai", "create"],
-    about:
-        "Create or check an AGENTS.md tailored to the features and plugins enabled in this binary",
+    about: "Create, update managed block, or check an AGENTS.md tailored to the features and plugins enabled in this binary",
     args: &[
         optional(
             "out",
@@ -40,12 +42,66 @@ pub(super) const CREATE: Builtin = Builtin {
         ),
         flag(
             "check",
-            "Verify that the destination file matches the generated content and exit 1 on drift",
+            "Verify that the destination file's managed section matches the generated content and exit 1 on drift",
+        ),
+        flag(
+            "force",
+            "Overwrite an existing file that has no kxed managed section markers",
         ),
     ],
     optional_values: &[],
     tier: CommandTier::Offline,
     run: run_create,
+};
+
+pub(super) const DOCS_SHOW: Builtin = Builtin {
+    path: &["ai", "docs", "show"],
+    about: "Search version-matched kxed/Fly docs, patterns and anti-patterns by task or Rust type",
+    args: &[
+        optional(
+            "query",
+            ArgKind::Value,
+            "Task phrase or Rust type/method to search (omit to list all topics)",
+            "TEXT",
+        ),
+        optional(
+            "topic",
+            ArgKind::Value,
+            "Exact topic slug (e.g. page-selection, form-fields, form-reactivity, readonly-detail, relations-tabs, actions-delivery)",
+            "SLUG",
+        ),
+    ],
+    optional_values: &[],
+    tier: CommandTier::Offline,
+    run: run_docs_show,
+};
+
+pub(super) const PAGE_PLAN: Builtin = Builtin {
+    path: &["ai", "page", "plan"],
+    about: "Generate a Fly page selection rationale and 6-part page plan template for this binary version",
+    args: &[
+        optional(
+            "kind",
+            ArgKind::Value,
+            "Page kind: resource, form, detail, action, page, or dashboard (default resource)",
+            "KIND",
+        ),
+        optional(
+            "goal",
+            ArgKind::Value,
+            "One-sentence business goal (who acts on what, sees what, and decides what)",
+            "TEXT",
+        ),
+        optional(
+            "resource",
+            ArgKind::Value,
+            "Target resource or page name (e.g. MemberResource)",
+            "NAME",
+        ),
+    ],
+    optional_values: &[],
+    tier: CommandTier::Offline,
+    run: run_page_plan,
 };
 
 fn run_describe(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
@@ -54,6 +110,20 @@ fn run_describe(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<Builtin
 
 fn run_create(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
     ready(create(&app, &args).map(BuiltinOutcome::ok))
+}
+
+fn run_docs_show(
+    _app: App,
+    args: ParsedArgs,
+) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
+    ready(docs::show(&args).map(BuiltinOutcome::ok))
+}
+
+fn run_page_plan(
+    _app: App,
+    args: ParsedArgs,
+) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
+    ready(plan::plan(&args).map(BuiltinOutcome::ok))
 }
 
 fn describe(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
@@ -126,8 +196,15 @@ fn describe(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
 fn create(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let stdout = args.has_flag("stdout");
     let check = args.has_flag("check");
+    let force = args.has_flag("force");
     if stdout && check {
         return Err(usage_error("--stdout and --check cannot be combined"));
+    }
+    if stdout && force {
+        return Err(usage_error("--stdout and --force cannot be combined"));
+    }
+    if check && force {
+        return Err(usage_error("--check and --force cannot be combined"));
     }
     let out_path: Option<String> = args
         .value("out")
@@ -137,7 +214,7 @@ fn create(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     if stdout {
         return Ok(Output::text(content.trim_end()));
     }
-    kxed_runtime::procedure::description::write_or_check(&path, &content, check, "ai create")
+    managed::write_or_check_managed(&path, &content, check, force)
 }
 
 fn collect_procedures() -> Vec<Value> {

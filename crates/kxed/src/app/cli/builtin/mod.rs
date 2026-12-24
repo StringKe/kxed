@@ -83,6 +83,8 @@ pub(crate) const BUILTINS: &[Builtin] = &[
     about::ABOUT,
     ai::DESCRIBE,
     ai::CREATE,
+    ai::DOCS_SHOW,
+    ai::PAGE_PLAN,
     routes::ROUTES,
     config::CHECK,
     config::SHOW,

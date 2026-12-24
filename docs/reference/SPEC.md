@@ -117,7 +117,7 @@ async fn main() -> kxed::Result<()> {
 
 判断子命令需要哪些资源，先看它是否启动本应用的插件。
 
-- **离线档**　不启动应用插件，不绑定服务端口。`about`、`ai describe`、`ai create`、`routes`、`config check`、`config show`、`event list`、`resident list` 和 `help` 使用声明或配置。`credentials show`、`credentials update`、`setup` 和 `service` 各自读写所需资源。`stat --remote` 会访问目标进程的管理端点 `/stat`，连接失败可返回退出码 69。
+- **离线档**　不启动应用插件，不绑定服务端口。`about`、`ai describe`、`ai create`、`ai docs show`、`ai page plan`、`routes`、`config check`、`config show`、`event list`、`resident list` 和 `help` 使用声明或配置。`credentials show`、`credentials update`、`setup` 和 `service` 各自读写所需资源。`stat --remote` 会访问目标进程的管理端点 `/stat`，连接失败可返回退出码 69。
 - **启动档**　不带 `--remote` 的 `stat` 虽然只读，也要启动本应用的插件。框架按[第 2.1 节](#21-命令进程)裁剪掉公开监听与后台 worker 后拉起全部 Plugin，执行命令体后逆序停机。收到 SIGINT/SIGTERM 时回滚或停机并以 130 退出，卡住时第二次信号以 1 强退；命令体成功但停机收尾报错时先输出 stdout 结果再以 1 退出。
 
 命令按所属 Plugin 自动裁剪可见性：标有 `#[command(owners = [P])]` 的命令仅在 `App` 注册或声明了 `P` 时出现在帮助中（手工调用未注册插件的命令会附 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`）；命令路径重名冲突时以 70 退出并在 `config check` 报错。
