@@ -148,7 +148,7 @@ pub mod http {
         pub use kxed_core::MultipartError;
         pub use kxed_core::http::extract::{
             Extension, FromRequest, FromRequestParts, OptionalFromRequest,
-            OptionalFromRequestParts, RawPathSegments, RawQuery, State, rejection,
+            OptionalFromRequestParts, RawPathSegments, RawQuery, rejection,
         };
         pub use kxed_core::{
             Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,

@@ -180,9 +180,6 @@ impl Body {
     /// 逐帧读取并累加字节数，超过 `max_bytes` 时立即截断返回 `BodyLimitError::TooLarge`。
     pub async fn collect_limited(mut self, max_bytes: usize) -> Result<Bytes, BodyLimitError> {
         let lower = self.0.size_hint().lower();
-        if lower > max_bytes as u64 {
-            return Err(BodyLimitError::TooLarge { limit: max_bytes });
-        }
         let mut buf = BytesMut::with_capacity((lower as usize).min(max_bytes).min(64 * 1024));
         while let Some(frame) = self.0.frame().await {
             let frame = frame.map_err(|err| classify_body_error(err, max_bytes))?;

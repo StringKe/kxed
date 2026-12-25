@@ -3,7 +3,7 @@
 use kxed::http::CoreRouter as Router;
 use kxed::http::HeaderMap;
 use kxed::http::extract::Json;
-use kxed::http::extract::{Path, Query, State};
+use kxed::http::extract::{Path, Query};
 use kxed::http::router::{get, put};
 use kxed::plugins::dns::{
     CloudflareConfig, DnsDeleteOutcome, DnsOwner, DnsRecordClient, DnsRecordData, DnsRecordKey,
@@ -11,6 +11,7 @@ use kxed::plugins::dns::{
     DnsWriteOutcome,
 };
 use kxed::serde_json::{Value, json};
+use kxed_core::http::extract::State;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};

@@ -317,6 +317,9 @@ impl SealedHttpPipeline {
                     crate::transport::panic_message(payload.as_ref())
                 )),
             };
+            if !public_fallback {
+                graphs = graphs.materialize_overlays();
+            }
         }
         graphs.route_layer_http = false;
         graphs.materialize_overlays()

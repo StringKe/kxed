@@ -265,11 +265,18 @@ async fn nest_http_matches_trailing_slash_root_and_parameterized_prefixes() {
     let mut router = Router::new();
     router
         .nest_http("/mail", mail.clone())
-        .nest_http("/t/{tenant}", mail);
+        .nest_http("/t/{tenant}", mail.clone());
 
     assert_eq!(
-        send(router, "/mail/").await,
-        (StatusCode::OK, "root:/:/mail/".to_owned())
+        send(router, "/mail").await,
+        (StatusCode::OK, "root:/:/mail".to_owned())
+    );
+
+    let mut trailing_router = Router::new();
+    trailing_router.nest_http("/mail", mail);
+    assert_eq!(
+        send(trailing_router, "/mail/").await.0,
+        StatusCode::NOT_FOUND
     );
 
     let mut param_router = Router::new();

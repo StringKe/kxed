@@ -134,8 +134,8 @@ pub(super) fn merge_slot<T>(dst: &mut Option<T>, src: Option<T>, method: &str, p
     if let Some(src) = src {
         if dst.is_some() {
             match path {
-                Some(path) => panic!("overlapping method route for `{method} {path}`"),
-                None => panic!("overlapping method route for `{method}`"),
+                Some(path) => panic!("Overlapping method route for `{method} {path}`"),
+                None => panic!("Overlapping method route for `{method}`"),
             }
         }
         *dst = Some(src);
@@ -149,9 +149,7 @@ pub(super) fn check_method_conflicts(
     for (conflict, method) in checks {
         if conflict {
             return Err(match path {
-                Some(p) => format!(
-                    "Overlapping method route. Cannot merge two method routes that both define `{method}` on `{p}`"
-                ),
+                Some(p) => format!("Handler for `{method} {p}` already exists"),
                 None => format!(
                     "Overlapping method route. Cannot merge two method routes that both define `{method}`"
                 ),

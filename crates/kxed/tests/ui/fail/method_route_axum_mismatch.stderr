@@ -1,4 +1,4 @@
-error[E0277]: `Router::route` takes a kxed `MethodRoute`, not `kxed_core::http::MethodRoute`
+error[E0277]: `Router::route` takes a kxed `MethodRoute`, not `kxed_core::http::MethodRoute<_>`
   --> tests/ui/fail/method_route_axum_mismatch.rs:11:28
    |
 11 |     router.route("/notes", get(list));
@@ -6,9 +6,9 @@ error[E0277]: `Router::route` takes a kxed `MethodRoute`, not `kxed_core::http::
    |            |
    |            required by a bound introduced by this call
    |
-   = help: the trait `IntoMethodRoute` is not implemented for `kxed_core::http::MethodRoute`
+   = help: the trait `IntoMethodRoute` is not implemented for `kxed_core::http::MethodRoute<_>`
    = note: use `kxed::prelude::get` instead, or wrap a core route with `kxed::http::MethodRoute::from_core(route)`
-help: the trait `IntoMethodRoute` is implemented for `MethodRoute`
+help: the trait `IntoMethodRoute` is implemented for `kxed::http::MethodRoute`
   --> src/protocol/methods.rs
    |
    | impl IntoMethodRoute for MethodRoute {

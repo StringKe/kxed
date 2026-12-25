@@ -112,10 +112,16 @@ pub(crate) fn mount(
         let wrapped_exact = wrapped.clone();
         let wrapped_slash = wrapped.clone();
         router = kxed_core::catch_route_conflict(move || {
+            let exact_svc = wrapped_exact;
+            let exact_fallback = exact_svc.clone();
             let mut r = router.route(
                 &route_exact,
-                any(move |req: Request| {
-                    let svc = wrapped_exact.clone();
+                kxed_core::http::on(kxed_core::http::MethodFilter::all(), move |req: Request| {
+                    let svc = exact_svc.clone();
+                    async move { svc.call(req).await }
+                })
+                .fallback(move |req: Request| {
+                    let svc = exact_fallback.clone();
                     async move { svc.call(req).await }
                 }),
             );
