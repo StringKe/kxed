@@ -38,13 +38,13 @@ error[E0425]: cannot find type `TaskPlugin` in module `kxed::task`
  --> tests/ui/fail/root_no_internal.rs:8:31
   |
 8 |     let _: Option<kxed::task::TaskPlugin> = None;
-  |                               ^^^^^^^^^^
+  |                               ^^^^^^^^^^ not found in `kxed::task`
   |
- ::: $WORKSPACE/crates/runtime/src/task/context/origin.rs
+note: similarly named enum `TaskOrigin` defined here
+ --> $WORKSPACE/crates/runtime/src/task/context/origin.rs
   |
   | pub enum TaskOrigin {
-  | ------------------- similarly named enum `TaskOrigin` defined here
-  |
+  | ^^^^^^^^^^^^^^^^^^^
 help: an enum with a similar name exists
   |
 8 -     let _: Option<kxed::task::TaskPlugin> = None;

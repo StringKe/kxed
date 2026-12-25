@@ -23,5 +23,4 @@ note: required by a bound in `RetryNeedsChildCallFailure`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `RetryNeedsChildCallFailure`
 19 | impl MapTask for Import {
 20 |     type Child = Line;
-   |                  ---- required by a bound in this struct
    = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)

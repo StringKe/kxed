@@ -122,7 +122,7 @@ note: required by a bound in `kxed_core::ConfigSection::NAMESPACE`
    | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
    |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection::NAMESPACE`
    |     const NAMESPACE: &'static str;
-   |           --------- required by a bound in this associated constant
+   |
 
 error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `bool`
   --> tests/ui/fail_all_features/config_section_derive.rs:60:18

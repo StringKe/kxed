@@ -35,6 +35,8 @@ error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'stati
 note: required by a bound in `kxed::task::TaskSpec::Error`
  --> $WORKSPACE/crates/runtime/src/task/contract.rs
   |
+  | pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
+  |     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
   |     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
   |                             ^^^^^^^^^^^^^^^^ required by this bound in `TaskSpec::Error`
 
@@ -60,5 +62,7 @@ error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'stati
 note: required by a bound in `kxed::task::TaskSpec::Error`
  --> $WORKSPACE/crates/runtime/src/task/contract.rs
   |
+  | pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
+  |     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
   |     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
   |                 ^^^^^^^^^ required by this bound in `TaskSpec::Error`

@@ -16,5 +16,7 @@ help: the trait `IntoMethodRoute` is implemented for `MethodRoute`
 note: required by a bound in `kxed::http::Router::<Scope>::route`
   --> src/protocol/router/mod.rs
    |
+   | impl<Scope> Router<Scope> {
+...
    |     pub fn route(&mut self, path: &str, route: impl IntoMethodRoute) -> &mut Self {
    |                                                     ^^^^^^^^^^^^^^^ required by this bound in `Router::<Scope>::route`

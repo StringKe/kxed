@@ -4,9 +4,9 @@ error[E0277]: `#[subscription]` must return `Result<Streamed<T>, AppErr>`, got `
 4 | async fn tick(_ctx: &AppCtx) -> Result<u32, AppErr> {
   |                                 ^^^^^^ return `Result<Streamed<T>, AppErr>` here
   |
-  = help: the trait `kxed::__private::procedure::output::SubscriptionOutput` is not implemented for `u32`
+  = help: the trait `kxed::__private::procedure::SubscriptionOutput` is not implemented for `u32`
   = note: subscriptions stream events to callers; wrap the item type in `kxed::Streamed<T>`
-help: the trait `kxed::__private::procedure::output::SubscriptionOutput` is implemented for `Streamed<T>`
+help: the trait `kxed::__private::procedure::SubscriptionOutput` is implemented for `Streamed<T>`
  --> $WORKSPACE/crates/runtime/src/procedure/output.rs
   |
   | impl<T> SubscriptionOutput for Streamed<T> {}

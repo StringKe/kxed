@@ -20,5 +20,7 @@ help: the trait `TaskSpec` is implemented for `kxed_runtime::event::durable::tas
 note: required by a bound in `submit`
   --> $WORKSPACE/crates/runtime/src/task/ctx.rs
    |
+   | pub trait AppCtxTasks {
+...
    |     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
    |                  ^^^^^^^^ required by this bound in `AppCtxTasks::submit`

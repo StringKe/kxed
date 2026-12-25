@@ -23,5 +23,4 @@ note: required by a bound in `RetryNeedsCallFailure`
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `RetryNeedsCallFailure`
 8 | impl NormalTask for Deliver {
 9 |     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
-  |                                                      ------ required by a bound in this struct
   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)

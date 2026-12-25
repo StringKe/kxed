@@ -121,6 +121,7 @@ help: the trait `IntoRow` is not implemented for `Plain`
    | ^^^^^^^^^^^^
    = note: 每个单元格需实现 `Into<Cell>`；非内置类型请用 `Cell::display(val)`，可选值请用 `Cell::opt(opt)`
    = help: the following other types implement trait `IntoRow`:
+             (A,)
              (A, B)
              (A, B, C)
              (A, B, C, D)
@@ -128,10 +129,11 @@ help: the trait `IntoRow` is not implemented for `Plain`
              (A, B, C, D, E, F)
              (A, B, C, D, E, F, G)
              (A, B, C, D, E, F, G, H)
-             (A, B, C, D, E, F, G, H, I)
            and $N others
 note: required by a bound in `kxed::command::Table::push`
   --> $WORKSPACE/crates/core/src/command/output.rs
    |
+   | impl Table {
+...
    |     pub fn push(&mut self, cells: impl IntoRow) -> &mut Self {
    |                                        ^^^^^^^ required by this bound in `Table::push`
