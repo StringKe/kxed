@@ -99,8 +99,9 @@ impl LinuxWebKitProbe {
         }
     }
 
-    /// 将探测到的 Linux 渲染策略写入进程环境变量。
-    /// # Safety: 调用方须在主线程尚未派生会并发读写环境变量的线程前调用。
+    /// # Safety
+    ///
+    /// 调用方须在主线程尚未派生会并发读写环境变量的线程前调用以写入 Linux 渲染策略环境变量。
     #[allow(unsafe_code)]
     pub unsafe fn apply_env_policy(decision: &LinuxRenderDecision) {
         #[cfg(target_os = "linux")]
