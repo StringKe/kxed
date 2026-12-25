@@ -14,11 +14,10 @@ enum Source {
     Embedded(Arc<Vec<(&'static str, &'static [u8])>>),
 }
 
-/// 一次静态文件读取的结果：字节、内容类型与缓存策略。
+/// 一次静态文件读取的结果：字节与内容类型。
 pub struct FrontendFile {
     pub bytes: Cow<'static, [u8]>,
     pub content_type: &'static str,
-    pub cache_control: &'static str,
 }
 
 impl FrontendFile {
@@ -26,11 +25,6 @@ impl FrontendFile {
         Self {
             bytes,
             content_type: content_type(relative),
-            cache_control: if relative.ends_with("index.html") {
-                "no-cache"
-            } else {
-                "public, max-age=3600"
-            },
         }
     }
 }

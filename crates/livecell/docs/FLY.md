@@ -342,7 +342,7 @@ Panel::new("admin", "/t/{tenant}", ready.accounts())
 | 地址 | 作用 |
 | --- | --- |
 | `GET /t/acme/editor/42` | Fly 页面：外壳加 iframe，iframe 地址带上页面的查询串 |
-| `GET /t/acme/editor/42/__frontend/` 与 `/__frontend/{path}` | 静态文件。没有扩展名且找不到的路径返回 `index.html`，交给前端路由。`index.html` 不缓存，其余缓存 1 小时 |
+| `GET /t/acme/editor/42/__frontend/` 与 `/__frontend/{path}` | 静态文件。没有扩展名且找不到的路径返回 `index.html`，交给前端路由。全部文件带 `ETag` 与 `Cache-Control: no-cache`，浏览器每次使用前核对，内容没变返回 304 |
 | `GET /t/acme/editor/42/__frontend/__context` | 页面上下文 JSON，`Cache-Control: no-store` |
 | `POST /t/acme/editor/42/__frontend/__rpc/{name}` | 用当前会话调用 Procedure，请求头必须带 `X-CSRF-Token` |
 

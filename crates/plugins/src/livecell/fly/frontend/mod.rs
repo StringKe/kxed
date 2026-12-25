@@ -17,6 +17,7 @@ use axum::Router;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::frontend::{FrontendRequest, FrontendRoute};
 use kxed_livecell::{Language, LivecellRuntime, Viewer};
+use kxed_web_site::attach_weak_etag;
 use reply::{json_response, live_error_response, resource_error_response};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -226,11 +227,13 @@ async fn serve_asset(mount: &FrontendMount, incoming: Incoming, asset_path: Stri
             .with_code("fly_asset_not_found")
             .into_response();
     };
-    let mut response = Response::new(axum::body::Body::from(file.bytes.into_owned()));
-    *response.status_mut() = StatusCode::OK;
+    let bytes = Bytes::from(file.bytes.into_owned());
+    let mut response = Response::new(axum::body::Body::from(bytes.clone()));
+    attach_weak_etag(&mut response, &bytes);
     let response_headers = response.headers_mut();
     response_headers.insert(CONTENT_TYPE, HeaderValue::from_static(file.content_type));
-    response_headers.insert(CACHE_CONTROL, HeaderValue::from_static(file.cache_control));
+    // 文件名不带内容哈希，换版后地址不变：每次使用前都要向服务端核对。
+    response_headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     response_headers.insert(CONTENT_SECURITY_POLICY, mount.csp.clone());
     response_headers.insert(
         "x-content-type-options",

@@ -1,6 +1,7 @@
 mod browser;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod database;
+mod frontend_assets;
 #[cfg(feature = "security")]
 mod lan_http;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]

@@ -1847,6 +1847,11 @@
 
 #### 后台操作、账户和审计
 
+- **前端工程构建的后台页面换版后不再混用旧脚本（`kxed-livecell`、`kxed-plugins`：`livecell-fly`）**。
+  - `__frontend/` 下除 `index.html` 外的文件此前缓存 1 小时。脚本之间按固定文件名互相引用时，换版后新脚本会加载到旧脚本，页面打不开。
+  - 现在全部文件带 `ETag` 与 `Cache-Control: no-cache`，浏览器每次使用前核对。内容没变返回 304，变了返回新内容，准入检查照常先执行。
+  - `FrontendFile` 去掉 `cache_control` 字段。见[前端可用的地址](crates/livecell/docs/FLY.md#前端可用的地址)。
+
 - **表单顶层 `Tabs` 双层边框修复（`kxed-livecell`：`assets/admin.css`、`assets/resource.css`）**。
   - 宽屏与窄屏两处裸字段表单纸面规则补排除顶层 `.kxed-tabs`，并纳入 `.kxed-tabs, .kxed-tab-panel` 的 `min-width: 0`、顶层相邻区块 24px 间距与纯 Tabs 混合表单裸字段对齐。
   - 顶层 `Tabs` 表单现在由 `Tabs` 自身承载单层卡片外框，内嵌 `Section`、`Fieldset`、`LocalizedTabs` 及详情页 `Section > Tabs > Infolist` 均保持自动降级，纯裸字段表单仍保留外层纸面框。
