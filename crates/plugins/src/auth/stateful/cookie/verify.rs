@@ -35,6 +35,7 @@ impl AuthSessions {
 
     /// 供同进程下游（如 OIDC 主体适配器）获取当前请求的已校验 Cookie 会话记录：
     /// 优先复用本次请求的认证缓存（兼容 `session.backend = "cookie"`），未命中时按当前 `session` 或存储回读。
+    #[cfg(all(feature = "identity", feature = "auth-oauth-provider"))]
     pub(crate) async fn session_record_for_request(
         &self,
         id: &str,

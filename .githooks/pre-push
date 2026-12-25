@@ -126,4 +126,8 @@ for range in "${ranges[@]}"; do
     GIT_INDEX_FILE="$work/index" git checkout-index --all --ignore-skip-worktree-bits --prefix="$root/"
   fi
   bash "$hooks/check-crates.sh" "$root" "$work/changes"
+  if [[ "$root" == "$PWD" && -d "$root/tools/xtask/src/code_shape" ]]; then
+    echo 'pre-push: cargo xtask code-shape'
+    CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target/push-check}" cargo xtask code-shape
+  fi
 done
