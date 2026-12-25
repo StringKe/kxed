@@ -10,9 +10,9 @@ use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
 use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
 use super::select::{Select, SelectOption};
-use crate::sdui::schema::{nested::register_rendered, ClosureCtx, ElementKind};
+use crate::sdui::schema::{nested::register_rendered, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, EmptyState, Lazy, RenderSink};
 use serde_json::Value;
 
 /// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。
@@ -91,18 +91,14 @@ pub(super) fn render_combobox(
         .class(SELECT_DROPDOWN.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
-    let local_empty = (state.searchable && !state.remote_search).then(|| {
+    let has_options = !state.configured_options.is_empty();
+    let local_empty = (has_options && state.searchable && !state.remote_search).then(|| {
         (
             no_match_expression(ctx, &state),
             ctx.sdui("sdui-no-matching-options"),
         )
     });
-    // 没有任何选项时给出说明，而不是一块空面板；本地搜索已有「无匹配」提示，不重复。
-    let no_options = (state.configured_options.is_empty()
-        && !state.has_more
-        && !field.loading.get(ctx)
-        && !(state.searchable && !state.remote_search))
-        .then(|| ctx.sdui("sdui-no-options"));
+    let no_options = !has_options && !state.has_more && !field.loading.get(ctx);
     let loading_msg = field
         .loading
         .get(ctx)
@@ -134,9 +130,11 @@ pub(super) fn render_combobox(
                         {msg}
                     </p>
                 })}
-                {no_options.as_deref().map(|msg| view! {
-                    <p class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())} role="status">{msg}</p>
-                })}
+                @if no_options {
+                    <div class="kxed-select-empty" role="status">
+                        {Lazy::new(|s| EmptyState::make().simple().render_schema(ctx, s))}
+                    </div>
+                }
                 {loading_msg.as_deref().map(|msg| view! {
                     <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{msg}</p>
                 })}

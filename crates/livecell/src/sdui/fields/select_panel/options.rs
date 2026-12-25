@@ -158,9 +158,6 @@ pub(super) fn no_match_expression(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_
             format!("{encoded}.toLowerCase().includes(search.toLowerCase())")
         })
         .collect();
-    if clauses.is_empty() {
-        return "search !== ''".to_string();
-    }
     format!("search !== '' && !({})", clauses.join(" || "))
 }
 

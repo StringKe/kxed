@@ -1358,6 +1358,7 @@
   - `BadgeColumn`、`BooleanColumn`、`IconColumn` 与 `ActionSelectColumn` 登记的取值叫法此前只用于页面，CSV 与 XLSX 写出 `active`、`true` 这类原值。现在按请求语言写出叫法。没登记的取值和由 `format_state_using` 逐行算出的文字仍导出原值。自定义列实现 `TableColumn::state_labels()` 即可。
   - 按原值解析导出文件的程序要改为读取接口，或改认新的文字。
 - **事务开启与提交失败记下数据库错误号（`kxed-plugins`：`seaorm`）**。此前提交失败归为 `database_busy`、`database_connection_lost` 或约束冲突时不写日志，归为 `database_failed` 时只有 SQLSTATE，事后分不清是哪种错误。现在记 `database transaction begin failed` / `database transaction commit failed`，字段与级别见 [事务与冲突重试](crates/plugins/docs/SEAORM.md#事务与冲突重试)。错误归类和重放条件不变；TiDB 错误报文含非 UTF-8 字节时仍归为 `database_connection_lost`，见 [数据库错误](crates/plugins/docs/SEAORM.md#数据库错误)。
+- **可搜索 `Select` 没有选项时显示空态，不再弹出空白浮层（`kxed-livecell`）**。原先开了本地搜索就不渲染「没有选项」提示，未输入搜索词时浮层只剩一条空框。现在没有选项时一律显示 `EmptyState` 的 `simple` 形态，加载中与还有下一页时不显示。
 
 - **授权失效广播跳过总台本机 `local_slug`（`kxed-plugins`：`auth-sync`、`mesh`）**。`MeshClient` 新增 `local_slug()` 返回本机服务 `slug`；`AuthSyncHub::broadcast_invalidation` 组装目标对端集合时排除本机 `local_slug`，避免总台将自身清单落库到 `kxed_auth_manifests` 后每次广播都触发 `mesh peer <hub> is offline` 告警，同时完整保留本机清单记录与对所有真实 Spoke 的广播语义。
 
