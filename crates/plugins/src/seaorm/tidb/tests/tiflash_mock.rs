@@ -6,6 +6,7 @@ use sea_orm::{
     Statement,
 };
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::error::Error as StdError;
 use std::fmt;
 use std::sync::Mutex;
@@ -58,7 +59,7 @@ fn db_exec_err(code: Option<String>, message: String) -> DbErr {
 
 struct FakeTiDbConn {
     version: &'static str,
-    alter_result: Mutex<Option<Result<(), DbErr>>>,
+    alter_results: Mutex<VecDeque<Result<(), DbErr>>>,
     readback_count: Option<i64>,
     executed: Mutex<Vec<String>>,
 }
@@ -71,7 +72,7 @@ impl FakeTiDbConn {
     ) -> Self {
         Self {
             version,
-            alter_result: Mutex::new(Some(alter_result)),
+            alter_results: Mutex::new(VecDeque::from([alter_result])),
             readback_count,
             executed: Mutex::new(Vec::new()),
         }
@@ -98,7 +99,12 @@ impl ConnectionTrait for FakeTiDbConn {
 
     async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
         self.executed.lock().unwrap().push(sql.to_owned());
-        let result = self.alter_result.lock().unwrap().take().unwrap_or(Ok(()));
+        let result = self
+            .alter_results
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Ok(()));
         result?;
         let mem = Database::connect("sqlite::memory:").await?;
         mem.execute_unprepared("SELECT 1").await
@@ -315,4 +321,53 @@ async fn only_decimal_replica_counts_allow_a_missing_node_result() {
             }
         }
     }
+}
+
+const SCHEMA_CHANGED: &str = "Information schema is changed during the execution of the statement";
+
+async fn alter_after_schema_changed(
+    masked: usize,
+    then: Result<(), DbErr>,
+) -> (Result<TiFlashOutcome, DbErr>, usize) {
+    let conn = FakeTiDbConn::new("8.0.11-TiDB-v8.5.8", Ok(()), Some(1));
+    let errors = (0..masked)
+        .map(|_| {
+            Err(db_exec_err(
+                Some("8028".to_string()),
+                SCHEMA_CHANGED.to_string(),
+            ))
+        })
+        .chain([then])
+        .collect();
+    *conn.alter_results.lock().unwrap() = errors;
+    let result = ensure_tiflash_replica(&conn, "events", 1).await;
+    let sqls = conn.executed.lock().unwrap();
+    let alters = sqls.iter().filter(|s| s.starts_with("ALTER TABLE")).count();
+    (result, alters)
+}
+
+#[tokio::test]
+async fn schema_changed_error_is_reissued_until_the_real_result_shows() {
+    for masked in 1..=4 {
+        let count = db_exec_err(Some("1105".to_string()), replica_count_error(1));
+        let (result, alters) = alter_after_schema_changed(masked, Err(count)).await;
+        assert_eq!(result.unwrap(), TiFlashOutcome::SkippedNoTiFlashNodes);
+        assert_eq!(alters, masked + 1);
+
+        let (result, alters) = alter_after_schema_changed(masked, Ok(())).await;
+        assert_eq!(result.unwrap(), TiFlashOutcome::Applied { replicas: 1 });
+        assert_eq!(alters, masked + 1);
+
+        let denied = db_exec_err(Some("1142".to_string()), "ALTER command denied".to_string());
+        let (result, alters) = alter_after_schema_changed(masked, Err(denied)).await;
+        assert_eq!(extract_tidb_error_number(&result.unwrap_err()), Some(1142));
+        assert_eq!(alters, masked + 1);
+    }
+}
+
+#[tokio::test]
+async fn persistent_schema_changed_error_is_returned_after_five_attempts() {
+    let (result, alters) = alter_after_schema_changed(5, Ok(())).await;
+    assert_eq!(extract_tidb_error_number(&result.unwrap_err()), Some(8028));
+    assert_eq!(alters, 5);
 }

@@ -9,6 +9,12 @@ use sea_orm::{ConnectionTrait, DbBackend, DbErr, RuntimeErr, SqlxError, Statemen
 /// 在 TiFlash 节点不足或未部署时返回的 wire 错误号（`ER_UNKNOWN_ERROR` / `HY000`）。
 const TIDB_ERR_UNKNOWN: u16 = 1105;
 
+/// TiDB `ErrInfoSchemaChanged`。DDL 入队前失败时，若此刻全库有别的结构变化，
+/// `pkg/executor/ddl.go` 的 `toErr` 会用它盖掉真正的错误；此时语句没有生效，重发即可拿到真实结果。
+const TIDB_ERR_INFO_SCHEMA_CHANGED: u16 = 8028;
+
+const MAX_ALTER_ATTEMPTS: usize = 5;
+
 /// [`ensure_tiflash_replica`] 的执行结论。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -41,7 +47,7 @@ pub async fn ensure_tiflash_replica<T: TiDbMigrationTarget + ?Sized>(
     }
 
     let sql = format!("ALTER TABLE `{table_name}` SET TIFLASH REPLICA {replicas}");
-    if let Err(err) = conn.execute_unprepared(&sql).await {
+    if let Err(err) = alter_replica(conn, &sql).await {
         if is_tiflash_unavailable_error(&err) {
             tracing::info!(
                 target: "kxed::seaorm::tidb",
@@ -81,6 +87,22 @@ pub async fn ensure_tiflash_replica<T: TiDbMigrationTarget + ?Sized>(
         _ => Err(DbErr::Custom(format!(
             "TiFlash replica for table `{table_name}` did not take effect: information_schema.tiflash_replica returned no active REPLICA_COUNT"
         ))),
+    }
+}
+
+/// 只在 8028 时重发，最后一次仍是 8028 就原样返回。
+async fn alter_replica(conn: &impl ConnectionTrait, sql: &str) -> Result<(), DbErr> {
+    let mut attempt = 1;
+    loop {
+        match conn.execute_unprepared(sql).await {
+            Err(err)
+                if attempt < MAX_ALTER_ATTEMPTS
+                    && extract_tidb_error_number(&err) == Some(TIDB_ERR_INFO_SCHEMA_CHANGED) =>
+            {
+                attempt += 1;
+            }
+            result => return result.map(drop),
+        }
     }
 }
 
