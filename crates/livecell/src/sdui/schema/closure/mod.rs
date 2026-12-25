@@ -220,20 +220,7 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub fn get(&self, path: &str) -> Option<&'a Value> {
-        if path.is_empty() {
-            return self.schema_state;
-        }
-        let target = self.qualify(path);
-        if let Some(value) = self.schema_state.and_then(|root| lookup(root, &target)) {
-            return Some(value);
-        }
-        if self.record_fallback && !self.scope.is_empty() {
-            let rel = target
-                .strip_prefix(self.scope)
-                .and_then(|rest| rest.strip_prefix('.'))?;
-            return lookup(self.record?, rel);
-        }
-        None
+        self.lookup_in(self.schema_state, path)
     }
 
     /// `field:` 目标与 `$field.*` 参数里的字段名：条目作用域的下标换成条目身份，渲染到应用之间条目被删或移位时仍落在同一条目上。以页面合并视图为根，行记录换根后同样成立；规则见 `store::item_path`。

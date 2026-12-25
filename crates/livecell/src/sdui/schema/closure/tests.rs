@@ -31,3 +31,43 @@ fn render_context_exposes_structured_state_identity_and_operation() {
     assert_eq!(ctx.operation(), RenderOperation::Event);
     assert_eq!(ctx.state(), Some("Alice"));
 }
+
+#[test]
+fn repeater_item_tags_with_record_fallback_registers_view() {
+    use crate::sdui::fields::TagsInput;
+    use crate::sdui::schema::Schema;
+    use crate::sdui::store::rendered::{RenderedCollection, collect};
+
+    let errors = BTreeMap::new();
+    let empty_store = serde_json::json!({});
+    let viewer = Viewer::anonymous();
+    let record = serde_json::json!({"tags": ["prod", "edge"]});
+
+    let mut ctx = ClosureCtx::for_render(
+        &errors,
+        &empty_store,
+        &viewer,
+        RenderOperation::Direct,
+        false,
+    )
+    .with_record(&record)
+    .with_record_fallback();
+    ctx.scope = "members.0";
+
+    assert_eq!(
+        ctx.get("tags"),
+        Some(&serde_json::json!(["prod", "edge"])),
+        "ClosureCtx::get should fall back to record with relative name"
+    );
+    let schema = Schema::new().component(TagsInput::make("tags").tags(["fallback"]));
+    let (_html, rendered) =
+        collect(|| crate::sdui::render_to_string(|sink| schema.render(&ctx, sink)));
+    assert!(
+        matches!(
+            rendered.get("members.0.tags"),
+            Some(RenderedCollection::View)
+        ),
+        "expected RenderedCollection::View for record_fallback tags, got {:?}",
+        rendered.get("members.0.tags")
+    );
+}

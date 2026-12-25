@@ -25,20 +25,27 @@ impl<'a> ClosureCtx<'a> {
         ctx
     }
 
-    /// 检查未合并声明默认值前的原始 `schema_state` 或回退 `record` 中是否已有数组，避免 `resolve_defaults` 补齐的值让集合字段误登记为 `View`。
-    pub(crate) fn has_raw_array(&self, name: &str) -> bool {
-        let raw_hit = self
-            .raw_schema_state
-            .and_then(|root| super::lookup(root, name))
-            .is_some_and(Value::is_array);
-        if raw_hit {
-            return true;
+    /// 检查未合并声明默认值前的原始 `schema_state` 或回退 `record` 中是否已有数组，与 [`Self::get`] 共用同一套作用域与回退查找。
+    pub(crate) fn has_raw_array(&self, path: &str) -> bool {
+        self.lookup_in(self.raw_schema_state, path)
+            .is_some_and(Value::is_array)
+    }
+
+    pub(super) fn lookup_in(&self, state: Option<&'a Value>, path: &str) -> Option<&'a Value> {
+        if path.is_empty() {
+            return state;
         }
-        self.record_fallback
-            && self
-                .record
-                .and_then(|root| super::lookup(root, name))
-                .is_some_and(Value::is_array)
+        let target = self.qualify(path);
+        if let Some(value) = state.and_then(|root| super::lookup(root, &target)) {
+            return Some(value);
+        }
+        if self.record_fallback && !self.scope.is_empty() {
+            let rel = target
+                .strip_prefix(self.scope)
+                .and_then(|rest| rest.strip_prefix('.'))?;
+            return super::lookup(self.record?, rel);
+        }
+        None
     }
 
     pub(crate) const fn defaults_merged(&self) -> bool {
