@@ -50,6 +50,11 @@ impl<'a> PreparedField<'a> {
         self
     }
 
+    /// 收集渲染时记录字段声明的初始值，仅在 store 未写入该键时由校验与提交面补齐。
+    pub(crate) fn record_default(&self, value: serde_json::Value) {
+        super::nested::record_default(&self.base, &self.name, value);
+    }
+
     /// 本字段作用域的闭包上下文，求值 label、可见性等 `Closure` 时都用它。
     pub fn ctx(&self) -> ClosureCtx<'_> {
         self.base.for_field(&self.name, self.field.state.as_deref())
@@ -122,6 +127,9 @@ impl<'a> PreparedField<'a> {
         header_action: Option<impl RenderSsr>,
         sink: &mut RenderSink<'_>,
     ) {
+        if super::nested::collecting(&self.base) {
+            return;
+        }
         let ctx = self.ctx();
         let visible = self.field.visible.get(&ctx);
         // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。不可见字段与禁用、只读字段同样禁止浏览器写入。

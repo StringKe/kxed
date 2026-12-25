@@ -24,7 +24,7 @@ fn rating_style() -> Style {
 
 pub struct Rating {
     pub(super) field: Field,
-    value: Closure<String>,
+    value: Option<Closure<String>>,
     count: Closure<u16>,
     allow_half: Closure<bool>,
     allow_clear: Closure<bool>,
@@ -37,7 +37,7 @@ impl Rating {
         field.assets = std::mem::take(&mut field.assets).styles([rating_style()]);
         Self {
             field,
-            value: Closure::value("0".to_string()),
+            value: None,
             count: Closure::value(5u16),
             allow_half: Closure::value(false),
             allow_clear: Closure::value(false),
@@ -46,7 +46,7 @@ impl Rating {
     }
 
     pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
-        self.value = value.into_closure();
+        self.value = Some(value.into_closure());
         self
     }
 
@@ -83,7 +83,7 @@ impl Rating {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (prepared, value) = self.field.bind(&self.value, ctx);
+        let (prepared, value) = self.field.bind_with_fallback(self.value.as_ref(), "0", ctx);
         let ctx = prepared.ctx();
         let count = self.count.get(&ctx).max(1);
         let selected = value.trim().parse::<f64>().unwrap_or(0.0);

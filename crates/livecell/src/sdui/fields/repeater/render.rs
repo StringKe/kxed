@@ -28,6 +28,10 @@ impl Repeater {
             prepared.lock();
             return;
         }
+        if crate::sdui::schema::nested::collecting(ctx) {
+            self.collect_items(&prepared, &items, sink);
+            return;
+        }
         if let Some(collection) = rendered {
             register_rendered(ctx, &prepared.name, collection);
         }

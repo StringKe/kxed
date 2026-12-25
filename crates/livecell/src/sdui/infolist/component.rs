@@ -73,6 +73,9 @@ impl Infolist {
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let columns = &self.descriptions.columns;
         let _shape = shape::open(ctx, shape::Block::Terms, columns, &ColumnSpan::default());
         let record = self.record.get(ctx);

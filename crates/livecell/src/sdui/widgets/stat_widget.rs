@@ -42,6 +42,9 @@ impl Widget for StatWidget {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let class = ElementKind::STAT_GRID.default_classes();
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             for stat in &self.stats {

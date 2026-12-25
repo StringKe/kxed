@@ -32,6 +32,8 @@ pub struct ClosureCtx<'a> {
     restore: bool,
     collector: Option<&'a Collector>,
     include_hidden_containers: bool,
+    defaults_merged: bool,
+    has_record_root: bool,
     paths: Option<&'a PathSink>,
     shape: Option<&'a shape::ShapeSink>,
     locale: Option<&'a Locale>,
@@ -59,6 +61,8 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             include_hidden_containers: false,
+            defaults_merged: false,
+            has_record_root: false,
             paths: None,
             shape: None,
             locale: None,
@@ -119,14 +123,6 @@ impl<'a> ClosureCtx<'a> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.name = name;
         ctx.state = state;
-        ctx
-    }
-
-    /// 以整条记录为求值根派生上下文：表格按行渲染时，列闭包的路径要相对记录本身，而不是 schema state。scope 是 schema state 的路径前缀，换根后不指向记录内部，保留它只会命中记录里的同名子对象。
-    pub const fn for_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
-        let mut ctx: ClosureCtx<'b> = *self;
-        ctx.scope = "";
-        ctx.schema_state = Some(record);
         ctx
     }
 
@@ -270,6 +266,8 @@ impl<'a> ClosureCtx<'a> {
     pub(crate) fn for_page_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
         let mut ctx = self.for_scope(scope);
         ctx.schema_state = self.page_state;
+        ctx.has_record_root = false;
+        ctx.defaults_merged = false;
         ctx
     }
 
@@ -278,6 +276,7 @@ impl<'a> ClosureCtx<'a> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.collector = Some(collector);
         ctx.paths = None;
+        ctx.shape = None;
         ctx
     }
 

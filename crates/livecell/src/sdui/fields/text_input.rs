@@ -130,6 +130,9 @@ impl TextInput {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (mut prepared, value) = self.field.bind(&self.value, ctx);
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let ctx = prepared.ctx();
         let list_id = format!("{}-list", prepared.name);
         let input_type = self.input_type.get(&ctx);

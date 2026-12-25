@@ -167,6 +167,23 @@ impl Schema {
     }
 
     pub fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if !super::nested::collecting(ctx) && !ctx.defaults_merged() && !self.nodes.is_empty() {
+            let (merged, _) = super::derived::resolve_defaults(ctx.schema_state(), ctx, |c| {
+                super::derived::collect_nodes_defaults(&self.nodes, c)
+            });
+            if let Some(merged) = merged {
+                let effective = ctx.with_schema_state(&merged).with_defaults_merged();
+                for node in &self.nodes {
+                    node.render(&effective, sink);
+                }
+                return;
+            }
+            let marked = ctx.with_defaults_merged();
+            for node in &self.nodes {
+                node.render(&marked, sink);
+            }
+            return;
+        }
         for node in &self.nodes {
             node.render(ctx, sink);
         }

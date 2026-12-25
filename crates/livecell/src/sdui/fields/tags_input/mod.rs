@@ -134,6 +134,14 @@ impl TagsInput {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let ctx = prepared.ctx();
+        if crate::sdui::schema::nested::collecting(&ctx) {
+            let defaults = self.values.get(&ctx);
+            if !defaults.is_empty() {
+                prepared.record_default(Value::Array(
+                    defaults.into_iter().map(Value::String).collect(),
+                ));
+            }
+        }
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
         // 标签带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
         let (tags, rendered): (Vec<(usize, String)>, _) = match ctx.get(&prepared.name) {

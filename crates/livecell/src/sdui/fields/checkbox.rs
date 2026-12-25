@@ -25,6 +25,9 @@ impl Checkbox {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let mut attrs = prepared
             .choice_control_attributes(ChoiceControlKind::Checkbox)
             .id(&prepared.name)

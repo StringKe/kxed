@@ -54,13 +54,31 @@ impl FieldSet {
         for field in &self.explicit {
             let name = field.prepare(ctx).name;
             let position = entries.iter().position(|entry| entry.name == name);
-            entries.retain(|entry| !covers(&name, &entry.name));
+            let mut replaced_defaults = BTreeMap::new();
+            entries.retain(|entry| {
+                if covers(&name, &entry.name) {
+                    if let Some(default) = &entry.default {
+                        replaced_defaults.insert(entry.name.clone(), default.clone());
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
             let mut block = vec![NestedField {
                 name,
                 scope: ctx.scope().to_string(),
                 field: field.clone(),
+                default: None,
             }];
             block.extend(expand(field, ctx));
+            for entry in &mut block {
+                if entry.default.is_none() {
+                    if let Some(default) = replaced_defaults.remove(&entry.name) {
+                        entry.default = Some(default);
+                    }
+                }
+            }
             let at = position.map_or(entries.len(), |index| index.min(entries.len()));
             let tail = entries.split_off(at);
             entries.extend(block);
@@ -170,4 +188,102 @@ pub(crate) fn plain_fields(source: SchemaSource) -> Vec<NestedField> {
 pub(crate) fn covers(prefix: &str, name: &str) -> bool {
     name.strip_prefix(prefix)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+const MAX_DEFAULT_PASSES: usize = 8;
+
+/// 按 `ctx.get` 同一取值顺序（store -> record）判定路径是否无值（缺席或 `null`）；`""`/`[]`/`false` 等非 `null` 值视为已有值。
+fn is_absent_for_default(base: Option<&Value>, ctx: &ClosureCtx<'_>, name: &str) -> bool {
+    let from_base = base.and_then(|value| get_path(value, name));
+    if let Some(value) = from_base {
+        return value.is_null();
+    }
+    matches!(ctx.get(name), None | Some(Value::Null))
+}
+
+fn apply_defaults_into(merged: &mut Value, ctx: &ClosureCtx<'_>, entries: &[NestedField]) -> bool {
+    let mut added = false;
+    for entry in entries {
+        let Some(default) = &entry.default else {
+            continue;
+        };
+        if is_absent_for_default(Some(merged), ctx, &entry.name) {
+            set_path(merged, &entry.name, default.clone());
+            added = true;
+        }
+    }
+    added
+}
+
+/// 多轮收集并补齐声明初始值，直到不再出现新的缺省字段或达到轮次上限；渲染、校验、提交三处共用。
+pub(crate) fn resolve_defaults(
+    base: Option<&Value>,
+    ctx: &ClosureCtx<'_>,
+    mut collect: impl FnMut(&ClosureCtx<'_>) -> Vec<NestedField>,
+) -> (Option<Value>, Vec<NestedField>) {
+    let mut entries = collect(ctx);
+    let needs_merge = entries
+        .iter()
+        .any(|entry| entry.default.is_some() && is_absent_for_default(base, ctx, &entry.name));
+    if !needs_merge {
+        return (None, entries);
+    }
+    let mut merged = match base {
+        Some(value @ Value::Object(_)) => value.clone(),
+        _ => Value::Object(Map::new()),
+    };
+    apply_defaults_into(&mut merged, ctx, &entries);
+    for _ in 1..MAX_DEFAULT_PASSES {
+        entries = {
+            let effective = ctx.with_schema_state(&merged);
+            collect(&effective)
+        };
+        if !apply_defaults_into(&mut merged, ctx, &entries) {
+            break;
+        }
+    }
+    (Some(merged), entries)
+}
+
+/// 将已收敛的 `entries` 里的声明初始值补进另一份 state（如 `Dehydrator` 的 `store` 副本）。
+pub(crate) fn merge_defaults(
+    base: Option<&Value>,
+    ctx: &ClosureCtx<'_>,
+    entries: &[NestedField],
+) -> Option<Value> {
+    let needs_merge = entries
+        .iter()
+        .any(|entry| entry.default.is_some() && is_absent_for_default(base, ctx, &entry.name));
+    if !needs_merge {
+        return None;
+    }
+    let mut merged = match base {
+        Some(value @ Value::Object(_)) => value.clone(),
+        _ => Value::Object(Map::new()),
+    };
+    apply_defaults_into(&mut merged, ctx, entries);
+    Some(merged)
+}
+
+/// 在渲染入口收集当前 `Schema` 节点树内声明的字段初始值（保留当前作用域的 `$modal:...` 前缀，供渲染期联动闭包读取）。
+pub(crate) fn collect_nodes_defaults(
+    nodes: &[super::SchemaNode],
+    ctx: &ClosureCtx<'_>,
+) -> Vec<NestedField> {
+    let collector = Collector::default();
+    let collecting = ctx.collecting_into(&collector);
+    let mut buf = crate::sdui::HtmlBuffer::new();
+    let mut assets = crate::sdui::AssetCollector::new();
+    let mut sink = crate::sdui::RenderSink::new(&mut buf, &mut assets);
+    for node in nodes {
+        node.render(&collecting, &mut sink);
+        sink.buf.clear();
+    }
+    let mut seen = BTreeSet::new();
+    collector
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .into_iter()
+        .filter(|entry| seen.insert(entry.name.clone()))
+        .collect()
 }

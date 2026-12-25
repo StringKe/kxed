@@ -11,6 +11,12 @@ use crate::sdui::{push_assets, push_style, view, Color, Lazy, RenderSink, Render
 use serde_json::json;
 
 pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    if crate::sdui::schema::nested::collecting(ctx) {
+        if let Some(source) = &list.bulk_actions {
+            source.get(ctx).render(ctx, sink);
+        }
+        return;
+    }
     let state = &list.state;
     let view = ListView::of(state);
     let selected = if list.selectable {

@@ -10,11 +10,12 @@ pub(crate) type NestedRender = Arc<dyn Fn(&ClosureCtx<'_>) + Send + Sync>;
 
 pub(crate) type Collector = Mutex<Vec<NestedField>>;
 
-/// 一次收集渲染里出现的子字段：限定后的名字、求值作用域与字段声明本身。
+/// 一次收集渲染里出现的子字段：限定后的名字、求值作用域、字段声明本身与字段声明的初始值。
 pub(crate) struct NestedField {
     pub name: String,
     pub scope: String,
     pub field: Field,
+    pub default: Option<serde_json::Value>,
 }
 
 /// 正常渲染时按条目记下页面可见渲染过的字段名。
@@ -40,7 +41,19 @@ pub(crate) fn record(ctx: &ClosureCtx<'_>, name: &str, field: &Field) {
                 name: name.to_string(),
                 scope: ctx.scope().to_string(),
                 field: field.clone(),
+                default: None,
             });
+    }
+}
+
+/// 收集渲染时记下字段声明的初始值，供校验与提交面在 store 缺席该键时补齐展示值。
+pub(crate) fn record_default(ctx: &ClosureCtx<'_>, name: &str, value: serde_json::Value) {
+    let Some(collector) = ctx.collector() else {
+        return;
+    };
+    let mut entries = collector.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(entry) = entries.iter_mut().rev().find(|entry| entry.name == name) {
+        entry.default = Some(value);
     }
 }
 

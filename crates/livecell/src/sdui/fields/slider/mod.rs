@@ -27,7 +27,7 @@ const MAX_AUTO_PIPS: usize = 11;
 
 pub struct Slider {
     pub(super) field: Field,
-    value: Closure<String>,
+    value: Option<Closure<String>>,
     min: Closure<String>,
     max: Closure<String>,
     step: Closure<String>,
@@ -52,7 +52,7 @@ impl Slider {
         });
         Self {
             field,
-            value: Closure::value("0".to_string()),
+            value: None,
             min,
             max,
             step,
@@ -62,7 +62,7 @@ impl Slider {
     }
 
     pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
-        self.value = value.into_closure();
+        self.value = Some(value.into_closure());
         self
     }
 
@@ -153,7 +153,7 @@ impl Slider {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (prepared, value) = self.field.bind(&self.value, ctx);
+        let (prepared, value) = self.field.bind_with_fallback(self.value.as_ref(), "0", ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
         let disabled = prepared.field().is_disabled(&ctx);

@@ -5,9 +5,9 @@ use crate::fly::resource::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceOperation,
 };
-use crate::sdui::schema::Schema;
+use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
-use crate::sdui::{cell_text, Modal, PageLanguage, TextInput, Viewer};
+use crate::sdui::{cell_text, Modal, PageLanguage, Select, SelectOption, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -49,6 +49,13 @@ impl Drafts {
 
 fn title_field() -> TextInput {
     TextInput::make("title").label("Title").required()
+}
+
+fn kind_field() -> Select {
+    Select::make("kind").value("first").clearable().options([
+        SelectOption::new("first", "First"),
+        SelectOption::new("second", "Second"),
+    ])
 }
 
 impl ResourceContract for Drafts {
@@ -144,6 +151,35 @@ impl ResourceContract for Drafts {
                     .label("Publish")
                     .modal(Modal::make("Publish").schema([title_field()]))
             }),
+            ResourceAction::new("tag", ActionScope::Page)
+                .configure(|action| action.modal(Modal::make("Tag").schema([kind_field()]))),
+            ResourceAction::new("tag_required", ActionScope::Page).configure(|action| {
+                action.modal(Modal::make("Tag").schema([kind_field().required()]))
+            }),
+            ResourceAction::new("tag_linked", ActionScope::Page).configure(|action| {
+                action.modal(
+                    Modal::make("Tag Linked").schema(
+                        Schema::new()
+                            .component(kind_field())
+                            .component(
+                                TextInput::make("detail")
+                                    .label("Detail")
+                                    .visible(|ctx: &ClosureCtx<'_>| {
+                                        ctx.get("kind").and_then(Value::as_str) == Some("first")
+                                    })
+                                    .required(),
+                            )
+                            .component(
+                                TextInput::make("other")
+                                    .label("Other")
+                                    .visible(|ctx: &ClosureCtx<'_>| {
+                                        ctx.get("kind").and_then(Value::as_str) == Some("second")
+                                    })
+                                    .required(),
+                            ),
+                    ),
+                )
+            }),
             ResourceAction::new("ship", ActionScope::Record)
                 .configure(|action| {
                     action
@@ -151,15 +187,29 @@ impl ResourceContract for Drafts {
                         .modal(Modal::make("Ship").schema([title_field()]))
                 })
                 .run("drafts.ship"),
+            ResourceAction::new("retag", ActionScope::Record).configure(|action| {
+                action.modal(
+                    Modal::make("Retag")
+                        .fill_from_record()
+                        .schema([kind_field()]),
+                )
+            }),
         ]
     }
 
     async fn authorize_action(
         &self,
         _: &Viewer,
-        _: &str,
+        action: &str,
         _: Option<&u64>,
     ) -> Result<bool, ResourceError> {
+        if action == "retag" {
+            return Ok(self
+                .data()
+                .rows
+                .iter()
+                .any(|row| row.as_object().is_some_and(|map| map.contains_key("kind"))));
+        }
         Ok(true)
     }
 

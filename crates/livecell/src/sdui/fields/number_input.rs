@@ -84,6 +84,9 @@ impl NumberInput {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
         let authored_step = self.step.as_ref().map(|step| step.get(&ctx));

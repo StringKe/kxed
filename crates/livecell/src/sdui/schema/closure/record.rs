@@ -15,6 +15,35 @@ impl<'a> ClosureCtx<'a> {
         self
     }
 
+    pub(crate) const fn schema_state(&self) -> Option<&'a Value> {
+        self.schema_state
+    }
+
+    pub(crate) fn with_schema_state<'b>(&'b self, state: &'b Value) -> ClosureCtx<'b> {
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.schema_state = Some(state);
+        ctx
+    }
+
+    pub(crate) const fn defaults_merged(&self) -> bool {
+        self.defaults_merged
+    }
+
+    pub(crate) const fn with_defaults_merged(mut self) -> Self {
+        self.defaults_merged = true;
+        self
+    }
+
+    /// 以整条记录为求值根派生上下文：表格按行渲染时，列闭包的路径要相对记录本身，而不是 schema state。scope 是 schema state 的路径前缀，换根后不指向记录内部，保留它只会命中记录里的同名子对象。
+    pub const fn for_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.scope = "";
+        ctx.schema_state = Some(record);
+        ctx.has_record_root = true;
+        ctx.defaults_merged = false;
+        ctx
+    }
+
     /// 页头的 Record 动作与列表行同一求值根：`get` 与 `record` 都读这条记录，弹窗字段仍经 `for_page_scope` 读页面 store。
     pub(crate) const fn for_action_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
         self.for_record(record).with_record(record)
@@ -27,12 +56,7 @@ impl<'a> ClosureCtx<'a> {
 
     /// 供行内弹窗回填提取当前记录：优先读显式 `record`，其次识别 `for_record` 派生的异源记录根。
     pub(crate) fn row_record(&self) -> Option<&'a Value> {
-        self.record.or_else(|| {
-            let state = self.schema_state?;
-            let distinct = self
-                .page_state
-                .is_none_or(|page| !std::ptr::eq(state, page));
-            distinct.then_some(state)
-        })
+        self.record
+            .or_else(|| self.has_record_root.then_some(self.schema_state?))
     }
 }

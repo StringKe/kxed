@@ -251,6 +251,9 @@ impl Widget for GaugeChart {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if crate::sdui::schema::nested::collecting(ctx) {
+            return;
+        }
         let scale = Scale::new(self.min, self.max);
         let raw_value = self.value.get(ctx);
         let clamped = scale.clamp(raw_value);

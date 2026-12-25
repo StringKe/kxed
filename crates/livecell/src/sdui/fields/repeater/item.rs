@@ -165,4 +165,42 @@ impl super::Repeater {
             }
         });
     }
+
+    pub(super) fn collect_items(
+        &self,
+        prepared: &crate::sdui::schema::PreparedField<'_>,
+        items: &[RepeaterItem],
+        sink: &mut crate::sdui::RenderSink<'_>,
+    ) {
+        let ctx = prepared.ctx();
+        let locked = !self.field.is_interactive(&ctx);
+        match self.layout() {
+            super::RepeaterLayout::Simple => {
+                let Some(build) = self.simple_item() else {
+                    return;
+                };
+                let scope_ctx = ctx.for_scope(&prepared.name).locked_if(locked);
+                for index in 0..items.len() {
+                    let name = format!("{}.{index}", prepared.name);
+                    build(&name).render_schema(&scope_ctx, sink);
+                }
+            }
+            super::RepeaterLayout::Table => {
+                for index in 0..items.len() {
+                    let scope = format!("{}.{index}", prepared.name);
+                    let item_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    for column in &self.columns {
+                        column.schema.get(&item_ctx).render(&item_ctx, sink);
+                    }
+                }
+            }
+            super::RepeaterLayout::Stacked => {
+                for (index, item) in items.iter().enumerate() {
+                    let scope = format!("{}.{index}", prepared.name);
+                    let item_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    item.schema.get(&item_ctx).render(&item_ctx, sink);
+                }
+            }
+        }
+    }
 }

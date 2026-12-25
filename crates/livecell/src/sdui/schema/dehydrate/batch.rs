@@ -1,6 +1,6 @@
 //! 从 field store 生成提交面。`from_schema` 构造的转换器从空对象开始，只写入留在提交面上的字段；只用 `field` 构造时逐字段就地改写，table state 这类非字段条目原样保留。两种模式下被排除的字段都整条路径消失。容器字段按自身取值写入，再逐条应用子字段声明。
 
-use crate::sdui::schema::derived::{covers, FieldSet};
+use crate::sdui::schema::derived::{covers, merge_defaults, resolve_defaults, FieldSet};
 use crate::sdui::schema::field::AsField;
 use crate::sdui::schema::{ClosureCtx, Field, IntoSchema};
 use crate::sdui::{RenderOperation, Viewer};
@@ -97,13 +97,21 @@ impl Dehydrator {
         } else {
             store.clone()
         };
+        let (merged_ctx_state, entries) =
+            resolve_defaults(ctx.schema_state(), ctx, |c| self.fields.entries(c));
+        let effective_ctx = merged_ctx_state
+            .as_ref()
+            .map(|state| ctx.with_schema_state(state))
+            .unwrap_or(*ctx);
+        let merged_store = merge_defaults(Some(store), ctx, &entries);
+        let effective_store = merged_store.as_ref().unwrap_or(store);
         let mut removed: Vec<String> = Vec::new();
-        for entry in self.fields.entries(ctx) {
+        for entry in entries {
             if removed.iter().any(|prefix| covers(prefix, &entry.name)) {
                 continue;
             }
-            let scoped = ctx.for_scope(&entry.scope);
-            if !apply_one(store, &mut output, &entry.field, &scoped) {
+            let scoped = effective_ctx.for_scope(&entry.scope);
+            if !apply_one(effective_store, &mut output, &entry.field, &scoped) {
                 removed.push(entry.name);
             }
         }

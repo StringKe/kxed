@@ -195,7 +195,11 @@ impl ToggleButtons {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
+        let (prepared, selected) = self.field.bind_choice_values(
+            ctx,
+            |c| self.multiple.get(c),
+            |c| self.declared_values(c),
+        );
         let selected = self.normalized(selected);
         let prepared = prepared.with_state(selected.join(","));
         let (control_html, control_assets) = render_with_assets(|s| {
@@ -304,10 +308,7 @@ impl ToggleButtons {
         if self.multiple.get(ctx) {
             return self.values.get(ctx);
         }
-        self.value
-            .as_ref()
-            .map(|value| vec![value.get(ctx)])
-            .unwrap_or_default()
+        self.value.iter().map(|v| v.get(ctx)).collect()
     }
 
     /// 布尔模式下 true/false 字面量归一成 "1"/"0"，否则被 Toggle 写过的字段选不中。
@@ -315,10 +316,7 @@ impl ToggleButtons {
         if !self.boolean {
             return selected;
         }
-        selected
-            .iter()
-            .map(|value| boolean_value(value.as_str()))
-            .collect()
+        selected.iter().map(|v| boolean_value(v)).collect()
     }
 
     /// 选中态样式依赖 `input:checked + span` 这条兄弟选择器，因此文案与图标必须裹在紧跟 input 的同一个 span 里。

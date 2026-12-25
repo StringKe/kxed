@@ -31,6 +31,10 @@ fn table_view_style() -> Style {
 }
 
 pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    if crate::sdui::schema::nested::collecting(ctx) {
+        collect_fields(table, ctx, sink);
+        return;
+    }
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_table_grid(sink);
     crate::sdui::bundles::push_ui_extras(sink);
@@ -177,6 +181,30 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     }
 
     hooks::render(&frame, TableHook::WrapAfter, sink);
+}
+
+/// 收集态只遍历可能包含表单字段或弹窗的筛选区与动作槽位，跳过数据行、表头、汇总与分页 HTML 渲染。
+fn collect_fields(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    use super::filter::PreparedFilter;
+    for filter in &table.toolbar.filters {
+        let prepared = PreparedFilter::new(&table.state, *ctx, filter.keys());
+        filter.control(&prepared, sink);
+    }
+    if let Some(search) = &table.toolbar.advanced_search {
+        for filter in search.all_filters() {
+            let prepared = PreparedFilter::new(&table.state, *ctx, filter.keys());
+            filter.control(&prepared, sink);
+        }
+    }
+    if let Some(source) = &table.toolbar.extra {
+        source.get(ctx).render(ctx, sink);
+    }
+    if let Some(source) = &table.toolbar.actions {
+        source.get(ctx).render(ctx, sink);
+    }
+    if let Some(source) = &table.rows.bulk_actions {
+        source.get(ctx).render(ctx, sink);
+    }
 }
 
 /// 横向滚动与固定表头都在这个区域里发生。能横向滚动时 Alpine 按滚动位置标出两侧阴影，固定列只有在确实被内容压住的那一侧才显示阴影。

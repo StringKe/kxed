@@ -21,6 +21,31 @@ impl Field {
     ) -> (PreparedField<'a>, String) {
         let prepared = self.prepare(ctx);
         let authored = value.get(&prepared.ctx());
+        if !authored.is_empty() {
+            prepared.record_default(Value::String(authored.clone()));
+        }
+        self.bind_resolved(prepared, authored)
+    }
+
+    /// 供有展示兜底值（如 `Slider`/`Rating` 未调 `.value(..)` 时的 `"0"`）的控件使用：仅在显式声明 `value` 时记录提交默认值。
+    pub(crate) fn bind_with_fallback<'a>(
+        &self,
+        value: Option<&crate::sdui::schema::Closure<String>>,
+        fallback: &str,
+        ctx: &ClosureCtx<'a>,
+    ) -> (PreparedField<'a>, String) {
+        if let Some(declared) = value {
+            return self.bind(declared, ctx);
+        }
+        let prepared = self.prepare(ctx);
+        self.bind_resolved(prepared, fallback.to_string())
+    }
+
+    fn bind_resolved<'a>(
+        &self,
+        prepared: PreparedField<'a>,
+        authored: String,
+    ) -> (PreparedField<'a>, String) {
         // FieldStore 是 morph 后的真源；authored 只在 store 没有该字段时作为 default。
         let raw = bind_text(&prepared, authored);
         let prepared = prepared.with_state(raw.clone());
@@ -44,6 +69,9 @@ impl Field {
     ) -> (PreparedField<'a>, bool) {
         let prepared = self.prepare(ctx);
         let authored = value.get(&prepared.ctx());
+        if authored {
+            prepared.record_default(Value::Bool(true));
+        }
         let raw = if bind_flag(&prepared, authored) {
             "true"
         } else {
@@ -64,16 +92,47 @@ impl Field {
         ctx: &ClosureCtx<'a>,
         declared: impl FnOnce(&ClosureCtx<'_>) -> Vec<String>,
     ) -> (PreparedField<'a>, Vec<String>) {
+        self.bind_choice_values(ctx, |_| true, declared)
+    }
+
+    /// 区分单选与多选的 `bind_values`：收集渲染时按 `multiple` 记录对应形状的声明初始值（单选为字符串，多选为数组）。
+    pub(crate) fn bind_choice_values<'a>(
+        &self,
+        ctx: &ClosureCtx<'a>,
+        multiple: impl FnOnce(&ClosureCtx<'_>) -> bool,
+        declared: impl FnOnce(&ClosureCtx<'_>) -> Vec<String>,
+    ) -> (PreparedField<'a>, Vec<String>) {
         let prepared = self.prepare(ctx);
-        let mut values = match stored_values(&prepared) {
-            Some(values) => values,
-            None => declared(&prepared.ctx()),
+        let stored = stored_values(&prepared);
+        let mut values = match stored {
+            Some(values) => {
+                if crate::sdui::schema::nested::collecting(ctx) {
+                    let field_ctx = prepared.ctx();
+                    let mut defaults = declared(&field_ctx);
+                    self.retain_known_values(&mut defaults, &field_ctx);
+                    record_choice_default(&prepared, multiple(&field_ctx), defaults);
+                }
+                values
+            }
+            None => {
+                let field_ctx = prepared.ctx();
+                let mut defaults = declared(&field_ctx);
+                self.retain_known_values(&mut defaults, &field_ctx);
+                if crate::sdui::schema::nested::collecting(ctx) {
+                    record_choice_default(&prepared, multiple(&field_ctx), defaults.clone());
+                }
+                defaults
+            }
         };
+        self.retain_known_values(&mut values, &prepared.ctx());
+        (prepared.with_state(values.join(",")), values)
+    }
+
+    fn retain_known_values(&self, values: &mut Vec<String>, ctx: &ClosureCtx<'_>) {
         if let Some(known) = &self.option_values {
-            let known = known.get(&prepared.ctx());
+            let known = known.get(ctx);
             values.retain(|value| value.is_empty() || known.contains(value));
         }
-        (prepared.with_state(values.join(",")), values)
     }
 
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。`required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。不可见的字段不渲染，错误无处显示，因此不参与校验。
@@ -172,6 +231,19 @@ impl Field {
     fn interpolate(&self, text: String, ctx: &ClosureCtx<'_>) -> String {
         text.replace(":attribute", &self.attribute_name(ctx))
     }
+}
+
+fn record_choice_default(prepared: &PreparedField<'_>, multiple: bool, values: Vec<String>) {
+    let non_empty: Vec<String> = values.into_iter().filter(|v| !v.is_empty()).collect();
+    if non_empty.is_empty() {
+        return;
+    }
+    let default = if multiple {
+        Value::Array(non_empty.into_iter().map(Value::String).collect())
+    } else {
+        Value::String(non_empty.into_iter().next().expect("non-empty choice"))
+    };
+    prepared.record_default(default);
 }
 
 fn push_unique(messages: &mut Vec<String>, message: String) {

@@ -11,6 +11,9 @@ pub(super) const ECHARTS_ISLAND_KIND: &str = "kxed.echarts";
 const DEFAULT_CHART_HEIGHT: &str = "280px";
 
 pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    if crate::sdui::schema::nested::collecting(ctx) {
+        return;
+    }
     let Some(built) = option::build(chart, ctx) else {
         let msg = chart.empty_message.get(ctx);
         sink.render(crate::view! {

@@ -85,7 +85,11 @@ impl ChipGroup {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
+        let (prepared, selected) = self.field.bind_choice_values(
+            ctx,
+            |ctx| self.multiple.get(ctx),
+            |ctx| self.declared_values(ctx),
+        );
         let items = {
             let ctx = prepared.ctx();
             let multiple = self.multiple.get(&ctx);

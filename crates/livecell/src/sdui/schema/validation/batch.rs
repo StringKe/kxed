@@ -1,6 +1,6 @@
 //! schema 级批量校验。handler 在写库前把一组字段和当前 field store 交给它，拿回与 `ClosureCtx::validation_error` 同形的错误表，渲染时不必再跑一遍规则。
 
-use crate::sdui::schema::derived::{covers, FieldSet};
+use crate::sdui::schema::derived::{covers, resolve_defaults, FieldSet};
 use crate::sdui::schema::field::AsField;
 use crate::sdui::schema::{ClosureCtx, Field, IntoSchema};
 use crate::sdui::{EventCtx, Language, PageLanguage, RenderOperation, Viewer};
@@ -112,11 +112,17 @@ impl Validator {
     fn collect(&self, ctx: &ClosureCtx<'_>) -> BTreeMap<String, Vec<String>> {
         let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut hidden: Vec<String> = Vec::new();
-        for entry in self.fields.entries(ctx) {
+        let (merged, entries) =
+            resolve_defaults(ctx.schema_state(), ctx, |c| self.fields.entries(c));
+        let effective_ctx = merged
+            .as_ref()
+            .map(|state| ctx.with_schema_state(state))
+            .unwrap_or(*ctx);
+        for entry in entries {
             if hidden.iter().any(|prefix| covers(prefix, &entry.name)) {
                 continue;
             }
-            let scoped = ctx.for_scope(&entry.scope);
+            let scoped = effective_ctx.for_scope(&entry.scope);
             collect_one(&mut errors, &entry.field, &scoped);
             if !entry.field.is_visible(&entry.field.prepare(&scoped).ctx()) {
                 hidden.push(entry.name);

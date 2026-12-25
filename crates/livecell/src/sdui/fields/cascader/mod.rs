@@ -257,7 +257,33 @@ impl Cascader {
         let (multiple, paths) = {
             let base = prepared.ctx();
             let multiple = self.source.multiple.get(&base);
-            let mut paths = match base.get(&prepared.name) {
+            if crate::sdui::schema::nested::collecting(&base) {
+                if multiple && !self.values.is_empty() {
+                    let normalized =
+                        Checked::new(&self.source.roots(&base), &self.values).values(self.strategy);
+                    if !normalized.is_empty() {
+                        prepared.record_default(serde_json::Value::Array(
+                            normalized
+                                .into_iter()
+                                .map(|path| {
+                                    serde_json::Value::Array(
+                                        path.into_iter().map(serde_json::Value::String).collect(),
+                                    )
+                                })
+                                .collect(),
+                        ));
+                    }
+                } else if !multiple && !self.value.is_empty() {
+                    prepared.record_default(serde_json::Value::Array(
+                        self.value
+                            .iter()
+                            .cloned()
+                            .map(serde_json::Value::String)
+                            .collect(),
+                    ));
+                }
+            }
+            let mut paths = match base.get(&prepared.name).filter(|value| !value.is_null()) {
                 Some(value) => tree::parse_value(Some(value), multiple).unwrap_or_default(),
                 None if multiple => self.values.clone(),
                 None if self.value.is_empty() => Vec::new(),
