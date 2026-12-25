@@ -954,7 +954,7 @@
   - 行操作按「编辑、Record 动作、删除」排列，全部不超过 `row_inline_limit()` 个时都平铺，否则平铺前几个、其余进「更多」，「更多」里只剩一项可见时直接平铺；「更多」按普通、橙色、红色排序，删除在最后。移除 `ListPage::row_action_layout` 与 `RowActionLayout`。
   - `Section::description(..)` 默认画成标题后的问号 tooltip，与字段 `tooltip` 同一个图标和气泡；`.description_inline()` 保留标题下的说明文字。
   - 页签面板里有出错字段时，页签标题带红色计数；服务端校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。
-- **可搜索单选 `Select` 改为在触发输入框里搜索（`kxed-livecell`：`sdui::fields`）**。照 Mantine Select searchable，触发器本身就是 `role="combobox"` 输入框：聚焦即展开、打字即过滤，浮层里不再有第二个搜索框；回车选中第一个可见项，Esc 收起，已选项标签显示在输入框的占位上，失焦或选中后搜索词清空。表单与筛选栏里的可搜索单选同时生效；可搜索多选仍在浮层里搜索。
+- **可搜索单选 `Select` 改为在触发输入框里搜索（`kxed-livecell`：`sdui::fields`）**。照 Mantine Select searchable，触发器本身就是 `role="combobox"` 输入框：点击或按 Tab 进入即展开、打字即过滤，浮层里不再有第二个搜索框；回车选中第一个可见项，Esc 收起，已选项标签显示在输入框的占位上，失焦或选中后搜索词清空。表单与筛选栏里的可搜索单选同时生效；可搜索多选仍在浮层里搜索。
 - **页头「更多」里只会有一项时直接平铺（`kxed-livecell`：`fly::resource`、`fly::parts`）**。详情页、编辑页与 `PageActions` 的页头和工具条按列表行的规则处理：平铺名额够、菜单里只剩一项时，不再多点一下。只有「编辑」和删除的详情页因此直接显示红色的删除按钮，点击仍弹窗确认。
 - **行里已有「更多」时内置删除只收进菜单底部，下拉浮层统一限高（`kxed-livecell`：`fly::resource`、`sdui::fields`）**。有 `.in_more_menu()` 动作时，内置删除不再同时平铺在行尾和「更多」里，只在菜单分隔线下出现一次；「更多」里除删除外没有别的项时照旧平铺。单选、多选、可搜索与筛选栏的下拉选项列表按 `--kxed-dropdown-max-height` 限高，超出在浮层内滚动。
 - **单行筛选栏主行的控件用字段标题当占位（`kxed-livecell`：`sdui::table`）**。标签只给读屏器后，文本、数字区间、日期、批量文本的占位改为字段标题，下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题。筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示。抽屉和其他排布不变。
@@ -1362,6 +1362,7 @@
   - `BadgeColumn`、`BooleanColumn`、`IconColumn` 与 `ActionSelectColumn` 登记的取值叫法此前只用于页面，CSV 与 XLSX 写出 `active`、`true` 这类原值。现在按请求语言写出叫法。没登记的取值和由 `format_state_using` 逐行算出的文字仍导出原值。自定义列实现 `TableColumn::state_labels()` 即可。
   - 按原值解析导出文件的程序要改为读取接口，或改认新的文字。
 - **事务开启与提交失败记下数据库错误号（`kxed-plugins`：`seaorm`）**。此前提交失败归为 `database_busy`、`database_connection_lost` 或约束冲突时不写日志，归为 `database_failed` 时只有 SQLSTATE，事后分不清是哪种错误。现在记 `database transaction begin failed` / `database transaction commit failed`，字段与级别见 [事务与冲突重试](crates/plugins/docs/SEAORM.md#事务与冲突重试)。错误归类和重放条件不变；TiDB 错误报文含非 UTF-8 字节时仍归为 `database_connection_lost`，见 [数据库错误](crates/plugins/docs/SEAORM.md#数据库错误)。
+- **可搜索单选 `Select` 选中后浮层保持收起（`kxed-livecell`）**。原先触发输入框一获得焦点就展开，选中或按 Esc 后脚本把焦点还给它，浮层随即又弹开，盖住下面的按钮。现在点击、按 Tab 进入、打字或按向下键才展开，脚本放回的焦点不展开；弹窗打开时自动聚焦到它也不再展开。
 - **可搜索 `Select` 没有选项时显示空态，不再弹出空白浮层（`kxed-livecell`）**。原先开了本地搜索就不渲染「没有选项」提示，未输入搜索词时浮层只剩一条空框。现在没有选项时一律显示 `EmptyState` 的 `simple` 形态，加载中与还有下一页时不显示。
 
 - **授权失效广播跳过总台本机 `local_slug`（`kxed-plugins`：`auth-sync`、`mesh`）**。`MeshClient` 新增 `local_slug()` 返回本机服务 `slug`；`AuthSyncHub::broadcast_invalidation` 组装目标对端集合时排除本机 `local_slug`，避免总台将自身清单落库到 `kxed_auth_manifests` 后每次广播都触发 `mesh peer <hub> is offline` 告警，同时完整保留本机清单记录与对所有真实 Spoke 的广播语义。

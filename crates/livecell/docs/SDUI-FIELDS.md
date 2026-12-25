@@ -267,7 +267,7 @@ fn pickers() {
 ```
 
 - **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画向下箭头 `.kxed-combobox-chevron`（`icons::chevron_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；`Select` 调用 `clearable()` 且已有值、可编辑时清除键取代箭头，不调用就没有清空入口，选项列表里也没有「未选择」空项；`searchable()` 默认关闭，选项多时由调用方打开，本地搜索词随下拉收起清空；没有任何选项时 `Select` 的浮层显示 `EmptyState` 的 `simple` 形态（开了搜索也一样），`Cascader` 显示 `sdui-no-options`；箭头列宽为控件高减 2px，占位文字取 `--kxed-placeholder`。多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。`ColorPicker::make(name)` 渲染带圆形色块预览（边长 16/18/22/28/36px）与自定义色板浮层的 `#rrggbb` 取色器，文本框用正文字体。
-- **可搜索单选** 触发器本身就是 `role="combobox"` 输入框，聚焦即展开、打字即在本地过滤（远程搜索照旧回传搜索词），浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。上下键移到选项、回车选中第一个可见项、Esc 收起；已选项标签写在输入框的占位上，失焦或选中后搜索词清空、输入框回到已选项标签。可搜索多选仍在浮层顶部放搜索框。
+- **可搜索单选** 触发器本身就是 `role="combobox"` 输入框，点击或按 Tab 进入即展开（脚本放回的焦点不展开）、打字即在本地过滤（远程搜索照旧回传搜索词），浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。上下键移到选项、回车选中第一个可见项、Esc 收起；已选项标签写在输入框的占位上，失焦或选中后搜索词清空、输入框回到已选项标签。可搜索多选仍在浮层顶部放搜索框。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。

@@ -46,6 +46,30 @@ test('a searchable select filters in its trigger input and selects with Enter', 
   })
 })
 
+// 收起后焦点由脚本还给触发输入框，这次聚焦不能把浮层重新打开，否则它一直盖着下面的按钮。
+test('a searchable select stays closed after an option is clicked and opens again with Tab', async () => {
+  await within(await open(browser, '/components', LIGHT), async (page) => {
+    const field = page.locator('[data-livecell-field="plan"]')
+    const input = field.locator('.kxed-select-search-input')
+    const dropdown = field.locator('.kxed-select-dropdown')
+    await input.click()
+    await dropdown.locator('[role="option"]', { hasText: 'Basic' }).click()
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-livecell-field="plan"] .kxed-select-search-input')
+      return el?.placeholder === 'Basic' && el === document.activeElement
+    })
+    await dropdown.waitFor({ state: 'hidden', timeout: 5_000 })
+    assert.equal(await input.getAttribute('aria-expanded'), 'false')
+
+    await input.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await dropdown.waitFor()
+    assert.equal(await input.evaluate((el) => el === document.activeElement), true, 'Tab lands on the trigger input')
+    await input.press('Tab')
+    await dropdown.waitFor({ state: 'hidden', timeout: 5_000 })
+  })
+})
+
 // 多选筛选的勾选列表照 Mantine maxDropdownHeight 限高并在浮层内滚动；浮层定位会把浮层自身的 max-height 写成可用视口高，所以限高必须落在内层列表上。
 test('a multiple select filter caps its checklist height and scrolls inside the dropdown', async () => {
   await within(await open(browser, '/shipments', LIGHT), async (page) => {

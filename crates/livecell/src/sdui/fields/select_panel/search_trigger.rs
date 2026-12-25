@@ -1,4 +1,4 @@
-//! 可搜索单选的触发器照 Mantine Select searchable：触发器本身就是输入框，聚焦即展开、打字即过滤，浮层里只剩选项。
+//! 可搜索单选的触发器照 Mantine Select searchable：触发器本身就是输入框，点击或按 Tab 进入即展开、打字即过滤，浮层里只剩选项。
 //! 已选项的标签写在输入框的 placeholder 上，失焦时搜索词随浮层收起清空，输入框自然回到已选项的标签。
 
 use super::trigger::render_clear_button;
@@ -53,7 +53,8 @@ pub(super) fn render_search_trigger(
             selected.as_deref().unwrap_or(&state.placeholder),
         )
         .data("livecell-selected-label", &target)
-        .attr("x-on:focus", "open = true")
+        // 只认 Tab 进入，不监听 focus：选中、弹窗打开和补丁后脚本都会把焦点放回这里，那时展开会盖住下面的按钮。
+        .attr("x-on:keyup.tab", "open = true")
         .attr("x-on:input", "open = true")
         .attr("x-on:keydown.arrow-down", "open = true")
         .attr("x-on:keydown.tab", "open = false");
