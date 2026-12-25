@@ -1323,6 +1323,7 @@
 
 ### 修复
 
+- **Web SSR 嵌入式 JS 引擎升级至 `rquickjs 0.15.0` 修复 RUSTSEC-2026-0709（`kxed-plugins`：`web-ssr`）**。`rquickjs` 与带符号前缀补丁的 `third_party/rquickjs-sys` 升至 `0.15.0`（修复 `quickjs-ng` 的 `Map/Set.prototype.clear`、`FinalizationRegistry.prototype.unregister`、generator prologue、多闭包变量与空参数作用域 `eval` 及超长 substring atom 堆溢出六类内存安全漏洞），配套将上游 `llrt` 主干 17 个子包合并为 `third_party/llrt`（`kxed-llrt`），保留仅启用 `crypto-ring` 与 `quickjs-jit-sys` 的符号隔离。
 - **HTML 白名单清洗换掉被上游撤回的 `ammonia` 4.2.5（`kxed-livecell`：`sdui`）**。升到 4.2.7。上游修复了 `srcset`、`cite` 等网址属性漏清洗，以及大量错位表格内容让解析耗时按平方增长的问题。框架白名单不含这些网址属性，清洗结果不变。
 - **从右到左的语言里两个数字并排不再颠倒（`kxed-i18n`、`@kxed/fluent@0.0.19-alpha.3`）**。乌尔都语、阿拉伯语等文案的 `{ $left }/{ $max }` 此前把 `3/5` 显示成 `5/3`。现在只含数字与分隔符的变量不再插入方向隔离符，文字、带正负号或单位的变量照旧隔离。
 - **标题列取值为空的行仍能点进详情（`kxed-livecell`：`sdui`、`fly`）**。`TextColumn` 作标题列且取值为空时，此前只出占位文字、不带行链接，这一行点不进详情。

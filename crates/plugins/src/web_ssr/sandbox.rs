@@ -2,7 +2,7 @@ use crate::web_ssr::bridge::SsrRequestBridge;
 use crate::web_ssr::failure::format_js_value;
 use crate::web_ssr::intl::install_intl;
 use crate::web_ssr::timers::{install_controlled_timers, TimerGuard};
-use rquickjs::loader::{Loader, Resolver};
+use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::module::ModuleDef;
 use rquickjs::prelude::{Func, Opt, Rest};
 use rquickjs::promise::Promised;
@@ -19,7 +19,13 @@ type LoadFn = for<'js> fn(Ctx<'js>, Vec<u8>) -> Result<Module<'js>>;
 pub struct WhitelistResolver;
 
 impl Resolver for WhitelistResolver {
-    fn resolve<'js>(&mut self, _ctx: &Ctx<'js>, base: &str, name: &str) -> Result<String> {
+    fn resolve<'js>(
+        &mut self,
+        _ctx: &Ctx<'js>,
+        base: &str,
+        name: &str,
+        _attributes: Option<ImportAttributes<'js>>,
+    ) -> Result<String> {
         let stripped = name.strip_prefix("node:").unwrap_or(name);
         let normalized = stripped.trim_end_matches('/');
         if WHITELISTED_MODULES.contains(&normalized) {
@@ -44,15 +50,24 @@ impl Default for WhitelistLoader {
 impl WhitelistLoader {
     pub fn new() -> Self {
         let mut modules: HashMap<&'static str, LoadFn> = HashMap::new();
-        modules.insert("url", load_module::<llrt_url::UrlModule>);
-        modules.insert("buffer", load_module::<llrt_buffer::BufferModule>);
-        modules.insert("crypto", load_module::<llrt_crypto::CryptoModule>);
-        modules.insert("events", load_module::<llrt_events::EventsModule>);
+        modules.insert("url", load_module::<kxed_llrt::llrt_url::UrlModule>);
+        modules.insert(
+            "buffer",
+            load_module::<kxed_llrt::llrt_buffer::BufferModule>,
+        );
+        modules.insert(
+            "crypto",
+            load_module::<kxed_llrt::llrt_crypto::CryptoModule>,
+        );
+        modules.insert(
+            "events",
+            load_module::<kxed_llrt::llrt_events::EventsModule>,
+        );
         modules.insert(
             "stream/web",
-            load_module::<llrt_stream_web::StreamWebModule>,
+            load_module::<kxed_llrt::llrt_stream_web::StreamWebModule>,
         );
-        modules.insert("util", load_module::<llrt_util::UtilModule>);
+        modules.insert("util", load_module::<kxed_llrt::llrt_util::UtilModule>);
         Self { modules }
     }
 }
@@ -62,7 +77,12 @@ fn load_module<'js, D: ModuleDef>(ctx: Ctx<'js>, name: Vec<u8>) -> Result<Module
 }
 
 impl Loader for WhitelistLoader {
-    fn load<'js>(&mut self, ctx: &Ctx<'js>, path: &str) -> Result<Module<'js>> {
+    fn load<'js>(
+        &mut self,
+        ctx: &Ctx<'js>,
+        path: &str,
+        _attributes: Option<ImportAttributes<'js>>,
+    ) -> Result<Module<'js>> {
         let load = self
             .modules
             .get(path)
@@ -79,13 +99,13 @@ pub fn install_sandbox_globals<'js>(
     timer_guard: TimerGuard,
     deadline: Instant,
 ) -> Result<()> {
-    llrt_events::init(ctx)?;
-    llrt_abort::init(ctx)?;
-    llrt_buffer::init(ctx)?;
-    llrt_crypto::init(ctx)?;
-    llrt_stream_web::init(ctx)?;
-    llrt_url::init(ctx)?;
-    llrt_util::init(ctx)?;
+    kxed_llrt::llrt_events::init(ctx)?;
+    kxed_llrt::llrt_abort::init(ctx)?;
+    kxed_llrt::llrt_buffer::init(ctx)?;
+    kxed_llrt::llrt_crypto::init(ctx)?;
+    kxed_llrt::llrt_stream_web::init(ctx)?;
+    kxed_llrt::llrt_url::init(ctx)?;
+    kxed_llrt::llrt_util::init(ctx)?;
     install_intl(ctx)?;
 
     install_controlled_timers(ctx, timer_guard.clone(), deadline)?;

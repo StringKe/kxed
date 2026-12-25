@@ -11,7 +11,9 @@ use crate::web_ssr::config::{
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::runtime::WorkerPool;
-use crate::web_ssr::runtime_worker::{create_configured_runtime, execute_in_worker, Worker};
+use crate::web_ssr::runtime_worker::{
+    create_configured_runtime, drain_idle, execute_in_worker, Worker,
+};
 use crate::web_ssr::stack_exec::LargeStackExecutor;
 use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
@@ -129,7 +131,7 @@ impl SsrRenderer {
             let mut workers = Vec::with_capacity(count);
             for _ in 0..count {
                 let rt = create_configured_runtime(memory, stack).await?;
-                workers.push(Worker::new(rt, memory));
+                workers.push(Worker::new(rt, memory, stack));
             }
             Ok::<_, WebSsrError>(workers)
         };
@@ -163,7 +165,7 @@ impl SsrRenderer {
         let compile = async move {
             let runtime = create_configured_runtime(memory, stack).await?;
             let compiled = compile_bundle(&runtime, &src).await;
-            runtime.idle().await;
+            let _ = drain_idle(&runtime, "compile").await;
             runtime.run_gc().await;
             drop(runtime);
             compiled
@@ -240,13 +242,13 @@ impl SsrTemplate {
         );
         let bundle = CompiledBundle::clone(&self.bundle);
         let budget = self.renderer.budget;
-        let lease = self.renderer.workers.acquire_worker().await?;
+        let mut lease = self.renderer.workers.acquire_worker().await?;
         let workers = &self.renderer.workers;
         let result = workers
             .run_on_executor(async move {
                 let worker = lease
                     .worker
-                    .as_ref()
+                    .as_mut()
                     .ok_or_else(|| WebSsrError::Runtime("missing leased SSR worker".to_owned()))?;
                 execute_in_worker(worker, &bundle, req, bridge, budget).await
             })

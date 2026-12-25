@@ -1,0 +1,62 @@
+[package]
+name = "kxed-llrt"
+version = "0.10.0-beta"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/awslabs/llrt"
+description = "Vendored LLRT modules and libs merged into a single crate for kxed web-ssr"
+
+[package.metadata.kxed] # kxed patch
+upstream = "llrt"
+commit = "b46af928ce82401125a2247ddc185372074c8a4e"
+
+[lib]
+name = "kxed_llrt"
+path = "src/lib.rs"
+
+[features]
+default = ["crypto-ring", "sleep-timers"]
+_modern-webcrypto = []
+crypto-ring = ["_modern-webcrypto"]
+sleep-timers = []
+
+[dependencies]
+base64-simd = { version = "0.8", features = ["alloc"], default-features = false }
+chacha20poly1305 = { version = "0.11", features = ["alloc"], default-features = false }
+crc32c = { version = "0.6", default-features = false }
+crc32fast = { version = "1", default-features = false }
+cshake = { version = "0.2", features = ["alloc"], default-features = false }
+ctutils = { version = "0.4", default-features = false }
+half = { version = "2", default-features = false }
+hex-simd = { version = "0.8", features = ["alloc"], default-features = false }
+itoa = { version = "1", default-features = false }
+jiff = { version = "1", features = ["std"], default-features = false }
+keccak = { version = "0.2", default-features = false }
+md-5 = { version = "0.11", default-features = false }
+memchr = { version = "2", features = ["std"], default-features = false }
+once_cell = { version = "1", features = ["std"], default-features = false }
+phf = { version = "0.14", features = ["macros"], default-features = false }
+rand = { version = "0.10", features = ["std", "std_rng", "thread_rng"], default-features = false }
+ring = { version = "0.17", default-features = false }
+rquickjs = { version = "0.15", features = ["futures", "half", "macro"], default-features = false }
+ryu = { version = "1", default-features = false }
+ryu-js = { version = "1", default-features = false }
+sha3 = { version = "0.12", default-features = false }
+simd-json = { version = "0.19", features = ["big-int-as-float"], default-features = false }
+simdutf8 = { version = "0.1", features = ["std", "aarch64_neon"], default-features = false }
+sponge-cursor = { version = "0.1", default-features = false }
+tokio = { version = "1", features = ["macros", "sync", "time"], default-features = false }
+tracing = { version = "0.1", default-features = false }
+url = { version = "2", features = ["std"], default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"], default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(rust_nightly)',
+    'cfg(feature, values("_rustcrypto", "_subtle-full", "bytearray-buffer", "crypto-graviola", "crypto-graviola-rust", "crypto-openssl", "crypto-ring-rust", "crypto-rust", "fs", "pqc", "sleep-tokio"))',
+] }

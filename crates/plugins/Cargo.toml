@@ -851,17 +851,7 @@ web-ssr = [
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:kxed-web-site",
-    "dep:llrt_abort",
-    "dep:llrt_buffer",
-    "dep:llrt_crypto",
-    "llrt_crypto/crypto-ring",
-    "dep:llrt_encoding",
-    "dep:llrt_events",
-    "dep:llrt_intl",
-    "dep:llrt_stream_web",
-    "dep:llrt_timers",
-    "dep:llrt_url",
-    "dep:llrt_util",
+    "dep:kxed-llrt",
     "dep:notify-fs",
     "dep:parking_lot",
     "dep:rquickjs",
@@ -897,6 +887,7 @@ kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true, optional = true }
 kxed-i18n = { workspace = true, optional = true }
 kxed-livecell = { workspace = true, optional = true }
+kxed-llrt = { workspace = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
 kxed-runtime = { workspace = true, optional = true }
 kxed-utils.workspace = true
@@ -935,16 +926,6 @@ ipnet = { workspace = true, default-features = true, optional = true }
 jiff = { workspace = true, default-features = true, optional = true }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem"], optional = true }
 lettre = { workspace = true, optional = true }
-llrt_abort = { workspace = true, optional = true }
-llrt_buffer = { workspace = true, optional = true }
-llrt_crypto = { workspace = true, optional = true }
-llrt_encoding = { workspace = true, optional = true }
-llrt_events = { workspace = true, optional = true }
-llrt_intl = { workspace = true, optional = true }
-llrt_stream_web = { workspace = true, optional = true }
-llrt_timers = { workspace = true, optional = true }
-llrt_url = { workspace = true, optional = true }
-llrt_util = { workspace = true, optional = true }
 log = { version = "0.4.34", optional = true }
 mail-parser = { workspace = true, optional = true }
 maxminddb = { workspace = true, optional = true }

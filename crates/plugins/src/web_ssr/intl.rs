@@ -16,7 +16,7 @@ const MEMBERS: [&str; 4] = [
 
 /// 每次渲染都是新的 Context，多数页面用不到 `Intl`：先只挂访问器，第一次读取时才执行 [`SOURCE`]。
 pub(super) fn install_intl<'js>(ctx: &Ctx<'js>) -> Result<()> {
-    llrt_intl::init(ctx)?;
+    kxed_llrt::llrt_intl::init(ctx)?;
     let globals = ctx.globals();
     let intl = Object::new(ctx.clone())?;
     intl.set_prototype(Some(&globals.get::<_, Object>("Intl")?))?;

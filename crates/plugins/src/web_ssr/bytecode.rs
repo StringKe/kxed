@@ -108,7 +108,7 @@ pub(crate) async fn compile_bundle(
         })
         .await;
     drop(ctx);
-    runtime.idle().await;
+    let _ = crate::web_ssr::runtime_worker::drain_idle(runtime, "compile_bundle").await;
     let (ssr_bytes, runner_bytes) = compiled.map_err(WebSsrError::Runtime)?;
     Ok(CompiledBundle {
         ssr_bytecode: Arc::from(ssr_bytes),

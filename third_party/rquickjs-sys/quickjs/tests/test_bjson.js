@@ -1,60 +1,6 @@
 import * as std from "qjs:std";
 import * as bjson from "qjs:bjson";
-import { assert } from "./assert.js";
-
-function base64decode(s) {
-    var A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    var n = s.indexOf("=");
-    if (n < 0) n = s.length;
-    if (n & 3 === 1) throw Error("bad base64"); // too much padding
-    var r = new Uint8Array(3 * (n>>2) + (n>>1 & 1) + (n & 1));
-    var a, b, c, d, i, j;
-    a = b = c = d = i = j = 0;
-    while (i+3 < n) {
-        a = A.indexOf(s[i++]);
-        b = A.indexOf(s[i++]);
-        c = A.indexOf(s[i++]);
-        d = A.indexOf(s[i++]);
-        if (~63 & (a|b|c|d)) throw Error("bad base64");
-        r[j++] = a<<2 | b>>4;
-        r[j++] = 255 & b<<4 | c>>2;
-        r[j++] = 255 & c<<6 | d;
-    }
-    switch (n & 3) {
-    case 2:
-        a = A.indexOf(s[i++]);
-        b = A.indexOf(s[i++]);
-        if (~63 & (a|b)) throw Error("bad base64");
-        if (b & 15) throw Error("bad base64");
-        r[j++] = a<<2 | b>>4;
-        break;
-    case 3:
-        a = A.indexOf(s[i++]);
-        b = A.indexOf(s[i++]);
-        c = A.indexOf(s[i++]);
-        if (~63 & (a|b|c)) throw Error("bad base64");
-        if (c & 3) throw Error("bad base64");
-        r[j++] = a<<2 | b>>4;
-        r[j++] = 255 & b<<4 | c>>2;
-        break;
-    }
-    return r.buffer;
-}
-
-function toHex(a)
-{
-    var i, s = "", tab, v;
-    tab = new Uint8Array(a);
-    for(i = 0; i < tab.length; i++) {
-        v = tab[i].toString(16);
-        if (v.length < 2)
-            v = "0" + v;
-        if (i !== 0)
-            s += " ";
-        s += v;
-    }
-    return s;
-}
+import { assert, assertArrayEquals } from "./assert.js";
 
 function isArrayLike(a)
 {
@@ -128,7 +74,7 @@ function bjson_test(a)
     a_str = toStr(a);
     buf = bjson.write(a);
     if (0) {
-        print(a_str, "->", toHex(buf));
+        print(a_str, "->", new Uint8Array(buf).toHex());
     }
     r = bjson.read(buf, 0, buf.byteLength);
     r_str = toStr(r);
@@ -215,6 +161,34 @@ function bjson_test_regexp()
     assert("sup dog".match(r).groups["𝓓𝓸𝓰"], "dog");
 }
 
+function bjson_test_regexp_reference()
+{
+    var buf, r, o, o1, o2, o3, re;
+
+    /* a RegExp takes a slot in the object reference table, so the
+       references following it must still resolve to the right object */
+    o = {};
+    buf = bjson.write([/ab/g, o, o], bjson.WRITE_OBJ_REFERENCE);
+    r = bjson.read(buf, 0, buf.byteLength, bjson.READ_OBJ_REFERENCE);
+    assert(r[0].source, "ab");
+    assert(r[0].flags, "g");
+    assert(r[1] === r[2]);
+
+    o1 = {id: 1};
+    o2 = {id: 2};
+    o3 = {id: 3};
+    buf = bjson.write([/ab/g, o1, o2, o3, {v: o2}], bjson.WRITE_OBJ_REFERENCE);
+    r = bjson.read(buf, 0, buf.byteLength, bjson.READ_OBJ_REFERENCE);
+    assert(r[4].v === r[2]);
+    assert(r[4].v.id, 2);
+
+    /* the RegExp itself can be a shared reference */
+    re = /xy/i;
+    buf = bjson.write([re, re], bjson.WRITE_OBJ_REFERENCE);
+    r = bjson.read(buf, 0, buf.byteLength, bjson.READ_OBJ_REFERENCE);
+    assert(r[0] === r[1]);
+}
+
 function bjson_test_map()
 {
     var buf, r, xs;
@@ -268,7 +242,7 @@ function bjson_test_bytecode()
     var buf, o, r, e, i;
 
     o = std.evalScript(";(function f(o){ return o.i })", {compile_only: true});
-    buf = bjson.write(o, /*JS_WRITE_OBJ_BYTECODE*/(1 << 0));
+    buf = bjson.write(o, bjson.WRITE_OBJ_BYTECODE);
     try {
         bjson.read(buf, 0, buf.byteLength);
     } catch (_e) {
@@ -276,7 +250,7 @@ function bjson_test_bytecode()
     }
     assert(String(e), "SyntaxError: no bytecode allowed");
 
-    o = bjson.read(buf, 0, buf.byteLength, /*JS_READ_OBJ_BYTECODE*/(1 << 0));
+    o = bjson.read(buf, 0, buf.byteLength, bjson.READ_OBJ_BYTECODE);
     assert(String(o), "[function bytecode]");
     o = std.evalScript(o, {eval_function: true});
     for (i = 0; i < 42; i++) o({i}); // exercise o.i IC
@@ -285,19 +259,66 @@ function bjson_test_bytecode()
 function bjson_test_fuzz()
 {
     var corpus = [
-        "FRAAAAAABGA=",
-        "Febm5oIt",
-        "FQARABMGBgYGBgYGBgYGBv////8QABEALxH/vy8R/78=",
-        "FQAIfwAK/////3//////////////////////////////3/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAD5+fn5+fn5+fn5+fkAAAAAAAYAqw==",
+        ["HP////8QAAAAAARg"],
+        ["HP/////m5uaCLQ=="],
+        ["HP////8AEQATBgYGBgYGBgYGBgb/////EAARAC8R/78vEf+/"],
+        ["HP////8ACH8ACv////9//////////////////////////////9//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAA+fn5+fn5+fn5+fn5AAAAAAAGAKs="],
+        ["HP////8ADgAAABQA", bjson.READ_OBJ_REFERENCE],
     ];
-    for (var input of corpus) {
-        var buf = base64decode(input);
+    for (var [input, flags] of corpus) {
+        var buf = Uint8Array.fromBase64(input);
         try {
-            bjson.read(buf, 0, buf.byteLength);
+            bjson.read(buf, 0, buf.byteLength, flags);
         } catch (e) {
             if (/invalid version/.test(e.message)) throw e; // corpus needs update
+            if (/checksum error/.test(e.message)) throw e;
         }
     }
+}
+
+function bjson_test_csum()
+{
+    var buf = bjson.write("fortytwo");
+    var tab = new Uint8Array(buf);
+    for (var i = 5; i < tab.length; i++) {
+        for (var k = 0; k < 256; k++) {
+            var t = tab[i];
+            if (t == k)
+                continue;
+            tab[i] = k;
+            var caught = false;
+            try {
+                bjson.read(buf, 0, buf.byteLength);
+            } catch (e) {
+                caught = /checksum error/.test(e.message);
+            }
+            assert(caught);
+            tab[i] = t;
+        }
+    }
+}
+
+function bjson_test_truncated_bigint()
+{
+    var buf = bjson.write(-(2n ** 100n));
+    new DataView(buf).setUint32(1, 0xFFFFFFFF, true); // disable checksum
+    for (var n = 1; n < buf.byteLength; n++) {
+        var caught = false;
+        try {
+            bjson.read(buf, 0, n);
+        } catch (e) {
+            caught = /read after the end of the buffer/.test(e.message);
+        }
+        assert(caught);
+    }
+}
+
+function bjson_test_atom()
+{
+    var o = {return:1, with:2, Map:3}; // Map tests LEB128 encoding
+    var b = bjson.write(o);
+    var r = bjson.read(b, 0, b.byteLength);
+    assertArrayEquals(Object.entries(o), Object.entries(r));
 }
 
 function bjson_test_all()
@@ -331,11 +352,15 @@ function bjson_test_all()
     bjson_test_arraybuffer();
     bjson_test_reference();
     bjson_test_regexp();
+    bjson_test_regexp_reference();
     bjson_test_map();
     bjson_test_set();
     bjson_test_symbol();
     bjson_test_bytecode();
     bjson_test_fuzz();
+    bjson_test_csum();
+    bjson_test_atom();
+    bjson_test_truncated_bigint();
 }
 
 bjson_test_all();

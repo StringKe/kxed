@@ -1,0 +1,2 @@
+# kxed patch: 上游源码保持原样，kxed 的 cargo fmt --all 经 path 依赖走到这里时不改写也不报差异。
+disable_all_formatting = true

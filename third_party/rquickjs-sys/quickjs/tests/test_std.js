@@ -213,6 +213,63 @@ function test_os()
     assert(fd < 0);
 
     assert(os.remove(fdir) === 0);
+
+    if (!isWin) {
+        [fdir, err] = os.mkdtemp();
+        assert(err, 0);
+        assert(fdir.startsWith("tmp"));
+        assert(fdir.length, 9);
+
+        [fpath, fd] = os.mkstemp(`${fdir}/XXXXXX`);
+        assert(fdir.startsWith(`${fdir}`));
+        assert(fd >= 0);
+
+        const f = std.fdopen(fd, "w+");
+        f.write("xyzzy");
+        f.flush();
+        const b = new Uint8Array(5);
+        f.seek(0, std.SEEK_SET);
+        assert(5, f.read(b.buffer));
+        const s = [...b].map(c => String.fromCharCode(c)).join("");
+        assert(s, "xyzzy");
+        f.seek(0, std.SEEK_SET);
+        assert(0, f.read(b.buffer, 5, 42));
+        f.close();
+
+        assert(os.remove(fpath), 0);
+        assert(os.remove(fdir), 0);
+    }
+}
+
+function test_poll_handler_order()
+{
+    if (isWin)
+        return;
+
+    const first = os.pipe();
+    const second = os.pipe();
+    const buf = new ArrayBuffer(1);
+    let called = false;
+    const timeout = os.setTimeout(function () {
+        assert(called, true, "second pipe handler was not called");
+    }, 100);
+
+    os.setReadHandler(first[0], function () {
+        throw new Error("unexpected first pipe handler call");
+    });
+    os.setReadHandler(second[0], function () {
+        assert(os.read(second[0], buf, 0, 1), 1);
+        called = true;
+        os.clearTimeout(timeout);
+        os.setReadHandler(first[0], null);
+        os.setReadHandler(second[0], null);
+        os.close(first[0]);
+        os.close(first[1]);
+        os.close(second[0]);
+        os.close(second[1]);
+    });
+
+    assert(os.write(second[1], buf, 0, 1), 1);
 }
 
 function test_os_exec()
@@ -307,6 +364,7 @@ test_file2();
 test_getline();
 test_popen();
 test_os();
+test_poll_handler_order();
 !isWin && test_os_exec();
 test_interval();
 test_timeout();

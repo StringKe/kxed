@@ -80,11 +80,9 @@ it. A `gc_mark` method can be provided so that the cycle removal
 algorithm can find the other objects referenced by this object. Other
 methods are available to define exotic object behaviors.
 
-The Class ID are allocated per-runtime. The
-`JSClass` are allocated per `JSRuntime`. `JS_SetClassProto()`
-is used to define a prototype for a given class in a given
-`JSContext`. `JS_NewObjectClass()` sets this prototype in the
-created object.
+The class and class ID are allocated per-runtime. `JS_SetClassProto()`
+is used to define a prototype for a given class in a given `JSContext`.
+`JS_NewObjectClass()` sets this prototype in the created object.
 
 Examples are available in `quickjs-libc.c`.
 
@@ -100,6 +98,14 @@ Use `JS_SetMemoryLimit()` to set a global memory allocation limit
 to a given `JSRuntime`.
 
 Custom memory allocation functions can be provided with `JS_NewRuntime2()`.
+
+## Random numbers
+
+The engine seeds its hash tables and `Math.random()` with random bytes
+from the operating system. `JS_NewRuntime3()` takes a `JSRuntimeOptions`
+with a `random_bytes` callback to supply them from elsewhere, for
+example to make runs reproducible. Creating a runtime or a context
+fails when no random bytes can be obtained.
 
 The maximum system stack size can be set with `JS_SetMaxStackSize()`.
 

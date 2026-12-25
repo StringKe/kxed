@@ -49,6 +49,10 @@ impl TimerGuard {
         self.active_ids.lock().remove(&id);
     }
 
+    pub fn has_active(&self) -> bool {
+        !self.active_ids.lock().is_empty()
+    }
+
     fn is_live(&self, id: u64) -> bool {
         !self.cancelled.load(Ordering::Acquire) && self.active_ids.lock().contains(&id)
     }

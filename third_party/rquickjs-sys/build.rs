@@ -125,6 +125,9 @@ fn main() {
 
     let header_files = [
         "builtin-array-fromasync.h",
+        "builtin-iterator-zip-keyed.h",
+        "builtin-iterator-zip.h",
+        "cutils.h",
         "dtoa.h",
         "libregexp-opcode.h",
         "libregexp.h",
@@ -135,16 +138,9 @@ fn main() {
         "quickjs-opcode.h",
         "quickjs-c-atomics.h",
         "quickjs.h",
-        "cutils.h",
     ];
 
-    let source_files = [
-        "libregexp.c",
-        "libunicode.c",
-        "cutils.c",
-        "quickjs.c",
-        "dtoa.c",
-    ];
+    let source_files = ["libregexp.c", "libunicode.c", "quickjs.c", "dtoa.c"];
 
     let mut defines: Vec<(String, Option<&str>)> = vec![("_GNU_SOURCE".into(), None)];
 
@@ -152,7 +148,6 @@ fn main() {
     defines.push(("NDEBUG".into(), None));
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
-    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap();
 
     let mut builder = cc::Build::new();
     builder
@@ -188,22 +183,49 @@ fn main() {
     let mut bindgen_cflags = vec![];
 
     if target_os == "windows" {
-        if target_env == "msvc" {
-            env::set_var(
-                "CFLAGS",
-                "/DWIN32_LEAN_AND_MEAN /std:c11 /experimental:c11atomics",
-            );
+        // The flags follow the compiler, not the target: plain clang targeting MSVC (`CC=clang`)
+        // takes GNU-style flags, and reads `/std:c11` as a file name.
+        builder.define("WIN32_LEAN_AND_MEAN", None);
+        if builder.get_compiler().is_like_msvc() {
+            builder.flag("/std:c11").flag("/experimental:c11atomics");
         } else {
-            env::set_var("CFLAGS", "-DWIN32_LEAN_AND_MEAN -std=c11");
+            builder.flag("-std=c11");
         }
     }
 
-    if target_os == "wasi" {
+    // wasm32-unknown-unknown takes the same emscripten-flavoured config as
+    // wasi, but ships no libc: headers and the prebuilt libc.a come from
+    // vendor/wasi-libc (see scripts/vendor-wasm-libc.sh), and the OS tail
+    // (clock, stdio, abort) is supplied by wasm-shim/shim.c.
+    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
+    let is_wasm_unknown = target_arch == "wasm32" && target_os == "unknown";
+
+    if target_os == "wasi" || is_wasm_unknown {
         // pretend we're emscripten - there are already ifdefs that match
         // also, wasi doesn't ahve FE_DOWNWARD or FE_UPWARD
         defines.push(("EMSCRIPTEN".into(), Some("1")));
         defines.push(("FE_DOWNWARD".into(), Some("0")));
         defines.push(("FE_UPWARD".into(), Some("0")));
+    }
+
+    if is_wasm_unknown {
+        println!("cargo:rerun-if-changed=vendor/wasi-libc/include");
+        let vendor_include = Path::new("vendor/wasi-libc/include")
+            .canonicalize()
+            .expect("vendor/wasi-libc/include is missing; run scripts/vendor-wasm-libc.sh");
+        let flag = format!("-isystem{}", vendor_include.display());
+        builder.flag(&flag);
+        bindgen_cflags.push(flag);
+
+        // quickjs now includes <fcntl.h> unconditionally; the vendored wasi-libc
+        // headers have no such header and no O_* flags are used under EMSCRIPTEN.
+        println!("cargo:rerun-if-changed=wasm-shim/include");
+        let shim_include = Path::new("wasm-shim/include")
+            .canonicalize()
+            .expect("wasm-shim/include is missing");
+        let flag = format!("-isystem{}", shim_include.display());
+        builder.flag(&flag);
+        bindgen_cflags.push(flag);
     }
 
     // kxed patch: generate symbol prefix header and inject it into compiled C sources.
@@ -226,7 +248,7 @@ fn main() {
     }
     fs::copy("quickjs.bind.h", out_dir.join("quickjs.bind.h")).expect("Unable to copy source");
 
-    if target_os == "wasi" {
+    if target_os == "wasi" && !matches!(env::var("RQUICKJS_SYS_NO_WASI_SDK").as_deref(), Ok("1")) {
         let wasi_sdk_path = get_wasi_sdk_path();
         if !wasi_sdk_path.try_exists().unwrap() {
             panic!(
@@ -260,13 +282,42 @@ fn main() {
         builder.file(out_dir.join(src));
     }
 
+    if is_wasm_unknown {
+        // The shim goes into libquickjs.a rather than its own archive: lld
+        // resolves an archive to a fixpoint, so every definition here is
+        // picked up before libc.a is reached and the matching libc.a member
+        // (and whatever WASI import it would have needed) is never
+        // extracted.
+        println!("cargo:rerun-if-changed=wasm-shim/shim.c");
+        builder.file("wasm-shim/shim.c");
+    }
+
     // kxed patch: avoid colliding with libquickjs.a from quickjs-jit-sys
     builder.compile("kxed_rquickjs_sys");
+
+    // Emitted after `compile` so `-lquickjs` precedes `-lc` on the link line.
+    if is_wasm_unknown {
+        println!("cargo:rerun-if-changed=vendor/wasi-libc/lib/libc.a");
+        let vendor_lib = Path::new("vendor/wasi-libc/lib")
+            .canonicalize()
+            .expect("vendor/wasi-libc/lib is missing; run scripts/vendor-wasm-libc.sh");
+        println!("cargo:rustc-link-search=native={}", vendor_lib.display());
+        println!("cargo:rustc-link-lib=static=c");
+    }
+
+    // On targets without 64-bit atomics (e.g. armhf), emit `-latomic`,
+    // otherwise __atomic_fetch_sub_8 and friends are undefined.
+    let has_atomic64 = env::var("CARGO_CFG_TARGET_HAS_ATOMIC")
+        .map(|v| v.split(',').any(|s| s == "64"))
+        .unwrap_or(false);
+    if !has_atomic64 && target_os == "linux" {
+        println!("cargo:rustc-link-lib=atomic");
+    }
 }
 
-// kxed patch: 337 exported symbols from rquickjs-sys 0.11.0 (union of nm -gU and src/bindings/*.rs)
+// kxed patch: 325 exported symbols from rquickjs-sys 0.15.0 (union of nm -gU and src/bindings/*.rs)
 const PREFIXED_SYMBOLS: &[&str] = &[
-    "JS_AddIntrinsicAtomics",
+    "JS_AddIntrinsicAToB",
     "JS_AddIntrinsicBaseObjects",
     "JS_AddIntrinsicBigInt",
     "JS_AddIntrinsicDOMException",
@@ -316,10 +367,13 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_EvalThis",
     "JS_EvalThis2",
     "JS_ExecutePendingJob",
+    "JS_FinishDynamicImport",
     "JS_FreeAtom",
     "JS_FreeAtomRT",
     "JS_FreeCString",
     "JS_FreeCStringRT",
+    "JS_FreeCStringRT_UTF16",
+    "JS_FreeCStringUTF16",
     "JS_FreeContext",
     "JS_FreePropertyEnum",
     "JS_FreeRuntime",
@@ -341,14 +395,17 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_GetLength",
     "JS_GetModuleName",
     "JS_GetModuleNamespace",
+    "JS_GetModulePrivateValue",
     "JS_GetOpaque",
     "JS_GetOpaque2",
     "JS_GetOwnProperty",
     "JS_GetOwnPropertyNames",
+    "JS_GetPendingJobContext",
     "JS_GetProperty",
     "JS_GetPropertyInt64",
     "JS_GetPropertyStr",
     "JS_GetPropertyUint32",
+    "JS_GetPropertyValue",
     "JS_GetPrototype",
     "JS_GetProxyHandler",
     "JS_GetProxyTarget",
@@ -364,6 +421,7 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_Invoke",
     "JS_IsArray",
     "JS_IsArrayBuffer",
+    "JS_IsAsyncFunction",
     "JS_IsConstructor",
     "JS_IsDataView",
     "JS_IsDate",
@@ -371,6 +429,7 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_IsError",
     "JS_IsExtensible",
     "JS_IsFunction",
+    "JS_IsImmutableArrayBuffer",
     "JS_IsInstanceOf",
     "JS_IsJobPending",
     "JS_IsLiveObject",
@@ -421,24 +480,29 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_NewObjectProto",
     "JS_NewObjectProtoClass",
     "JS_NewPlainError",
+    "JS_NewPrivateSymbol",
     "JS_NewPromiseCapability",
     "JS_NewProxy",
     "JS_NewRangeError",
     "JS_NewReferenceError",
     "JS_NewRuntime",
     "JS_NewRuntime2",
+    "JS_NewRuntime3",
+    "JS_NewSettledPromise",
     "JS_NewStringLen",
+    "JS_NewStringUTF16",
     "JS_NewSymbol",
     "JS_NewSyntaxError",
-    "JS_NewTwoByteString",
     "JS_NewTypeError",
     "JS_NewTypedArray",
     "JS_NewUint8Array",
     "JS_NewUint8ArrayCopy",
     "JS_ParseJSON",
     "JS_PreventExtensions",
+    "JS_PromiseMarkAsHandled",
     "JS_PromiseResult",
     "JS_PromiseState",
+    "JS_PromiseThen",
     "JS_ReadObject",
     "JS_ReadObject2",
     "JS_ResetUncatchableError",
@@ -451,8 +515,10 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_SetConstructorBit",
     "JS_SetContextOpaque",
     "JS_SetDumpFlags",
+    "JS_SetDynamicImportFunc",
     "JS_SetGCThreshold",
     "JS_SetHostPromiseRejectionTracker",
+    "JS_SetImmutableArrayBuffer",
     "JS_SetInterruptHandler",
     "JS_SetIsHTMLDDA",
     "JS_SetLength",
@@ -461,6 +527,9 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_SetModuleExport",
     "JS_SetModuleExportList",
     "JS_SetModuleLoaderFunc",
+    "JS_SetModuleLoaderFunc2",
+    "JS_SetModuleNormalizeFunc2",
+    "JS_SetModulePrivateValue",
     "JS_SetOpaque",
     "JS_SetPromiseHook",
     "JS_SetProperty",
@@ -468,6 +537,7 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_SetPropertyInt64",
     "JS_SetPropertyStr",
     "JS_SetPropertyUint32",
+    "JS_SetPropertyValue",
     "JS_SetPrototype",
     "JS_SetRuntimeInfo",
     "JS_SetRuntimeOpaque",
@@ -486,6 +556,7 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "JS_ToBigUint64",
     "JS_ToBool",
     "JS_ToCStringLen2",
+    "JS_ToCStringLenUTF16",
     "JS_ToFloat64",
     "JS_ToIndex",
     "JS_ToInt32",
@@ -507,40 +578,17 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "cr_init",
     "cr_invert",
     "cr_op",
+    "cr_op1",
     "cr_realloc",
     "cr_regexp_canonicalize",
-    "cr_union1",
-    "dbuf_free",
-    "dbuf_init",
-    "dbuf_init2",
-    "dbuf_printf",
-    "dbuf_put",
-    "dbuf_put_self",
-    "dbuf_putc",
-    "dbuf_putstr",
-    "dbuf_realloc",
-    "dbuf_write",
     "i32toa",
     "i64toa",
     "i64toa_radix",
-    "js__gettimeofday_us",
-    "js__has_suffix",
-    "js__hrtime_ns",
-    "js__pstrcat",
-    "js__pstrcpy",
-    "js__strstart",
     "js_atod",
     "js_calloc",
     "js_calloc_rt",
-    "js_cond_broadcast",
-    "js_cond_destroy",
-    "js_cond_init",
-    "js_cond_signal",
-    "js_cond_timedwait",
-    "js_cond_wait",
     "js_dtoa",
     "js_dtoa_max_len",
-    "js_exepath",
     "js_free",
     "js_free_rt",
     "js_malloc",
@@ -549,11 +597,6 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "js_malloc_usable_size_rt",
     "js_mallocz",
     "js_mallocz_rt",
-    "js_mutex_destroy",
-    "js_mutex_init",
-    "js_mutex_lock",
-    "js_mutex_unlock",
-    "js_once",
     "js_parse_error",
     "js_realloc",
     "js_realloc2",
@@ -562,31 +605,35 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "js_strdup",
     "js_string_codePointRange",
     "js_strndup",
-    "js_thread_create",
-    "js_thread_join",
-    "lre_byte_swap",
     "lre_canonicalize",
     "lre_case_conv",
+    "lre_check_bytecode",
     "lre_check_stack_overflow",
     "lre_check_timeout",
     "lre_compile",
+    "lre_ctype_bits",
     "lre_exec",
+    "lre_get_alloc_count",
     "lre_get_capture_count",
     "lre_get_flags",
     "lre_get_groupnames",
+    "lre_hash_key",
     "lre_id_continue_table_ascii",
     "lre_id_start_table_ascii",
     "lre_is_case_ignorable",
     "lre_is_cased",
     "lre_is_id_continue",
     "lre_is_id_start",
-    "lre_is_space",
+    "lre_is_space_non_ascii",
     "lre_is_white_space",
     "lre_parse_escape",
     "lre_realloc",
     "qjsc_builtin_array_fromasync",
     "qjsc_builtin_array_fromasync_size",
-    "rqsort",
+    "qjsc_builtin_iterator_zip",
+    "qjsc_builtin_iterator_zip_keyed",
+    "qjsc_builtin_iterator_zip_keyed_size",
+    "qjsc_builtin_iterator_zip_size",
     "u32toa",
     "u64toa",
     "u64toa_radix",
@@ -594,15 +641,7 @@ const PREFIXED_SYMBOLS: &[&str] = &[
     "unicode_normalize",
     "unicode_prop",
     "unicode_script",
-    "utf8_decode",
-    "utf8_decode_buf16",
-    "utf8_decode_buf8",
-    "utf8_decode_len",
-    "utf8_encode",
-    "utf8_encode_buf16",
-    "utf8_encode_buf8",
-    "utf8_encode_len",
-    "utf8_scan",
+    "unicode_sequence_prop",
 ];
 
 fn rewrite_bindings(source: &str) -> String {
@@ -692,7 +731,7 @@ where
 }
 
 #[cfg(feature = "bindgen")]
-fn bindgen<'a, D, H, X, K, V>(out_dir: D, header_file: H, defines: X, mut add_cflags: Vec<String>)
+fn bindgen<'a, D, H, X, K, V>(out_dir: D, header_file: H, defines: X, add_cflags: Vec<String>)
 where
     D: AsRef<Path>,
     H: AsRef<Path>,
@@ -700,18 +739,36 @@ where
     K: AsRef<str> + 'a,
     V: AsRef<str> + 'a,
 {
-    let mut target = env::var("TARGET").unwrap();
     let out_dir = out_dir.as_ref();
     let header_file = header_file.as_ref();
 
-    // *-pc-windows-gnullvm is special for Rust, Clang accepts only
-    // *-pc-windows-gnu
-    if target.ends_with("windows-gnullvm") {
-        target = target.replace("llvm", "");
+    let target = env::var("TARGET").unwrap();
+    let host = env::var("HOST").unwrap();
+
+    // When cross-compiling with the `macro` feature, sys also gets built for the host.
+    // If LIBCLANG_PATH points at the cross toolchain (e.g. Android NDK), that host build
+    // generates mismatched bindings, so reuse the bundled binding for the host instead.
+    // `update-bindings` still regenerates.
+    if target == host && env::var("CARGO_FEATURE_UPDATE_BINDINGS").is_err() {
+        let bundled = Path::new("src")
+            .join("bindings")
+            .join(format!("{}.rs", target));
+        if bundled.exists() {
+            println!(
+                "cargo:warning=using bundled bindings for host target `{}` instead of running bindgen (enable the `update-bindings` feature to regenerate)",
+                target
+            );
+            println!("cargo:rerun-if-changed={}", bundled.display());
+            // kxed patch: rewrite bundled bindings into OUT_DIR/bindings.rs with kxed_rquickjs_ link names
+            let raw_bindings = fs::read_to_string(&bundled)
+                .unwrap_or_else(|e| panic!("Unable to read {}: {e}", bundled.display()));
+            fs::write(out_dir.join("bindings.rs"), rewrite_bindings(&raw_bindings))
+                .expect("Unable to write rewritten bundled bindings");
+            return;
+        }
     }
 
-    let mut cflags = vec![format!("--target={}", target)];
-    cflags.append(&mut add_cflags);
+    let mut cflags = add_cflags;
 
     //format!("-I{}", out_dir.parent().display()),
 
@@ -757,7 +814,7 @@ where
         let dest_dir = Path::new("src").join("bindings");
         fs::create_dir_all(&dest_dir).unwrap();
 
-        let dest_file = format!("{}.rs", target);
+        let dest_file = format!("{}.rs", env::var("TARGET").unwrap());
         fs::copy(&bindings_file, dest_dir.join(dest_file)).unwrap();
     }
 

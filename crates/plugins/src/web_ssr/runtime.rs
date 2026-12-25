@@ -2,7 +2,9 @@ use crate::web_ssr::bridge::SsrRequestBridge;
 use crate::web_ssr::bytecode::{compile_bundle, CompiledBundle};
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
-use crate::web_ssr::runtime_worker::{create_configured_runtime, execute_in_worker, Worker};
+use crate::web_ssr::runtime_worker::{
+    create_configured_runtime, drain_idle, execute_in_worker, Worker,
+};
 use crate::web_ssr::stack_exec::LargeStackExecutor;
 use futures_util::future::BoxFuture;
 use parking_lot::{Mutex as SyncMutex, RwLock};
@@ -37,7 +39,9 @@ pub(crate) struct WorkerLease {
 impl Drop for WorkerLease {
     fn drop(&mut self) {
         if let Some(worker) = self.worker.take() {
-            self.idle_workers.lock().push(worker);
+            if !worker.poisoned {
+                self.idle_workers.lock().push(worker);
+            }
         }
     }
 }
@@ -144,7 +148,7 @@ impl WorkerPool {
         let _ = self
             .run_on_executor(async move {
                 for w in &all_lease.workers {
-                    w.runtime.idle().await;
+                    let _ = drain_idle(&w.runtime, "shutdown").await;
                     w.runtime.run_gc().await;
                 }
             })
@@ -185,10 +189,10 @@ impl QuickJsSsrPool {
             let mut workers = Vec::with_capacity(count);
             let first_rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
             let bundle = compile_bundle(&first_rt, &source).await?;
-            workers.push(Worker::new(first_rt, max_memory_bytes));
+            workers.push(Worker::new(first_rt, max_memory_bytes, max_stack_bytes));
             for _ in 1..count {
                 let rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
-                workers.push(Worker::new(rt, max_memory_bytes));
+                workers.push(Worker::new(rt, max_memory_bytes, max_stack_bytes));
             }
             Ok::<_, WebSsrError>((workers, bundle))
         };
@@ -227,10 +231,10 @@ impl SsrRuntime for QuickJsSsrPool {
     ) -> BoxFuture<'a, Result<KxedSsrResult, WebSsrError>> {
         Box::pin(async move {
             let bundle = self.bundle.read().clone();
-            let lease = self.workers.acquire_worker().await?;
+            let mut lease = self.workers.acquire_worker().await?;
             self.workers
                 .run_on_executor(async move {
-                    let worker = lease.worker.as_ref().ok_or_else(|| {
+                    let worker = lease.worker.as_mut().ok_or_else(|| {
                         WebSsrError::Runtime("missing leased SSR worker".to_owned())
                     })?;
                     execute_in_worker(worker, &bundle, req, bridge, budget).await
