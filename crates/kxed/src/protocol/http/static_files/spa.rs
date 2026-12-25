@@ -1,5 +1,5 @@
-use super::ConfinedBackend;
 use super::inject::{SpaHeadInjector, SpaInjection, is_html_file, serve_injected_html};
+use super::serve_dir::ServeDir;
 use super::spa_etag::{
     EtagCache, ResolvedPath, append_vary_accept, matches_if_none_match, resolve_file,
 };
@@ -8,38 +8,30 @@ use super::spa_match::{
     rewrite_uri_path, should_fallback, trailing_slash_redirect,
 };
 use crate::server::StaticSpa;
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::http::header::{
+use kxed_core::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH,
 };
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use std::convert::Infallible;
-use std::future::Future;
+use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Method, Request, Response, Router, StatusCode};
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower_http::services::ServeDir;
-use tower_http::services::fs::DefaultServeDirFallback;
-use tower_service::Service;
-
-type ConfinedServeDir = ServeDir<DefaultServeDirFallback, ConfinedBackend>;
 
 const ASSETS_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const NO_CACHE_CONTROL: &str = "no-cache";
 
-pub(super) fn mount(router: AxumRouter, configs: &[StaticSpa]) -> Result<AxumRouter, String> {
+pub(super) fn mount(router: Router, configs: &[StaticSpa]) -> Result<Router, String> {
     let mut entries = Vec::with_capacity(configs.len());
     for config in configs {
         let entry = build_entry(config)?;
         entries.push((config.host.clone(), config.route.clone(), entry));
     }
-    let service = SpaService {
-        index: Arc::new(SpaIndex::build(entries)),
-    };
-    let spa_router = AxumRouter::new().fallback_service(service);
+    let index = Arc::new(SpaIndex::build(entries));
+    let service = BoxHttpService::from_fn(move |request: Request| {
+        let index = Arc::clone(&index);
+        async move { handle(index, request).await }
+    });
+    let spa_router = Router::new().fallback_service(service);
     kxed_core::catch_route_conflict(move || router.merge(spa_router)).map_err(|panic| {
         format!("static_files.spa conflicts with an application fallback: {panic}")
     })
@@ -82,8 +74,7 @@ fn build_entry(config: &StaticSpa) -> Result<SpaEntry, String> {
             .trim_start_matches('/')
             .replace('\\', "/")
     );
-    let mut serve = ServeDir::with_backend(&root, ConfinedBackend::new(root.clone()))
-        .append_index_html_on_directories(false);
+    let mut serve = ServeDir::new(root.clone()).append_index_html_on_directories(false);
     if config.precompressed_gzip {
         serve = serve.precompressed_gzip();
     }
@@ -109,11 +100,6 @@ fn build_entry(config: &StaticSpa) -> Result<SpaEntry, String> {
     })
 }
 
-#[derive(Clone)]
-struct SpaService {
-    index: Arc<SpaIndex<SpaEntry>>,
-}
-
 struct SpaEntry {
     route: String,
     root: PathBuf,
@@ -126,22 +112,7 @@ struct SpaEntry {
     fallback_extensions: Vec<String>,
     navigation_accept_any: bool,
     etag_cache: EtagCache,
-    serve: ConfinedServeDir,
-}
-
-impl Service<Request> for SpaService {
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let index = Arc::clone(&self.index);
-        Box::pin(async move { Ok(handle(index, request).await) })
-    }
+    serve: ServeDir,
 }
 
 async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
@@ -270,11 +241,8 @@ async fn resolve_clean_url(root: &std::path::Path, rel_path: &str) -> CleanUrlMa
 }
 
 async fn serve_asset(entry: &SpaEntry, request: Request) -> Response {
-    let mut serve = entry.serve.clone();
-    let Ok(response) = serve.call(request).await;
-    let response = response.into_response();
+    let mut response = entry.serve.serve_request(request).await;
     if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
-        let mut response = response;
         let headers = response.headers_mut();
         headers.insert(
             CACHE_CONTROL,
@@ -322,9 +290,7 @@ async fn serve_revalidated(
     // 去掉客户端条件头，避免 ServeDir 以 mtime ETag 干扰内容哈希重验证。
     request.headers_mut().remove(IF_NONE_MATCH);
     request.headers_mut().remove(IF_MODIFIED_SINCE);
-    let mut serve = entry.serve.clone();
-    let Ok(response) = serve.call(request).await;
-    let mut response = response.into_response();
+    let mut response = entry.serve.serve_request(request).await;
     if !response.status().is_success() {
         return StatusCode::NOT_FOUND.into_response();
     }

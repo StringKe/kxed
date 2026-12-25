@@ -1,18 +1,17 @@
 use crate::support::{recording, request, statement};
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt as _;
 use kxed_core::ManagementRoutes;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, Router, StatusCode, header};
 use serde_json::{Value, json};
 use std::time::Duration;
-use tower::ServiceExt as _;
 
-async fn mcp_post(router: &axum::Router, payload: Value) -> (StatusCode, Option<Value>) {
+async fn mcp_post(router: &Router, payload: Value) -> (StatusCode, Option<Value>) {
     let request = Request::post("/inspect/mcp")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(payload.to_string()))
         .unwrap();
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let body = (!bytes.is_empty()).then(|| serde_json::from_slice(&bytes).unwrap());

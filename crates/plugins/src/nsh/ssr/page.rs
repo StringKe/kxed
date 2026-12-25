@@ -1,5 +1,5 @@
 use super::engine::Output;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, io};

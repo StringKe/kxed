@@ -3,7 +3,7 @@ use super::sso::b64_key;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
+use kxed_core::http::Router;
 use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
 
@@ -157,15 +157,14 @@ async fn a_templated_login_url_lets_the_spoke_form_action_reach_the_hub_of_this_
     let form_action = |host: &'static str| {
         let router = router.clone();
         async move {
-            use tower::ServiceExt;
-            let request = axum::http::Request::get("/account/login")
-                .header(axum::http::header::HOST, host)
-                .body(axum::body::Body::empty())
+            let request = kxed_core::http::Request::get("/account/login")
+                .header(kxed_core::http::header::HOST, host)
+                .body(kxed_core::http::body::Body::empty())
                 .unwrap();
-            let response = router.oneshot(request).await.unwrap();
+            let response = router.call_oneshot(request).await;
             response
                 .headers()
-                .get(axum::http::header::CONTENT_SECURITY_POLICY)
+                .get(kxed_core::http::header::CONTENT_SECURITY_POLICY)
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or_default()
                 .split(';')

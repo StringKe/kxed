@@ -1,6 +1,6 @@
 use crate::auth::provider::crypto::escape_html;
 use crate::auth::provider::service::ConsentPrompt;
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
 
 /// 可自定义 OAuth 交互页面的渲染输出（含 HTML 与可选附加响应头如语言偏好 Cookie）。
 #[derive(Clone, Debug)]

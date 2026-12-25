@@ -2,7 +2,7 @@
 
 use super::upload::{KEY, MIB, form, send_observed, streamed};
 use super::{SERIAL, harness, required};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_plugins::object_store::{ObjectPath as Path, ObjectStoreClient};
 use std::io::Write;

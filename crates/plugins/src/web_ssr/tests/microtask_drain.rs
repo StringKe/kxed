@@ -133,8 +133,7 @@ async fn infinite_throwing_microtask_loop_times_out_within_budget() {
 async fn microtask_throw_while_ssr_call_in_flight_still_renders() {
     use super::{boot_web_ssr, get_response, make_ssr_dir, read_body_string};
     use crate::web_ssr::WebSsrPlugin;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode};
+    use kxed_core::http::{Body, Request, StatusCode};
 
     let ssr_js = r#"
         export async function render(req) {

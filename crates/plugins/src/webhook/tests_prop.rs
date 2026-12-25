@@ -1,6 +1,6 @@
 use super::*;
 use crate::proptest_support::run_cases;
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
 use std::time::Duration;
 
 #[test]

@@ -1,11 +1,9 @@
 pub(crate) use crate::cache::claim::InFlightGuard;
 use crate::cache::claim::now_ms;
-use axum::body::Body;
-use axum::http::header::{CONTENT_LENGTH, HeaderName, HeaderValue, SET_COOKIE};
-use axum::http::response::Parts;
-use axum::http::{Method, StatusCode};
-use axum::response::Response;
 use bytes::Bytes;
+use kxed_core::http::header::{CONTENT_LENGTH, HeaderName, HeaderValue, SET_COOKIE};
+use kxed_core::http::response::Parts;
+use kxed_core::http::{Body, Method, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 

@@ -1,8 +1,8 @@
 //! `Ws::filter_outbound` 的回调槽：连接与它加入的每个 topic 成员共用一份，扇出在写入这条连接的队列前同步读它。
 
 use arc_swap::ArcSwapOption;
-use axum::extract::ws::Utf8Bytes;
 use kxed_core::WsFrame;
+use kxed_core::http::ws::Utf8Bytes;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 

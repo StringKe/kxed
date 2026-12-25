@@ -1,11 +1,11 @@
 use super::CommandTasks;
 use super::assets;
 use super::socket::ForwardSlot;
-use axum::Router;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::router::{get, post};
 use kxed_core::plugin::PluginTasks;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{Layout, LivecellRuntime};
@@ -125,7 +125,7 @@ pub(super) fn router(
     router = router.route(
         &format!("{endpoint}/assets/{{*asset}}"),
         get(
-            move |axum::extract::Path(asset): axum::extract::Path<String>| {
+            move |kxed_core::http::extract::Path(asset): kxed_core::http::extract::Path<String>| {
                 let layout = asset_layout.clone();
                 let runtime = asset_runtime.clone();
                 async move { assets::layout(layout, runtime, asset).await }

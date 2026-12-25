@@ -5,7 +5,7 @@ use super::{process, redis_url, unique};
 use crate::redis::RedisPool;
 use crate::redis::fred::prelude::{Expiration, KeysInterface, ListInterface};
 use crate::security::{RateLimiter, RateQuota, SecurityMetrics, SecurityRejectReason};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use std::net::Ipv4Addr;
 use std::time::{SystemTime, UNIX_EPOCH};
 

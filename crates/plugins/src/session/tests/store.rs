@@ -3,16 +3,15 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     SessionReader, SessionRecords, StoredRecord,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::Arc;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_sessions::session::Id;
-use tower_sessions::{SessionStore, session_store};
+use tower_sessions_core::session::Id;
+use tower_sessions_core::{SessionStore, session_store};
 
 /// 满载后新 session 必须留下：cookie 已经下发，淘汰的只能是最久未访问的存量 session。
 #[tokio::test]
@@ -189,10 +188,10 @@ async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_faili
         .await
         .unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     let cookie = first
         .headers()
-        .get(axum::http::header::SET_COOKIE)
+        .get(kxed_core::http::header::SET_COOKIE)
         .unwrap()
         .to_str()
         .unwrap()
@@ -203,7 +202,7 @@ async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_faili
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
     plant_undecodable(&backend, &id).await;
 
-    let response = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let response = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(super::support::body(response.into_body()).await, "0");
     running.shutdown().await.unwrap();
@@ -248,12 +247,7 @@ async fn plugin_accepts_a_non_clone_custom_backend_and_bounds_its_records() {
             .boot_http(Router::new().route("/", route), None)
             .await
             .unwrap();
-        let response = running
-            .http()
-            .unwrap()
-            .oneshot(request(None))
-            .await
-            .unwrap();
+        let response = running.http().unwrap().call_oneshot(request(None)).await;
         assert_eq!(response.status(), status);
         running.shutdown().await.unwrap();
     }

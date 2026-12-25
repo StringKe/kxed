@@ -6,9 +6,9 @@ async fn start() -> TestApp {
     TestApp::start(super::app(loader).unwrap()).await.unwrap()
 }
 
-fn extract_cookie_pair(headers: &kxed::axum::http::HeaderMap, name: &str) -> Option<String> {
+fn extract_cookie_pair(headers: &kxed::http::HeaderMap, name: &str) -> Option<String> {
     headers
-        .get_all(kxed::axum::http::header::SET_COOKIE)
+        .get_all(kxed::http::header::SET_COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .find_map(|raw| {

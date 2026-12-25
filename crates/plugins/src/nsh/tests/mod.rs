@@ -5,11 +5,10 @@ use super::{
     MemoryNshStore, NewNshAppRelease, NewNshPackage, NshError, NshHandle, NshPlatformAsset,
     NshRevocationList, NshSigningKey, NshStore, http, sha256_hex, verify_ed25519_signature,
 };
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, StatusCode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 #[test]
 fn ed25519_signing_key_round_trips_and_rejects_tampering() {
@@ -126,32 +125,26 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
 
     // 1. 拉取 latest.json 与 latest.json.sig 并验签
     let manifest_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/updates/com.example.notes/stable/latest.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(manifest_resp.status(), StatusCode::OK);
-    let manifest_bytes = axum::body::to_bytes(manifest_resp.into_body(), 1024 * 1024)
+    let manifest_bytes = to_bytes(manifest_resp.into_body(), 1024 * 1024)
         .await
         .unwrap();
 
     let sig_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/updates/com.example.notes/stable/latest.json.sig")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(sig_resp.status(), StatusCode::OK);
-    let sig_bytes = axum::body::to_bytes(sig_resp.into_body(), 4096)
-        .await
-        .unwrap();
+    let sig_bytes = to_bytes(sig_resp.into_body(), 4096).await.unwrap();
     let sig_str = std::str::from_utf8(&sig_bytes).unwrap();
     verify_ed25519_signature(&pub_b64, &manifest_bytes, sig_str).unwrap();
 
@@ -165,28 +158,24 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
 
     // 2. 拉取多语言发行说明
     let notes_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/updates/com.example.notes/stable/notes.zh-CN.md")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(notes_resp.status(), StatusCode::OK);
 
     // 3. 下载同源 .nshpkg 资产
     let asset_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get(
                 "/_nsh/updates/com.example.notes/stable/assets/com.example.notes-11.nshpkg",
             )
             .body(Body::empty())
             .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(asset_resp.status(), StatusCode::OK);
     assert_eq!(
         asset_resp
@@ -227,14 +216,12 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
     ));
 
     let rev_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/revocations/com.example.notes/revocations.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(rev_resp.status(), StatusCode::OK);
 
     let after_rev = handle

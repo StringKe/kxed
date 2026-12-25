@@ -1,11 +1,10 @@
 use super::config::{IdempotencyConfig, IdempotencyConflict};
 use super::store::{StoredEntry, attach_operation_id_header, decode_entry};
-use axum::body::Body;
-use axum::http::header::{HeaderValue, RETRY_AFTER};
-use axum::http::{Request, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
-use tower::Service;
+use kxed_core::http::header::{HeaderValue, RETRY_AFTER};
+use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, Request, Response, StatusCode};
 
 pub(crate) fn record_outcome(outcome: &'static str) {
     metrics::counter!("kxed_http_idempotency_requests_total", "outcome" => outcome).increment(1);
@@ -105,25 +104,22 @@ pub(crate) fn default_conflict_mismatch() -> Response {
     .into_response()
 }
 
-pub(crate) async fn store_failure<S>(
-    mut inner: S,
+pub(crate) async fn store_failure(
+    inner: BoxHttpService,
     config: &IdempotencyConfig,
     error: crate::cache::CacheError,
     request: Request<Body>,
-) -> Result<Response, S::Error>
-where
-    S: Service<Request<Body>, Response = Response>,
-{
+) -> Response {
     record_outcome("store_error");
     if config.fail_open {
         tracing::warn!(%error, "idempotency: store unavailable, failing open");
         return inner.call(request).await;
     }
     tracing::warn!(%error, "idempotency: store unavailable, failing closed with 503");
-    Ok(AppErr::new(
+    AppErr::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "idempotency store is unavailable",
     )
     .with_code("cache_idempotency_store_unavailable")
-    .into_response())
+    .into_response()
 }

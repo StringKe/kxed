@@ -1,5 +1,5 @@
 use crate::support::{boot, mcp_post};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_plugins::rpc::mcp::{
     EXECUTE_TOOLS_NAME, McpGovernanceConfig, McpPlugin, SEARCH_TOOLS_NAME,
 };

@@ -227,7 +227,10 @@ fn a_failed_output_keeps_its_body_and_its_json() {
     assert_eq!(failed.clone().failed(), failed, "failed is idempotent");
     assert_eq!(failed.error(), None);
 
-    let error = AppErr::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "store is down");
+    let error = AppErr::new(
+        crate::http::StatusCode::SERVICE_UNAVAILABLE,
+        "store is down",
+    );
     let interrupted = plain.clone().interrupted(error.clone());
     assert!(interrupted.is_failed());
     assert_eq!(interrupted.error(), Some(&error));
@@ -272,8 +275,8 @@ fn usage_errors_carry_the_usage_exit_and_code() {
     let error = usage_error("pass <id> or --all");
     assert_eq!(error.code(), Some(USAGE_CODE));
     assert_eq!(error.command_exit(), Some(CommandExit::Usage));
-    assert_eq!(error.status(), axum::http::StatusCode::BAD_REQUEST);
-    let business = AppErr::new(axum::http::StatusCode::CONFLICT, "quota").with_code("usage");
+    assert_eq!(error.status(), crate::http::StatusCode::BAD_REQUEST);
+    let business = AppErr::new(crate::http::StatusCode::CONFLICT, "quota").with_code("usage");
     assert_eq!(business.command_exit(), None);
 }
 

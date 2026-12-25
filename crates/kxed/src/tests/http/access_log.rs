@@ -100,7 +100,7 @@ async fn requests_logged(directives: &str, access_log: bool) -> Vec<serde_json::
     // 业务端口经域名分发才匹配到路由，日志仍要写出模板。
     let orders = || {
         let tree =
-            AxumRouter::new().route("/orders/{id}", axum::routing::get(|| async { "order" }));
+            AxumRouter::new().route("/orders/{id}", kxed_core::http::get(|| async { "order" }));
         HostDispatch::from_trees([(String::from("other.example"), AxumRouter::new())], [])
             .expect("a host tree")
             .wrap(tree)

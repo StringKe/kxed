@@ -4,13 +4,12 @@ use super::support::body;
 use crate::session::{
     MemorySessionStore, Session, SessionKey, SessionPlugin, SessionReader, cycle_id_keep_old,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::PluginHarness;
-use tower::ServiceExt;
 
 async fn open(session: Session) -> String {
     session.insert("counter", 7_u64).await.unwrap();
@@ -33,7 +32,7 @@ fn request_to(uri: &str, cookie: Option<&str>) -> Request {
     builder.body(Body::empty()).unwrap()
 }
 
-fn cookie_of(headers: &axum::http::HeaderMap) -> String {
+fn cookie_of(headers: &kxed_core::http::HeaderMap) -> String {
     headers
         .get(SET_COOKIE)
         .expect("a saved session sets a cookie")
@@ -63,9 +62,8 @@ async fn rotating_keeps_the_old_record_until_the_caller_deletes_it() {
     let first = running
         .http()
         .unwrap()
-        .oneshot(request_to("/first", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/first", None))
+        .await;
     let cookie = cookie_of(first.headers());
     let previous = body(first.into_body()).await;
     assert!(!previous.is_empty(), "the first save reuses no previous id");
@@ -73,15 +71,14 @@ async fn rotating_keeps_the_old_record_until_the_caller_deletes_it() {
     let rotated = running
         .http()
         .unwrap()
-        .oneshot(request_to("/rotate", Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/rotate", Some(&cookie)))
+        .await;
     assert_eq!(
         body(rotated.into_body()).await,
         previous,
         "the caller gets the id that was replaced"
     );
-    let previous: tower_sessions::session::Id = previous.parse().unwrap();
+    let previous: tower_sessions_core::session::Id = previous.parse().unwrap();
     assert_eq!(
         reader
             .read(SessionKey::of(&previous), "counter")
@@ -113,9 +110,8 @@ async fn rotating_without_a_stored_record_reports_nothing_to_keep() {
     let response = running
         .http()
         .unwrap()
-        .oneshot(request_to("/rotate", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/rotate", None))
+        .await;
     assert_eq!(
         body(response.into_body()).await,
         "",

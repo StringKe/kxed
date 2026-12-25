@@ -10,10 +10,10 @@ use crate::livecell::forward::{LcMessage, LcOp, LcReply, LivecellForward, gone_r
 use crate::livecell::mesh::{MAX_MESH_PAYLOAD, OwnerId};
 use crate::livecell::placement::Locality;
 use crate::livecell::{CommandTasks, ctx_viewer, runtime_error_response, session_cookie};
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use kxed_core::AppCtx;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::IntoResponse;
 use kxed_livecell::{ClientKind, DETACHED_PAGE, LivecellRuntime, ProtocolError, RuntimeError};
 use serde_json::value::RawValue;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ pub(super) struct Target {
 }
 
 impl Target {
-    async fn local(&self, ctx: AppCtx, body: Vec<u8>) -> axum::response::Response {
+    async fn local(&self, ctx: AppCtx, body: Vec<u8>) -> kxed_core::http::response::Response {
         handle_local(&self.runtime, &self.commands, ctx, body).await
     }
 }
@@ -37,7 +37,7 @@ pub(super) async fn command(
     ctx: AppCtx,
     request: Request,
     require_query: bool,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let runtime = target.runtime.clone();
     let recovery = runtime.is_recovery_enabled();
     let (parts, req_body) = request.into_parts();
@@ -61,7 +61,7 @@ pub(super) async fn command(
         Err(rejected) => return rejection_response(&rejected),
     };
     let limit = runtime.config().max_request_bytes;
-    let body = match axum::body::to_bytes(req_body, limit).await {
+    let body = match kxed_core::http::body::to_bytes(req_body, limit).await {
         Ok(body) => Vec::from(body),
         Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
     };
@@ -141,7 +141,7 @@ async fn handle_local(
     commands: &CommandTasks,
     ctx: AppCtx,
     body: Vec<u8>,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let message = match runtime.decode_command(&body) {
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
@@ -175,7 +175,7 @@ async fn message_command(
     ctx: AppCtx,
     probe: MessageProbe,
     body: Vec<u8>,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     match forward.locate(&probe.page) {
         Locality::Local => target.local(ctx, body).await,
         Locality::Gone => {
@@ -204,7 +204,7 @@ pub(crate) fn raw_message_payload(
     body: Vec<u8>,
     session: Option<&str>,
     locale: Option<&kxed_livecell::Locale>,
-) -> Result<Vec<u8>, Box<axum::response::Response>> {
+) -> Result<Vec<u8>, Box<kxed_core::http::response::Response>> {
     let raw = String::from_utf8(body)
         .map_err(|_| Box::new(protocol_error_response(ProtocolError::InvalidOperations)))?;
     let raw = RawValue::from_string(raw)
@@ -224,7 +224,7 @@ async fn deliver_owner(
     payload: Vec<u8>,
     ctx: AppCtx,
     probe: &MessageProbe,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     // 转发命令体受 mesh 单帧上限约束：超限在传输层会退化成 503，直接返回与本地一致的 413 让浏览器停止重试。
     if payload.len() > MAX_MESH_PAYLOAD {
         return protocol_error_response(ProtocolError::MessageTooLarge {

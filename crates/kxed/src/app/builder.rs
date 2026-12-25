@@ -147,7 +147,7 @@ impl App {
         self
     }
 
-    /// 闭包里 `get(a).get(b)` 这类 MethodRouter 自身的重复也由 axum panic，同样收成启动错误。
+    /// 闭包里 `get(a).get(b)` 这类方法路由重复产生的 panic 同样收成启动错误。
     pub fn routes(mut self, configure: impl FnOnce(&mut Router)) -> Self {
         let router = &mut self.router;
         if let Err(reason) = kxed_core::catch_route_conflict(|| configure(router)) {
@@ -157,9 +157,8 @@ impl App {
         self
     }
 
-    /// 现成的 `kxed::axum::Router` 在 `routes` 命令里是一行 `*` 挂载；`kxed::grpc::GrpcRoutes` 按 service 逐行列出。
-    /// 传入 Router 自带的 fallback 被丢弃，应用兜底用 `Router::fallback`；要保留它时在 `routes` 里用 `Router::merge_axum`。
-    pub fn axum_router(mut self, router: impl crate::protocol::AxumMount) -> Self {
+    /// 现成的 `kxed::http::CoreRouter` 在 `routes` 命令里是一行 `*` 挂载；`kxed::grpc::GrpcRoutes` 按 service 逐行列出。
+    pub fn http_router(mut self, router: impl crate::protocol::HttpMount) -> Self {
         router.mount(&mut self.router);
         self
     }

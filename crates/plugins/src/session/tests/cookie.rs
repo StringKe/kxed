@@ -1,12 +1,11 @@
 use super::support::{body, counter_with_id, request};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use tower::ServiceExt;
 
 fn key() -> String {
     let bytes: [u8; 64] =
@@ -25,12 +24,7 @@ async fn protected(mode: &str) -> RunningPluginHarness {
 }
 
 async fn issue(running: &mut RunningPluginHarness) -> (String, String) {
-    let response = running
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let response = running.http().unwrap().call_oneshot(request(None)).await;
     let cookie = response
         .headers()
         .get(SET_COOKIE)
@@ -58,11 +52,7 @@ async fn signed_cookies_round_trip_and_reject_tampering() {
     let (cookie, value) = issue(&mut running).await;
 
     let router = running.http().unwrap();
-    let response = router
-        .clone()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+    let response = router.call_oneshot(request(Some(&cookie))).await;
     let restored = body(response.into_body()).await;
     let (count, id) = restored.split_once('|').unwrap();
     assert_eq!(count, "1");
@@ -72,10 +62,7 @@ async fn signed_cookies_round_trip_and_reject_tampering() {
         "signed cookies keep the plain id: {value}"
     );
 
-    let response = router
-        .oneshot(request(Some(&tampered(&cookie))))
-        .await
-        .unwrap();
+    let response = router.call_oneshot(request(Some(&tampered(&cookie)))).await;
     assert!(
         body(response.into_body()).await.starts_with("0|"),
         "a tampered signature must not restore the session"
@@ -89,11 +76,7 @@ async fn private_cookies_are_opaque_and_still_round_trip() {
     let (cookie, value) = issue(&mut running).await;
 
     let router = running.http().unwrap();
-    let response = router
-        .clone()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+    let response = router.call_oneshot(request(Some(&cookie))).await;
     let restored = body(response.into_body()).await;
     let (count, id) = restored.split_once('|').unwrap();
     assert_eq!(count, "1");
@@ -102,7 +85,7 @@ async fn private_cookies_are_opaque_and_still_round_trip() {
         "private cookies must not expose the session id"
     );
 
-    let response = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let response = router.call_oneshot(request(Some(&cookie))).await;
     assert!(
         body(response.into_body()).await.starts_with("2|"),
         "private cookies must keep restoring the same session"

@@ -5,11 +5,9 @@ use crate::debug_bar::access::{
 };
 use crate::debug_bar::gate::DebugGateState;
 use crate::debug_bar::i18n::{export_dictionary, resolve_debug_locale};
-use axum::extract::{Path, Query, State};
-use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use kxed_core::http::extract::{Path, Query, State};
+use kxed_core::http::response::{IntoResponse, Json, Response};
+use kxed_core::http::{Extensions, HeaderMap, HeaderValue, Router, StatusCode, get, header, post};
 use kxed_core::request::RequestContext;
 use serde::Deserialize;
 use serde_json::json;
@@ -30,18 +28,23 @@ struct I18nQuery {
 }
 
 pub(crate) fn router(state: Arc<DebugGateState>) -> Router {
-    let base = state.config.endpoint.as_str();
-    let sub = Router::new()
-        .route("/traces", get(list_traces).delete(clear_traces))
-        .route("/traces/{id}", get(get_trace))
-        .route("/activate", post(activate_cookie))
-        .route("/deactivate", post(deactivate_cookie))
-        .route("/i18n", get(get_i18n))
-        .route("/assets/kxed-debug.js", get(serve_debug_js))
-        .route("/assets/panels.js", get(serve_panels_js))
-        .route("/assets/kxed-debug.css", get(serve_debug_css))
-        .with_state(state.clone());
-    Router::new().nest(base, sub)
+    let base = state.config.endpoint.trim_end_matches('/').to_owned();
+    Router::new()
+        .route(
+            &format!("{base}/traces"),
+            get(list_traces).delete(clear_traces),
+        )
+        .route(&format!("{base}/traces/{{id}}"), get(get_trace))
+        .route(&format!("{base}/activate"), post(activate_cookie))
+        .route(&format!("{base}/deactivate"), post(deactivate_cookie))
+        .route(&format!("{base}/i18n"), get(get_i18n))
+        .route(&format!("{base}/assets/kxed-debug.js"), get(serve_debug_js))
+        .route(&format!("{base}/assets/panels.js"), get(serve_panels_js))
+        .route(
+            &format!("{base}/assets/kxed-debug.css"),
+            get(serve_debug_css),
+        )
+        .with_state(state)
 }
 
 async fn authorize_viewer(

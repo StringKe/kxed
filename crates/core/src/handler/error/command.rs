@@ -1,5 +1,5 @@
 use super::{AppErr, INTERNAL_MESSAGE};
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use std::panic::Location;
 
 /// 命令进程给错误定的退出类别，只由框架与 [`usage_error`](crate::command::usage_error) 设置。

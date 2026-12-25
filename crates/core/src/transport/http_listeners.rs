@@ -2,8 +2,8 @@
 
 use super::reserved::claims_reserved_http_path;
 use crate::ProcessRole;
+use crate::http::Router;
 use crate::plugin::{PluginError, PluginResult};
-use axum::Router;
 use parking_lot::Mutex;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -230,8 +230,7 @@ fn is_valid_listener_name(name: &str) -> bool {
 mod tests {
     use super::{ExtraHttpListeners, HttpListenerBindPolicy, HttpListenerService};
     use crate::ProcessRole;
-    use axum::Router;
-    use axum::routing::{get, post};
+    use crate::http::{Router, get, post};
 
     #[test]
     fn registers_distinct_listeners_and_rejects_reserved_duplicate_or_sealed() {

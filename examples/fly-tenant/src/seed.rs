@@ -2,7 +2,7 @@
 //! 已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
 
 use crate::config::FlyTenantConfig;
-use kxed::axum::http::Uri;
+use kxed::http::Uri;
 use kxed::net::Uid;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::{FlyAdmin, USERNAME_TAKEN_CODE};

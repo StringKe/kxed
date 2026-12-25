@@ -1,5 +1,5 @@
 use super::AppErr;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 
 /// 常用状态码的构造：带文案的三个与 `AppErr::new(StatusCode::X, message)` 完全相同，响应体仍是纯文本 message；`not_found()` 固定为 404 `not_found`。
 impl AppErr {

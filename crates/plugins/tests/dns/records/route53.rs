@@ -1,8 +1,6 @@
 use super::support::{owner, serve};
-use axum::Router;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::get;
+use kxed_core::http::extract::{Path, Query, State};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get};
 use kxed_plugins::aws_sigv4::AwsCredentials;
 use kxed_plugins::dns::{
     DnsAlias, DnsConflictPolicy, DnsDeleteOutcome, DnsError, DnsRecordClient, DnsRecordData,

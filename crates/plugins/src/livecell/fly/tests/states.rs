@@ -1,6 +1,6 @@
 use super::service::CHALLENGE_FAILURES;
 use super::support::{Fixture, Reply};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 /// 第一个 class 列表含 `class_name` 的元素的开始标签。
 fn element<'a>(html: &'a str, class_name: &str) -> Option<&'a str> {

@@ -1,11 +1,11 @@
 use super::section_error;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cookie::{Key, SameSite};
 use kxed_core::crypto::AppConfig;
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use kxed_web_site::{SiteSameSite, SiteSessionCookieOverride};
 use serde::Deserialize;
-use tower_sessions::cookie::{Key, SameSite};
 use zeroize::Zeroizing;
 
 const MAX_COOKIE_NAME_BYTES: usize = 128;
@@ -277,7 +277,7 @@ impl SameSiteConfig {
         }
     }
 
-    pub(crate) fn into_tower(self) -> SameSite {
+    pub(crate) fn into_cookie(self) -> SameSite {
         match self {
             Self::Strict => SameSite::Strict,
             Self::Lax => SameSite::Lax,

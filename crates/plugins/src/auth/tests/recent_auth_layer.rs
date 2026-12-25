@@ -1,13 +1,9 @@
 use super::recent_auth::{WINDOW, boot, identity, password, recent_auth, required};
 use crate::auth::{RECENT_AUTH_HEADER, require_recent_auth};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::put;
+use kxed_core::http::{Body, Request, Router, put};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, Identity, RequestContext, StatusCode};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 async fn call(
     state: &AppState,
@@ -32,7 +28,7 @@ async fn call(
     if let Some(session) = session {
         request.extensions_mut().insert(session.inner().clone());
     }
-    let response = routes.oneshot(request).await.unwrap();
+    let response = routes.call_oneshot(request).await;
     let code = response
         .extensions()
         .get::<AppErrCode>()

@@ -1,8 +1,8 @@
 //! 账户与认证全 12 页统一扩展体系：`AccountHook` + `AsyncAccountHookRegistry`（`join_all` 并发预渲染并按
 //! `(weight, seq)` 与同步注册表归并）与 `AccountPageKind` + `AccountPageOutcome` + `OverrideHookMode`。
 
-use axum::response::Response;
 use futures_util::future::join_all;
+use kxed_core::http::response::Response;
 use kxed_livecell::fly::account::AccountPage;
 pub use kxed_livecell::hooks::{
     AccountHook, HookAccountPageKind as AccountPageKind, OverrideHookMode,

@@ -2,8 +2,8 @@
 
 use crate::auth::{AuthGuards, AuthSessions};
 use crate::session::{Session, SessionError};
-use axum::extract::{Query, Request};
-use axum::http::Method;
+use kxed_core::http::Method;
+use kxed_core::http::extract::{Query, Request};
 use kxed_core::{GuardName, RequestContext};
 use serde::Deserialize;
 

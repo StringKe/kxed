@@ -3,7 +3,7 @@
 
 use super::{AppErr, Failure, FailureClass, FieldErrors};
 use crate::handler::FieldViolation;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use std::borrow::Cow;
 
 type WireViolation = (String, String, Vec<(String, String)>, String);

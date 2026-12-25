@@ -6,9 +6,13 @@ use crate::auth::{
 };
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::{Session, SessionPlugin};
-use axum::{Json, Router, extract::Extension, http::StatusCode, routing::get};
 use kxed_core::ConfigLoader;
 use kxed_core::RequestContext;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Extension;
+use kxed_core::http::extract::Json;
+use kxed_core::http::router::get;
 use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_livecell::Viewer;

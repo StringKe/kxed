@@ -1,11 +1,9 @@
 //! 本地 CloudFront 替身：按官方 REST-XML 形状回应租户、证书、连接组与清缓存请求，并记下收到的请求。
 
-use axum::Router;
-use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::{Path, Query, State};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get, post};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

@@ -1,8 +1,8 @@
 use super::Sample;
 use futures_util::future::try_join_all;
 use kxed::App;
-use kxed::axum::{Router, routing::get};
 use kxed::config::ConfigLoader;
+use kxed::http::{Router, get};
 use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -50,13 +50,14 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                 .map_err(|error| error.to_string())?;
             let addr = listener.local_addr().map_err(|error| error.to_string())?;
             let (stop, stopped) = tokio::sync::oneshot::channel();
-            let router = Router::new().route("/capacity", get(|| async { "ok" }));
+            let mut router = Router::new();
+            router.route("/capacity", get(|| async { "ok" }));
+            let router = router.into_http()?;
             let server = tokio::spawn(async move {
-                kxed::axum::serve(listener, router)
-                    .with_graceful_shutdown(async {
-                        let _ = stopped.await;
-                    })
-                    .await
+                tokio::select! {
+                    _ = stopped => Ok(()),
+                    res = kxed::http::serve(listener, router) => res,
+                }
             });
             let result = measure(addr, connections, start, http::CAPACITY_REQUEST).await;
             let _ = stop.send(());

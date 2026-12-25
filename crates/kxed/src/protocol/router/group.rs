@@ -2,17 +2,12 @@
 
 use super::Router;
 use super::site_policy::SitePolicyScope;
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::response::IntoResponse;
-use axum::routing::Route;
 use kxed_core::catch_route_conflict;
 use kxed_core::command::RouteKind;
-use std::convert::Infallible;
-use tower_layer::Layer;
-use tower_service::Service;
+use kxed_core::http::Router as CoreRouter;
+use kxed_core::http::middleware::Middleware;
 
-pub(super) type GroupLayer = Box<dyn FnOnce(AxumRouter) -> AxumRouter + Send + Sync>;
+pub(super) type GroupLayer = Box<dyn FnOnce(CoreRouter) -> CoreRouter + Send + Sync>;
 
 /// 顶层路由表的标记，见 [`Router`]。
 pub enum TopLevel {}
@@ -21,7 +16,7 @@ pub enum TopLevel {}
 pub enum Grouped {}
 
 /// [`Router::group`] 的闭包拿到的路由表。登记路由与 [`Router::layer`] 的写法与顶层相同；
-/// `map_axum`、`merge_axum` 与 `fallback` 作用于整张路由表，只在顶层的 [`Router`] 上。
+/// `map_http`、`merge_http` 与 `fallback` 作用于整张路由表，只在顶层的 [`Router`] 上。
 pub type RouteGroup = Router<Grouped>;
 
 impl<Scope> Router<Scope> {
@@ -46,7 +41,6 @@ impl<Scope> Router<Scope> {
     }
 
     /// 路径一律以 `/` 开头；组内的 `"/"` 与空串指组的根，即前缀本身。
-    /// 漏写前导 `/` 时组里拼上前缀后 axum 不会拒绝，顶层则由 axum panic 成一条冲突报错：两处在这里收成同一句启动错误并返回 `None`。
     pub(super) fn full_path(&mut self, path: &str) -> Option<String> {
         let grouped = !self.prefix.is_empty();
         if grouped && (path.is_empty() || path == "/") {
@@ -76,7 +70,7 @@ impl<Scope> Router<Scope> {
 }
 
 pub(super) struct FinalizedGroup {
-    pub(super) inner: AxumRouter,
+    pub(super) inner: CoreRouter,
     pub(super) ws: Vec<crate::server::WsRoute>,
     pub(super) table: Vec<kxed_core::command::RouteInfo>,
     pub(super) error_formatters: Vec<(Option<String>, kxed_core::SharedErrorFormatter)>,
@@ -147,7 +141,7 @@ impl<Scope> Router<Scope> {
             ));
             return None;
         }
-        // axum 对没有路由的 route_layer 以 panic 拒绝，这里提前拦截并仅在组内路由注册无错时追加诊断，避免重复报错。
+        // 没有路由的 route_layer 提前拦截并仅在组内路由注册无错时追加诊断，避免重复报错。
         if !layers.is_empty() && table.is_empty() {
             if registered_cleanly {
                 self.startup_errors.push(format!(
@@ -181,7 +175,7 @@ impl<Scope> Router<Scope> {
         })
     }
 
-    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
+    /// 组的中间件只包 HTTP 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
     /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
     fn absorb(&mut self, group: RouteGroup) -> &mut Self {
         let label = group.label();
@@ -232,7 +226,8 @@ impl<Scope> Router<Scope> {
     /// 未匹配的路径、`fallback` 和插件路由不经过此层。路由表含 WebSocket 或不含 HTTP 路由时启动失败。
     /// 以下示例只给报表组的响应添加禁止缓存的标头。
     /// ```
-    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    /// use kxed::http::middleware::{Next, from_fn};
+    /// use kxed::http::{Request, Response};
     /// use kxed::prelude::*;
     ///
     /// async fn no_store(request: Request, next: Next) -> Response {
@@ -248,16 +243,9 @@ impl<Scope> Router<Scope> {
     ///         .route("/summary", get(|| async { "summary" }));
     /// });
     /// ```
-    pub fn layer<L>(&mut self, layer: L) -> &mut Self
-    where
-        L: Layer<Route> + Clone + Send + Sync + 'static,
-        L::Service: Service<Request> + Clone + Send + Sync + 'static,
-        <L::Service as Service<Request>>::Response: IntoResponse + 'static,
-        <L::Service as Service<Request>>::Error: Into<Infallible> + 'static,
-        <L::Service as Service<Request>>::Future: Send + 'static,
-    {
-        self.layers.push(Box::new(move |router: AxumRouter| {
-            router.route_layer(layer)
+    pub fn layer<M: Middleware>(&mut self, middleware: M) -> &mut Self {
+        self.layers.push(Box::new(move |router: CoreRouter| {
+            router.route_layer(middleware)
         }));
         self
     }

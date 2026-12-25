@@ -2,16 +2,16 @@
 
 mod config_and_security;
 
-use kxed::axum::body::Bytes;
-use kxed::axum::extract::Request;
-use kxed::axum::http::HeaderValue;
-use kxed::axum::middleware::{Next, from_fn};
-use kxed::axum::response::Response;
 use kxed::config::ConfigLoader;
+use kxed::http::BodyLimit;
+use kxed::http::Bytes;
+use kxed::http::HeaderValue;
+use kxed::http::Request;
+use kxed::http::Response;
+use kxed::http::middleware::{Next, from_fn};
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
-use kxed::tower_http::limit::RequestBodyLimitLayer;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -67,9 +67,9 @@ struct AdminSurfacePlugin;
 impl Plugin for AdminSurfacePlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-            graphs.merge_main(kxed::axum::Router::new().route(
+            graphs.merge_main(kxed::http::CoreRouter::new().route(
                 "/admin/panel",
-                kxed::axum::routing::get(|| async { "plugin-admin" }),
+                kxed::http::router::get(|| async { "plugin-admin" }),
             ))
         })
     }
@@ -113,7 +113,10 @@ async fn host_routes_isolate_static_configured_and_plugin_routes_end_to_end() {
                         .get("/health", || async { "ingest" })
                         .group("", |limited| {
                             limited
-                                .layer(RequestBodyLimitLayer::new(16))
+                                .layer(from_fn(|mut req: Request, next: Next| async move {
+                                    req.extensions_mut().insert(BodyLimit(16));
+                                    next.run(req).await
+                                }))
                                 .post("/echo", |body: Bytes| async move { body.len().to_string() });
                         });
                 })

@@ -1,4 +1,4 @@
-//! `Multipart` 与其余 kxed extractor 同一种拒绝形状：请求不是合法的 multipart 时返回带 `error` 码的 JSON，读字段的 `MultipartError` 经 `?` 转成同样的 `AppErr`。`next_part` 按 [`FileRule`] 限制大小、个数与类型。
+//! 基于 `multer 3` 的原生 `Multipart` 提取器：解析失败返回带 `error` 码的 JSON `AppErr`，`next_part` 按 [`FileRule`] 限制大小、个数与类型。
 
 mod file;
 mod rule;
@@ -9,53 +9,154 @@ pub use file::{FilePart, FormPart, detect_mime};
 pub use rule::FileRule;
 
 use crate::handler::AppErr;
-use crate::handler::extract::rejected;
 use crate::handler::violation::Localizer;
-use axum::extract::multipart::MultipartError;
-use axum::extract::{FromRequest, Request};
-use axum::http::StatusCode;
+use crate::http::body::{Body, BodyLimit, BoxError, DEFAULT_BODY_LIMIT, Request};
+use crate::http::extract::FromRequest;
+use crate::http::header::CONTENT_TYPE;
+use crate::http::{HeaderMap, StatusCode};
+use bytes::Bytes;
+use futures_util::stream;
+use http_body_util::BodyExt;
+use std::marker::PhantomData;
 
-/// 文件上传请求体。按规则逐个读 part 用 [`Multipart::next_part`]；也可经 `Deref` 用 axum 的 `next_field`、`chunk` 自己处理。
+/// Multipart 解析或读取错误。
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+#[non_exhaustive]
+pub struct MultipartError {
+    status: StatusCode,
+    message: String,
+    is_body_error: bool,
+}
+
+impl MultipartError {
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+
+    pub fn body_text(&self) -> String {
+        self.message.clone()
+    }
+
+    fn from_multer(err: multer::Error) -> Self {
+        let (status, is_body_error) = match &err {
+            multer::Error::FieldSizeExceeded { .. } | multer::Error::StreamSizeExceeded { .. } => {
+                (StatusCode::PAYLOAD_TOO_LARGE, true)
+            }
+            multer::Error::StreamReadFailed(source) => {
+                if source.downcast_ref::<BodyLimitReached>().is_some() {
+                    (StatusCode::PAYLOAD_TOO_LARGE, true)
+                } else {
+                    (StatusCode::BAD_REQUEST, true)
+                }
+            }
+            _ => (StatusCode::BAD_REQUEST, false),
+        };
+        Self {
+            status,
+            message: err.to_string(),
+            is_body_error,
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("request body exceeded limit of {0} bytes")]
+struct BodyLimitReached(usize);
+
+impl From<MultipartError> for AppErr {
+    fn from(error: MultipartError) -> Self {
+        let code = if error.is_body_error {
+            "invalid_body"
+        } else {
+            "invalid_multipart"
+        };
+        AppErr::new(error.status, error.message).with_code(code)
+    }
+}
+
+/// 单个 multipart 字段的流式读取句柄。
+#[derive(Debug)]
+pub struct Field<'a> {
+    inner: multer::Field<'static>,
+    _marker: PhantomData<&'a mut multer::Multipart<'static>>,
+}
+
+impl Field<'_> {
+    pub fn name(&self) -> Option<&str> {
+        self.inner.name()
+    }
+
+    pub fn file_name(&self) -> Option<&str> {
+        self.inner.file_name()
+    }
+
+    pub fn content_type(&self) -> Option<&str> {
+        self.inner.content_type().map(|m| m.as_ref())
+    }
+
+    pub fn headers(&self) -> &HeaderMap {
+        self.inner.headers()
+    }
+
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, MultipartError> {
+        self.inner
+            .chunk()
+            .await
+            .map_err(MultipartError::from_multer)
+    }
+
+    pub async fn bytes(self) -> Result<Bytes, MultipartError> {
+        self.inner
+            .bytes()
+            .await
+            .map_err(MultipartError::from_multer)
+    }
+
+    pub async fn text(self) -> Result<String, MultipartError> {
+        self.inner.text().await.map_err(MultipartError::from_multer)
+    }
+}
+
+/// 文件上传请求体。按规则逐个读 part 用 [`Multipart::next_part`]，或用 [`Multipart::next_field`] 自行处理。
 /// 缺 boundary 或 `Content-Type` 不是 `multipart/form-data` 时是 400 `invalid_multipart`。
 #[derive(Debug)]
 pub struct Multipart {
-    inner: axum::extract::Multipart,
+    inner: multer::Multipart<'static>,
     parts: usize,
     localizer: Option<Localizer>,
 }
 
 impl Multipart {
-    /// 取下一个 part 并按 `rule` 里该字段名的规则检查，读完返回 `None`。带 `filename` 的是 [`FormPart::File`]，类型按内容判定；其余是 [`FormPart::Text`]，值须为 UTF-8。
-    /// 个数超限是 413 `too_many_fields`，类型不在白名单是 422 `validation_failed`（`violations` 规则 code `file_type`），大小超限在读到超出的那一块时返回 413 `file_too_large`。
-    /// ```
-    /// use kxed_core::{AppErr, FileRule, FormPart, Multipart};
-    ///
-    /// async fn avatar(mut form: Multipart) -> Result<String, AppErr> {
-    ///     let rule = FileRule::new()
-    ///         .max_bytes(4 << 10)
-    ///         .max_fields(3)
-    ///         .field("avatar", FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]));
-    ///     let mut stored = Vec::new();
-    ///     while let Some(part) = form.next_part(&rule).await? {
-    ///         match part {
-    ///             FormPart::Text { name, value } => stored.push(format!("{name}={value}")),
-    ///             FormPart::File(file) => {
-    ///                 let mime = file.mime();
-    ///                 let bytes = file.bytes().await?;
-    ///                 stored.push(format!("{mime} {}", bytes.len()));
-    ///             }
-    ///         }
-    ///     }
-    ///     Ok(stored.join(","))
-    /// }
-    /// # let _ = axum::Router::<()>::new().route("/", axum::routing::post(avatar));
-    /// ```
+    /// 读取下一个原始字段，读完返回 `None`。
+    pub async fn next_field(&mut self) -> Result<Option<Field<'_>>, MultipartError> {
+        let next = self
+            .inner
+            .next_field()
+            .await
+            .map_err(MultipartError::from_multer)?;
+        Ok(next.map(|inner| Field {
+            inner,
+            _marker: PhantomData,
+        }))
+    }
+
+    /// 取下一个 part 并按 `rule` 里该字段名的规则检查，读完返回 `None`。
     pub async fn next_part(&mut self, rule: &FileRule) -> Result<Option<FormPart<'_>>, AppErr> {
-        let Some(field) = self.inner.next_field().await? else {
+        let Some(inner) = self
+            .inner
+            .next_field()
+            .await
+            .map_err(MultipartError::from_multer)?
+        else {
             return Ok(None);
         };
         self.parts += 1;
         rule.check_count(self.parts)?;
+        let field = Field {
+            inner,
+            _marker: PhantomData,
+        };
         let limits = rule.limits_for(field.name().unwrap_or_default());
         FormPart::read(field, limits, self.localizer.as_ref())
             .await
@@ -63,55 +164,67 @@ impl Multipart {
     }
 }
 
-impl std::ops::Deref for Multipart {
-    type Target = axum::extract::Multipart;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
+fn parse_boundary(headers: &HeaderMap) -> Result<String, AppErr> {
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| {
+            AppErr::new(
+                StatusCode::BAD_REQUEST,
+                "Invalid `boundary` for `multipart/form-data` request",
+            )
+            .with_code("invalid_multipart")
+        })?;
+    multer::parse_boundary(content_type).map_err(|err| {
+        AppErr::new(StatusCode::BAD_REQUEST, err.to_string()).with_code("invalid_multipart")
+    })
 }
 
-impl std::ops::DerefMut for Multipart {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
-    }
+fn limited_body_stream(
+    body: Body,
+    limit: usize,
+) -> impl futures_util::Stream<Item = Result<Bytes, BoxError>> + Send + 'static {
+    stream::unfold(
+        (body, 0usize, limit),
+        |(mut body, mut read, limit)| async move {
+            loop {
+                let Some(frame) = body.frame().await else {
+                    return None;
+                };
+                match frame {
+                    Ok(frame) => {
+                        if let Ok(data) = frame.into_data() {
+                            read = read.saturating_add(data.len());
+                            if read > limit {
+                                let err: BoxError = Box::new(BodyLimitReached(limit));
+                                return Some((Err(err), (body, read, limit)));
+                            }
+                            return Some((Ok(data), (body, read, limit)));
+                        }
+                    }
+                    Err(err) => return Some((Err(err), (body, read, limit))),
+                }
+            }
+        },
+    )
 }
 
-impl<S> FromRequest<S> for Multipart
-where
-    S: Send + Sync,
-{
+impl<S: Send + Sync> FromRequest<S> for Multipart {
     type Rejection = AppErr;
 
-    async fn from_request(request: Request, state: &S) -> Result<Self, AppErr> {
+    async fn from_request(request: Request, _state: &S) -> Result<Self, AppErr> {
         let localizer = Localizer::of(request.extensions(), request.headers());
-        match axum::extract::Multipart::from_request(request, state).await {
-            Ok(inner) => Ok(Self {
-                inner,
-                parts: 0,
-                localizer,
-            }),
-            Err(rejection) => Err(rejected(
-                rejection.status(),
-                rejection.body_text(),
-                "invalid_multipart",
-            )),
-        }
-    }
-}
-
-/// 读请求体失败与 `Json`、`Form` 同一结局：超过上限是 413、其余（axum 记成 500 的中途断连）是 400，code 都是 `invalid_body`；
-/// 格式错误是 400 `invalid_multipart`。
-impl From<MultipartError> for AppErr {
-    fn from(error: MultipartError) -> Self {
-        let status = error.status();
-        let message = error.body_text();
-        if status == StatusCode::PAYLOAD_TOO_LARGE {
-            AppErr::new(status, message).with_code("invalid_body")
-        } else if status.is_server_error() {
-            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("invalid_body")
-        } else {
-            AppErr::new(status, message).with_code("invalid_multipart")
-        }
+        let boundary = parse_boundary(request.headers())?;
+        let limit = request
+            .extensions()
+            .get::<BodyLimit>()
+            .map_or(DEFAULT_BODY_LIMIT, |limit| limit.0);
+        let stream = limited_body_stream(request.into_body(), limit);
+        let inner = multer::Multipart::new(stream, boundary);
+        Ok(Self {
+            inner,
+            parts: 0,
+            localizer,
+        })
     }
 }

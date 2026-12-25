@@ -17,17 +17,13 @@ mod words;
 
 use super::{FlyAccounts, session};
 use crate::session::Session;
-use axum::{
-    Router,
-    extract::{DefaultBodyLimit, OriginalUri, State},
-    http::{Method, StatusCode, header},
-    response::{IntoResponse, Response},
-    routing::get,
-};
 #[cfg(feature = "fuzz")]
 use failure::Failed;
 use failure::{Failure, rejected};
 use kxed_core::command::RouteInfo;
+use kxed_core::http::extract::{OriginalUri, State};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{BodyLimit, Method, Router, StatusCode, get, header};
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
 use words::Words;
@@ -203,11 +199,11 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
         .route(&accounts.path("sessions"), get(sessions::page))
         .route(
             &accounts.path("sessions/revoke"),
-            axum::routing::post(sessions::revoke),
+            kxed_core::http::router::post(sessions::revoke),
         )
         .route(
             &accounts.path("sessions/revoke-others"),
-            axum::routing::post(sessions::revoke_others),
+            kxed_core::http::router::post(sessions::revoke_others),
         );
     if !accounts.uses_external_login() {
         router = router
@@ -232,7 +228,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             )
             .route(
                 &accounts.path("tokens/revoke"),
-                axum::routing::post(tokens::revoke),
+                kxed_core::http::router::post(tokens::revoke),
             );
     } else if accounts.is_stateless_spoke() {
         router = router.route(&accounts.path("tokens"), get(tokens::page));
@@ -242,37 +238,39 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             .route(&accounts.path("passkeys"), get(passkeys::page))
             .route(
                 &accounts.path("passkeys/register/start"),
-                axum::routing::post(passkeys::register_start),
+                kxed_core::http::router::post(passkeys::register_start),
             )
             .route(
                 &accounts.path("passkeys/register/finish"),
-                axum::routing::post(passkeys::register_finish),
+                kxed_core::http::router::post(passkeys::register_finish),
             )
             .route(
                 &accounts.path("passkeys/delete"),
-                axum::routing::post(passkeys::delete),
+                kxed_core::http::router::post(passkeys::delete),
             );
         if !accounts.uses_external_login() {
             router = router
                 .route(
                     &accounts.path("login/passkey/start"),
-                    axum::routing::post(passkeys::login_start),
+                    kxed_core::http::router::post(passkeys::login_start),
                 )
                 .route(
                     &accounts.path("login/passkey/finish"),
-                    axum::routing::post(passkeys::login_finish),
+                    kxed_core::http::router::post(passkeys::login_finish),
                 );
         }
     }
     for action in session_actions(&accounts) {
         router = router.route(
             &accounts.path(action),
-            axum::routing::post(
+            kxed_core::http::router::post(
                 move |State(accounts): State<Arc<FlyAccounts>>,
                       words: Words,
                       session: Session,
-                      headers: axum::http::HeaderMap,
-                      scheme: Option<axum::Extension<kxed_core::RequestScheme>>,
+                      headers: kxed_core::http::HeaderMap,
+                      scheme: Option<
+                    kxed_core::http::extract::Extension<kxed_core::RequestScheme>,
+                >,
                       forms::PostedForm(fields): forms::PostedForm| async move {
                     let scheme = scheme.map(|ext| ext.0);
                     actions::account_action(
@@ -293,16 +291,21 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
         router = crate::livecell::http::slash::canonical(router, &accounts.path(page));
     }
     router
-        .layer(axum::middleware::from_fn_with_state(
+        .layer(kxed_core::http::middleware::from_fn_with_state(
             accounts.clone(),
             failure::recover,
         ))
-        .layer(DefaultBodyLimit::max(limit))
+        .layer(kxed_core::http::middleware::map_request(
+            move |mut req: kxed_core::http::Request| async move {
+                req.extensions_mut().insert(BodyLimit(limit));
+                req
+            },
+        ))
         .with_state(accounts)
 }
 
 pub(super) fn protected(mut response: Response) -> Response {
-    use axum::http::{HeaderValue, header};
+    use kxed_core::http::{HeaderValue, header};
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -329,7 +332,7 @@ async fn authenticated(
 async fn authenticated_with_headers(
     accounts: &FlyAccounts,
     session: &Session,
-    headers: &axum::http::HeaderMap,
+    headers: &kxed_core::http::HeaderMap,
 ) -> Result<kxed_livecell::Viewer, Failure> {
     accounts
         .current_with_headers(session, headers)

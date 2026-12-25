@@ -3,9 +3,9 @@ use crate::session::sso_url::{
     canonical_host, expand_next_with_request_host, extract_request_host, host_allowed,
     resolve_sso_login_url, validate_redirect_next,
 };
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::RequestScheme;
+use kxed_core::http::header::HOST;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use std::net::Ipv6Addr;
 
 fn format_ipv6_variants(addr: Ipv6Addr) -> Vec<String> {

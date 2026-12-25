@@ -21,7 +21,8 @@ pub struct FlashedInput<T> {
 impl Session {
     /// 写入仅保留至下一次接触会话的请求结束的一次性闪存值，计入 `session.max_record_bytes` 配额。
     pub async fn flash(&self, key: &str, value: impl Serialize) -> Result<(), SessionError> {
-        let value = serde_json::to_value(value).map_err(tower_sessions::session::Error::from)?;
+        let value =
+            serde_json::to_value(value).map_err(tower_sessions_core::session::Error::from)?;
         let mut fresh = self.flash_map(FLASH_KEY).await?;
         fresh.insert(key.to_owned(), value);
         self.insert_value(FLASH_KEY, Value::Object(fresh)).await?;
@@ -44,7 +45,7 @@ impl Session {
                 self.insert_value(slot, Value::Object(flashes)).await?;
             }
             let value =
-                serde_json::from_value(value).map_err(tower_sessions::session::Error::from)?;
+                serde_json::from_value(value).map_err(tower_sessions_core::session::Error::from)?;
             return Ok(Some(value));
         }
         Ok(None)
@@ -67,7 +68,7 @@ impl Session {
         except: &[&str],
     ) -> Result<(), SessionError> {
         let mut input =
-            serde_json::to_value(input).map_err(tower_sessions::session::Error::from)?;
+            serde_json::to_value(input).map_err(tower_sessions_core::session::Error::from)?;
         redact(&mut input, except);
         let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (field, message) in error.field_errors() {
@@ -117,7 +118,7 @@ fn redact(value: &mut Value, except: &[&str]) {
 }
 
 /// 在已加载或已修改会话的请求写回前推进闪存代际：清除上一轮未读取的条目，并将本轮新写入的条目转为待读状态。
-pub(crate) async fn age(session: &tower_sessions::Session) {
+pub(crate) async fn age(session: &tower_sessions_core::Session) {
     let aged = session.get_value(AGED_FLASH_KEY).await.ok().flatten();
     let fresh = session.get_value(FLASH_KEY).await.ok().flatten();
     // 仅在确实存在闪存键时执行修改，避免将只读会话误标为已修改而触发额外落库。

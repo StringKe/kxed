@@ -1,15 +1,13 @@
 use crate::security::trace;
-use axum::body::Body;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode};
-use axum::response::IntoResponse;
 use kxed_core::AppErr;
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderName, HeaderValue, Response, StatusCode};
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
-use tower_governor::GovernorError;
 
 const REJECT_METRIC: &str = "kxed_security_reject_total";
 const REJECT_HELP: &str =
@@ -143,36 +141,28 @@ impl SecurityMetrics {
     pub fn idle_metrics() -> String {
         render(|_| 0, false, 0, 0)
     }
-
-    pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
-        match error {
-            GovernorError::TooManyRequests { wait_time, headers } => {
-                self.record(SecurityRejectReason::RateLimit);
-                trace::record_decision(
-                    "rate_limit",
-                    "Limited",
-                    "rate_limit",
-                    || format!("retry_after={}s", wait_time.saturating_add(1)),
-                    TraceSeverity::Warn,
-                );
-                too_many_requests(wait_time, headers.unwrap_or_default()).into()
-            }
-            GovernorError::UnableToExtractKey | GovernorError::Other { .. } => {
-                forwarded_header_unavailable(self)
-            }
-        }
-    }
 }
 
 pub(crate) fn too_many_requests_response(truncated_secs: u64) -> Response<Body> {
+    let wait_time = truncated_secs.saturating_add(1);
     trace::record_decision(
         "rate_limit",
         "Limited",
         "rate_limit",
-        || format!("retry_after={}s", truncated_secs.saturating_add(1)),
+        || format!("retry_after={wait_time}s"),
         TraceSeverity::Warn,
     );
-    too_many_requests(truncated_secs, HeaderMap::new()).into()
+    let mut response = Response::new(Body::from(format!(
+        "Too Many Requests! Wait for {wait_time}s"
+    )));
+    *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+    let headers = response.headers_mut();
+    headers.insert(RETRY_AFTER, HeaderValue::from(wait_time));
+    headers.insert(
+        HeaderName::from_static(RATE_LIMIT_AFTER),
+        HeaderValue::from(wait_time),
+    );
+    response
 }
 
 pub(crate) fn forwarded_header_unavailable(metrics: &SecurityMetrics) -> Response<Body> {
@@ -208,20 +198,6 @@ pub(crate) fn rate_backend_unavailable(metrics: &SecurityMetrics) -> Response<Bo
     .with_code("rate_limit_unavailable")
     .with_retry_after(Duration::from_secs(1))
     .into_response()
-}
-
-/// 将截断后的亚秒等待时间向上进一秒，确保 `Retry-After` 与 `x-ratelimit-after` 不会提示过早重试。
-fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorError {
-    let wait_time = truncated_secs.saturating_add(1);
-    headers.insert(RETRY_AFTER, HeaderValue::from(wait_time));
-    headers.insert(
-        HeaderName::from_static(RATE_LIMIT_AFTER),
-        HeaderValue::from(wait_time),
-    );
-    GovernorError::TooManyRequests {
-        wait_time,
-        headers: Some(headers),
-    }
 }
 
 fn render(

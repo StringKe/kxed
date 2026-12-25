@@ -9,10 +9,10 @@ use crate::livecell::fly::sso_stateless::sliding::{
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use base64::Engine;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ExposeSecret, GuardName, SecretString};
 use kxed_livecell::fly::Panel;
@@ -21,7 +21,6 @@ use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
-use tower::ServiceExt;
 
 const SSO_COOKIE: &str = "kxed_sso";
 const SESSION_COOKIE: &str = "hub_session";
@@ -41,7 +40,7 @@ pub(super) fn shared_key() -> SecretString {
     SecretString::from(base64::engine::general_purpose::STANDARD.encode(raw_key))
 }
 
-fn extract_set_cookie_value(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+fn extract_set_cookie_value(headers: &kxed_core::http::HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::SET_COOKIE)
         .iter()
@@ -184,7 +183,7 @@ async fn boot_spoke_with_revocation(
         )
         .plugin(livecell)
         .boot_http(
-            Router::new().route("/ok", axum::routing::get(|| async { "ok-body" })),
+            Router::new().route("/ok", kxed_core::http::router::get(|| async { "ok-body" })),
             None,
         )
         .await
@@ -205,15 +204,14 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
     let fresh_token = rt.seal(&fresh_claims).unwrap();
     let resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/ok")
                 .header(header::COOKIE, format!("{SSO_COOKIE}={fresh_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert!(
         extract_set_cookie_value(resp.headers(), SSO_COOKIE).is_none(),
@@ -228,15 +226,14 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
     let aging_token = rt.seal(&aging_claims).unwrap();
     let resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/ok")
                 .header(header::COOKIE, format!("{SSO_COOKIE}={aging_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let renewed_token = extract_set_cookie_value(resp.headers(), SSO_COOKIE)
         .expect("cookie with <= half TTL remaining must be renewed");
@@ -250,15 +247,14 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
     revoked_before.store(login_at + 10, Ordering::SeqCst);
     let after_revoke = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/ok")
                 .header(header::COOKIE, format!("{SSO_COOKIE}={renewed_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(after_revoke.status(), StatusCode::UNAUTHORIZED);
     assert!(
         extract_set_cookie_value(after_revoke.headers(), SSO_COOKIE).is_none(),
@@ -339,7 +335,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
     // 场景 A：本地 session Cookie 丢失/失效，仅残留父域 SSO Cookie 时访问 /account/login，必须渲染 200 登录页而不是 303 死循环
     let orphan_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/account/login?return_to=/account/profile")
                 .header(header::HOST, "hub.example.test")
@@ -348,8 +344,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(
         orphan_resp.status(),
         StatusCode::OK,
@@ -361,7 +356,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
     revoked_before.store(now + 60, Ordering::SeqCst);
     let cross_site = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/account/login?next=https://attr.example.test/")
                 .header(header::HOST, "hub.example.test")
@@ -370,8 +365,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(
         cross_site.status(),
         StatusCode::OK,

@@ -1,9 +1,10 @@
 //! DNS 记录写入与核验示例：对进程内 mock Cloudflare 服务写入记录，对本地 UDP DNS 服务器核验 CNAME 链，不需要真实云凭据或公网。
 
-use kxed::axum::extract::{Path, Query, State};
-use kxed::axum::http::HeaderMap;
-use kxed::axum::routing::{get, put};
-use kxed::axum::{Json, Router};
+use kxed::http::CoreRouter as Router;
+use kxed::http::HeaderMap;
+use kxed::http::extract::Json;
+use kxed::http::extract::{Path, Query, State};
+use kxed::http::router::{get, put};
 use kxed::plugins::dns::{
     CloudflareConfig, DnsDeleteOutcome, DnsOwner, DnsRecordClient, DnsRecordData, DnsRecordKey,
     DnsRecordSpec, DnsRecordType, DnsVerdict, DnsVerifier, DnsVerifyOptions, DnsVerifyTarget,
@@ -21,16 +22,16 @@ struct CfState {
     seq: Mutex<u32>,
 }
 
-fn envelope(result: Value) -> (kxed::axum::http::StatusCode, Json<Value>) {
+fn envelope(result: Value) -> (kxed::http::StatusCode, Json<Value>) {
     (
-        kxed::axum::http::StatusCode::OK,
+        kxed::http::StatusCode::OK,
         Json(json!({"success": true, "result": result, "errors": []})),
     )
 }
 
 async fn cf_zones(
     Query(q): Query<HashMap<String, String>>,
-) -> (kxed::axum::http::StatusCode, Json<Value>) {
+) -> (kxed::http::StatusCode, Json<Value>) {
     let found = q.get("name").map(String::as_str) == Some("example.com");
     envelope(if found {
         json!([{"id": "zone-demo"}])
@@ -42,7 +43,7 @@ async fn cf_zones(
 async fn cf_list(
     State(state): State<Arc<CfState>>,
     Query(q): Query<HashMap<String, String>>,
-) -> (kxed::axum::http::StatusCode, Json<Value>) {
+) -> (kxed::http::StatusCode, Json<Value>) {
     let name = q.get("name").cloned().unwrap_or_default();
     let records: Vec<Value> = state
         .records
@@ -59,10 +60,10 @@ async fn cf_create(
     State(state): State<Arc<CfState>>,
     headers: HeaderMap,
     Json(mut body): Json<Value>,
-) -> (kxed::axum::http::StatusCode, Json<Value>) {
+) -> (kxed::http::StatusCode, Json<Value>) {
     if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Bearer demo-token") {
         return (
-            kxed::axum::http::StatusCode::FORBIDDEN,
+            kxed::http::StatusCode::FORBIDDEN,
             Json(json!({"success": false, "errors": [{"code": 10000, "message": "bad token"}]})),
         );
     }
@@ -80,7 +81,7 @@ async fn cf_update(
     State(state): State<Arc<CfState>>,
     Path((_zone, id)): Path<(String, String)>,
     Json(mut body): Json<Value>,
-) -> (kxed::axum::http::StatusCode, Json<Value>) {
+) -> (kxed::http::StatusCode, Json<Value>) {
     body["id"] = json!(id);
     for slot in state.records.lock().unwrap().iter_mut() {
         if slot["id"] == id.as_str() {
@@ -93,7 +94,7 @@ async fn cf_update(
 async fn cf_delete(
     State(state): State<Arc<CfState>>,
     Path((_zone, id)): Path<(String, String)>,
-) -> (kxed::axum::http::StatusCode, Json<Value>) {
+) -> (kxed::http::StatusCode, Json<Value>) {
     state
         .records
         .lock()
@@ -205,7 +206,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = kxed::tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let cf_addr = listener.local_addr()?;
     kxed::tokio::spawn(async move {
-        let _ = kxed::axum::serve(listener, app).await;
+        let _ = kxed::http::serve(listener, app).await;
     });
 
     let owner = owner_of("gw-websites:42");

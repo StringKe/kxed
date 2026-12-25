@@ -1,6 +1,6 @@
 use crate::support::Fixture;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed_core::{CUSTOM_RULE, FieldViolation, ValidationMessages};
 use kxed_plugins::i18n::{I18n, I18nPlugin};
 

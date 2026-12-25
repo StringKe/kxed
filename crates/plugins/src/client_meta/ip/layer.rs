@@ -1,14 +1,10 @@
-//! 按国家保护路由的 tower layer：国家取当前请求 [`ClientIp`](kxed_core::ClientIp) 在 MMDB 里的 `country`。
+//! 按国家保护路由的中间件：国家取当前请求 [`ClientIp`](kxed_core::ClientIp) 在 MMDB 里的 `country`。
 
 use crate::client_meta::ip::{IpError, IpInfo};
-use axum::extract::{FromRequestParts, Request};
-use axum::response::{IntoResponse, Response};
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
+use kxed_core::http::extract::{FromRequestParts, Request};
+use kxed_core::http::middleware::{BoxHttpService, HttpService, Middleware};
+use kxed_core::http::response::{IntoResponse, Response};
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 /// 按 ISO 3166-1 alpha-2 国家代码白名单保护路由；国家不在名单内或未查到记录时返回 403 `ip_country_denied`，代码非两位 ASCII 字母时 panic。
 #[track_caller]
@@ -27,62 +23,42 @@ pub fn require_country(countries: &[&str]) -> RequireCountry {
     RequireCountry(Arc::new(allowed))
 }
 
-/// [`require_country`] 返回的 layer。
+/// [`require_country`] 返回的中间件。
 #[must_use = "a route layer does nothing until passed to `.layer(..)`"]
 #[derive(Clone, Debug)]
 pub struct RequireCountry(Arc<Vec<String>>);
 
-impl<S> Layer<S> for RequireCountry {
-    type Service = RequireCountryService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        RequireCountryService {
-            inner,
+impl Middleware for RequireCountry {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        BoxHttpService::new(RequireCountryService {
+            inner: next,
             allowed: self.0.clone(),
-        }
+        })
     }
 }
 
-/// [`RequireCountry`] 包住的 service：国家在名单里时调用内层，否则直接回错误响应。
+/// [`RequireCountry`] 包住的服务：国家在名单里时调用内层，否则直接回错误响应。
 #[derive(Clone, Debug)]
-pub struct RequireCountryService<S> {
+pub struct RequireCountryService<S = BoxHttpService> {
     inner: S,
     allowed: Arc<Vec<String>>,
 }
 
-impl<S> Service<Request> for RequireCountryService<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let clone = self.inner.clone();
-        let mut ready = std::mem::replace(&mut self.inner, clone);
-        let allowed = self.allowed.clone();
-        // 请求体不是 Sync，借用请求跨 await 会让 future 失去 Send，先拆出 parts 再拼回。
+impl<S: HttpService> HttpService for RequireCountryService<S> {
+    async fn call(&self, request: Request) -> Response {
         let (mut parts, body) = request.into_parts();
-        Box::pin(async move {
-            let info =
-                match <IpInfo as FromRequestParts<()>>::from_request_parts(&mut parts, &()).await {
-                    Ok(info) => info,
-                    Err(error) => return Ok(error.into_response()),
-                };
-            if info
-                .country
-                .is_some_and(|country| allowed.contains(&country))
-            {
-                ready.call(Request::from_parts(parts, body)).await
-            } else {
-                Ok(kxed_core::AppErr::from(IpError::CountryDenied).into_response())
-            }
-        })
+        let info = match <IpInfo as FromRequestParts<()>>::from_request_parts(&mut parts, &()).await
+        {
+            Ok(info) => info,
+            Err(error) => return error.into_response(),
+        };
+        if info
+            .country
+            .is_some_and(|country| self.allowed.contains(&country))
+        {
+            self.inner.call(Request::from_parts(parts, body)).await
+        } else {
+            kxed_core::AppErr::from(IpError::CountryDenied).into_response()
+        }
     }
 }

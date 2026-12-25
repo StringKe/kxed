@@ -11,4 +11,4 @@ pub use llms::{
     EtaggedMarkdown, LlmsLink, LlmsSection, LlmsTxt, llms_response, strip_html_comments,
 };
 pub use robots::{AI_SEARCH_BOTS, AI_TRAINING_BOTS, RobotsTxt};
-pub use x_robots::{XRobotsTag, XRobotsTagLayer, XRobotsTagService};
+pub use x_robots::{XRobotsTag, XRobotsTagLayer};

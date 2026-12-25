@@ -8,7 +8,6 @@ async fn sql_session_namespace_shares_or_isolates_records() {
         LoadedRecord, SessionBackend, SessionClass, SessionKey, SqlSessionStore, StoredRecord,
     };
     use sea_orm::Database;
-    use tower_sessions::session::Id;
 
     let file = tempfile::NamedTempFile::new().unwrap();
     let url = format!("sqlite://{}?mode=rwc", file.path().display());
@@ -29,7 +28,7 @@ async fn sql_session_namespace_shares_or_isolates_records() {
         store("corp_sso").await,
         store("other_ns").await,
     );
-    let key = SessionKey::of(&Id::default());
+    let key: SessionKey = "a".repeat(64).parse().unwrap();
     let record = StoredRecord {
         bytes: br#"{"user":"alice"}"#.to_vec(),
         expiry: time::OffsetDateTime::now_utc() + time::Duration::hours(1),

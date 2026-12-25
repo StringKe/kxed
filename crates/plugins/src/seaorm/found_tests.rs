@@ -4,15 +4,12 @@ use crate::seaorm::{
     AppCtxDatabase, AppCtxList, DATABASE_CONNECTION_MISSING, DatabaseConnectionName, Found,
     FoundOf, ListSpec, SeaOrmPlugin,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::get;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, Router, get};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{RequestContext, StatusCode};
 use kxed_runtime::procedure::{ListInput, ProcedureBind};
 use sea_orm::ConnectionTrait;
-use tower::ServiceExt;
 
 mod plain {
     use crate::seaorm::RouteBinding;
@@ -94,11 +91,9 @@ async fn send(state: kxed_core::plugin::AppState, uri: &str) -> (StatusCode, Str
         .extension(RequestContext::new("req", state))
         .body(Body::empty())
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 

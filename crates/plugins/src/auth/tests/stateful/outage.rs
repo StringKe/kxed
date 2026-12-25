@@ -2,20 +2,16 @@ use crate::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
-use crate::session::tower_sessions::session_store::{self, Error};
 use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     StoredRecord,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
 use kxed_core::RequestContext;
+use kxed_core::http::{Body, Request, Router, StatusCode, get, header, to_bytes};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tower::ServiceExt;
+use tower_sessions_core::session_store::{self, Error};
 
 #[derive(Default)]
 struct Outage(AtomicBool);
@@ -86,10 +82,8 @@ pub(super) async fn send(
         request = request.header(header::COOKIE, cookie);
     }
     let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let cookie = response.headers().get(header::SET_COOKIE).map(|value| {
         value
             .to_str()
@@ -100,9 +94,7 @@ pub(super) async fn send(
             .to_owned()
     });
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), 1024).await.unwrap();
     (status, String::from_utf8(body.to_vec()).unwrap(), cookie)
 }
 

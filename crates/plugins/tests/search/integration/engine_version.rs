@@ -1,9 +1,8 @@
 //! 建索引前核对引擎版本：确认低于下限的集群被拒绝且不建索引，回包里认不出版本时照常建索引。
 
-use axum::Router;
-use axum::extract::State;
-use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_plugins::search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexSchema, IndexWriter, SearchError,
 };
@@ -34,7 +33,7 @@ async fn ensure_against(root: &'static str) -> (Result<(), SearchError>, usize) 
         creates: AtomicUsize::new(0),
     });
     let app = Router::new().fallback(reply).with_state(cluster.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
     let result = engine
         .ensure_index(&IndexSchema::new("docs", "docs", "id"))

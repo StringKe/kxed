@@ -6,12 +6,12 @@ use crate::auth::engine::{
 };
 use crate::livecell::mesh::scripted::{browser_socket, connect_message};
 use crate::livecell::socket::{ForwardSlot, websocket};
-use axum::extract::ws::Message;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{
     ActionSchema, Authorizer, AuthzError, AuthzRequest, BoxFuture, EntityTypeSchema, EntityUid,
     PrincipalUid, SchemaRegistry,
 };
+use kxed_core::http::ws::WsMessage as Message;
 use kxed_livecell::{
     ClientKind, ClientMessage, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
     PROTOCOL_VERSION, RenderCtx, RenderSsr, Viewer,

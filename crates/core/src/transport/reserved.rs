@@ -1,11 +1,10 @@
-use axum::Router;
-use axum::routing::{MethodRouter, any};
+use crate::http::{MethodRoute, Router, any};
 use std::any::Any;
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// axum 以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成带原文的错误，只静音当前线程的 panic 输出，其他线程照常输出。
+/// 路由器以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成带原文的错误，只静音当前线程的 panic 输出，其他线程照常输出。
 pub fn catch_route_conflict<T>(build: impl FnOnce() -> T) -> Result<T, String> {
     let quiet = QuietPanics::install();
     let built = catch_unwind(AssertUnwindSafe(build));
@@ -29,7 +28,7 @@ pub fn claims_reserved_http_path(router: &Router) -> bool {
 
 async fn reserved_probe() {}
 
-pub(super) fn reserved_methods() -> MethodRouter {
+pub(super) fn reserved_methods() -> MethodRoute {
     any(reserved_probe)
         .connect(reserved_probe)
         .delete(reserved_probe)
@@ -103,8 +102,7 @@ impl Drop for QuietPanics {
 #[cfg(test)]
 mod tests {
     use super::{catch_route_conflict, claims_reserved_http_path};
-    use axum::Router;
-    use axum::routing::{get, post};
+    use crate::http::{Router, get, post};
 
     #[test]
     fn every_method_on_a_reserved_path_is_a_claim() {

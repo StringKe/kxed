@@ -2,6 +2,7 @@
 
 use crate::support::{as_user, boot, post, sse_frames};
 use http_body_util::BodyExt;
+use kxed_core::http::{Body, Request, Router};
 use kxed_core::testing::EVENT_LIMIT;
 
 #[tokio::test]
@@ -35,15 +36,15 @@ async fn drain_ends_an_open_subscription_with_an_unavailable_frame() {
     let mut running = kxed_core::testing::PluginHarness::new()
         .state(drain.clone())
         .plugin(kxed_runtime::procedure::ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = as_user(running.http().unwrap(), running.app_state(), "ann");
-    let request = axum::http::Request::post("/_rpc/test.forever")
+    let request = Request::post("/_rpc/test.forever")
         .header("content-type", "application/json")
-        .body(axum::body::Body::from("null"))
+        .body(Body::from("null"))
         .unwrap();
-    let response = tower::ServiceExt::oneshot(http, request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     assert_eq!(response.status(), 200);
     drain.0.cancel();
     let body = tokio::time::timeout(EVENT_LIMIT, response.into_body().collect())
@@ -66,13 +67,11 @@ async fn a_dropped_stream_does_not_rerun_the_body() {
     let http = as_user(running.http().unwrap(), running.app_state(), "ann");
     let before = crate::dropped_calls();
 
-    let request = axum::http::Request::post("/_rpc/test.dropped")
+    let request = Request::post("/_rpc/test.dropped")
         .header("content-type", "application/json")
-        .body(axum::body::Body::from("null"))
+        .body(Body::from("null"))
         .unwrap();
-    let response = tower::ServiceExt::oneshot(http.clone(), request)
-        .await
-        .unwrap();
+    let response = http.call_oneshot(request).await;
     assert_eq!(response.status(), 200);
     let mut body = response.into_body();
     // 只读第一帧就断开。

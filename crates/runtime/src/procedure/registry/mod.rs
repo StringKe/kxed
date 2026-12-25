@@ -9,8 +9,8 @@ pub(crate) use visibility::{
 };
 
 use super::{Caller, HttpMethod, ProcedureDescriptor, WireOutput};
-use axum::http::Method;
 use futures_util::future::BoxFuture;
+use kxed_core::http::Method;
 use kxed_core::{AppCtx, AppErr};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -189,7 +189,7 @@ pub fn matches_public_http(method: &Method, canonical_path: &str) -> bool {
     matches_public_http_request(method, canonical_path, canonical_path)
 }
 
-/// 真实 HTTP 请求的公开入口判定：要求原始未解码路径与解码路径命中同一条公开路由，防止 `/orders/%70ublic` 解码后借 `/orders/public` 豁免门禁，随后在 axum 中落入受保护的 `/orders/{id}`。
+/// 真实 HTTP 请求的公开入口判定：要求原始未解码路径与解码路径命中同一条公开路由，防止 `/orders/%70ublic` 解码后借 `/orders/public` 豁免门禁，随后在路由器中落入受保护的 `/orders/{id}`。
 pub fn matches_public_http_request(method: &Method, raw_path: &str, canonical_path: &str) -> bool {
     if (*method == Method::GET || *method == Method::HEAD)
         && canonical_path == RPC_CLIENT_PATH
@@ -208,7 +208,7 @@ pub fn matches_public_http_request(method: &Method, raw_path: &str, canonical_pa
     {
         return true;
     }
-    let Some(http_method) = HttpMethod::from_axum(method) else {
+    let Some(http_method) = HttpMethod::from_http(method) else {
         return false;
     };
     PUBLIC_HTTP

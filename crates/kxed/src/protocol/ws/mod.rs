@@ -1,4 +1,5 @@
 mod deflate;
+mod plain;
 mod runtime;
 pub(crate) mod socket;
 mod writer;
@@ -13,18 +14,15 @@ pub(crate) const WEBSOCKET_READ_BUFFER: usize = 8 * 1024;
 
 use crate::AppErr;
 use crate::server::ConnectionReject;
-use axum::extract::ws::Utf8Bytes;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use kxed_core::ConnectionSink;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::ws::Utf8Bytes;
+use kxed_core::http::{HeaderMap, Response, StatusCode};
 use kxed_runtime::event::{Event, EventJsonError, event_json_result};
 use kxed_runtime::fabric::Reject;
 
-pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
-    headers
-        .get(axum::http::header::UPGRADE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+pub(crate) fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
+    kxed_core::http::ws::is_websocket_upgrade(headers)
 }
 
 /// 来源超额是 429：只限这一个来源，换个来源或稍后重试即可；全局满与停机仍是 503。

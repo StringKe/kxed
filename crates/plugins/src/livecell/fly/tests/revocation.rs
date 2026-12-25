@@ -4,7 +4,7 @@ use super::support::{Browser, Fixture};
 use crate::auth::{
     AuthAudit, AuthError, AuthStore, LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 

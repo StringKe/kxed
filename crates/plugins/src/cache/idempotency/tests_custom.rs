@@ -1,16 +1,12 @@
 use super::{IdempotencyConfig, IdempotencyConflict, IdempotencyKey, idempotency};
 use crate::cache::Cache;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
-use axum::response::IntoResponse;
-use axum::routing::post;
-use axum::{Extension, Json, Router};
-use http_body_util::BodyExt;
+use kxed_core::http::extract::{Extension, Json};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, Method, Request, Router, StatusCode, post, to_bytes};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 #[derive(Clone)]
 struct CallerScope(String);
@@ -52,50 +48,30 @@ async fn custom_key_scope_extractor_isolates_without_mutating_identity_and_block
     };
 
     // 不同业务 scope 相同 Idempotency-Key 必须各自执行
-    let r1 = app
-        .clone()
-        .oneshot(send(Some("cli1:platA:t1"), "k1"))
-        .await
-        .unwrap();
+    let r1 = app.call_oneshot(send(Some("cli1:platA:t1"), "k1")).await;
     assert_eq!(r1.status(), StatusCode::OK);
-    let r2 = app
-        .clone()
-        .oneshot(send(Some("cli2:platA:t1"), "k1"))
-        .await
-        .unwrap();
+    let r2 = app.call_oneshot(send(Some("cli2:platA:t1"), "k1")).await;
     assert_eq!(r2.status(), StatusCode::OK);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 
     // 相同 scope 相同 Idempotency-Key 命中重放
-    let r3 = app
-        .clone()
-        .oneshot(send(Some("cli1:platA:t1"), "k1"))
-        .await
-        .unwrap();
+    let r3 = app.call_oneshot(send(Some("cli1:platA:t1"), "k1")).await;
     assert_eq!(r3.headers().get("idempotency-replayed").unwrap(), "true");
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 
     // 长度前缀防定界符碰撞：("a:b", "c") 与 ("a", "b:c") 不能撞键
-    let _ = app.clone().oneshot(send(Some("a:b"), "c")).await.unwrap();
-    let _ = app.clone().oneshot(send(Some("a"), "b:c")).await.unwrap();
+    let _ = app.call_oneshot(send(Some("a:b"), "c")).await;
+    let _ = app.call_oneshot(send(Some("a"), "b:c")).await;
     assert_eq!(calls.load(Ordering::SeqCst), 4);
 
     // 空作用域或含控制字符必须 fail-closed 400
-    let bad = app
-        .clone()
-        .oneshot(send(Some("   "), "k-bad"))
-        .await
-        .unwrap();
+    let bad = app.call_oneshot(send(Some("   "), "k-bad")).await;
     assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
-    let bad_ctrl = app
-        .clone()
-        .oneshot(send(Some("cli\n1"), "k-bad2"))
-        .await
-        .unwrap();
+    let bad_ctrl = app.call_oneshot(send(Some("cli\n1"), "k-bad2")).await;
     assert_eq!(bad_ctrl.status(), StatusCode::BAD_REQUEST);
 
     // 提取器返回 None 时回退默认 RequestContext 作用域
-    let fallback = app.clone().oneshot(send(None, "k-fallback")).await.unwrap();
+    let fallback = app.call_oneshot(send(None, "k-fallback")).await;
     assert_eq!(fallback.status(), StatusCode::OK);
     assert_eq!(calls.load(Ordering::SeqCst), 5);
 }
@@ -158,15 +134,14 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
             .header("idempotency-key", "op-1")
             .body(Body::from(r#"{"v":1}"#))
             .unwrap();
-        svc.oneshot(req).await.unwrap()
+        svc.call_oneshot(req).await
     });
 
     entered.notified().await;
 
     // 1. 在途同指纹冲突触发自定义 InFlight formatter
     let in_flight_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .method(Method::POST)
                 .uri("/slow")
@@ -174,16 +149,12 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
                 .body(Body::from(r#"{"v":1}"#))
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(in_flight_resp.status(), StatusCode::CONFLICT);
     let in_flight_body: serde_json::Value = serde_json::from_slice(
-        &in_flight_resp
-            .into_body()
-            .collect()
+        &to_bytes(in_flight_resp.into_body(), usize::MAX)
             .await
-            .unwrap()
-            .to_bytes(),
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(in_flight_body["class"], "in_progress");
@@ -196,8 +167,7 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
 
     // 2. 完成后不同指纹触发自定义 PayloadMismatch formatter
     let mismatch_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .method(Method::POST)
                 .uri("/slow")
@@ -205,16 +175,12 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
                 .body(Body::from(r#"{"v":2}"#))
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(mismatch_resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let mismatch_body: serde_json::Value = serde_json::from_slice(
-        &mismatch_resp
-            .into_body()
-            .collect()
+        &to_bytes(mismatch_resp.into_body(), usize::MAX)
             .await
-            .unwrap()
-            .to_bytes(),
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(mismatch_body["class"], "payload_mismatch");

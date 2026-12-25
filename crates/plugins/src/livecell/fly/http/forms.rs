@@ -1,8 +1,8 @@
 use super::Failure;
 use crate::session::{CsrfError, Session};
-use axum::Form;
-use axum::extract::{FromRequest, Request};
-use axum::response::Response;
+use kxed_core::http::extract::Form;
+use kxed_core::http::extract::{FromRequest, Request};
+use kxed_core::http::response::Response;
 use kxed_livecell::fly::account::AccountError;
 use serde::Deserialize;
 
@@ -102,13 +102,13 @@ pub(super) async fn verify(session: &Session, fields: &Fields) -> Result<(), Fai
 /// 生产提取器解码表单体：拒绝时提取器状态只能是 413、415 或 422；接受时字段校验与长度上限一致。
 #[cfg(feature = "fuzz")]
 pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
-    use axum::http::{StatusCode, header::CONTENT_TYPE};
+    use kxed_core::http::{StatusCode, header::CONTENT_TYPE};
     const LIMIT: usize = 8;
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method("POST")
         .uri("/")
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(axum::body::Body::from(data.to_vec()))
+        .body(kxed_core::http::body::Body::from(data.to_vec()))
         .expect("a form request builds");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()

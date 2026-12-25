@@ -9,8 +9,8 @@ use crate::identity::compat::{UtcTimestamp, is_constant_time_str_eq};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{IdentityType, UserIdentity};
 use crate::identity::store::is_tenant_active;
-use axum::http::Extensions;
 use kxed_core::RequestContext;
+use kxed_core::http::Extensions;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -198,8 +198,7 @@ impl IdentityOidcSubjects {
             return;
         };
         #[cfg(feature = "auth-session")]
-        if let Some(raw_session) = extensions.get::<crate::session::tower_sessions::Session>() {
-            let sess = crate::session::Session::from(raw_session.clone());
+        if let Ok(sess) = crate::session::Session::from_extensions(extensions) {
             let _ = auth_sessions.logout(&sess).await;
             return;
         }
@@ -218,10 +217,7 @@ async fn load_framework_record(
 ) -> Result<Option<StoredAuthSession>, OAuthProviderError> {
     #[cfg(feature = "auth-session")]
     let res = {
-        let sess = extensions
-            .get::<crate::session::tower_sessions::Session>()
-            .cloned()
-            .map(crate::session::Session::from);
+        let sess = crate::session::Session::from_extensions(extensions).ok();
         auth_sessions
             .session_record_for_request(sid, sess.as_ref())
             .await
@@ -255,11 +251,10 @@ fn is_revoked_by_watermark(info: &AuthSessionInfo, watermark: Option<UtcTimestam
 async fn consume_fly_reauth(req_ctx: &RequestContext, extensions: &Extensions, sid: &str) -> bool {
     #[cfg(all(feature = "livecell-fly", feature = "auth-session"))]
     {
-        if let (Some(accounts), Some(raw_session)) = (
+        if let (Some(accounts), Ok(sess)) = (
             req_ctx.app_state().get::<crate::livecell::FlyAccounts>(),
-            extensions.get::<crate::session::tower_sessions::Session>(),
+            crate::session::Session::from_extensions(extensions),
         ) {
-            let sess = crate::session::Session::from(raw_session.clone());
             return accounts.take_reauth_completed(&sess, sid).await.is_some();
         }
     }

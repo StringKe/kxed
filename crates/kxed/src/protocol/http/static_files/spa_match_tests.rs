@@ -1,8 +1,8 @@
 //! 属性测试：覆盖 SPA `Accept` 协商一致性与子串欺骗拒绝不变量（对应 fix 5ea369872）。
 
 use super::spa_match;
-use axum::http::header::ACCEPT;
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::header::ACCEPT;
+use kxed_core::http::{HeaderMap, HeaderValue};
 
 struct Rng(u64);
 

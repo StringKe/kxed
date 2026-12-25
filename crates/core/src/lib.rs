@@ -19,6 +19,7 @@ pub mod event_bus;
 mod execution;
 pub mod fs_watch;
 mod handler;
+pub mod http;
 mod http_limit;
 mod kind;
 pub mod plugin;
@@ -39,9 +40,10 @@ mod transport;
 mod wire;
 mod wire_shape;
 
-/// capability 与 plugin 不必另加 `http` 依赖就能构造 [`AppErr`]。
-pub use axum::http::StatusCode;
 pub use capability::{ProcessCapabilities, ProcessRole};
+/// capability 与 plugin 不必另加 `http` 依赖就能构造 [`AppErr`]。
+pub use http::StatusCode;
+pub use http::ws::Utf8Bytes;
 pub use http_limit::{HttpBodyLimit, HttpHandlerTimeout};
 pub use push_error::PushError;
 pub use topology::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
@@ -86,7 +88,7 @@ pub use handler::{
     Collection, Cursor, CursorQuery, DEFAULT_PER_PAGE, DeadLetterPage, FilterMatch, FilterOp,
     INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE, PageLinks, PageMeta, PageQuery, SortDirection,
 };
-pub use handler::{FilePart, FileRule, FormPart, Multipart, detect_mime};
+pub use handler::{FilePart, FileRule, FormPart, Multipart, MultipartError, detect_mime};
 pub use handler::{Valid, ValidationRejection, validation_error};
 #[doc(hidden)]
 pub use inventory as __inventory;

@@ -2,7 +2,7 @@ use crate::session::{SessionConfig, SessionExpiry};
 use kxed_core::ConfigLoader;
 use std::time::Duration;
 use time::OffsetDateTime;
-use tower_sessions::Expiry;
+use tower_sessions_core::Expiry;
 
 #[test]
 fn zero_memory_capacity_is_rejected() {

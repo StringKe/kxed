@@ -11,15 +11,12 @@ use crate::identity::routes::{IdentityRoutes, RouteSlot};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
-use axum::Json;
-use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
-use axum::http::{HeaderMap, Method, Request, StatusCode};
-use axum::routing::get;
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode, get, to_bytes};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 fn build_test_handle(mut config: IdentityConfig) -> (IdentityHandle, TenancyService) {
     config.policy.sessions.guest.enabled = true;
@@ -49,7 +46,7 @@ fn build_test_handle(mut config: IdentityConfig) -> (IdentityHandle, TenancyServ
 }
 
 async fn call(
-    app: &axum::Router,
+    app: &Router,
     method: Method,
     uri: &str,
     bearer: Option<&str>,
@@ -70,11 +67,9 @@ async fn call(
             .unwrap(),
         None => builder.body(Body::empty()).unwrap(),
     };
-    let resp = app.clone().oneshot(req).await.unwrap();
+    let resp = app.call_oneshot(req).await;
     let (status, headers) = (resp.status(), resp.headers().clone());
-    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
     (
         status,
         headers,
@@ -99,7 +94,7 @@ fn assert_clean_response(headers: &HeaderMap, body: &Value) {
     }
 }
 
-async fn register_and_login(app: &axum::Router, username: &str) -> (i64, String, HeaderMap) {
+async fn register_and_login(app: &Router, username: &str) -> (i64, String, HeaderMap) {
     let (st, h, reg) = call(
         app,
         Method::POST,

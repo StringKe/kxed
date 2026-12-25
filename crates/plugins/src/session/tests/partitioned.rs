@@ -2,19 +2,18 @@
 
 use super::support::{body, counter};
 use crate::session::{MemorySessionStore, Session, SessionPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SitePolicy, SiteSessionCookieOverride};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 async fn write_with_extra_cookie(session: Session) -> Response {
     session.insert("seen", true).await.unwrap();
@@ -111,19 +110,15 @@ async fn global_partitioned_emits_chips_attribute_across_save_rotation_and_flush
     let router = running.http().unwrap();
 
     let first = router
-        .clone()
-        .oneshot(request_with("/count", None, None))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/count", None, None))
+        .await;
     let header = set_cookies(&first).pop().unwrap();
     assert_partitioned_iframe(&header, "id");
     let pair = cookie_pair(&header);
 
     let extra = router
-        .clone()
-        .oneshot(request_with("/extra", None, None))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/extra", None, None))
+        .await;
     let headers = set_cookies(&extra);
     assert_eq!(headers.len(), 2, "{headers:?}");
     let theme = headers.iter().find(|h| h.starts_with("theme=")).unwrap();
@@ -132,10 +127,8 @@ async fn global_partitioned_emits_chips_attribute_across_save_rotation_and_flush
     assert_partitioned_iframe(session_header, "id");
 
     let rotated = router
-        .clone()
-        .oneshot(request_with("/rotate", Some(&pair), None))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/rotate", Some(&pair), None))
+        .await;
     assert_eq!(rotated.status(), StatusCode::SERVICE_UNAVAILABLE);
     let rotated_header = set_cookies(&rotated).pop().unwrap();
     assert_partitioned_iframe(&rotated_header, "id");
@@ -143,9 +136,8 @@ async fn global_partitioned_emits_chips_attribute_across_save_rotation_and_flush
     assert_ne!(rotated_pair, pair);
 
     let flushed = router
-        .oneshot(request_with("/flush", Some(&rotated_pair), None))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/flush", Some(&rotated_pair), None))
+        .await;
     assert_eq!(flushed.status(), StatusCode::OK);
     let removal = set_cookies(&flushed).pop().unwrap();
     assert!(removal.starts_with("id="), "{removal}");
@@ -167,27 +159,21 @@ async fn site_policy_cookie_override_isolates_name_chips_and_bounds_cache() {
         .with_session_cookie(SiteSessionCookieOverride::partitioned_iframe().with_name("tg_sid"));
 
     let first = router
-        .clone()
-        .oneshot(request_with("/", None, Some(iframe_policy.clone())))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", None, Some(iframe_policy.clone())))
+        .await;
     let header = set_cookies(&first).pop().unwrap();
     assert_eq!(body(first.into_body()).await, "0");
     assert_partitioned_iframe(&header, "tg_sid");
     let tg_cookie = cookie_pair(&header);
 
     let second = router
-        .clone()
-        .oneshot(request_with("/", Some(&tg_cookie), Some(iframe_policy)))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", Some(&tg_cookie), Some(iframe_policy)))
+        .await;
     assert_eq!(body(second.into_body()).await, "1");
 
     let default_response = router
-        .clone()
-        .oneshot(request_with("/", Some(&tg_cookie), None))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", Some(&tg_cookie), None))
+        .await;
     let default_header = set_cookies(&default_response).pop().unwrap();
     assert_eq!(body(default_response.into_body()).await, "0");
     assert!(default_header.starts_with("id="), "{default_header}");
@@ -196,10 +182,8 @@ async fn site_policy_cookie_override_isolates_name_chips_and_bounds_cache() {
     let invalid = SitePolicy::new()
         .with_session_cookie(SiteSessionCookieOverride::new().with_partitioned(true));
     let rejected = router
-        .clone()
-        .oneshot(request_with("/", None, Some(invalid)))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", None, Some(invalid)))
+        .await;
     assert_eq!(rejected.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(rejected.headers().get(SET_COOKIE).is_none());
 
@@ -210,10 +194,8 @@ async fn site_policy_cookie_override_isolates_name_chips_and_bounds_cache() {
             SiteSessionCookieOverride::partitioned_iframe().with_name(name.as_str()),
         );
         let response = router
-            .clone()
-            .oneshot(request_with("/", None, Some(policy)))
-            .await
-            .unwrap();
+            .call_oneshot(request_with("/", None, Some(policy)))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         let header = set_cookies(&response).pop().unwrap();
         assert_partitioned_iframe(&header, &name);
@@ -243,9 +225,8 @@ async fn cookie_override_preserves_key_rotation_reissue_with_partitioned() {
     let first = before
         .http()
         .unwrap()
-        .oneshot(request_with("/", None, Some(policy.clone())))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", None, Some(policy.clone())))
+        .await;
     let old_cookie = cookie_pair(&set_cookies(&first).pop().unwrap());
     before.shutdown().await.unwrap();
 
@@ -260,9 +241,8 @@ async fn cookie_override_preserves_key_rotation_reissue_with_partitioned() {
     let response = rotated
         .http()
         .unwrap()
-        .oneshot(request_with("/", Some(&old_cookie), Some(policy)))
-        .await
-        .unwrap();
+        .call_oneshot(request_with("/", Some(&old_cookie), Some(policy)))
+        .await;
     let reissued_header = set_cookies(&response).pop().unwrap();
     assert_eq!(body(response.into_body()).await, "1");
     assert_partitioned_iframe(&reissued_header, "tg_sid");

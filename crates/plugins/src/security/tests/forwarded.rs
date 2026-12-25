@@ -1,12 +1,11 @@
 use super::support::{from_peer, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::{Request, StatusCode};
 use serde_json::json;
-use tower::ServiceExt;
 
 const CSP: &str = "content-security-policy";
 const FORWARDED_HEADER_IGNORE: &str = "kxed_security_forwarded_header_ignore_total";
@@ -56,14 +55,14 @@ async fn peer_keyed_policies_count_requests_that_carry_forwarded_headers() {
             ("x-real-ip", "198.51.100.7"),
             ("forwarded", "for=198.51.100.7"),
         ] {
-            let response = app.http.clone().oneshot(forwarded(header, value)).await;
-            assert_eq!(response.unwrap().status(), StatusCode::OK);
+            let response = app.http.call_oneshot(forwarded(header, value)).await;
+            assert_eq!(response.status(), StatusCode::OK);
         }
         let plain = from_peer(
             Request::get("/").body(Body::empty()).unwrap(),
             [192, 0, 2, 9],
         );
-        app.http.clone().oneshot(plain).await.unwrap();
+        app.http.call_oneshot(plain).await;
         let metrics = app
             .manager
             .app_state()
@@ -86,10 +85,8 @@ async fn forwarded_headers_policy_does_not_count_the_headers_it_trusts() {
     let mut app = secured(config, routes, None).await;
     let response = app
         .http
-        .clone()
-        .oneshot(forwarded("x-forwarded-for", "198.51.100.7"))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded("x-forwarded-for", "198.51.100.7"))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let metrics = app
         .manager
@@ -110,9 +107,9 @@ async fn a_route_content_security_policy_is_kept_over_the_global_default() {
         .route("/", get(|| async { "ok" }));
     let mut app = secured(repository(&[]), routes, None).await;
     let request = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
-    let page = app.http.clone().oneshot(request("/page")).await.unwrap();
+    let page = app.http.call_oneshot(request("/page")).await;
     assert_eq!(page.headers()[CSP], "default-src 'self'");
-    let plain = app.http.clone().oneshot(request("/")).await.unwrap();
+    let plain = app.http.call_oneshot(request("/")).await;
     assert_eq!(
         plain.headers()[CSP],
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"

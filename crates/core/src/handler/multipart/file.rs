@@ -1,10 +1,9 @@
+use super::Field;
 use super::rule::{FieldLimits, FileRule};
 use crate::handler::AppErr;
 use crate::handler::violation::Localizer;
-use axum::body::Bytes;
-use axum::extract::multipart::Field;
-use axum::http::StatusCode;
-use bytes::BytesMut;
+use crate::http::StatusCode;
+use bytes::{Bytes, BytesMut};
 
 /// 判定类型时预读的字节数；infer 的匹配器只看文件开头，Office 这类 zip 容器也在这个范围内。
 const SNIFF_BYTES: usize = 8192;

@@ -72,8 +72,7 @@ async fn the_embedded_database_without_seaorm_fails_the_same_in_check_and_start(
 #[tokio::test]
 async fn a_file_database_backend_is_shared_in_a_cluster_and_keeps_sessions() {
     use crate::session::tests::support::{body, counter, request};
-    use axum::http::header::SET_COOKIE;
-    use tower::ServiceExt;
+    use kxed_core::http::header::SET_COOKIE;
 
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("sessions.sqlite");
@@ -87,7 +86,7 @@ async fn a_file_database_backend_is_shared_in_a_cluster_and_keeps_sessions() {
         .plugin(SeaOrmPlugin::new())
         .plugin(SessionPlugin::new())
         .boot_http(
-            axum::Router::new().route("/", axum::routing::get(counter)),
+            kxed_core::http::Router::new().route("/", kxed_core::http::get(counter)),
             None,
         )
         .await
@@ -99,11 +98,11 @@ async fn a_file_database_backend_is_shared_in_a_cluster_and_keeps_sessions() {
     assert!(!scope.is_degraded());
 
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     let cookie = first.headers().get(SET_COOKIE).unwrap().to_str().unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     assert_eq!(body(first.into_body()).await, "0");
-    let second = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let second = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(body(second.into_body()).await, "1");
     running.shutdown().await.unwrap();
 }
@@ -164,8 +163,7 @@ async fn the_database_store_session_block_lease_contract() {
 #[tokio::test]
 async fn custom_table_prefix_creates_prefixed_tables_and_round_trips_sessions() {
     use crate::session::tests::support::{body, counter, request};
-    use axum::http::header::SET_COOKIE;
-    use tower::ServiceExt;
+    use kxed_core::http::header::SET_COOKIE;
 
     let mut running = PluginHarness::new()
         .config_override("session.backend", "database")
@@ -173,18 +171,18 @@ async fn custom_table_prefix_creates_prefixed_tables_and_round_trips_sessions() 
         .plugin(SeaOrmPlugin::new())
         .plugin(SessionPlugin::new().with_table_prefix("acme"))
         .boot_http(
-            axum::Router::new().route("/", axum::routing::get(counter)),
+            kxed_core::http::Router::new().route("/", kxed_core::http::get(counter)),
             None,
         )
         .await
         .unwrap();
 
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     let cookie = first.headers().get(SET_COOKIE).unwrap().to_str().unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     assert_eq!(body(first.into_body()).await, "0");
-    let second = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let second = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(body(second.into_body()).await, "1");
 
     let database = running.require_state::<DatabaseConnection>().unwrap();
@@ -257,7 +255,7 @@ async fn sql_session_store_create_throttles_expired_sweep_every_32_writes() {
     use crate::session::{SessionBackend, SessionClass, SessionKey, StoredRecord};
     use sea_orm::{DbBackend, Statement};
     use time::{Duration, OffsetDateTime};
-    use tower_sessions::session::Id;
+    use tower_sessions_core::session::Id;
 
     let mut running = harness().boot().await.unwrap();
     let database = running.require_state::<DatabaseConnection>().unwrap();

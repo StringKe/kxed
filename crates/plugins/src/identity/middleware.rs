@@ -5,18 +5,14 @@ use crate::identity::config::{CookiePolicy, SessionTransport};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{SessionWithUser, User, UserSession};
 use crate::identity::service::IdentityHandle;
-use axum::extract::{FromRequestParts, Request};
-use axum::http::header::SET_COOKIE;
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue};
-use axum::response::Response;
+use kxed_core::http::extract::{FromRequestParts, Request};
+use kxed_core::http::header::SET_COOKIE;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::request::Parts;
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::{GuardName, Identity, RequestContext};
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 pub(crate) use crate::identity::routes::http::{
     extract_bearer_strict, extract_cookie_value, format_clear_login_csrf_cookie,
@@ -103,7 +99,7 @@ impl<S: Send + Sync> FromRequestParts<S> for IdentitySessionExtractor {
     }
 }
 
-/// 统一身份会话 Tower Layer：支持多 Realm 独立 Cookie / Bearer / Hybrid、半程续期与 503 不误踢合同。
+/// 统一身份会话中间件：支持多 Realm 独立 Cookie / Bearer / Hybrid、半程续期与 503 不误踢合同。
 #[derive(Clone)]
 pub struct IdentitySessionMiddleware {
     handle: IdentityHandle,
@@ -133,84 +129,62 @@ impl IdentitySessionMiddleware {
     }
 }
 
-impl<S> Layer<S> for IdentitySessionMiddleware {
-    type Service = IdentitySessionService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        IdentitySessionService {
-            inner,
-            handle: self.handle.clone(),
-            realm_id: self.realm_id.clone(),
-            mode: self.mode,
-        }
-    }
-}
-
-/// [`IdentitySessionMiddleware`] 对应的 Tower Service 实现。
-#[derive(Clone)]
-pub struct IdentitySessionService<S> {
-    inner: S,
-    handle: IdentityHandle,
-    realm_id: String,
-    mode: IdentitySessionMode,
-}
-
-impl<S> Service<Request> for IdentitySessionService<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
-        let clone = self.inner.clone();
-        let mut next = std::mem::replace(&mut self.inner, clone);
-        let (handle, realm_id, mode) = (self.handle.clone(), self.realm_id.clone(), self.mode);
-        Box::pin(async move {
-            let client_ip = request
-                .extensions()
-                .get::<RequestContext>()
-                .and_then(|ctx| ctx.auth_context().client_ip)
-                .map(|ip| ip.to_string());
-            match authenticate_headers(&handle, &realm_id, request.headers(), client_ip.as_deref())
+impl Middleware for IdentitySessionMiddleware {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let handle = self.handle.clone();
+        let realm_id = self.realm_id.clone();
+        let mode = self.mode;
+        BoxHttpService::from_fn(move |mut request: Request| {
+            let next = next.clone();
+            let handle = handle.clone();
+            let realm_id = realm_id.clone();
+            async move {
+                let client_ip = request
+                    .extensions()
+                    .get::<RequestContext>()
+                    .and_then(|ctx| ctx.auth_context().client_ip)
+                    .map(|ip| ip.to_string());
+                match authenticate_headers(
+                    &handle,
+                    &realm_id,
+                    request.headers(),
+                    client_ip.as_deref(),
+                )
                 .await
-            {
-                Ok(Some((current, renewed_cookie))) => {
-                    if let Some(req_ctx) = request.extensions().get::<RequestContext>() {
-                        let _ = req_ctx.set_identity(Arc::clone(&current.identity));
+                {
+                    Ok(Some((current, renewed_cookie))) => {
+                        if let Some(req_ctx) = request.extensions().get::<RequestContext>() {
+                            let _ = req_ctx.set_identity(Arc::clone(&current.identity));
+                        }
+                        let auth_session = AuthSession {
+                            session: current.session.clone(),
+                            user_id: current.user.id,
+                            realm_id: current.user.realm_id.clone(),
+                            from_cookie: current.from_cookie,
+                        };
+                        request
+                            .extensions_mut()
+                            .insert(Arc::clone(&current.identity));
+                        request.extensions_mut().insert(current);
+                        request.extensions_mut().insert(auth_session);
+                        let mut response = next.call(request).await;
+                        if let Some(val) =
+                            renewed_cookie.and_then(|c| HeaderValue::from_str(&c).ok())
+                        {
+                            response.headers_mut().append(SET_COOKIE, val);
+                        }
+                        response
                     }
-                    let auth_session = AuthSession {
-                        session: current.session.clone(),
-                        user_id: current.user.id,
-                        realm_id: current.user.realm_id.clone(),
-                        from_cookie: current.from_cookie,
-                    };
-                    request
-                        .extensions_mut()
-                        .insert(Arc::clone(&current.identity));
-                    request.extensions_mut().insert(current);
-                    request.extensions_mut().insert(auth_session);
-                    let Ok(mut response) = next.call(request).await;
-                    if let Some(val) = renewed_cookie.and_then(|c| HeaderValue::from_str(&c).ok()) {
-                        response.headers_mut().append(SET_COOKIE, val);
+                    Ok(None) if mode == IdentitySessionMode::Required => identity_error_response(
+                        IdentityError::Unauthenticated("authentication required".to_owned()),
+                    ),
+                    // 故障不误踢合同（auth_outage）：返回 503 + Retry-After，绝不下发清 Cookie 头。
+                    Err(err) if err.is_unavailable() => identity_error_response(err),
+                    Err(err) if mode == IdentitySessionMode::Required => {
+                        identity_error_response(err)
                     }
-                    Ok(response)
+                    Ok(None) | Err(_) => next.call(request).await,
                 }
-                Ok(None) if mode == IdentitySessionMode::Required => Ok(identity_error_response(
-                    IdentityError::Unauthenticated("authentication required".to_owned()),
-                )),
-                // 故障不误踢合同（auth_outage）：返回 503 + Retry-After，绝不下发清 Cookie 头。
-                Err(err) if err.is_unavailable() => Ok(identity_error_response(err)),
-                Err(err) if mode == IdentitySessionMode::Required => {
-                    Ok(identity_error_response(err))
-                }
-                Ok(None) | Err(_) => next.call(request).await,
             }
         })
     }

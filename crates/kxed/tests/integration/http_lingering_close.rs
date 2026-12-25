@@ -1,6 +1,6 @@
 //! 不读请求体就应答并关闭的连接，请求体晚到也不能让对端丢掉已经写出的响应。
 
-use kxed::axum::http::StatusCode;
+use kxed::http::StatusCode;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;

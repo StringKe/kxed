@@ -3,11 +3,9 @@ use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{Failure, actions, forms, passkeys, protected, session, status};
 use crate::session::Session;
-use axum::{
-    extract::{Query, State},
-    http::HeaderMap,
-    response::{IntoResponse, Redirect, Response},
-};
+use kxed_core::http::HeaderMap;
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use std::sync::Arc;
 
@@ -18,7 +16,7 @@ pub(in crate::livecell::fly::http) async fn login(
     words: Words,
     session: Session,
     headers: HeaderMap,
-    request_scheme: Option<axum::extract::Extension<kxed_core::RequestScheme>>,
+    request_scheme: Option<kxed_core::http::extract::Extension<kxed_core::RequestScheme>>,
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
     let sso = accounts.effective_sso();
@@ -38,7 +36,7 @@ pub(in crate::livecell::fly::http) async fn login(
         accounts.mark_reauth_pending(&session).await?;
     }
     let is_spoke = sso.login_url.is_some() || accounts.is_stateless_spoke();
-    let mut cleared_sso: Option<axum::http::HeaderValue> = None;
+    let mut cleared_sso: Option<kxed_core::http::HeaderValue> = None;
     if !force_login {
         let current_viewer = if is_spoke {
             accounts.current_with_headers(&session, &headers).await?

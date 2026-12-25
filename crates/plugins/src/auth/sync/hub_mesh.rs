@@ -6,9 +6,9 @@ use super::{
     ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck, RegisterManifestOpen,
     VerifyPatRequest,
 };
-use axum::http::StatusCode;
 use futures_util::stream::{self, StreamExt as _};
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

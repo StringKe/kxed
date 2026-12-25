@@ -1,6 +1,6 @@
 use kxed::App;
-use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
+use kxed::http::router::get;
 use kxed::net::Ws;
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use std::net::SocketAddr;

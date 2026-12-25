@@ -2,19 +2,18 @@ use super::service::Directory;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kxed_core::SecretString;
 use kxed_core::crypto::MIN_APP_KEY_BYTES;
+use kxed_core::http::Router;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 pub(super) struct MiniWork;
 
@@ -85,9 +84,8 @@ pub(super) async fn send(
     }
     let res = router
         .clone()
-        .oneshot(req.body(Body::from(body)).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::from(body)).unwrap())
+        .await;
     let status = res.status();
     let cookies = res
         .headers()

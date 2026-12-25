@@ -1,13 +1,10 @@
 use super::Guard;
 use crate::security::{SecurityMetrics, SecurityRejectReason, trace};
-use axum::BoxError;
-use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Request};
-use axum::http::header::CONNECTION;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::header::CONNECTION;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, BodyLimit, BoxError, HeaderValue, Request, Response, StatusCode};
 use kxed_web_site::SitePolicy;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +32,7 @@ impl Guard for BodyLimits {
         let max_bytes = SitePolicy::from_extensions(request.extensions())
             .and_then(|policy| policy.security.max_body_bytes)
             .unwrap_or(self.max_bytes);
-        DefaultBodyLimit::max(max_bytes).apply(request);
+        request.extensions_mut().insert(BodyLimit(max_bytes));
         let probe = BodyLimitProbe::default();
         let exceeded = probe.clone();
         let body = std::mem::take(request.body_mut());

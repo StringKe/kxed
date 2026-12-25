@@ -1,11 +1,11 @@
 //! 请求对外来源（协议 + 规范化主机 + 端口）提取器：协议优先采信权威 [`RequestScheme`]，严禁盲信未授信转发头。
 
 use crate::handler::AppErr;
+use crate::http::extract::FromRequestParts;
+use crate::http::header::HOST;
+use crate::http::request::Parts;
+use crate::http::{Extensions, HeaderMap};
 use crate::request::RequestScheme;
-use axum::extract::FromRequestParts;
-use axum::http::header::HOST;
-use axum::http::request::Parts;
-use axum::http::{Extensions, HeaderMap};
 use kxed_utils::url::{UrlBuilder, default_port_for_scheme};
 use std::fmt;
 use std::net::Ipv6Addr;

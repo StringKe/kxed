@@ -1,12 +1,11 @@
 use super::super::scheme_tests::{GithubBilling, StandardBilling, StripeBilling};
 use super::super::*;
 use super::{BODY, configured};
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::router::post;
+use crate::http::{HeaderValue, Request};
 use crate::{RequestContext, StatusCode};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderValue, Request};
-use axum::routing::post;
-use tower::ServiceExt;
 
 async fn keyed<S: WebhookSource>(hook: VerifiedWebhook<S>) -> String {
     format!("{} {}", hook.replay_key(), hook.replay_window().as_secs())
@@ -24,11 +23,10 @@ async fn replay_key<S: WebhookSource>(
         .insert(RequestContext::new("request", ctx.app_state()));
     let response = Router::new()
         .route("/hooks", post(keyed::<S>))
-        .oneshot(request)
-        .await
-        .unwrap();
+        .call_oneshot(request)
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
-    let text = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let text = crate::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let text = String::from_utf8(text.to_vec()).unwrap();

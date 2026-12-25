@@ -11,10 +11,10 @@ use crate::identity::{
 };
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::StatusCode;
 use kxed_core::SecretString;
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::{AccountLogin, NewAccount};
@@ -170,9 +170,8 @@ async fn with_identity_realm_attaches_to_identity_plugin_handle_from_app_state()
 #[cfg(feature = "security")]
 #[tokio::test]
 async fn seaorm_bundle_coexists_with_security_plugin_csrf_without_403_conflict() {
-    use axum::body::Body;
-    use axum::http::{Request, header};
-    use tower::ServiceExt;
+    use kxed_core::http::body::Body;
+    use kxed_core::http::{Request, header};
 
     let mut running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
@@ -209,7 +208,7 @@ async fn seaorm_bundle_coexists_with_security_plugin_csrf_without_403_conflict()
         .header("sec-fetch-site", "same-origin")
         .body(Body::from(body))
         .unwrap();
-    let resp = browser.router.clone().oneshot(req).await.unwrap();
+    let resp = browser.router.clone().call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
     assert_eq!(
         resp.headers()
@@ -244,7 +243,7 @@ async fn seaorm_bundle_coexists_with_oauth_provider_preserving_anonymous_paths()
         AuthenticatedSubject, LogoutOutcome, OAuthProviderPlugin, OAuthSubjectSource,
         SubjectClaims, SubjectFuture,
     };
-    use axum::http::{Extensions, HeaderMap};
+    use kxed_core::http::{Extensions, HeaderMap};
 
     struct EmptySubjects;
     impl OAuthSubjectSource for EmptySubjects {

@@ -1,7 +1,7 @@
 use crate::web_ssr::admission::DEFAULT_QUEUE_PER_SLOT;
 use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
-use axum::http::HeaderValue;
+use kxed_core::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection, config_section, is_path_rule};
 use serde::Deserialize;
 use serde_json::{Value, json};

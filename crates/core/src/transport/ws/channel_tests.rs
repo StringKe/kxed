@@ -66,7 +66,7 @@ fn socket(capacity: usize) -> (Ws, Arc<JoinSink>) {
         capacity,
         ..JoinSink::default()
     });
-    let stream = futures_util::stream::iter(Vec::<Result<Message, axum::Error>>::new());
+    let stream = futures_util::stream::iter(Vec::<Result<WsMessage, WsError>>::new());
     let (ws, _pump) = Ws::with_read_pump(stream, sink.clone(), watch::channel(false).1, None);
     (ws, sink)
 }

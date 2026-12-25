@@ -1,22 +1,20 @@
 //! 资源路由按约定登记 CRUD 路径与路由名，没给的动作不登记。
 
 use crate::protocol::{ResourceRoutes, Router};
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::Body;
+use kxed_core::http::extract::Path;
+use kxed_core::http::{Method, StatusCode};
 
 async fn call(router: &Router, method: Method, path: &str) -> (StatusCode, String) {
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method(method)
         .uri(path)
         .body(Body::empty())
         .expect("request");
     let mut service = router.inner.clone();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, String::from_utf8_lossy(&body).into_owned())

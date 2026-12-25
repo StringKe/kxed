@@ -4,9 +4,9 @@ use kxed::auth::{
     ActionMeta, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
     DenyReason, FilterPlan, FilterRequest,
 };
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::{Next, from_fn};
-use kxed::axum::response::Response;
+use kxed::http::Request;
+use kxed::http::Response;
+use kxed::http::middleware::{Next, from_fn};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
@@ -85,9 +85,13 @@ impl Authorizer for OperatorsAuthorizer {
     }
 }
 
-async fn operators_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+async fn operators_only(request: Request, next: Next) -> Result<Response, AppErr> {
+    let (mut parts, body) = request.into_parts();
+    let ctx =
+        <AppCtx as kxed::http::extract::FromRequestParts<()>>::from_request_parts(&mut parts, &())
+            .await?;
     ctx.auth().authorize_action(OpsAction::Operator).await?;
-    Ok(next.run(request).await)
+    Ok(next.run(Request::from_parts(parts, body)).await)
 }
 
 async fn whoami(ctx: AppCtx) -> Result<String, AppErr> {

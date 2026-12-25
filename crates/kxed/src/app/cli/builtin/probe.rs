@@ -4,8 +4,8 @@ use super::{Builtin, BuiltinFuture, BuiltinOutcome, flag, optional, parse_durati
 use crate::AppErr;
 use crate::app::App;
 use crate::app::cli::local_http;
-use axum::http::{Method, StatusCode};
 use kxed_core::command::{ArgKind, CommandTier, Output, ParsedArgs, Record, usage_error};
+use kxed_core::http::{Method, StatusCode};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 

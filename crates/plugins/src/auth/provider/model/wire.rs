@@ -97,12 +97,13 @@ impl ProtectedResourceMetadata {
     }
 
     /// 渲染为带公共缓存头的 RFC 9728 JSON HTTP 响应。
-    pub fn to_http_response(&self) -> axum::response::Response {
-        use axum::http::header::CACHE_CONTROL;
-        use axum::http::{HeaderValue, StatusCode};
-        use axum::response::IntoResponse;
+    pub fn to_http_response(&self) -> kxed_core::http::Response {
+        use kxed_core::http::extract::Json;
+        use kxed_core::http::header::CACHE_CONTROL;
+        use kxed_core::http::response::IntoResponse;
+        use kxed_core::http::{HeaderValue, StatusCode};
 
-        let mut resp = (StatusCode::OK, axum::Json(self)).into_response();
+        let mut resp = (StatusCode::OK, Json(self)).into_response();
         resp.headers_mut().insert(
             CACHE_CONTROL,
             HeaderValue::from_static("public, max-age=300"),
@@ -112,11 +113,13 @@ impl ProtectedResourceMetadata {
 }
 
 /// 为独立资源服务器（如独立 MCP / API 服务）生成 RFC 9728 `GET /.well-known/oauth-protected-resource` 路由。
-pub fn protected_resource_metadata_router(metadata: ProtectedResourceMetadata) -> axum::Router {
+pub fn protected_resource_metadata_router(
+    metadata: ProtectedResourceMetadata,
+) -> kxed_core::http::Router {
     let shared = std::sync::Arc::new(metadata);
-    axum::Router::new().route(
+    kxed_core::http::Router::new().route(
         PROTECTED_RESOURCE_METADATA_PATH,
-        axum::routing::get(move || {
+        kxed_core::http::get(move || {
             let meta = std::sync::Arc::clone(&shared);
             async move { meta.to_http_response() }
         }),

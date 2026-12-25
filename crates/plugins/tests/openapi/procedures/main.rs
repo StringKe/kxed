@@ -1,8 +1,7 @@
 //! 对外 procedure 投影成 `POST /_rpc/{name}`：与 `Router::api` 的路由同在一份文档，独立成一个测试 binary，因为 procedure 经 inventory 全局登记，会出现在同一 binary 的每份文档里。
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::openapi::{OpenApiPlugin, RouteDocs, utoipa};
@@ -12,7 +11,6 @@ use kxed_runtime::procedure::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 #[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 pub struct CreateNote {
@@ -140,15 +138,14 @@ async fn served(rpc: bool) -> (Value, String) {
     }
     let mut running = harness
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let response = running
         .http()
         .unwrap()
-        .oneshot(Request::get("/openapi.json").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/openapi.json").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.into_body().collect().await.unwrap().to_bytes();
     running.shutdown().await.unwrap();

@@ -13,8 +13,8 @@ use crate::identity::middleware::{
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;
 use auth_session::{map_identity_to_oauth_err, populate_identity_claims, user_revocation_extra};
-use axum::http::header::SET_COOKIE;
-use axum::http::{Extensions, HeaderMap, HeaderValue};
+use kxed_core::http::header::SET_COOKIE;
+use kxed_core::http::{Extensions, HeaderMap, HeaderValue};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;

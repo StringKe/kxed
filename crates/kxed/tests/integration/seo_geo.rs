@@ -1,8 +1,8 @@
 //! SEO / GEO HTTP 原语（`robots.txt`、`llms.txt`、`X-Robots-Tag`、`accepts_markdown`）与 CSR SPA 注入端到端集成测试。
 
 use crate::transport_limits::{http_get, transport_config};
-use kxed::axum::http::HeaderMap;
-use kxed::axum::response::IntoResponse;
+use kxed::http::HeaderMap;
+use kxed::http::response::IntoResponse;
 use kxed::http::seo::{
     AI_SEARCH_BOTS, AI_TRAINING_BOTS, LlmsLink, LlmsTxt, RobotsTxt, XRobotsTag, llms_response,
 };

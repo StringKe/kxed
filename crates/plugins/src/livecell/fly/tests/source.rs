@@ -5,16 +5,12 @@ use super::support::Reply;
 use crate::auth::{AuthPlugin, AuthSessions, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::{
-    Router,
-    body::Body,
-    extract::ConnectInfo,
-    http::{Request, StatusCode, header},
-};
+use kxed_core::http::extract::ConnectInfo;
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Body, Request, Router, StatusCode, header, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const PEER: &str = "10.0.0.7:5000";
 const FORWARDED: &str = "203.0.113.9, 198.51.100.4";
@@ -90,16 +86,15 @@ async fn login_source(
     let router = running
         .http()
         .unwrap()
-        .layer(axum::Extension(ConnectInfo(peer)));
+        .layer(map_request(move |mut req: Request| async move {
+            req.extensions_mut().insert(ConnectInfo(peer));
+            req
+        }));
     let mut page = Request::builder().uri("/account/login");
     for (name, value) in forwarded {
         page = page.header(*name, *value);
     }
-    let page = router
-        .clone()
-        .oneshot(page.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let page = router.call_oneshot(page.body(Body::empty()).unwrap()).await;
     assert_eq!(page.status(), StatusCode::OK);
     let cookie = page.headers()[header::SET_COOKIE]
         .to_str()
@@ -108,9 +103,7 @@ async fn login_source(
         .next()
         .unwrap()
         .to_owned();
-    let html = axum::body::to_bytes(page.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let html = to_bytes(page.into_body(), 1024 * 1024).await.unwrap();
     let csrf = Reply {
         status: StatusCode::OK,
         html: String::from_utf8(html.to_vec()).unwrap(),
@@ -133,7 +126,7 @@ async fn login_source(
         request = request.header(*name, *value);
     }
     let request = request.body(Body::from(body)).unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     assert!(response.status().is_redirection(), "{}", response.status());
     directory.last_source()
 }

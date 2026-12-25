@@ -7,25 +7,24 @@ use crate::security::{
     CorsExemptPaths, CsrfExemptPaths, SecurityCapability, SecurityMetrics, SecurityPlugin,
     WsOriginExemptPaths,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-#[cfg(feature = "session")]
-use axum::http::Method;
-use axum::http::header::{
-    ACCESS_CONTROL_ALLOW_ORIGIN, CONNECTION, COOKIE, HOST, ORIGIN, RETRY_AFTER, UPGRADE, VARY,
-};
-use axum::http::{Request, StatusCode};
-use axum::routing::{get, post};
 use kxed_core::debug_trace::{
     DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceSeverity, TraceThresholds, scope,
 };
+use kxed_core::http::Body;
+use kxed_core::http::ConnectInfo;
+#[cfg(feature = "session")]
+use kxed_core::http::Method;
+use kxed_core::http::Router;
+use kxed_core::http::header::{
+    ACCESS_CONTROL_ALLOW_ORIGIN, CONNECTION, COOKIE, HOST, ORIGIN, RETRY_AFTER, UPGRADE, VARY,
+};
+use kxed_core::http::{Request, StatusCode};
+use kxed_core::http::{get, post};
 use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct ExemptRegisterPlugin;
 
@@ -103,15 +102,13 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
     // 1. CORS 豁免前缀与精确路径不注入 Vary: Origin 与 ACAO；普通 API 照常生效。
     for path in ["/static/app.js", "/manifest.json"] {
         let resp = http
-            .clone()
-            .oneshot(
+            .call_oneshot(
                 Request::get(path)
                     .header(ORIGIN, "https://app.example")
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(resp.status(), StatusCode::OK, "{path}");
         assert!(!resp.headers().contains_key(VARY), "{path}");
         assert!(
@@ -120,15 +117,13 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
         );
     }
     let api = http
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/api/ping")
                 .header(ORIGIN, "https://app.example")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(api.status(), StatusCode::OK);
     assert_eq!(
         api.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).unwrap(),
@@ -137,8 +132,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
 
     // 2. WS Origin 豁免精确路径放行跨站握手；未豁免路径返回结构化 AppErr 403。
     let ws_exempt = http
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/ws/server-bridge")
                 .header(HOST, "api.example")
                 .header(CONNECTION, "Upgrade")
@@ -147,13 +141,11 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(ws_exempt.status(), StatusCode::OK);
 
     let ws_blocked = http
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/ws/browser")
                 .header(HOST, "api.example")
                 .header(CONNECTION, "Upgrade")
@@ -162,8 +154,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(ws_blocked.status(), StatusCode::FORBIDDEN);
     let ws_body = body_text(ws_blocked.into_body()).await;
     assert!(
@@ -174,8 +165,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
     // 3. CSRF 豁免前缀与精确路径放行跨站 POST；编码伪装与未豁免路径返回结构化 AppErr 403。
     for path in ["/webhooks/stripe", "/oauth/token"] {
         let resp = http
-            .clone()
-            .oneshot(
+            .call_oneshot(
                 Request::post(path)
                     .header(HOST, "api.example")
                     .header(ORIGIN, "https://evil.example")
@@ -184,14 +174,12 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(resp.status(), StatusCode::OK, "{path}");
     }
     for blocked in ["/api/write", "/%77ebhooks/stripe"] {
         let resp = http
-            .clone()
-            .oneshot(
+            .call_oneshot(
                 Request::post(blocked)
                     .header(HOST, "api.example")
                     .header(ORIGIN, "https://evil.example")
@@ -200,8 +188,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{blocked}");
         let body = body_text(resp.into_body()).await;
         assert!(body.contains("\"http_csrf_rejected\""), "{blocked}: {body}");
@@ -258,7 +245,7 @@ async fn csrf_synchronizer_token_detects_session_from_composite_plugin_after_sec
     req.extensions_mut().insert(Arc::new(
         SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken),
     ));
-    let _ = http.clone().oneshot(req).await.unwrap();
+    let _ = http.call_oneshot(req).await;
     assert_eq!(
         metrics.reject_total(SecurityRejectReason::Csrf),
         0,
@@ -306,7 +293,7 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
         let mut req = Request::get("/").body(Body::empty()).unwrap();
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 1], 443))));
-        app.http.clone().oneshot(req).await.unwrap()
+        app.http.call_oneshot(req).await
     })
     .await;
     assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -321,7 +308,7 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
             .header(ORIGIN, "https://evil.example")
             .body(Body::empty())
             .unwrap();
-        let csrf_resp = app.http.clone().oneshot(csrf_req).await.unwrap();
+        let csrf_resp = app.http.call_oneshot(csrf_req).await;
         assert_eq!(csrf_resp.status(), StatusCode::FORBIDDEN);
         let csrf_body = body_text(csrf_resp.into_body()).await;
         assert!(csrf_body.contains("\"http_csrf_rejected\""), "{csrf_body}");
@@ -331,7 +318,7 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
                 .header("x-forwarded-for", "203.0.113.11")
                 .body(Body::empty())
                 .unwrap();
-            let resp = app.http.clone().oneshot(req).await.unwrap();
+            let resp = app.http.call_oneshot(req).await;
             assert_eq!(resp.status(), expected);
         }
     })

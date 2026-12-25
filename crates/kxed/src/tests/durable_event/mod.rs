@@ -1,7 +1,7 @@
 use crate::{AppErr, CallFailure};
-use axum::http::StatusCode;
 use bytes::Bytes;
 use kxed_core::FailureClass;
+use kxed_core::http::StatusCode;
 use kxed_runtime::event::durable::testing_support::{
     DurableDeliveryError, DurableEventDelivery, FIELD_BYTES, Prepared, deliver, idempotency_key,
     input_limit, keyed_event_id, next_event_id, submit_each, submit_together,

@@ -281,7 +281,7 @@ async fn a_separate_websocket_listener_refuses_upgrades_during_maintenance() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_maintenance_page_renders_the_message_with_503() {
     let page = |message: Option<&str>| {
-        kxed::axum::response::Html(format!("<p>{}</p>", message.unwrap_or("Down")))
+        kxed::http::response::Html(format!("<p>{}</p>", message.unwrap_or("Down")))
     };
     let running = TestApp::start(app(kxed::testing::config()).maintenance_page(page))
         .await

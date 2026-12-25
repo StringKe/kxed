@@ -1,6 +1,6 @@
 mod support;
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_spreadsheet::{
     CellValue, ColumnSpec, TabularFormat, TabularReadOptions, TabularReader, TabularSchema,
     TabularWriteOptions, TabularWriter,

@@ -1,6 +1,6 @@
 use super::support::Fixture;
 use crate::auth::AuthSessions;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 #[tokio::test]
 async fn password_and_totp_logins_record_accurate_amr() {

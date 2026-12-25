@@ -1,8 +1,8 @@
 use crate::RequestContext;
 use crate::handler::AppErr;
-use axum::extract::{FromRequestParts, OptionalFromRequestParts};
-use axum::http::HeaderName;
-use axum::http::request::Parts;
+use crate::http::HeaderName;
+use crate::http::extract::{FromRequestParts, OptionalFromRequestParts};
+use crate::http::request::Parts;
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 const INVALID: &str = "task_invalid_idempotency_key";
@@ -41,7 +41,7 @@ impl IdempotencyKeyHeader {
 
     /// 请求头里的原始客户端键，不加作用域：`/_rpc` 读它交给 procedure 流水线的 `Caller`，作用域由流水线按调用方身份加。
     /// 没有这个头返回 `None`；重复头、非可见 ASCII、空值或纯空白是 400 `task_invalid_idempotency_key`。
-    pub fn client_key(headers: &axum::http::HeaderMap) -> Result<Option<String>, AppErr> {
+    pub fn client_key(headers: &crate::http::HeaderMap) -> Result<Option<String>, AppErr> {
         let mut values = headers.get_all(IDEMPOTENCY_KEY).iter();
         let value = match (values.next(), values.next()) {
             (None, _) => return Ok(None),
@@ -114,10 +114,10 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for IdempotencyKeyHeader {
 mod tests {
     use super::*;
     use crate::Identity;
-    use axum::http::{HeaderValue, Request, StatusCode};
+    use crate::http::{HeaderValue, Request, StatusCode};
 
     fn parts(value: Option<HeaderValue>) -> Parts {
-        let mut request = Request::new(());
+        let mut request = ::http::Request::new(());
         if let Some(value) = value {
             request.headers_mut().insert(IDEMPOTENCY_KEY, value);
         }
@@ -238,7 +238,7 @@ mod tests {
             let Ok(hv) = HeaderValue::from_bytes(&[byte]) else {
                 continue;
             };
-            let mut headers = axum::http::HeaderMap::new();
+            let mut headers = crate::http::HeaderMap::new();
             headers.insert(IDEMPOTENCY_KEY, hv.clone());
             let expected_ok = byte.is_ascii_graphic();
             assert_eq!(
@@ -261,14 +261,14 @@ mod tests {
 
     #[tokio::test]
     async fn duplicate_and_whitespace_only_headers_are_rejected_with_400() {
-        let mut headers = axum::http::HeaderMap::new();
+        let mut headers = crate::http::HeaderMap::new();
         headers.append(IDEMPOTENCY_KEY, HeaderValue::from_static("k1"));
         headers.append(IDEMPOTENCY_KEY, HeaderValue::from_static("k2"));
         let err = IdempotencyKeyHeader::client_key(&headers).unwrap_err();
         assert_eq!(err.status(), StatusCode::BAD_REQUEST);
         assert_eq!(err.code(), Some(INVALID));
 
-        let mut req = Request::new(());
+        let mut req = ::http::Request::new(());
         req.headers_mut()
             .append(IDEMPOTENCY_KEY, HeaderValue::from_static("k1"));
         req.headers_mut()

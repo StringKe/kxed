@@ -12,13 +12,13 @@ use crate::session::{
     LoadedRecord, SessionBackend, SessionClass, SessionConfig, SessionKey, SessionMetrics,
     SessionReader, SessionRecords, StoredRecord,
 };
-use axum::http::HeaderValue;
+use kxed_core::http::HeaderValue;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::sync::{Arc, Mutex, PoisonError};
 use time::OffsetDateTime;
-use tower_sessions::session::{Id, Record};
-use tower_sessions::session_store::{self, Error as StoreError};
-use tower_sessions::{Expiry, SessionStore};
+use tower_sessions_core::session::{Id, Record};
+use tower_sessions_core::session_store::{self, Error as StoreError};
+use tower_sessions_core::{Expiry, SessionStore};
 
 /// 供 `SessionReader` 与 `Leases::of` 使用的轻量后端标识；Cookie 模式无服务端存储且不支持租约锁。
 #[derive(Clone, Debug, Default)]

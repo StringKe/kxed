@@ -1,11 +1,8 @@
 mod delivery;
 
-use kxed::axum::Router;
-use kxed::axum::extract::State;
-use kxed::axum::http::{HeaderMap, StatusCode};
-use kxed::axum::routing::post;
 use kxed::bytes::Bytes;
 use kxed::crypto::{Webhook, WebhookScheme};
+use kxed::http::{HeaderMap, Router, StatusCode};
 use kxed::testing::{DrainReport, TestApp};
 use kxed::tokio::net::TcpListener;
 use std::collections::VecDeque;
@@ -53,11 +50,7 @@ impl Receiver {
     }
 }
 
-async fn accept(
-    State(receiver): State<Arc<Receiver>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> StatusCode {
+async fn accept(receiver: Arc<Receiver>, headers: HeaderMap, body: Bytes) -> StatusCode {
     let verified = receiver.webhook.verify(&headers, &body).is_ok();
     receiver.received.lock().unwrap().push(Received {
         headers,
@@ -79,10 +72,14 @@ async fn subscriber(secret: &str, script: &[u16]) -> (SocketAddr, Arc<Receiver>)
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let router = Router::new()
-        .route("/hooks/orders", post(accept))
-        .with_state(receiver.clone());
-    kxed::tokio::spawn(async move { kxed::axum::serve(listener, router).await });
+    let mut router = Router::new();
+    let receiver_for_route = receiver.clone();
+    router.post("/hooks/orders", move |headers: HeaderMap, body: Bytes| {
+        let receiver = receiver_for_route.clone();
+        async move { accept(receiver, headers, body).await }
+    });
+    let router = router.into_http().unwrap();
+    kxed::tokio::spawn(async move { kxed::http::serve(listener, router).await });
     (address, receiver)
 }
 

@@ -10,7 +10,7 @@ impl<Scope> Router<Scope> {
     pub fn api(&mut self, (schemas, paths, route): Routes) -> &mut Self {
         if paths.paths.len() > 1 {
             let listed: Vec<&str> = paths.paths.keys().map(String::as_str).collect();
-            // utoipa-axum 把一次 routes! 的 handler 合成同一个 MethodRouter，挂到每条路径上会多出未文档化的方法。
+            // 一次 routes! 只允许同一路径的 handler，避免多路径合并后产生未文档化的方法。
             self.startup_errors.push(format!(
                 "Router::api got handlers of more than one path ({}); one routes! call takes the handlers of one path, so write router.api(routes!(..)) once per path",
                 listed.join(", ")

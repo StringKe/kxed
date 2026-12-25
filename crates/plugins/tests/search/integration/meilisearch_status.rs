@@ -2,10 +2,9 @@
 //! 用本地 stub 回包，不需要真实服务。
 
 use crate::support::until;
-use axum::Router;
-use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Method, Router, StatusCode, Uri};
 use kxed_plugins::search::{
     IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, OperationOutcome, SearchError,
 };
@@ -45,7 +44,7 @@ async fn engine(kind: &'static str, code: &'static str) -> MeilisearchEngine {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(reply).with_state((kind, code));
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     MeilisearchEngine::new(&url, "key", Duration::from_secs(5)).unwrap()
 }
 
@@ -83,7 +82,7 @@ async fn a_timed_out_write_task_is_cancelled() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let log = Log::default();
     let app = Router::new().fallback(stalled).with_state(log.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
         .unwrap()
         .with_task_timeout(Duration::from_millis(100));
@@ -108,7 +107,7 @@ async fn serve_stalled() -> (MeilisearchEngine, Log) {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let log = Log::default();
     let app = Router::new().fallback(stalled).with_state(log.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
         .unwrap()
         .with_task_timeout(Duration::from_secs(5));
@@ -175,7 +174,7 @@ async fn a_cancel_dropped_in_flight_is_sent_again() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let log = Log::default();
     let app = Router::new().fallback(slow_cancel).with_state(log.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
         .unwrap()
         .with_task_timeout(Duration::from_millis(100));
@@ -206,7 +205,7 @@ async fn upsert_and_delete_tasks_share_one_wait_budget() {
     let app = Router::new()
         .fallback(slow_upsert)
         .with_state((log.clone(), started));
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let request_timeout = Duration::from_secs(5);
     let task_timeout = Duration::from_millis(400);
     let engine = MeilisearchEngine::new(&url, "key", request_timeout)

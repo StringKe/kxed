@@ -1,14 +1,13 @@
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{
     CACHE_CONTROL, CONTENT_TYPE, COOKIE, ETAG, IF_NONE_MATCH, SET_COOKIE, VARY,
 };
-use axum::http::{Request, StatusCode};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSsr};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 struct Doc {
     name: String,
@@ -76,20 +75,23 @@ async fn site() -> (kxed_core::testing::RunningPluginHarness, Router) {
     (running, router)
 }
 
-async fn get(router: &Router, path: &str, headers: &[(&str, &str)]) -> axum::response::Response {
+async fn get(
+    router: &Router,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> kxed_core::http::response::Response {
     let mut request = Request::get(path);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
     router
         .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
+        .call_oneshot(request.body(Body::empty()).unwrap())
         .await
-        .unwrap()
 }
 
-async fn text(response: axum::response::Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+async fn text(response: kxed_core::http::response::Response) -> String {
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1024 * 1024)
         .await
         .unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
@@ -156,9 +158,8 @@ async fn the_first_interaction_mounts_a_session_page_that_receives_events() {
                 request = request.header(COOKIE, cookie);
             }
             let response = router
-                .oneshot(request.body(Body::from(body.to_string())).unwrap())
-                .await
-                .unwrap();
+                .call_oneshot(request.body(Body::from(body.to_string())).unwrap())
+                .await;
             let status = response.status();
             let cookie = response.headers().get(SET_COOKIE).map(|value| {
                 value
@@ -214,7 +215,7 @@ async fn a_cacheable_page_that_shows_the_viewer_fails_instead_of_being_cached() 
 
 #[tokio::test]
 async fn a_cacheable_first_screen_negotiates_locale_from_accept_language_ignoring_cookies() {
-    use axum::http::header::ACCEPT_LANGUAGE;
+    use kxed_core::http::header::ACCEPT_LANGUAGE;
 
     struct Localized;
 

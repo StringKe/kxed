@@ -1,12 +1,10 @@
 use crate::nsh::NshWebConfig;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::{Path, Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
 use kxed_core::AppErr;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::extract::{Path, Request, State};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, Router, StatusCode, any, get};
 use std::path::{Component, Path as StdPath, PathBuf};
 use std::sync::Arc;
 
@@ -161,7 +159,7 @@ async fn proxy_to_dev(state: &WebState, rel_path: &str, req: Request) -> Result<
         format!("{upstream}/{rel_path}{query}")
     };
     let method = req.method().clone();
-    let body_bytes = axum::body::to_bytes(req.into_body(), 16 * 1024 * 1024)
+    let body_bytes = to_bytes(req.into_body(), 16 * 1024 * 1024)
         .await
         .map_err(|err| AppErr::bad_request(format!("read proxy request body failed: {err}")))?;
     let upstream_resp = state

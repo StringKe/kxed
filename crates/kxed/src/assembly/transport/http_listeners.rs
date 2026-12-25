@@ -7,7 +7,7 @@ use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::{ServeOptions, bind as http_bind};
 use crate::protocol::track_http_requests_with_body_limit;
 use crate::server::{HttpListener, HttpListenerConfig, MAX_HTTP_BODY_LIMIT, Runtime};
-use axum::Router as AxumRouter;
+use kxed_core::http::Router as CoreRouter;
 use kxed_core::{ExtraHttpListeners, HttpListenerService, ProcessRole, claims_reserved_http_path};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -18,7 +18,7 @@ pub(super) struct PlannedHttpListener {
     pub(super) name: String,
     pub(super) setting: String,
     pub(super) addr: SocketAddr,
-    pub(super) router: AxumRouter,
+    pub(super) router: CoreRouter,
     pub(super) max_body_bytes: Option<usize>,
 }
 

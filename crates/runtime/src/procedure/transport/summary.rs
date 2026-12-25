@@ -2,9 +2,9 @@
 
 use super::config::RpcConfig;
 use crate::procedure::{BUILTIN_PREFIXES, ProcedureDescriptor, procedures};
-use axum::http::StatusCode;
 use kxed_core::AppErr;
 use kxed_core::command::CommandExit;
+use kxed_core::http::StatusCode;
 #[cfg(feature = "procedure-client")]
 use kxed_core::plugin::PluginError;
 

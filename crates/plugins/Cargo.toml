@@ -27,7 +27,6 @@ auth = [
     "dep:kxed-web-site",
     "security",
     "dep:argon2",
-    "dep:axum",
     "dep:base64",
     "dep:cedar-policy",
     "dep:const-hex",
@@ -128,7 +127,6 @@ cache-sql = ["cache", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/se
 cache-http = [
     "dep:kxed-web-site",
     "cache",
-    "dep:axum",
     "dep:blake3",
     "dep:bytes",
     "dep:const-hex",
@@ -158,7 +156,6 @@ consensus = [
 client-meta = ["client-meta-ip", "client-meta-device"]
 client-meta-ip = [
     "dep:arc-swap",
-    "dep:axum",
     "dep:kxed-duration",
     "dep:maxminddb",
     "dep:serde",
@@ -169,7 +166,6 @@ client-meta-ip = [
 ]
 client-meta-device = [
     "dep:arc-swap",
-    "dep:axum",
     "dep:kxed-duration",
     "dep:metrics",
     "dep:parking_lot",
@@ -189,7 +185,6 @@ client-meta-update = [
 ]
 
 delivery = [
-    "dep:axum",
     "dep:base64",
     "dep:bytes",
     "dep:const-hex",
@@ -202,7 +197,6 @@ delivery = [
     "dep:tracing",
 ]
 debug-bar = [
-    "dep:axum",
     "dep:blake3",
     "dep:bytes",
     "dep:const-hex",
@@ -292,7 +286,6 @@ http-client = [
 
 i18n = [
     "dep:kxed-web-site",
-    "dep:axum",
     "dep:kxed-i18n",
     "dep:notify-fs",
     "dep:serde",
@@ -320,7 +313,6 @@ identity-postgres = ["identity-sql", "seaorm-postgres"]
 identity-mysql = ["identity-sql", "seaorm-mysql"]
 
 inspect = [
-    "dep:axum",
     "dep:form_urlencoded",
     "dep:serde",
     "dep:serde_json",
@@ -331,8 +323,6 @@ inspect = [
 livecell = [
     "dep:kxed-web-site",
     "i18n",
-    "dep:axum",
-    "axum/ws",
     "dep:base64",
     "dep:bytes",
     "dep:const-hex",
@@ -352,7 +342,6 @@ livecell = [
     "serde_json/float_roundtrip",
     "serde_json/raw_value",
     "dep:tokio",
-    "dep:tower-http",
     "dep:tower-service",
     "dep:tracing",
     "dep:utoipa",
@@ -491,10 +480,8 @@ notify-fcm = [
 
 object-store = [
     "dep:async-trait",
-    "dep:axum",
     "dep:bytes",
     "dep:futures-util",
-    "dep:http-range-header",
     "dep:image",
     "dep:kxed-duration",
     "dep:metrics",
@@ -510,7 +497,6 @@ object-store = [
 nsh = [
     "delivery",
     "tokio/fs",
-    "dep:axum",
     "dep:base64",
     "dep:const-hex",
     "dep:reqwest",
@@ -537,19 +523,17 @@ object-store-tus = [
 ]
 
 openapi = [
-    "dep:axum",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:kxed-view",
+    "dep:pastey",
     "dep:serde",
     "dep:serde_json",
     "dep:tracing",
     "dep:utoipa",
-    "dep:utoipa-axum",
 ]
 
 outbox = [
-    "dep:axum",
     "dep:futures-util",
     "dep:parking_lot",
     "dep:serde",
@@ -614,15 +598,12 @@ rollups = [
 ]
 
 grpc = [
-    "dep:axum",
     "dep:serde_json",
     "dep:tonic",
-    "tonic/router",
     "dep:tower-service",
 ]
 
 rpc-grpc = [
-    "dep:axum",
     "dep:bytes",
     "dep:futures-util",
     "dep:http-body",
@@ -644,7 +625,6 @@ rpc-java = [
 ]
 
 rpc-jsonrpc = [
-    "dep:axum",
     "dep:const-hex",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
@@ -656,7 +636,6 @@ rpc-jsonrpc = [
 ]
 
 rpc-mcp = [
-    "dep:axum",
     "dep:const-hex",
     "dep:futures-util",
     "dep:kxed-runtime",
@@ -681,7 +660,6 @@ rpc-ts = [
 
 seaorm = [
     "kxed-core/sea-orm",
-    "dep:axum",
     "dep:inventory",
     "dep:kxed-duration",
     "dep:kxed-macros",
@@ -733,7 +711,6 @@ search-typesense = ["search-http"]
 
 security = [
     "dep:kxed-web-site",
-    "dep:axum",
     "dep:governor",
     "dep:http-body-util",
     "dep:ipnet",
@@ -743,8 +720,6 @@ security = [
     "dep:serde",
     "dep:serde_json",
     "dep:tower",
-    "dep:tower-governor",
-    "dep:tower-http",
     "dep:tracing",
     "dep:url",
 ]
@@ -753,9 +728,9 @@ security-redis = ["security", "redis", "dep:blake3", "dep:fred", "fred/i-scripts
 session = [
     "dep:kxed-web-site",
     "dep:async-trait",
-    "dep:axum",
     "dep:base64",
     "dep:const-hex",
+    "dep:cookie",
     "dep:getrandom",
     "dep:kxed-duration",
     "dep:moka",
@@ -769,8 +744,7 @@ session = [
     "time/serde",
     "dep:tokio",
     "dep:tower",
-    "dep:tower-cookies",
-    "dep:tower-sessions",
+    "dep:tower-sessions-core",
     "dep:tracing",
     "dep:zeroize",
 ]
@@ -781,7 +755,6 @@ session-sql = ["session", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 settings = [
     "seaorm",
     "seaorm-migration",
-    "dep:axum",
     "dep:blake3",
     "dep:kxed-duration",
     "dep:kxed-macros",
@@ -796,11 +769,9 @@ settings-fly = ["settings", "dep:kxed-livecell", "dep:kxed-view", "kxed-livecell
 
 site-mount = [
     "object-store",
-    "dep:axum",
     "dep:bytes",
     "dep:const-hex",
     "dep:futures-util",
-    "dep:http-range-header",
     "dep:parking_lot",
     "dep:percent-encoding",
     "dep:serde",
@@ -830,7 +801,6 @@ state-machine-mysql = ["state-machine-sql", "seaorm-mysql"]
 
 templates = [
     "dep:kxed-web-site",
-    "dep:axum",
     "dep:minijinja",
     "dep:serde",
     "dep:serde_json",
@@ -841,7 +811,6 @@ templates-autoreload = ["templates", "dep:tokio"]
 vite = ["rpc-ts"]
 
 web-ssr = [
-    "dep:axum",
     "dep:bytes",
     "dep:const-hex",
     "dep:futures-util",
@@ -868,7 +837,6 @@ web-ssr = [
 
 webhook = [
     "outbox",
-    "dep:axum",
     "dep:futures-util",
     "dep:parking_lot",
     "dep:serde",
@@ -899,13 +867,13 @@ async-imap = { workspace = true, optional = true }
 async-pop = { workspace = true, optional = true }
 async-trait = { workspace = true, default-features = true, optional = true }
 aws-lc-rs = { workspace = true, features = ["aws-lc-sys"], optional = true }
-axum = { workspace = true, default-features = true, optional = true }
 base64 = { workspace = true, default-features = true, optional = true }
 blake3 = { workspace = true, default-features = true, optional = true }
 bytes = { workspace = true, default-features = true, optional = true }
 cedar-policy = { workspace = true, optional = true }
 chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"], optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
+cookie = { version = "0.18", default-features = false, features = ["percent-encode", "private", "signed"], optional = true }
 data-encoding = { version = "2", optional = true }
 flate2 = { workspace = true, default-features = true, optional = true }
 form_urlencoded = { workspace = true, default-features = true, optional = true }
@@ -917,7 +885,6 @@ governor = { version = "0.10", optional = true }
 hickory-resolver = { workspace = true, optional = true }
 http-body = { workspace = true, default-features = true, optional = true }
 http-body-util = { workspace = true, default-features = true, optional = true }
-http-range-header = { workspace = true, optional = true }
 httpdate = { version = "1.0.3", optional = true }
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"], optional = true }
 inventory = { workspace = true, default-features = true, optional = true }
@@ -937,6 +904,7 @@ nsh-engine = { workspace = true, optional = true }
 notify-fs = { workspace = true, default-features = true, optional = true }
 object_store = { workspace = true, features = ["cloud-base", "fs"], optional = true }
 parking_lot = { workspace = true, default-features = true, optional = true }
+pastey = { version = "0.2", optional = true }
 percent-encoding = { workspace = true, default-features = true, optional = true }
 quick-xml = { workspace = true, optional = true }
 postcard = { workspace = true, optional = true }
@@ -965,16 +933,12 @@ tokio-util = { workspace = true, default-features = true, optional = true }
 tonic = { workspace = true, optional = true }
 tower = { workspace = true, default-features = true, features = ["util"], optional = true }
 tower-service = { version = "0.3", optional = true }
-tower-cookies = { version = "0.11.0", default-features = false, features = ["private", "signed"], optional = true }
-tower-governor = { package = "tower_governor", version = "0.8", default-features = false, features = ["axum"], optional = true }
-tower-http = { workspace = true, default-features = true, features = ["cors", "sensitive-headers", "set-header"], optional = true }
-tower-sessions = { version = "0.15.0", default-features = false, features = ["axum-core", "private", "signed"], optional = true }
+tower-sessions-core = { version = "0.15.0", default-features = false, optional = true }
 tracing = { workspace = true, default-features = true, optional = true }
 tracing-subscriber = { workspace = true, features = ["registry"], optional = true }
 unicode-normalization = { version = "0.1", optional = true }
 url = { workspace = true, default-features = true, optional = true }
 utoipa = { workspace = true, features = ["macros"], optional = true }
-utoipa-axum = { workspace = true, optional = true }
 uuid = { workspace = true, default-features = true, optional = true }
 walkdir = { workspace = true, optional = true }
 webauthn-rs = { workspace = true, features = ["danger-allow-state-serialisation", "conditional-ui", "resident-key-support"], optional = true }
@@ -984,7 +948,6 @@ zeroize = { workspace = true, default-features = true, optional = true }
 loom.workspace = true
 
 [dev-dependencies]
-axum = { workspace = true, default-features = true, features = ["ws"] }
 bytes = { workspace = true, default-features = true }
 fred = { workspace = true, default-features = true, features = ["i-cluster"] }
 futures-util = { workspace = true, default-features = true }

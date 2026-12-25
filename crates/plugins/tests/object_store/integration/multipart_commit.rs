@@ -2,9 +2,9 @@
 //! 还在等分片、合并请求没有发出就超时时仍是 503 `TimedOut`。
 
 use crate::logs::Logs;
-use axum::http::StatusCode;
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::object_store::object_store::memory::InMemory;

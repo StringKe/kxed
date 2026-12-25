@@ -10,12 +10,12 @@ mod ws_revalidation_cases;
 use super::sso::b64_key;
 use crate::livecell::FlySsoConfig;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
-use axum::Router;
-use axum::routing::get;
 use kxed_core::auth::{
     ActionMeta, ActionSchema, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest,
     BoxFuture, EntityTypeSchema, FilterPlan, FilterRequest, SchemaFragment,
 };
+use kxed_core::http::Router;
+use kxed_core::http::router::get;
 use kxed_core::{AppCtx, AppErr, GuardName, SecretString};
 use std::time::Duration;
 

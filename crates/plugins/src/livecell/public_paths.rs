@@ -1,6 +1,6 @@
 //! Livecell 公共静态资源、WS 握手/能力发现与 SSE 探针的匿名路径自动登记及预检。
 
-use axum::http::Method;
+use kxed_core::http::Method;
 use kxed_core::plugin::{PluginBuild, PluginError, PluginResult, ProcessLocalProbe};
 
 /// 登录页、WS 握手/能力发现、SSE 探针与静态资产统一登记为匿名；`POST` 命令与上传端点仍要求认证。

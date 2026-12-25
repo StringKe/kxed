@@ -85,9 +85,9 @@ async fn short_shutdown_timeout_truncates_longer_http_drain_and_exits() {
             ("server.shutdown.timeout", "1s"),
             ("server.shutdown.http_drain", "10s"),
         ]))
-        .axum_router(axum::Router::new().route(
+        .http_router(kxed_core::http::Router::new().route(
             "/hang",
-            axum::routing::get(move || {
+            kxed_core::http::get(move || {
                 let entered = route_entered.clone();
                 async move {
                     entered.notify_one();

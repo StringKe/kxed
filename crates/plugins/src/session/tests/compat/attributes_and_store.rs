@@ -9,15 +9,14 @@ use crate::session::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use cookie::SameSite;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::str::FromStr;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_cookies::cookie::SameSite;
-use tower_sessions::session::{Id, Record};
+use tower_sessions_core::session::{Id, Record};
 
 async fn boot_with_custom_cookie(
     backend: &str,
@@ -52,7 +51,7 @@ async fn boot_with_custom_cookie(
         .unwrap()
 }
 
-/// 真实 `tower_sessions::session::Id` 线格式对齐：22 字节 URL_SAFE_NO_PAD base64 小端 16B、JSON 整数与 SHA-256 存储键。
+/// 真实 `tower_sessions_core::session::Id` 线格式对齐：22 字节 URL_SAFE_NO_PAD base64 小端 16B、JSON 整数与 SHA-256 存储键。
 #[test]
 fn session_id_wire_format_matches_real_tower_sessions_id() {
     let samples = [
@@ -93,11 +92,7 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
         let mut running = boot_with_custom_cookie("memory", Some(mode), Some(store), 51).await;
         let router = running.http().unwrap();
 
-        let issued = router
-            .clone()
-            .oneshot(request_to("/set", None))
-            .await
-            .unwrap();
+        let issued = router.call_oneshot(request_to("/set", None)).await;
         let raw_issued = set_cookie_header(&issued);
         let parsed = parse_set_cookie(&raw_issued);
         assert_eq!(parsed.name(), "kxed_sid", "{mode}: {raw_issued}");
@@ -117,21 +112,21 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
         );
 
         let pair = cookie_pair(&raw_issued);
-        let flushed = router
-            .oneshot(request_to("/flush", Some(&pair)))
-            .await
-            .unwrap();
+        let flushed = router.call_oneshot(request_to("/flush", Some(&pair))).await;
         let raw_clear = set_cookie_header(&flushed);
         let clear = parse_set_cookie(&raw_clear);
         assert_eq!(clear.name(), "kxed_sid", "{mode}: {raw_clear}");
         assert!(clear.value().is_empty(), "{mode}: {raw_clear}");
         assert_eq!(clear.domain(), Some("example.com"), "{mode}: {raw_clear}");
         assert_eq!(clear.path(), Some("/app"), "{mode}: {raw_clear}");
-        // tower-sessions 存库模式 flush 通过 CookieJar::remove 仅写 Name/Domain/Path/Max-Age/Expires，
-        // 实测不附带 SameSite/Secure/HttpOnly（无状态 cookie 后端则完整附带）。
-        assert_eq!(clear.same_site(), None, "{mode}: {raw_clear}");
-        assert_eq!(clear.secure(), None, "{mode}: {raw_clear}");
-        assert_eq!(clear.http_only(), None, "{mode}: {raw_clear}");
+        // 新版原生会话层在存库模式 flush 删除 Cookie 时补齐与写入一致的 SameSite/Secure/HttpOnly 属性。
+        assert_eq!(
+            clear.same_site(),
+            Some(SameSite::Lax),
+            "{mode}: {raw_clear}"
+        );
+        assert_eq!(clear.secure(), Some(true), "{mode}: {raw_clear}");
+        assert_eq!(clear.http_only(), Some(true), "{mode}: {raw_clear}");
         assert_eq!(
             clear.max_age(),
             Some(time::Duration::ZERO),
@@ -152,11 +147,7 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
     let mut running = boot_with_custom_cookie("cookie", None, None, 52).await;
     let router = running.http().unwrap();
 
-    let issued = router
-        .clone()
-        .oneshot(request_to("/set", None))
-        .await
-        .unwrap();
+    let issued = router.call_oneshot(request_to("/set", None)).await;
     let raw_issued = set_cookie_header(&issued);
     let parsed = parse_set_cookie(&raw_issued);
     assert_eq!(parsed.name(), "kxed_sid", "{raw_issued}");
@@ -174,10 +165,7 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
     );
 
     let pair = cookie_pair(&raw_issued);
-    let flushed = router
-        .oneshot(request_to("/flush", Some(&pair)))
-        .await
-        .unwrap();
+    let flushed = router.call_oneshot(request_to("/flush", Some(&pair))).await;
     let raw_clear = set_cookie_header(&flushed);
     let clear = parse_set_cookie(&raw_clear);
     assert_eq!(clear.name(), "kxed_sid", "{raw_clear}");
@@ -210,11 +198,7 @@ async fn store_mode_storage_key_and_record_format_interop() {
         let router = running.http().unwrap();
 
         // 1. 真实旧版写入 -> 新版纯 cookie 0.18 解 ID -> 独立 SHA-256 查库校验落库字节格式
-        let res = router
-            .clone()
-            .oneshot(request_to("/set", None))
-            .await
-            .unwrap();
+        let res = router.call_oneshot(request_to("/set", None)).await;
         let pair = cookie_pair(&set_cookie_header(&res));
         let real_id_str = read_body(res).await.split_once('|').unwrap().1.to_owned();
 
@@ -262,9 +246,8 @@ async fn store_mode_storage_key_and_record_format_interop() {
             &native_id.to_string(),
         ));
         let res = router
-            .oneshot(request_to("/get", Some(&issued_pair)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&issued_pair)))
+            .await;
         assert_eq!(
             read_body(res).await,
             format!("42|dave|{native_id}"),

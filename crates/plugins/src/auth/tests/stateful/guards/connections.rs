@@ -1,7 +1,7 @@
 use super::{SessionPlugin, StatusCode, plugin, routes, send};
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use kxed_core::http::get;
 use kxed_core::stream_guard::Credential;
 use kxed_core::{AppCtx, AppErr};
 

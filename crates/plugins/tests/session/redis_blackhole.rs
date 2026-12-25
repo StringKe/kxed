@@ -3,7 +3,7 @@
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::redis::fred::prelude::KeysInterface;
 use kxed_plugins::redis::{RedisPlugin, RedisPool};
-use kxed_plugins::session::tower_sessions::session::Id;
+use kxed_plugins::session::tower_sessions_core::session::Id;
 use kxed_plugins::session::{
     RedisSessionStore, SessionBackend, SessionClass, SessionKey, StoredRecord,
 };

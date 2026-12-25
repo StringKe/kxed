@@ -1,9 +1,9 @@
 //! `Router::api` 一条登记同时挂路由与进文档：组前缀进文档路径，组 layer 照常作用，写错的路径与跨路径的 `routes!` 成为启动错误且不进文档。
 //! schema derive 只经 `kxed::plugins::openapi::utoipa` 引入，应用不直接依赖 utoipa。
 
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::{Next, from_fn};
-use kxed::axum::response::Response;
+use kxed::http::Request;
+use kxed::http::Response;
+use kxed::http::middleware::{Next, from_fn};
 use kxed::plugins::openapi::{OpenApiPlugin, routes, utoipa};
 use kxed::prelude::*;
 use kxed::testing::TestApp;

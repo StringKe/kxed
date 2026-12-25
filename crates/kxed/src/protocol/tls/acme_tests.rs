@@ -8,13 +8,14 @@ use super::redirect::AcmeChallengeStore;
 use super::reloader::{DiskSnapshot, Reloader, WatchedAcmeCache};
 use super::sni::SniReloadingResolver;
 use crate::server::TlsKeyExchangePolicy;
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::IntoResponse;
-use axum::routing::{get, head, post};
-use axum::{Json, Router};
 use base64::Engine as _;
 use instant_acme::{BodyWrapper, BytesResponse, HttpClient};
+use kxed_core::http::Router;
+use kxed_core::http::extract::Json;
+use kxed_core::http::extract::{Path, State};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
+use kxed_core::http::{get, head, post};
 use rcgen::{CertificateParams, KeyPair};
 use serde_json::{Value, json};
 use std::future::Future;
@@ -139,7 +140,7 @@ impl PlainHttpAcmeClient {
 impl HttpClient for PlainHttpAcmeClient {
     fn request(
         &self,
-        req: axum::http::Request<BodyWrapper<bytes::Bytes>>,
+        req: kxed_core::http::Request<BodyWrapper<bytes::Bytes>>,
     ) -> Pin<Box<dyn Future<Output = Result<BytesResponse, instant_acme::Error>> + Send>> {
         let fut = self.inner.request(req);
         Box::pin(async move {
@@ -361,7 +362,7 @@ async fn spawn_router(app: Router) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = crate::protocol::http::serve_router(listener, app).await;
     });
     addr
 }
@@ -409,7 +410,7 @@ async fn acme_dns01_mock_e2e_aggregates_apex_and_wildcard_and_skips_duplicate_or
         .route("/cert/1", post(acme_cert))
         .with_state(acme_state.clone());
     tokio::spawn(async move {
-        let _ = axum::serve(acme_listener, acme_app).await;
+        let _ = crate::protocol::http::serve_router(acme_listener, acme_app).await;
     });
 
     let cache_dir = tempfile::tempdir().expect("cache dir");

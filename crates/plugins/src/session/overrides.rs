@@ -6,11 +6,11 @@ pub(crate) use crate::session::sso_url::{
 };
 #[cfg(feature = "livecell-fly")]
 pub(crate) use crate::session::sso_url::{canonical_host, extract_request_host, rewrite_url_host};
-use axum::extract::{Request, State};
-use axum::http::header::{CACHE_CONTROL, LOCATION, REFERRER_POLICY};
-use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::header::{CACHE_CONTROL, LOCATION, REFERRER_POLICY};
+use kxed_core::http::middleware::{Next, from_fn_with_state};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Request, Response, StatusCode};
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{AppErr, RequestScheme, SecretString};
 use percent_encoding::percent_decode_str;
@@ -87,10 +87,7 @@ pub(crate) fn wrap_login_redirect(
     let redirect = Arc::new(redirect);
     Box::new(move |graphs| {
         let graphs = inner(graphs);
-        graphs.layer_all(axum::middleware::from_fn_with_state(
-            redirect,
-            rewrite_login_redirect,
-        ))
+        graphs.layer_all(from_fn_with_state(redirect, rewrite_login_redirect))
     })
 }
 
@@ -192,8 +189,8 @@ fn extract_local_login_return_to(location: &str, local_login_path: &str) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::HeaderMap;
-    use axum::http::header::HOST;
+    use kxed_core::http::HeaderMap;
+    use kxed_core::http::header::HOST;
 
     #[test]
     fn expand_next_prefers_authoritative_request_scheme_over_spoofed_forwarded_proto() {
@@ -248,10 +245,8 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_redirect_host_returns_structured_app_err_response() {
-        use axum::Router;
-        use axum::body::Body;
-        use axum::routing::get;
-        use tower::ServiceExt;
+        use kxed_core::http::header::CONTENT_TYPE;
+        use kxed_core::http::{Body, Router, get, to_bytes};
 
         let redirect = Arc::new(SessionLoginRedirect {
             local_login_path: "/login".to_owned(),
@@ -265,21 +260,17 @@ mod tests {
                 "/protected",
                 get(|| async { (StatusCode::SEE_OTHER, [(LOCATION, "/login?return_to=/app")]) }),
             )
-            .layer(axum::middleware::from_fn_with_state(
-                redirect,
-                rewrite_login_redirect,
-            ));
+            .layer(from_fn_with_state(redirect, rewrite_login_redirect));
 
         let response = app
-            .oneshot(
+            .call_oneshot(
                 Request::builder()
                     .uri("/protected")
                     .header(HOST, "evil.example.net")
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
         assert_eq!(
@@ -288,13 +279,11 @@ mod tests {
         );
         let content_type = response
             .headers()
-            .get(axum::http::header::CONTENT_TYPE)
+            .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
         assert!(content_type.contains("application/json"), "{content_type}");
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .unwrap();
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["error"], "invalid_redirect_host", "{json}");
         assert_eq!(json["message"], "invalid redirect host", "{json}");

@@ -1,6 +1,6 @@
 use super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, Outcome, Target};
-use kxed::axum::http::StatusCode;
+use kxed::http::StatusCode;
 use kxed::prelude::{Deserialize, Serialize, dispatch};
 use kxed::{App, AppCtx, AppErr};
 

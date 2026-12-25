@@ -4,10 +4,9 @@ use super::{
     RestrictedMcpAuthError, RestrictedMcpIdentity, RestrictedMcpRequest, RestrictedMcpRuntime,
 };
 use crate::rpc::mcp::events::{McpAuditOutcome, McpEvent, SharedMcpEventHook, emit_mcp_event};
-use axum::Json;
-use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::Json;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Response, StatusCode, header};
 use kxed_core::{AppCtx, AppErr};
 use serde_json::{Value, json};
 

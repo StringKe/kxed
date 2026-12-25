@@ -1,8 +1,8 @@
 use super::{MAX_TCP_PAYLOAD, Tcp, codec};
 use crate::AppErr;
 use crate::server::TcpFn;
-use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
+use kxed_core::http::StatusCode;
 use std::fmt::Display;
 use std::future::Future;
 use std::net::SocketAddr;

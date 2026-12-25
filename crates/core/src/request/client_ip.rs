@@ -1,9 +1,9 @@
 //! 客户端地址的唯一来源。SecurityPlugin 按 `security.trusted_proxy` 还原后写进请求扩展，没有它时就是连接对端；
 //! 限流、Fly 登录来源、Livecell 准入、WebSocket 来源配额与业务代码都读这一个值，不自己解析转发头。
 
-use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
-use axum::http::Extensions;
-use axum::http::request::Parts;
+use crate::http::Extensions;
+use crate::http::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
+use crate::http::request::Parts;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 
@@ -58,10 +58,10 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for ClientIp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::Request;
+    use crate::http::Request;
 
     fn parts(peer: Option<&str>, resolved: Option<&str>) -> Parts {
-        let mut request = Request::new(());
+        let mut request = ::http::Request::new(());
         if let Some(peer) = peer {
             let peer: SocketAddr = peer.parse().unwrap();
             request.extensions_mut().insert(ConnectInfo(peer));

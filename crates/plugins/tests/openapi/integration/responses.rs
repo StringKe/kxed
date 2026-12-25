@@ -1,17 +1,14 @@
 //! 文档与真实响应对得上：路径参数路由的参数描述，422 错误体的每个键都在 `AppErr` schema 里，未开参考页时它的地址都不存在。
 
 use crate::support::fetch;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use kxed_core::http::extract::Path;
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, ConfigLoader, FieldViolation};
 use kxed_plugins::openapi::{OpenApiPlugin, RouteDocs, Routes, utoipa};
 use serde_json::Value;
-use tower::ServiceExt;
 
 #[utoipa::path(get, path = "/notes/{id}", params(("id" = u64, Path, description = "Note id")), responses(
     (status = 200, body = String),
@@ -30,7 +27,7 @@ async fn create() -> Result<String, AppErr> {
         .with_violation(violation))
 }
 
-/// 与 facade 的 `Router::api` 相同的登记：路径进 `RouteDocs`，方法路由挂进 axum Router。
+/// 与 facade 的 `Router::api` 相同的登记：路径进 `RouteDocs`，方法路由挂进原生 Router。
 fn mounted(entries: Vec<Routes>) -> (Router, RouteDocs) {
     let (mut router, mut docs) = (Router::new(), RouteDocs::default());
     for (schemas, paths, route) in entries {
@@ -79,7 +76,7 @@ async fn a_422_body_matches_the_documented_app_err_schema() {
     let reference = &failed["content"]["application/json"]["schema"]["$ref"];
     assert_eq!(reference, "#/components/schemas/AppErr", "{failed}");
     let request = Request::post("/notes").body(Body::empty()).unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let body: Value = serde_json::from_slice(&bytes).unwrap();

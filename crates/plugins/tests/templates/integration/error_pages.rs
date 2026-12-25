@@ -1,20 +1,15 @@
 //! `with_error_pages`：浏览器请求的 4xx、5xx 换成模板页，JSON 请求、handler 自己的 HTML 与缺模板时保持原响应；认证与授权 stage 在外层拒绝的 401、403 同样换成模板页。
 
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request as AxumRequest;
-use axum::http::header::{ACCEPT, CONTENT_TYPE, HeaderName, VARY, WWW_AUTHENTICATE};
-use axum::http::{HeaderValue, Request, StatusCode};
-use axum::middleware::{Next, from_fn};
-use axum::response::IntoResponse;
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::header::{ACCEPT, CONTENT_TYPE, HeaderName, VARY, WWW_AUTHENTICATE};
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderValue, Request, Router, StatusCode, get};
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
-use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
@@ -25,7 +20,7 @@ impl Plugin for Gatekeeper {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::Authentication, |graphs| {
             graphs.map_main(|router| {
-                router.layer(from_fn(|request: AxumRequest, next: Next| async move {
+                router.layer(from_fn(|request: Request, next: Next| async move {
                     if request.uri().path() != "/login-required" {
                         return next.run(request).await;
                     }
@@ -39,7 +34,7 @@ impl Plugin for Gatekeeper {
         })?;
         ctx.http_transform(HttpStage::Authorization, |graphs| {
             graphs.map_main(|router| {
-                router.layer(from_fn(|request: AxumRequest, next: Next| async move {
+                router.layer(from_fn(|request: Request, next: Next| async move {
                     match request.uri().path() {
                         "/staff" => AppErr::forbidden().into_response(),
                         _ => next.run(request).await,
@@ -118,7 +113,7 @@ async fn fetch(running: &RunningPluginHarness, path: &str, accept: &str) -> Seen
         .header(ACCEPT, accept)
         .body(Body::empty())
         .unwrap();
-    let response = running.http().unwrap().oneshot(request).await.unwrap();
+    let response = running.http().unwrap().call_oneshot(request).await;
     let status = response.status();
     let header = |name: HeaderName| {
         response

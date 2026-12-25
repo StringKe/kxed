@@ -86,7 +86,7 @@
 | Cookies、ScopedCookies | HTTP handler 读写浏览器 Cookie 的提取器参数，支持明文 `add`、防篡改签名 `add_signed` 与加密 `add_private`；调用 `cookies.scoped()` 返回 `ScopedCookies`，自动为读写拼接 `app.slug`/`app.name` 前缀并保持 `__Host-`/`__Secure-` 置顶 | [crypto README](../../crates/core/src/crypto/README.md) |
 | Etagged | 自动计算哈希缓存头的 JSON 响应包装器：返回 `Etagged<T>`（用法同 `Json<T>`）会自动附加弱 `ETag`，客户端带 `If-None-Match` 命中时直接回 304 省流量 | [HTTP 进阶教程](../guide/19-http-advanced.md) |
 | ExtraHttpListeners、HttpListenerBindPolicy、HttpListenerService、RegisteredHttpListener | 独立 HTTP 监听的注册表、启用策略、服务和已登记项 | [独立 HTTP 监听](HTTP.md#独立-http-监听) |
-| FormPart、FilePart | `Multipart` 文件表单流式提取器：逐项读出文本 `FormPart::Text` 或文件流 `FormPart::File(FilePart)`，配合 `FileRule` 校验大小类型并通过 `FilePartStore::store` 直传对象存储得到 `StoredFile` | [multipart README](../../crates/core/src/handler/multipart/README.md) |
+| FormPart、FilePart、MultipartError | `Multipart` 文件表单流式提取器与解析错误（`MultipartError`）：逐项读出文本 `FormPart::Text` 或文件流 `FormPart::File(FilePart)`，配合 `FileRule` 校验大小类型并通过 `FilePartStore::store` 直传对象存储得到 `StoredFile` | [multipart README](../../crates/core/src/handler/multipart/README.md) |
 | HostCaptures | 提取 `Router::host_pattern` 泛域名模板命名的主机标签参数集合 | [SPEC HTTP 导出](SPEC.md) |
 | idempotency key | 防客户端网络超时重复提交的幂等键：HTTP 接口用 `IdempotencyKeyHeader` 读取 `Idempotency-Key` 请求头传给 Task，有效期内同键同参数重发直接复用原任务，同键换参数报 `IdempotencyConflict` | [幂等键请求头](HTTP.md#幂等键请求头) |
 | Identity | 当前请求通过认证后的用户身份（含所属 `Guard`、用户 ID、租户与元数据；强类型提取用 `Authenticated<G>`）：handler 调 `ctx.require_identity().await?` 获取，传给后台任务时转为 `TaskIdentity`（自定义中间件重复写入 `RequestContext` 返 `IdentitySetError`） | [HTTP 参考](HTTP.md#上下文的方法) |
@@ -104,7 +104,10 @@
 | RobotsTxt、LlmsTxt、EtaggedMarkdown、XRobotsTag、accepts_markdown | `kxed::http::seo` 内置的 SEO/GEO HTTP 原语：`RobotsTxt`（含 `AI_TRAINING_BOTS` / `AI_SEARCH_BOTS`）、`LlmsTxt`（`LlmsSection` / `LlmsLink` / `strip_html_comments`）、`EtaggedMarkdown`（`llms_response`）、`XRobotsTag` 中间件与 `accepts_markdown` 协商判定 | [HTTP 参考](HTTP.md) |
 | RouteGroup | `router.group("/api", \|group\| ..)` 闭包接收的子路由表，组内挂载的路径自动拼接前缀，组内挂载的 `layer` 只对该组路由生效（顶层为 `Router`） | [路由分组与局部中间件](HTTP.md#路由分组与局部中间件) |
 | RouteGroup::deprecated、RouteGroup::sunset | 为即将下线的待淘汰接口组自动添加标准 HTTP 弃用预告响应头（`Deprecation` 与 `Sunset`），提醒调用方平滑迁移 | [HTTP 进阶教程](../guide/19-http-advanced.md) |
-| Router | `App::routes` 注册 HTTP 路由的核心路由器（泛型区分顶层 `TopLevel` 与分组 `Grouped` / `RouteGroup`）：单路径多方法组合为 `MethodRoute`（较 axum `MethodRouter` 多记录方法清单，支持任何 `IntoMethodRoute`） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
+| Router、CoreRouter | `App::routes` 注册 HTTP 路由的核心路由器（泛型区分顶层 `TopLevel` 与分组 `Grouped` / `RouteGroup`），底层原生路由器为 `CoreRouter`：单路径多方法组合为 `MethodRoute`（支持任何 `IntoMethodRoute` 与 `MethodFilter`） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
+| Request、Response、Body、BodyLimit、BodyLimitError、BoxError | 原生 HTTP 请求、响应、流式请求/响应体 `Body`、请求体大小上限层 `BodyLimit`（超限错误 `BodyLimitError`）与统一中间件错误类型 `BoxError` | [HTTP 参考](HTTP.md) |
+| HeaderMap、HeaderName、HeaderValue、Uri、Version、Extensions、ConnectInfo、MatchedPath | 标准 HTTP 报文头、URI、协议版本、扩展容器与连接/匹配路径元信息，供原生 handler 与中间件直接读取 | [HTTP 参考](HTTP.md) |
+| FromRequest、FromRequestParts、OptionalFromRequest、OptionalFromRequestParts、State、RawPathSegments、Utf8Bytes | 原生 HTTP 提取器 trait、状态提取器 `State`、原始路径参数 `RawPathSegments` 与 WebSocket 文本帧类型 `Utf8Bytes` | [HTTP 参考](HTTP.md) |
 | SitePolicy、SiteAuthPolicy、SiteSessionPolicy、SiteSessionCookieOverride、SiteSameSite、SiteSecurityPolicy、SiteCsrfPolicy、SiteLocalePolicy、SiteTemplatePolicy | 前置多站点与路径组策略：声明按 Host 或路径前缀生效的认证准入策略（`SiteAuthPolicy`）、会话策略、CSP `frame-ancestors` 追加、CSRF 模式、请求体上限覆写（`with_max_body_bytes`）、语言边界与词库域（`catalog`）及模板命名空间与品牌错误页（`SiteTemplatePolicy`） | [SPEC HTTP 导出](SPEC.md) |
 | SpaHeadInjector、SpaInjection、inject_spa_html | CSR SPA 首屏 `<head>` 与初始态注入原语（`kxed::http::seo`）：按请求替换 `SPA_HEAD_PLACEHOLDER` 与 `SPA_STATE_PLACEHOLDER`，安全转义 `window.__KXED_STATE__` 并输出 blake3 弱 ETag 与 304 | [HTTP 参考](HTTP.md) |
 | Sse | 服务端单向持续推送响应类型（Server-Sent Events）：`Sse::new(&ctx, stream)` 将异步流推送给浏览器，节点优雅停机时自动下发 `kxed.drain` 通知前端重连（自定义长响应也可直接监听 `HttpDrainSignal`） | [Server-Sent Events](SPEC.md#server-sent-events-与长响应) |

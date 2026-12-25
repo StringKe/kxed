@@ -2,12 +2,9 @@
 
 use super::spa;
 use crate::server::StaticSpa;
-use axum::Router as AxumRouter;
-use axum::body::{Body, to_bytes};
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY};
-use axum::http::{HeaderValue, Method, Request, StatusCode};
+use kxed_core::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY};
+use kxed_core::http::{Body, HeaderValue, Method, Request, Router, StatusCode, to_bytes};
 use std::path::Path;
-use tower_service::Service;
 
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
@@ -41,15 +38,14 @@ struct Reply {
     body: String,
 }
 
-async fn get(router: &mut AxumRouter, method: Method, uri: &str, accept: Option<&str>) -> Reply {
+async fn get(router: &mut Router, method: Method, uri: &str, accept: Option<&str>) -> Reply {
     let mut builder = Request::builder().method(method).uri(uri);
     if let Some(accept) = accept {
         builder = builder.header(ACCEPT, accept);
     }
     let response = router
-        .call(builder.body(Body::empty()).unwrap())
-        .await
-        .expect("infallible");
+        .call_oneshot(builder.body(Body::empty()).unwrap())
+        .await;
     let header = |name| {
         response
             .headers()
@@ -95,7 +91,7 @@ fn site() -> tempfile::TempDir {
 async fn immutable_globs_pick_long_cache_files_and_keep_the_rest_revalidated() {
     let dir = site();
     let spa = config(dir.path(), &["assets/**", "browser.*/**", "*.*.js"], false);
-    let mut router = spa::mount(AxumRouter::new(), &[spa]).expect("mount spa");
+    let mut router = spa::mount(Router::new(), &[spa]).expect("mount spa");
     for uri in [
         "/app.64eaa5b45c.js",
         "/browser.51da39d2f0/loader.js",
@@ -120,7 +116,7 @@ async fn immutable_globs_pick_long_cache_files_and_keep_the_rest_revalidated() {
 async fn accept_any_navigation_serves_index_for_page_paths_only() {
     let dir = site();
     let mut router =
-        spa::mount(AxumRouter::new(), &[config(dir.path(), &[], true)]).expect("mount spa");
+        spa::mount(Router::new(), &[config(dir.path(), &[], true)]).expect("mount spa");
     for (method, uri, accept) in [
         (Method::GET, "/", Some("*/*")),
         (Method::GET, "/", None),
@@ -151,7 +147,7 @@ async fn accept_any_navigation_serves_index_for_page_paths_only() {
 async fn without_accept_any_only_html_requests_fall_back() {
     let dir = site();
     let mut router =
-        spa::mount(AxumRouter::new(), &[config(dir.path(), &[], false)]).expect("mount spa");
+        spa::mount(Router::new(), &[config(dir.path(), &[], false)]).expect("mount spa");
     for accept in [Some("*/*"), None] {
         let reply = get(&mut router, Method::GET, "/", accept).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{accept:?}");

@@ -1,6 +1,6 @@
 use super::support::*;
-use axum::http::{Method, StatusCode};
 use kxed_core::AppErr;
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_plugins::site_mount::{SiteMountArtifact, SiteMountHtmlRequest, SiteMountRegistry};
 use std::sync::{Arc, Mutex};
 
@@ -52,7 +52,7 @@ async fn html_hook_replaces_placeholders_and_etag_matches_output() {
     };
     let cache = tempfile::tempdir().unwrap();
     let plugin = site_plugin(&registry, &cache).with_html_hook(hook);
-    let mut running = boot(stores, plugin, axum::Router::new()).await;
+    let mut running = boot(stores, plugin, Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, headers, body) = send(
@@ -149,7 +149,7 @@ async fn html_without_hook_is_served_verbatim() {
         )
         .unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, _, body) = send(&http, Method::GET, "/", Some("demo.test"), &[]).await;
@@ -174,7 +174,7 @@ async fn html_hook_error_becomes_error_response() {
     };
     let cache = tempfile::tempdir().unwrap();
     let plugin = site_plugin(&registry, &cache).with_html_hook(hook);
-    let mut running = boot(stores, plugin, axum::Router::new()).await;
+    let mut running = boot(stores, plugin, Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, _, body) = send(&http, Method::GET, "/", Some("demo.test"), &[]).await;

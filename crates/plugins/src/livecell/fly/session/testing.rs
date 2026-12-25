@@ -1,6 +1,6 @@
 use super::FlyAccounts;
 use crate::livecell::fly::sso_stateless::StatelessSsoClaims;
-use tower_cookies::cookie::Cookie;
+use kxed_core::crypto::Cookie;
 
 impl FlyAccounts {
     /// 测试用：用本应用的 stateless SSO 配置封出 `claims`，返回请求头 `Cookie` 的 `name=value`。

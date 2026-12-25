@@ -1,9 +1,8 @@
 //! 文件上传的 multipart 解码：任意字节作为固定 boundary 的请求体，经 `Multipart::next_part` 按带字段规则的 `FileRule` 读到底，文件内容经 `detect_mime` 判定类型。
 
-use kxed::axum::body::Body;
-use kxed::axum::extract::FromRequest;
-use kxed::axum::http::header::CONTENT_TYPE;
-use kxed::axum::http::Request;
+use kxed_core::http::extract::FromRequest;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{Body, Request};
 use kxed_core::{detect_mime, AppErr, FileRule, FormPart, Multipart};
 
 const BOUNDARY: &str = "kxedfuzz";

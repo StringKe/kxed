@@ -4,10 +4,10 @@ use crate::delivery::crypto::DeliverySigningKey;
 use crate::delivery::events::{DeliveryEventEmitter, DeliveryEventListener};
 use crate::delivery::store::{DeliveryStore, DeliveryTables, MemoryDeliveryStore};
 use crate::delivery::{DeliveryConfig, DeliveryHandle, http};
-use axum::http::Method;
 #[cfg(feature = "delivery-sql")]
 use kxed_core::command::CommandProcess;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,

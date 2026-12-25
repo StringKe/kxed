@@ -1,8 +1,8 @@
 use super::protocol::{HEADER_TUS_RESUMABLE, HEADER_TUS_VERSION, TUS_VERSION};
 use crate::cache::CacheError;
 use crate::object_store::ObjectStoreError;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_core::{AppErr, CallFailure, FailureClass};
 
 /// TUS 1.0 checksum 扩展规定的摘要不匹配状态码（460 Checksum Mismatch）。

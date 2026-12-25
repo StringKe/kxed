@@ -5,7 +5,7 @@ use super::idempotency::derive_batch_key;
 use super::plugin::JsonRpcState;
 use super::types::{JsonRpcError, JsonRpcId, ParsedCall};
 use crate::rpc::http::resolve_bearer_credential;
-use axum::http::HeaderMap;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
 use kxed_runtime::procedure::{CONFIRMATION_HEADER, CallMeta, Capabilities, Origin, Session};
 use serde_json::Value;
@@ -79,11 +79,8 @@ impl JsonRpcAuthFailure {
     /// 构造标准认证已过期失败（HTTP 401 `authentication_expired`）。
     pub fn authentication_expired() -> Self {
         Self::HttpResponse(
-            AppErr::new(
-                axum::http::StatusCode::UNAUTHORIZED,
-                "authentication has expired",
-            )
-            .with_code("authentication_expired"),
+            AppErr::new(StatusCode::UNAUTHORIZED, "authentication has expired")
+                .with_code("authentication_expired"),
         )
     }
 

@@ -1,12 +1,13 @@
-//! 基于 RFC 7692 `permessage-deflate` 的 `Sink<Message>` 与 `Stream<Result<Message, axum::Error>>`。
+//! 基于 RFC 7692 `permessage-deflate` 的 `Sink<WsMessage>` 与 `Stream<Result<WsMessage, WsError>>`。
 
 use super::codec::{
     OP_BINARY, OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT, compress_payload, decompress_payload,
     encode_server_frame, read_client_frame,
 };
-use axum::extract::ws::{CloseFrame, Message, Utf8Bytes};
+use crate::protocol::ws::plain::map_error;
 use bytes::Bytes;
 use futures_util::{Sink, Stream};
+use kxed_core::http::ws::{CloseFrame, Utf8Bytes, WsError, WsMessage};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -63,14 +64,14 @@ impl DeflateSink {
     }
 }
 
-impl Sink<Message> for DeflateSink {
+impl Sink<WsMessage> for DeflateSink {
     type Error = std::io::Error;
 
     fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.poll_pending(cx)
     }
 
-    fn start_send(mut self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
+    fn start_send(mut self: Pin<&mut Self>, item: WsMessage) -> Result<(), Self::Error> {
         let encoded = encode_outbound_message(&item);
         let writer = self.writer.clone();
         self.pending = Some(Box::pin(async move {
@@ -90,22 +91,22 @@ impl Sink<Message> for DeflateSink {
     }
 }
 
-pub(crate) fn encode_outbound_message(message: &Message) -> Vec<u8> {
+pub(crate) fn encode_outbound_message(message: &WsMessage) -> Vec<u8> {
     match message {
-        Message::Text(text) => {
+        WsMessage::Text(text) => {
             let raw = text.as_bytes();
             match compress_payload(raw) {
                 Some(compressed) => encode_server_frame(true, true, OP_TEXT, &compressed),
                 None => encode_server_frame(true, false, OP_TEXT, raw),
             }
         }
-        Message::Binary(bytes) => match compress_payload(bytes) {
+        WsMessage::Binary(bytes) => match compress_payload(bytes) {
             Some(compressed) => encode_server_frame(true, true, OP_BINARY, &compressed),
             None => encode_server_frame(true, false, OP_BINARY, bytes),
         },
-        Message::Ping(payload) => encode_server_frame(true, false, OP_PING, payload),
-        Message::Pong(payload) => encode_server_frame(true, false, OP_PONG, payload),
-        Message::Close(frame) => {
+        WsMessage::Ping(payload) => encode_server_frame(true, false, OP_PING, payload),
+        WsMessage::Pong(payload) => encode_server_frame(true, false, OP_PONG, payload),
+        WsMessage::Close(frame) => {
             let mut payload = Vec::new();
             if let Some(frame) = frame {
                 payload.extend_from_slice(&frame.code.to_be_bytes());
@@ -130,7 +131,7 @@ struct ReaderState {
     fragment: Option<FragmentBuffer>,
 }
 
-type ReadNextFuture = BoxFuture<(Box<ReaderState>, Option<Result<Message, axum::Error>>)>;
+type ReadNextFuture = BoxFuture<(Box<ReaderState>, Option<Result<WsMessage, WsError>>)>;
 
 pub(crate) struct DeflateStream {
     state: Option<Box<ReaderState>>,
@@ -138,7 +139,7 @@ pub(crate) struct DeflateStream {
 }
 
 impl Stream for DeflateStream {
-    type Item = Result<Message, axum::Error>;
+    type Item = Result<WsMessage, WsError>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.reading.is_none() {
@@ -163,7 +164,7 @@ impl Stream for DeflateStream {
     }
 }
 
-async fn read_next_message(state: &mut ReaderState) -> Option<Result<Message, axum::Error>> {
+async fn read_next_message(state: &mut ReaderState) -> Option<Result<WsMessage, WsError>> {
     if state.closed {
         return None;
     }
@@ -176,7 +177,7 @@ async fn read_next_message(state: &mut ReaderState) -> Option<Result<Message, ax
             }
             Err(error) => {
                 state.closed = true;
-                return Some(Err(axum::Error::new(error)));
+                return Some(Err(map_error(error)));
             }
         };
         match frame.opcode {
@@ -185,21 +186,21 @@ async fn read_next_message(state: &mut ReaderState) -> Option<Result<Message, ax
                 let mut writer = state.writer.lock().await;
                 let _ = writer.write_all(&pong).await;
                 let _ = writer.flush().await;
-                return Some(Ok(Message::Ping(Bytes::from(frame.payload))));
+                return Some(Ok(WsMessage::Ping(Bytes::from(frame.payload))));
             }
-            OP_PONG => return Some(Ok(Message::Pong(Bytes::from(frame.payload)))),
+            OP_PONG => return Some(Ok(WsMessage::Pong(Bytes::from(frame.payload)))),
             OP_CLOSE => {
                 state.closed = true;
                 let close_reply = encode_server_frame(true, false, OP_CLOSE, &frame.payload);
                 let mut writer = state.writer.lock().await;
                 let _ = writer.write_all(&close_reply).await;
                 let _ = writer.flush().await;
-                return Some(Ok(Message::Close(parse_close_frame(&frame.payload))));
+                return Some(Ok(WsMessage::Close(parse_close_frame(&frame.payload))));
             }
             OP_TEXT | OP_BINARY => {
                 if state.fragment.is_some() {
                     state.closed = true;
-                    return Some(Err(axum::Error::new(tungstenite::Error::Protocol(
+                    return Some(Err(map_error(tungstenite::Error::Protocol(
                         ProtocolError::ExpectedFragment(
                             tungstenite::protocol::frame::coding::Data::Continue,
                         ),
@@ -222,20 +223,20 @@ async fn read_next_message(state: &mut ReaderState) -> Option<Result<Message, ax
             OP_CONT => {
                 if frame.rsv1 {
                     state.closed = true;
-                    return Some(Err(axum::Error::new(tungstenite::Error::Protocol(
+                    return Some(Err(map_error(tungstenite::Error::Protocol(
                         ProtocolError::NonZeroReservedBits,
                     ))));
                 }
                 let Some(buf) = state.fragment.as_mut() else {
                     state.closed = true;
-                    return Some(Err(axum::Error::new(tungstenite::Error::Protocol(
+                    return Some(Err(map_error(tungstenite::Error::Protocol(
                         ProtocolError::UnexpectedContinueFrame,
                     ))));
                 };
                 if buf.bytes.len().saturating_add(frame.payload.len()) > state.max_payload {
                     let size = buf.bytes.len().saturating_add(frame.payload.len());
                     state.closed = true;
-                    return Some(Err(axum::Error::new(tungstenite::Error::Capacity(
+                    return Some(Err(map_error(tungstenite::Error::Capacity(
                         CapacityError::MessageTooLong {
                             size,
                             max_size: state.max_payload,
@@ -255,7 +256,7 @@ async fn read_next_message(state: &mut ReaderState) -> Option<Result<Message, ax
             }
             other => {
                 state.closed = true;
-                return Some(Err(axum::Error::new(tungstenite::Error::Protocol(
+                return Some(Err(map_error(tungstenite::Error::Protocol(
                     ProtocolError::InvalidOpcode(other),
                 ))));
             }
@@ -268,20 +269,18 @@ fn finish_data_message(
     compressed: bool,
     payload: Vec<u8>,
     max_payload: usize,
-) -> Result<Message, axum::Error> {
+) -> Result<WsMessage, WsError> {
     let bytes = if compressed {
-        decompress_payload(&payload, max_payload).map_err(axum::Error::new)?
+        decompress_payload(&payload, max_payload).map_err(map_error)?
     } else {
         payload
     };
     match opcode {
         OP_TEXT => match String::from_utf8(bytes) {
-            Ok(text) => Ok(Message::Text(Utf8Bytes::from(text))),
-            Err(err) => Err(axum::Error::new(tungstenite::Error::Utf8(
-                err.utf8_error().to_string(),
-            ))),
+            Ok(text) => Ok(WsMessage::Text(Utf8Bytes::from(text))),
+            Err(err) => Err(WsError::Utf8(err.utf8_error().to_string())),
         },
-        _ => Ok(Message::Binary(Bytes::from(bytes))),
+        _ => Ok(WsMessage::Binary(Bytes::from(bytes))),
     }
 }
 

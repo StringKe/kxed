@@ -1,10 +1,11 @@
 mod tests;
 
 use super::*;
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::Next;
-use kxed::axum::response::{IntoResponse, Response};
-use kxed::axum::routing::get;
+use kxed::http::Request;
+use kxed::http::Response;
+use kxed::http::middleware::Next;
+use kxed::http::response::IntoResponse;
+use kxed::http::router::get;
 use kxed::identity::{GuardName, Identity};
 use kxed::plugin::{HttpStage, Plugin, PluginHealth, PluginResult, PluginRun, PublicHttpGraphs};
 use std::sync::{Arc, Mutex};
@@ -21,7 +22,7 @@ fn recorded_layer(
     log: PipelineLog,
     authenticate: bool,
 ) -> PublicHttpGraphs {
-    graphs.layer_all(kxed::axum::middleware::from_fn(
+    graphs.layer_all(kxed::http::middleware::from_fn(
         move |request: Request, next: Next| {
             let log = log.clone();
             async move {
@@ -51,7 +52,7 @@ impl Plugin for AuthPipeline {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let log = self.0.clone();
         ctx.http_transform(HttpStage::Security, move |graphs| {
-            graphs.layer_all(kxed::axum::middleware::from_fn(
+            graphs.layer_all(kxed::http::middleware::from_fn(
                 move |request: Request, next: Next| {
                     let log = log.clone();
                     async move {
@@ -59,7 +60,7 @@ impl Plugin for AuthPipeline {
                         let response = if request.headers().get("x-allow").is_some() {
                             next.run(request).await
                         } else {
-                            (kxed::axum::http::StatusCode::UNAUTHORIZED, "blocked").into_response()
+                            (kxed::http::StatusCode::UNAUTHORIZED, "blocked").into_response()
                         };
                         log.lock().unwrap().push("security.out");
                         response
@@ -84,7 +85,8 @@ impl Plugin for MainRoutePlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(
-                kxed::axum::Router::new().route("/plugin-only", get(|| async { "plugin-main" })),
+                kxed::http::CoreRouter::new()
+                    .route("/plugin-only", get(|| async { "plugin-main" })),
             )
         })
     }

@@ -4,16 +4,15 @@ use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::account::AbilityOption;
 use kxed_livecell::fly::{Panel, PanelAccess};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_catalog_empty() {
@@ -125,9 +124,8 @@ async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_ca
     let status = empty_browser
         .router
         .clone()
-        .oneshot(req)
+        .call_oneshot(req)
         .await
-        .unwrap()
         .status();
     assert_eq!(
         status,

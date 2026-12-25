@@ -1,9 +1,9 @@
 //! 出站 Webhook HMAC-SHA256 签名器与请求头脱敏工具。
 
 use super::types::WebhookOutboxRecord;
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed_core::TraceContext;
 use kxed_core::crypto::{SignatureError, Webhook, WebhookScheme, WebhookSecretError};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed_utils::redact::{DEFAULT_REDACTED_PLACEHOLDER, is_sensitive_header, mask_header_value};
 use std::collections::BTreeMap;
 use std::fmt;

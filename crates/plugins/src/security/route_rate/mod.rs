@@ -7,10 +7,9 @@ use crate::security::reject::{
     forwarded_header_unavailable, rate_backend_unavailable, too_many_requests_response,
 };
 use crate::security::{RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason};
-use axum::extract::Request;
-use axum::response::Response;
 use governor::Quota;
 use kxed_core::canonical_path;
+use kxed_core::http::{Request, Response};
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::borrow::Cow;
 use std::num::NonZeroU32;

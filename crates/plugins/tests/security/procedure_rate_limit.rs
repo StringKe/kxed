@@ -1,15 +1,15 @@
 //! 验证 procedure 属性 `rate_limit = QUOTA` 在 `SecurityPlugin` 与 `/_rpc` 下的 429 响应、匿名客户端 IP 分键、未授权调用免扣额度与流式查询前置拦截。
 
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::{ConnectInfo, Request};
-use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::Next;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture as AuthzBoxFuture, DenyReason,
     FilterPlan, FilterRequest,
 };
+use kxed_core::http::Router;
+use kxed_core::http::extract::{ConnectInfo, Request};
+use kxed_core::http::middleware::Next;
+use kxed_core::http::{Body, Bytes};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext, utoipa};
@@ -18,7 +18,6 @@ use kxed_runtime::procedure::{ProcedurePlugin, Streamed, query};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const EXPORT: RateQuota = RateQuota::per_hour("rpc.test.export", 1, 2);
 const HELLO: RateQuota = RateQuota::per_hour("rpc.test.hello", 1, 2);
@@ -109,7 +108,7 @@ async fn boot() -> RunningPluginHarness {
 fn as_bearer(http: Router, app: AppState, subject: &str) -> Router {
     let identity =
         Arc::new(Identity::new(GuardName::new("user").unwrap(), subject, "bearer").unwrap());
-    http.layer(axum::middleware::from_fn(
+    http.layer(kxed_core::http::middleware::from_fn(
         move |mut request: Request, next: Next| {
             let identity = identity.clone();
             let app = app.clone();
@@ -131,7 +130,7 @@ async fn call(
     name: &str,
     forwarded: Option<&str>,
 ) -> (StatusCode, HeaderMap, serde_json::Value) {
-    let mut request = axum::http::Request::post(format!("/_rpc/{name}"))
+    let mut request = kxed_core::http::Request::post(format!("/_rpc/{name}"))
         .header("content-type", "application/json");
     if let Some(forwarded) = forwarded {
         request = request.header("x-forwarded-for", forwarded);
@@ -140,7 +139,7 @@ async fn call(
     request
         .extensions_mut()
         .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 2], 40_000))));
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let (status, headers) = (response.status(), response.headers().clone());
     let body: Bytes = response.into_body().collect().await.unwrap().to_bytes();
     let json = serde_json::from_slice(&body)

@@ -9,7 +9,7 @@ use crate::redis::script::RELEASE_LOCK_SCRIPT;
 use crate::session::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
 use futures_util::stream::{BoxStream, StreamExt};
 use std::time::Duration;
-use tower_sessions::session_store::{self, Error};
+use tower_sessions_core::session_store::{self, Error};
 
 const DEFAULT_NAMESPACE: &str = "kxed";
 const SCAN_PAGE: u32 = 1_000;
@@ -238,7 +238,7 @@ mod tests {
     use super::*;
     use crate::redis::fred::util::redis_keyslot;
     use std::collections::BTreeSet;
-    use tower_sessions::session::Id;
+    use tower_sessions_core::session::Id;
 
     #[test]
     fn record_and_lease_keys_co_locate_per_session_and_escape_namespace() {

@@ -3,8 +3,8 @@
 use super::super::forward::{Admission, AdmissionGate, AdmissionRejected, LivecellForward};
 use super::retry_after;
 use crate::livecell::ForwardConfig;
-use axum::extract::ConnectInfo;
-use axum::http::{Extensions, StatusCode};
+use kxed_core::http::extract::ConnectInfo;
+use kxed_core::http::{Extensions, StatusCode};
 use kxed_core::{ClientIp, source_prefix};
 use kxed_livecell::Viewer;
 use std::net::{IpAddr, SocketAddr};
@@ -94,7 +94,9 @@ pub(crate) fn proxied_client(extensions: &Extensions) -> Option<IpAddr> {
     extensions.get::<ClientIp>().map(|ClientIp(client)| *client)
 }
 
-pub(crate) fn rejection_response(rejected: &AdmissionRejected) -> axum::response::Response {
+pub(crate) fn rejection_response(
+    rejected: &AdmissionRejected,
+) -> kxed_core::http::response::Response {
     match rejected {
         AdmissionRejected::Inflight => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         AdmissionRejected::Rate => retry_after(StatusCode::TOO_MANY_REQUESTS),

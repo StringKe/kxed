@@ -43,14 +43,14 @@ App::new().routes(|router| {
 
 | 场景需求 | `Router` 写法 | 说明 |
 | --- | --- | --- |
-| 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转原生写 `.into_axum()` |
+| 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转底层写 `.into_http()` |
 | 批量注册资源路由 | `resource("posts", ResourceRoutes::new().index(list).show(detail))` | 只挂已传的动作。该例生成 `GET /posts` 和 `GET /posts/{id}`，名称分别为 `posts.index` 和 `posts.show`。还可传 `create`、`store`、`edit`、`update`（PUT 与 PATCH）、`destroy` |
 | 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](../guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
-| 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
+| 接入底层 `CoreMethodRoute` | `route(path, kxed::http::MethodRoute::from_core(r))` | 直接传底层方法路由时用该转换写法 |
 | 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
 | 按域名隔离的路由子树 | `host("ingest.example.com", \|h\| ..)` / `host_from_config("routing.ingest_host", \|h\| ..)` | 按规范化请求 `Host` 分发独立 HTTP/WS 路由与中间件，命中域名后未匹配路由直接返 `404`，绝不回退默认路由树 |
-| 挂载或合并现成 `axum::Router` | `nest_axum(prefix, r)` / `merge_axum(r)` / `map_axum(\|r\| ..)` | `App::axum_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_axum` 则保留它作为全局兜底 |
+| 挂载或合并底层 `CoreRouter` | `nest_http(prefix, r)` / `merge_http(r)` / `map_http(\|r\| ..)` | `App::http_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_http` 则保留它作为全局兜底 |
 | 注册 WebSocket 或未匹配兜底 | `ws(path, handler)` / `fallback(handler)` | `ws` 等价于 `App::ws`；`fallback` 处理未命中任何路由的请求 |
 | 规范化尾斜杠 | `trailing_slash(TrailingSlashPolicy::Trim)` | 默认 `Strict` 区分 `/a` 与 `/a/`。`Trim` 在主端口路由匹配前内部去尾斜杠，`Redirect308` 让客户端带原查询串重定向。根路径保持不变 |
 | 挂载多语言页面 | `localized_routes(&["zh-CN", "en"], "en", build)` | 为每个语言标签建立前缀和单语言策略。用 `localized_root_redirect` 从组根路径跳转。标签重复、非法或缺默认语言会阻止启动 |
@@ -115,7 +115,7 @@ App::new().routes(|router| {
 | 挂载位置 | 代码写法 | 作用边界与启动预检约束 |
 | --- | --- | --- |
 | 全部业务 HTTP 路由 | `router.layer(..)` | 包裹整张表内的全部业务 HTTP 路由（与书写行序无关）；表内含 `ws` 或无任何 HTTP 路由时启动直接报错 |
-| 指定前缀路由组 | `router.group("/admin", \|g\| { g.layer(..); })` | 仅包裹该组（纯共享中间件前缀可写 `""`）；组可嵌套，但不可在组内调顶层专用的 `map_axum` / `merge_axum` / `fallback` |
+| 指定前缀路由组 | `router.group("/admin", \|g\| { g.layer(..); })` | 仅包裹该组（纯共享中间件前缀可写 `""`）；组可嵌套，但不可在组内调顶层专用的 `map_http` / `merge_http` / `fallback` |
 | 单条路径路由 | `get(a).layer(x).post(b)` | 挂在 `MethodRoute` 上，包裹该路径下的全部 HTTP 方法（`GET` 与 `POST` 均经过 `x`） |
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
@@ -170,7 +170,7 @@ App::new().routes(|router| {
 
 绑定值只写主机名。域名忽略大小写，IPv6 写成 `[addr]`。端口、协议头、空白、路径和 `*` 会被拒绝。入站请求会去掉合法端口和尾点。多个 `Host`、畸形头或 `Host` 与 `:authority` 不一致返回 400。
 
-`host_from_config` 自动认领指定键。空字符串或 `null` 停用该组，缺键、非字符串或域名非法会使 `config check`、`routes` 和启动失败。重复域名会合并路由，同一方法路径冲突、重复 WebSocket 或抢占探针路径则失败。`Router::into_axum` 无法读取动态配置键。
+`host_from_config` 自动认领指定键。空字符串或 `null` 停用该组，缺键、非字符串或域名非法会使 `config check`、`routes` 和启动失败。重复域名会合并路由，同一方法路径冲突、重复 WebSocket 或抢占探针路径则失败。`Router::into_http` 无法读取动态配置键。
 
 用 `./app routes` 的 `host` 列核对已生效的域名。默认树的这一列为空。再核对 `--json` 输出中的 `unlisted_plugins` 和 `unexpanded_mounts`，动态构造的插件和挂载点下的子路由可能未列出。
 

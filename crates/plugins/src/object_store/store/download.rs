@@ -1,8 +1,7 @@
 use super::range::{Requested, requested};
 use super::{ObjectReader, ObjectStoreClient, ObjectStoreError};
-use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::Response;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, StatusCode, header};
 use object_store::path::Path;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 

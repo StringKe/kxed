@@ -8,14 +8,14 @@ use super::site_layer::SitePolicyLayer;
 use super::site_policy::{SitePolicyScope, SitePolicyTable};
 use crate::protocol::mount_ws_routes;
 use crate::server::{Runtime, WsRoute};
-use axum::Router as AxumRouter;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Router as CoreRouter;
 use kxed_core::{ConfigRepository, catch_route_conflict, claims_reserved_http_path};
 use serde_json::Value;
 use std::sync::Arc;
 
 type SitePolicyApplier =
-    Box<dyn FnOnce(AxumRouter, Option<AxumRouter>) -> (AxumRouter, Option<AxumRouter>) + Send>;
+    Box<dyn FnOnce(CoreRouter, Option<CoreRouter>) -> (CoreRouter, Option<CoreRouter>) + Send>;
 
 impl Router {
     /// 在 `check_unclaimed` 之前认领已配置的 `host_from_config` 精确键路径，避免默认 `config.strict = true` 误报未认领。
@@ -34,7 +34,7 @@ impl Router {
         &self,
         repository: &ConfigRepository,
     ) -> Result<Vec<(String, Vec<RouteInfo>)>, String> {
-        let mut merged: Vec<(String, AxumRouter, Vec<String>, Vec<RouteInfo>)> = Vec::new();
+        let mut merged: Vec<(String, CoreRouter, Vec<String>, Vec<RouteInfo>)> = Vec::new();
         for entry in &self.host_entries {
             let Some(host) = resolve_binding(&entry.binding, repository)? else {
                 continue;
@@ -234,8 +234,8 @@ impl Router {
         })
     }
 
-    /// 将仅含静态域名、泛域名、域名重定向与站点策略的路由表打包为 `kxed::axum::Router`，供 `Router::into_axum` 离线与单测使用。
-    pub(super) fn into_static_axum(mut self) -> Result<AxumRouter, String> {
+    /// 将仅含静态域名、泛域名、域名重定向与站点策略的路由表打包为底层 `CoreRouter`，供 `Router::into_http` 离线与单测使用。
+    pub(super) fn into_static_http(mut self) -> Result<CoreRouter, String> {
         let mut exact_trees = Vec::with_capacity(self.host_entries.len());
         let mut exact_policies = Vec::with_capacity(self.host_entries.len());
         for entry in std::mem::take(&mut self.host_entries) {
@@ -243,13 +243,13 @@ impl Router {
                 HostBinding::Static(host) => host,
                 HostBinding::ConfigKey(key) => {
                     return Err(format!(
-                        "Router::into_axum cannot resolve Router::host_from_config({key:?}) without App configuration"
+                        "Router::into_http cannot resolve Router::host_from_config({key:?}) without App configuration"
                     ));
                 }
             };
             if !entry.ws.is_empty() {
                 return Err(
-                    "Router::into_axum cannot discard registered WebSocket routes".to_owned(),
+                    "Router::into_http cannot discard registered WebSocket routes".to_owned(),
                 );
             }
             check_reserved("host", &host, &entry.inner)?;
@@ -262,7 +262,7 @@ impl Router {
         for entry in std::mem::take(&mut self.host_patterns) {
             if !entry.ws.is_empty() {
                 return Err(
-                    "Router::into_axum cannot discard registered WebSocket routes".to_owned(),
+                    "Router::into_http cannot discard registered WebSocket routes".to_owned(),
                 );
             }
             check_reserved("host pattern", entry.matcher.pattern(), &entry.inner)?;
@@ -293,10 +293,10 @@ pub(crate) type HostTransportParts = (
     Option<(SitePolicyApplier, SitePolicyApplier)>,
 );
 
-type SplitHostRouters<K> = (Vec<(K, AxumRouter)>, Vec<(K, AxumRouter)>);
+type SplitHostRouters<K> = (Vec<(K, CoreRouter)>, Vec<(K, CoreRouter)>);
 
 fn split_http_ws<K: Clone>(
-    trees: impl IntoIterator<Item = (K, AxumRouter, Vec<WsRoute>)>,
+    trees: impl IntoIterator<Item = (K, CoreRouter, Vec<WsRoute>)>,
     runtime: &Arc<Runtime>,
     separate_ws: bool,
 ) -> SplitHostRouters<K> {
@@ -304,7 +304,7 @@ fn split_http_ws<K: Clone>(
     let mut ws_trees = Vec::new();
     for (key, inner, ws) in trees {
         if separate_ws {
-            let ws_router = mount_ws_routes(AxumRouter::new(), &ws, runtime.clone());
+            let ws_router = mount_ws_routes(CoreRouter::new(), &ws, runtime.clone());
             ws_trees.push((key.clone(), ws_router));
             http_trees.push((key, inner));
         } else {
@@ -319,7 +319,7 @@ fn split_http_ws<K: Clone>(
     (http_trees, ws_trees)
 }
 
-fn check_reserved(kind: &str, name: &str, router: &AxumRouter) -> Result<(), String> {
+fn check_reserved(kind: &str, name: &str, router: &CoreRouter) -> Result<(), String> {
     if claims_reserved_http_path(router) {
         return Err(format!(
             "route conflict for {kind} {name:?}: /healthz, /readyz, and /metrics are reserved by kxed"

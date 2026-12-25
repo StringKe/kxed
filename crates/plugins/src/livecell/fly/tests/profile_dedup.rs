@@ -12,10 +12,10 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionKey, SessionPlugin, SessionRecords,
     StoredRecord,
 };
-use axum::http::StatusCode;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, DenyReason, FilterPlan, FilterRequest,
 };
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::{AppLink, Panel, PanelAccess};
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr, Viewer};
@@ -24,7 +24,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Barrier;
-use tower_sessions::session_store;
+use tower_sessions_core::session_store;
 
 #[derive(Clone)]
 struct CountingAuthStore {
@@ -213,7 +213,7 @@ async fn get_account_profile_deduplicates_auth_and_session_loads_within_request(
         )
         .plugin(livecell)
         .plugin(FlyAccountPlugin::new(accounts.clone()))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
 
@@ -266,7 +266,7 @@ async fn request_cache_invalidates_immediately_after_logout_or_revocation() {
         )
         .plugin(LivecellPlugin::new())
         .plugin(FlyAccountPlugin::new(accounts.clone()))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
 
@@ -337,7 +337,7 @@ async fn accessible_apps_authorizes_concurrently_and_preserves_order() {
         )
         .plugin(LivecellPlugin::new())
         .plugin(FlyAccountPlugin::new(accounts.clone()))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
 

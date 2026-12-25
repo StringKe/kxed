@@ -1,12 +1,11 @@
 //! 页面地址带尾斜杠时永久重定向到无斜杠的规范地址，查询串原样保留。
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
-use tower::ServiceExt;
 
 struct Plain;
 
@@ -37,9 +36,8 @@ async fn trailing_slash_pages_redirect_to_the_canonical_address() {
         let router = router.clone();
         async move {
             let response = router
-                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
+                .call_oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await;
             let location = response
                 .headers()
                 .get(header::LOCATION)

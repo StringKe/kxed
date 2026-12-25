@@ -7,7 +7,7 @@ use super::{
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::livecell::fly::tests::support::Browser;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use std::sync::Arc;
 
 #[tokio::test]

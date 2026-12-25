@@ -1,7 +1,7 @@
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::fmt;
-use tower_sessions::session::Error;
-use tower_sessions::session_store::Error as StoreError;
+use tower_sessions_core::session::Error;
+use tower_sessions_core::session_store::Error as StoreError;
 
 pub(crate) const RECORD_TOO_LARGE_PREFIX: &str = "session record exceeds ";
 
@@ -19,7 +19,7 @@ pub enum SessionError {
 }
 
 impl SessionError {
-    /// 取出底层的 `tower_sessions::session::Error`。
+    /// 取出底层的 `tower_sessions_core::session::Error`。
     pub fn into_inner(self) -> Error {
         match self {
             Self::RecordTooLarge => Error::Store(StoreError::Encode(

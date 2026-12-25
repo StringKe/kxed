@@ -1,7 +1,7 @@
 //! 模拟登录的落点：运维所在租户的 home 常是他无权的业务页，确认页的「返回后台」（没有 `return_to` 时）、进入模拟与退出模拟都落到不带租户的后台首页；模拟期间那里带着与 Panel 页首相同的横幅。
 
 use super::impersonate::Fixture;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 const PROFILE: &str = "/account/profile";
 

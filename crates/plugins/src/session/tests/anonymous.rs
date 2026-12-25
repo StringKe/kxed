@@ -3,15 +3,14 @@ use crate::session::{
     MemorySessionStore, Session, SessionMetrics, SessionPlugin, SessionRecords,
     clear_authenticated, is_authenticated, mark_authenticated,
 };
-use axum::Router;
-use axum::http::header::SET_COOKIE;
-use axum::response::Response;
-use axum::routing::get;
+use kxed_core::http::Response;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::Arc;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_sessions::SessionStore;
+use tower_sessions_core::SessionStore;
 
 async fn login(session: Session) -> &'static str {
     session.insert("user", "alice").await.unwrap();
@@ -32,7 +31,7 @@ fn cookie(response: &Response) -> String {
     header.split(';').next().unwrap().to_owned()
 }
 
-fn at(path: &str, cookie: Option<&str>) -> axum::extract::Request {
+fn at(path: &str, cookie: Option<&str>) -> kxed_core::http::Request {
     let mut request = request(cookie);
     *request.uri_mut() = path.parse().unwrap();
     request
@@ -54,23 +53,20 @@ async fn an_anonymous_flood_does_not_evict_authenticated_sessions() {
         .unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
     let http = running.http().unwrap();
-    let signed_in = http.clone().oneshot(at("/login", None)).await.unwrap();
+    let signed_in = http.call_oneshot(at("/login", None)).await;
     let alice = cookie(&signed_in);
     for _ in 0..64 {
-        http.clone().oneshot(request(None)).await.unwrap();
+        http.call_oneshot(request(None)).await;
     }
     let unknown = format!("id={}", record(OffsetDateTime::now_utc()).id);
     let deadline = std::time::Instant::now() + EVENT_LIMIT;
     while metrics.anonymous_evict_total() < 60 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        http.clone()
-            .oneshot(at("/whoami", Some(&unknown)))
-            .await
-            .unwrap();
+        http.call_oneshot(at("/whoami", Some(&unknown))).await;
     }
     assert_eq!(metrics.anonymous_evict_total(), 60);
     assert_eq!(metrics.evict_total(), 0);
-    let response = http.oneshot(at("/whoami", Some(&alice))).await.unwrap();
+    let response = http.call_oneshot(at("/whoami", Some(&alice))).await;
     assert_eq!(body(response.into_body()).await, "alice");
     assert!(
         metrics
@@ -94,14 +90,14 @@ async fn anonymous_records_expire_after_the_anonymous_ttl() {
         .await
         .unwrap();
     let http = running.http().unwrap();
-    let anonymous = http.clone().oneshot(request(None)).await.unwrap();
+    let anonymous = http.call_oneshot(request(None)).await;
     let visitor = cookie(&anonymous);
-    let signed_in = http.clone().oneshot(at("/login", None)).await.unwrap();
+    let signed_in = http.call_oneshot(at("/login", None)).await;
     let alice = cookie(&signed_in);
     tokio::time::sleep(std::time::Duration::from_millis(2_100)).await;
-    let again = http.clone().oneshot(request(Some(&visitor))).await.unwrap();
+    let again = http.call_oneshot(request(Some(&visitor))).await;
     assert_eq!(body(again.into_body()).await, "0");
-    let response = http.oneshot(at("/whoami", Some(&alice))).await.unwrap();
+    let response = http.call_oneshot(at("/whoami", Some(&alice))).await;
     assert_eq!(body(response.into_body()).await, "alice");
     running.shutdown().await.unwrap();
 }

@@ -2,8 +2,8 @@
 //! security 的请求层与 `/_rpc` 用同一份判定，两处不能各写一套。
 
 use super::{RequestScheme, TrustedForwardedHost};
-use axum::http::header::{COOKIE, HOST, ORIGIN};
-use axum::http::{HeaderMap, HeaderValue, Method, Uri};
+use crate::http::header::{COOKIE, HOST, ORIGIN};
+use crate::http::{HeaderMap, HeaderValue, Method, Uri};
 
 const SEC_FETCH_SITE: &str = "sec-fetch-site";
 
@@ -149,10 +149,10 @@ fn split_authority(authority: &str) -> Option<(&str, Option<u16>)> {
 #[cfg(test)]
 mod tests {
     use super::accepts;
-    use axum::http::header::{COOKIE, HOST, ORIGIN};
-    use axum::http::{HeaderMap, HeaderValue, Uri};
+    use crate::http::header::{COOKIE, HOST, ORIGIN};
+    use crate::http::{HeaderMap, HeaderValue, Uri};
 
-    fn headers(entries: &[(axum::http::header::HeaderName, &str)]) -> HeaderMap {
+    fn headers(entries: &[(crate::http::header::HeaderName, &str)]) -> HeaderMap {
         let mut headers = HeaderMap::new();
         for (name, value) in entries {
             headers.insert(name.clone(), HeaderValue::from_str(value).unwrap());

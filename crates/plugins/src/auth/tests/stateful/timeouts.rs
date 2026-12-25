@@ -3,17 +3,11 @@ use crate::auth::{
     AuthStore, AuthStoreOrigin, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
     StoredAuthSession, UnavailableCause,
 };
-use axum::{
-    Router,
-    body::Body,
-    http::{Request, StatusCode},
-    routing::get,
-};
 use kxed_core::ExposeSecret;
+use kxed_core::http::{Body, Request, Router, StatusCode, get};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tower::ServiceExt;
 
 struct HungStore {
     inner: MemoryAuthStore,
@@ -114,13 +108,11 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     store.hung.store(true, Ordering::SeqCst);
     let timeouts = UnavailableCause::StoreTimeout.unavailable_total();
     let started = Instant::now();
-    let response = tokio::time::timeout(
-        kxed_core::testing::EVENT_LIMIT,
-        running.http().unwrap().oneshot(request),
-    )
-    .await
-    .expect("a hung AuthStore must not hold the request past operation_timeout")
-    .unwrap();
+    let http = running.http().unwrap();
+    let response =
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, http.call_oneshot(request))
+            .await
+            .expect("a hung AuthStore must not hold the request past operation_timeout");
     let elapsed = started.elapsed();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(response.headers()["retry-after"], "1");

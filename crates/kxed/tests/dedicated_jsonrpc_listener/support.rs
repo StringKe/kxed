@@ -1,6 +1,6 @@
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
 use kxed::http::HttpListenerService;
+use kxed::http::response::IntoResponse;
+use kxed::http::{HeaderMap, StatusCode};
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::plugins::rpc::jsonrpc::{
     JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCaller, JsonRpcFuture,
@@ -143,7 +143,7 @@ pub(crate) fn build_rtp_service(
             };
             (
                 status,
-                axum::Json(json!({
+                kxed::http::extract::Json(json!({
                     "jsonrpc": "2.0",
                     "id": ctx.id,
                     "error": { "code": ctx.error.code, "message": ctx.error.message },

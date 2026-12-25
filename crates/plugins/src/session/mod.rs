@@ -61,7 +61,7 @@ pub use store::reader::SessionReader;
 pub use store::SessionRecords;
 pub use tables::SessionTables;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
-pub use tower_sessions::{Expiry, SessionStore};
+pub use tower_sessions_core::{Expiry, SessionStore};
 
 #[cfg(feature = "session-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
@@ -85,7 +85,7 @@ pub use store::sql::SqlSessionStore;
 )]
 pub use store::sql::{session_migrations, session_migrations_with_tables};
 
-pub use tower_sessions;
+pub use tower_sessions_core;
 
 #[cfg(test)]
 mod tests;

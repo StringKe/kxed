@@ -7,12 +7,10 @@ use super::words::Words;
 use super::{Failure, forms, protected, status};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::{
-    extract::{Query, State},
-    http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Redirect, Response},
-};
 pub(super) use challenge::{challenge, challenge_response};
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{Html, IntoResponse, Redirect, Response};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_livecell::fly::account::{AccountForm, AccountPage};
 pub(super) use login::{login, login_response};
 use serde::Deserialize;
@@ -260,7 +258,7 @@ mod tests {
 
         let zh = Words::chinese();
         let zh_resp = super::invalid_redirect_response(&accounts, &zh);
-        assert_eq!(zh_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(zh_resp.status(), kxed_core::http::StatusCode::BAD_REQUEST);
         let zh_html =
             zh.render_account_page(super::build_invalid_redirect_page(&accounts, &zh), "");
         assert!(zh_html.contains("请求无效"), "{zh_html}");
@@ -268,7 +266,7 @@ mod tests {
 
         let en = Words::english();
         let en_resp = super::invalid_redirect_response(&accounts, &en);
-        assert_eq!(en_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(en_resp.status(), kxed_core::http::StatusCode::BAD_REQUEST);
         let en_html =
             en.render_account_page(super::build_invalid_redirect_page(&accounts, &en), "");
         assert!(en_html.contains("Invalid request"), "{en_html}");

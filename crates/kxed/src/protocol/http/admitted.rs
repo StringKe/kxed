@@ -7,9 +7,9 @@ use super::handler_deadline::HandlerDeadline;
 use super::long_response::EventStreamGate;
 use crate::AppErr;
 use crate::context::{HttpRequestBody, HttpRequestGuard};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use std::convert::Infallible;
+use kxed_core::http::header::CONNECTION;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderValue, Response, StatusCode};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -42,15 +42,15 @@ impl<F> AdmittedResponse<F> {
 
 impl<F> Future for AdmittedResponse<F>
 where
-    F: Future<Output = Result<Response, Infallible>>,
+    F: Future<Output = Response>,
 {
-    type Output = Result<Response, Infallible>;
+    type Output = Response;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
         if let Self::Finished(response) = this {
             let response = response.take();
-            return Poll::Ready(Ok(response.expect("HTTP response polled after completion")));
+            return Poll::Ready(response.expect("HTTP response polled after completion"));
         }
         let Self::Running(request) = this else {
             unreachable!("a finished response returned above")
@@ -70,7 +70,7 @@ where
             .expect("HTTP response polled after completion");
         if grpc.as_mut().is_some_and(|grpc| grpc.cancelled(context)) {
             discard(active);
-            return Poll::Ready(Ok(grpc_cancelled(future, guard)));
+            return Poll::Ready(grpc_cancelled(future, guard));
         }
         let running = future
             .as_mut()
@@ -96,15 +96,14 @@ where
                     return Poll::Pending;
                 }
                 discard(active);
-                return Poll::Ready(Ok(handler_timed_out(
+                return Poll::Ready(handler_timed_out(
                     future,
                     guard,
                     deadline,
                     browser_nav.as_ref(),
-                )));
+                ));
             }
-            Ok(Poll::Ready(Ok(response))) => Some(response),
-            Ok(Poll::Ready(Err(never))) => match never {},
+            Ok(Poll::Ready(response)) => Some(response),
             Err(_) => None,
         };
         active.drop_in_handler_scope(future.take(), "request");
@@ -126,7 +125,7 @@ where
             .expect("HTTP request guard is present until completion");
         let status = response.as_ref().map(Response::status);
         let deferred = settle(status, &guard);
-        Poll::Ready(Ok(match response {
+        Poll::Ready(match response {
             Some(response) => {
                 let response = attach_request_guard_at(response, guard, ended.into_std());
                 match deferred {
@@ -135,7 +134,7 @@ where
                 }
             }
             None => handler_panicked(guard, browser_nav.as_ref()),
-        }))
+        })
     }
 }
 
@@ -203,7 +202,7 @@ fn handler_timed_out<F>(
     attach_request_guard(response, guard)
 }
 
-/// 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时、超限与预算耗尽统一映射为 408、413、503 并关闭连接（丢弃未读完的请求体）。
+/// 各 handler 对读 body 失败的映射不同，超时、超限与预算耗尽统一映射为 408、413、503 并关闭连接（丢弃未读完的请求体）。
 /// handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
 #[cold]
 #[inline(never)]
@@ -275,10 +274,9 @@ fn body_fault_response(fault: BodyFault) -> Response {
                 .into_response()
         }
     };
-    response.headers_mut().insert(
-        axum::http::header::CONNECTION,
-        axum::http::HeaderValue::from_static("close"),
-    );
+    response
+        .headers_mut()
+        .insert(CONNECTION, HeaderValue::from_static("close"));
     response
 }
 
@@ -293,10 +291,10 @@ fn attach_request_guard_at(
     ended: std::time::Instant,
 ) -> Response {
     guard.record_response(&response, ended);
-    let request_id = axum::http::HeaderValue::from_str(guard.request_id())
+    let request_id = HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
     response
         .headers_mut()
         .insert(super::trace::X_REQUEST_ID, request_id);
-    response.map(|body| axum::body::Body::new(HttpRequestBody::new(body, guard)))
+    response.map(|body| Body::new(HttpRequestBody::new(body, guard)))
 }

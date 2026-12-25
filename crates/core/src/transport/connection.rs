@@ -1,6 +1,6 @@
 use super::ws::WsFrame;
+use crate::http::ws::Utf8Bytes;
 use crate::{Identity, Reject, RequestContext, Uid};
-use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use std::sync::Arc;

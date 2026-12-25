@@ -3,8 +3,8 @@ use super::support::{
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::OAuthAuditKind;
-use axum::http::StatusCode;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, X_FRAME_OPTIONS};
+use kxed_core::http::StatusCode;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, X_FRAME_OPTIONS};
 use serde_json::{Value, json};
 use url::Url;
 

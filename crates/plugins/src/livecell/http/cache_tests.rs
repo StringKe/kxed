@@ -1,18 +1,17 @@
 use crate::cache::CachePlugin;
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{
     AUTHORIZATION, CACHE_CONTROL, COOKIE, ETAG, HOST, IF_NONE_MATCH, SET_COOKIE, VARY,
 };
-use axum::http::{Request, StatusCode};
-use axum::middleware::{Next, from_fn};
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSsr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use tower::ServiceExt;
 
 struct CounterPage {
     mounts: Arc<AtomicUsize>,
@@ -41,19 +40,18 @@ async fn send(
     router: &Router,
     uri: &str,
     headers: &[(&str, &str)],
-) -> (StatusCode, axum::http::HeaderMap, String) {
+) -> (StatusCode, kxed_core::http::HeaderMap, String) {
     let mut req = Request::get(uri);
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
     let resp = router
         .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::empty()).unwrap())
+        .await;
     let status = resp.status();
     let map = resp.headers().clone();
-    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+    let body = kxed_core::http::body::to_bytes(resp.into_body(), 1024 * 1024)
         .await
         .unwrap();
     (status, map, String::from_utf8(body.to_vec()).unwrap())

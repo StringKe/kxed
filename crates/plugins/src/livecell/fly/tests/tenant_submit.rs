@@ -2,11 +2,12 @@
 
 use super::support::Browser;
 use crate::session::{CsrfToken, Session, SessionPlugin, verify_csrf};
-use axum::http::StatusCode;
-use axum::response::Html as Page;
-use axum::routing::{get, post};
-use axum::{Form, Router};
 use kxed_core::AppErr;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Form;
+use kxed_core::http::response::Html as Page;
+use kxed_core::http::router::{get, post};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::sdui::{TenantChoice, TenantSubmit, TenantSwitcher};
 use serde::Deserialize;

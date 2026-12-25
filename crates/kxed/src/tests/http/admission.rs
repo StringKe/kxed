@@ -85,8 +85,8 @@ async fn a_websocket_upgrade_without_a_free_connection_slot_skips_the_user_pipel
     let mut routes = Router::new();
     routes.ws("/ws", |_ws| async { Ok::<(), AppErr>(()) });
     let router = mount_ws_routes(AxumRouter::new(), &routes.ws, runtime.clone()).layer(
-        axum::middleware::from_fn(
-            |request: axum::extract::Request, next: axum::middleware::Next| async move {
+        kxed_core::http::middleware::from_fn(
+            |request: kxed_core::http::Request, next: kxed_core::http::middleware::Next| async move {
                 WS_PIPELINE_CALLS.fetch_add(1, Ordering::Release);
                 next.run(request).await
             },
@@ -171,14 +171,14 @@ async fn a_route_with_protocols_echoes_the_negotiated_subprotocol_to_client_and_
     runtime.shutdown().await.expect("shutdown");
 }
 
-/// 经 `axum_router` 自带 `WebSocketUpgrade` 的路由不走框架 upgrade：升级后的连接不占连接槽，只有槽位全满时请求入口的预判仍按 503 拒绝它。
+/// 经 `http_router` 自带 `WsUpgrade` 的路由不走框架 upgrade：升级后的连接不占连接槽，只有槽位全满时请求入口的预判仍按 503 拒绝它。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_native_axum_upgrade_holds_no_connection_slot() {
+async fn a_native_http_upgrade_holds_no_connection_slot() {
     let runtime = http_shutdown_runtime().await;
     let native = AxumRouter::new().route(
         "/ws",
-        axum::routing::get(|upgrade: axum::extract::WebSocketUpgrade| async move {
-            upgrade.on_upgrade(|mut socket| async move { while socket.recv().await.is_some() {} })
+        kxed_core::http::get(|upgrade: kxed_core::http::ws::WsUpgrade| async move {
+            upgrade.accept_response("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
         }),
     );
     let addr = serve_probe_http(&runtime, native).await;
@@ -218,9 +218,9 @@ async fn operations_get(addr: SocketAddr, path: &str) -> String {
 
 async fn serve_operations(runtime: &Arc<Runtime>) -> SocketAddr {
     let router = AxumRouter::new()
-        .route("/stat", axum::routing::get(|| async { "stat" }))
-        .route("/inspect/requests", axum::routing::get(|| async { "[]" }))
-        .route("/readyz", axum::routing::get(|| async { "ready" }));
+        .route("/stat", kxed_core::http::get(|| async { "stat" }))
+        .route("/inspect/requests", kxed_core::http::get(|| async { "[]" }))
+        .route("/readyz", kxed_core::http::get(|| async { "ready" }));
     serve_http_as(runtime, router, crate::server::HttpListener::Operations).await
 }
 
@@ -256,7 +256,7 @@ async fn operations_paths_answer_during_drain() {
     let runtime = http_shutdown_runtime().await;
     let operations = serve_operations(&runtime).await;
     let inspect =
-        || AxumRouter::new().route("/inspect/requests", axum::routing::get(|| async { "[]" }));
+        || AxumRouter::new().route("/inspect/requests", kxed_core::http::get(|| async { "[]" }));
     let business = serve_probe_http(&runtime, inspect()).await;
     runtime.ready.store(false, Ordering::Release);
 

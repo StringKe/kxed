@@ -87,8 +87,8 @@ pub use kxed_plugins::auth::{
     AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA, AUTH_SOURCE_QUOTA, AuthEvent,
     AuthObserver, AuthRateLimiter, AuthRateQuotas, PASSWORD_CONFIRMATION_QUOTA, PasswordCheck,
     RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA, RECENT_AUTH_SESSION_KEY,
-    RECOVERY_CODE_COUNT, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
-    TOTP_SETUP_LIFETIME, TotpAccounts, TotpEnrollment, TotpSetup, require_recent_auth,
+    RECOVERY_CODE_COUNT, RecentAuth, RequireRecentAuth, TOTP_SETUP_LIFETIME, TotpAccounts,
+    TotpEnrollment, TotpSetup, require_recent_auth,
 };
 pub use kxed_plugins::auth::{
     AlwaysValidSession, AnonymousPaths, AnonymousRule, AppCtxAuth, AuthAudit, AuthBackendKind,

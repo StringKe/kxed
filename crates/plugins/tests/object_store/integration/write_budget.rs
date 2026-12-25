@@ -1,6 +1,6 @@
 //! 句柄的写缓冲额度：分片上传第一次写入时按峰值 40 MiB 一次取足，另一个上传在 `timeout` 内等不到额度时得到 `Busy`，转成 503；单独一个上传按整个额度封顶，不会等自己占着的额度。
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, CallFailure, ConfigLoader};

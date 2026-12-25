@@ -6,12 +6,12 @@ use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 
-/// 原生协议层入口：协议级 IO、Axum 挂载与自定义长连接流。
+/// 原生协议层入口：协议级 IO、底层 HTTP 路由挂载与自定义长连接流。
 const HATCHES: &[&str] = &[
-    "axum_router",
-    "from_axum",
-    "merge_axum",
-    "nest_axum",
+    "http_router",
+    "from_http",
+    "merge_http",
+    "nest_http",
     "Sse::new(",
     "Socket::relay",
     "TcpService",

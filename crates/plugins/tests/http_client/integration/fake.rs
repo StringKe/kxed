@@ -1,7 +1,7 @@
 //! HttpFake 按注册顺序拦截、记录每一次发出，漏网请求缺省失败而不是发到网络，`allow_stray` 之后才放行。
 
 use crate::Upstream;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::http_client::{FakeResponse, HttpClient, HttpClientError, HttpFake, Method};
 use serde_json::{Value, json};

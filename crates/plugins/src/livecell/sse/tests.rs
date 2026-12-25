@@ -1,10 +1,9 @@
 use super::*;
 use crate::livecell::socket::ForwardSlot;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use futures_util::StreamExt;
+use http_body_util::BodyDataStream;
 use kxed_core::auth::IdentityRevalidation;
+use kxed_core::http::{Body, BoxError, Request, Router, StatusCode, header};
 use kxed_core::plugin::AppState;
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_livecell::{
@@ -13,7 +12,6 @@ use kxed_livecell::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tower::ServiceExt;
 
 const SSE_WAIT_LIMIT: Duration = Duration::from_secs(2);
 
@@ -81,7 +79,7 @@ fn stream_request(
 }
 
 async fn next_chunk_text(body: Body) -> Option<String> {
-    let mut stream = body.into_data_stream();
+    let mut stream = BodyDataStream::new(body);
     let frame = tokio::time::timeout(SSE_WAIT_LIMIT, stream.next())
         .await
         .expect("sse chunk timeout")?;
@@ -90,7 +88,7 @@ async fn next_chunk_text(body: Body) -> Option<String> {
 }
 
 async fn read_until(
-    stream: &mut (impl futures_util::Stream<Item = Result<bytes::Bytes, axum::Error>> + Unpin),
+    stream: &mut (impl futures_util::Stream<Item = Result<bytes::Bytes, BoxError>> + Unpin),
     needle: &str,
 ) -> String {
     let mut collected = String::new();
@@ -128,7 +126,7 @@ async fn sse_response_sets_anti_buffering_headers_and_emits_events_and_heartbeat
     );
     assert_eq!(response.headers()["x-accel-buffering"], "no");
 
-    let mut stream = response.into_body().into_data_stream();
+    let mut stream = BodyDataStream::new(response.into_body());
     let all = read_until(&mut stream, ": ping\n\n").await;
     assert!(all.contains("data: line1\ndata: line2\n\n"), "{all}");
     assert!(
@@ -145,9 +143,8 @@ async fn livecell_stream_emits_initial_frame_push_and_heartbeat() {
     let app = test_router(runtime.clone(), Duration::from_millis(30));
 
     let response = app
-        .oneshot(stream_request(&mounted, anonymous_ctx(), &[]))
-        .await
-        .unwrap();
+        .call_oneshot(stream_request(&mounted, anonymous_ctx(), &[]))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers()[header::CONTENT_TYPE],
@@ -156,7 +153,7 @@ async fn livecell_stream_emits_initial_frame_push_and_heartbeat() {
     assert_eq!(response.headers()["x-accel-buffering"], "no");
     assert!(response.headers().contains_key(HEADER_STREAM_ID));
 
-    let mut stream = response.into_body().into_data_stream();
+    let mut stream = BodyDataStream::new(response.into_body());
     let initial = read_until(&mut stream, &mounted.page).await;
     assert!(initial.contains("data: {"), "{initial}");
 
@@ -182,15 +179,13 @@ async fn livecell_stream_replays_last_event_id_and_emits_lagged_on_overflow() {
 
     let app = test_router(runtime.clone(), Duration::from_secs(15));
     let response = app
-        .clone()
-        .oneshot(stream_request(
+        .call_oneshot(stream_request(
             &mounted,
             anonymous_ctx(),
             &[(HEADER_LAST_EVENT_ID, "1")],
         ))
-        .await
-        .unwrap();
-    let mut stream = response.into_body().into_data_stream();
+        .await;
+    let mut stream = BodyDataStream::new(response.into_body());
     let replayed = read_until(&mut stream, "m3").await;
     assert!(!replayed.contains("m1"), "{replayed}");
     assert!(replayed.contains("id: 2\n"), "{replayed}");
@@ -206,14 +201,13 @@ async fn livecell_stream_replays_last_event_id_and_emits_lagged_on_overflow() {
             .unwrap();
     }
     let response = app
-        .oneshot(stream_request(
+        .call_oneshot(stream_request(
             &mounted,
             anonymous_ctx(),
             &[(HEADER_LAST_EVENT_ID, "1")],
         ))
-        .await
-        .unwrap();
-    let mut stream = response.into_body().into_data_stream();
+        .await;
+    let mut stream = BodyDataStream::new(response.into_body());
     let lagged = read_until(&mut stream, "topic_lagged").await;
     assert!(lagged.contains("topic_lagged"), "{lagged}");
 }
@@ -256,11 +250,10 @@ async fn livecell_stream_emits_unauthorized_and_closes_when_session_revoked() {
     let app = test_router(runtime.clone(), Duration::from_secs(15));
 
     let response = app
-        .oneshot(stream_request(&mounted, request_ctx, &[]))
-        .await
-        .unwrap();
+        .call_oneshot(stream_request(&mounted, request_ctx, &[]))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
-    let mut stream = response.into_body().into_data_stream();
+    let mut stream = BodyDataStream::new(response.into_body());
     let _ = read_until(&mut stream, &mounted.page).await;
 
     valid.store(false, Ordering::SeqCst);
@@ -284,15 +277,13 @@ async fn livecell_stream_supports_same_node_hot_rebind() {
     let app = test_router(runtime.clone(), Duration::from_secs(15));
 
     let response = app
-        .clone()
-        .oneshot(stream_request(&page_a, anonymous_ctx(), &[]))
-        .await
-        .unwrap();
+        .call_oneshot(stream_request(&page_a, anonymous_ctx(), &[]))
+        .await;
     let stream_id = response.headers()[HEADER_STREAM_ID]
         .to_str()
         .unwrap()
         .to_owned();
-    let mut stream = response.into_body().into_data_stream();
+    let mut stream = BodyDataStream::new(response.into_body());
     let _ = read_until(&mut stream, &page_a.page).await;
 
     let mut rebind_req = Request::builder()
@@ -306,7 +297,7 @@ async fn livecell_stream_supports_same_node_hot_rebind() {
         .body(Body::empty())
         .unwrap();
     rebind_req.extensions_mut().insert(anonymous_ctx());
-    let rebind_res = app.oneshot(rebind_req).await.unwrap();
+    let rebind_res = app.call_oneshot(rebind_req).await;
     assert_eq!(rebind_res.status(), StatusCode::OK);
 
     let bound = read_until(&mut stream, &page_b.page).await;
@@ -331,7 +322,7 @@ async fn livecell_stream_rejects_missing_headers_and_answers_probe() {
         .body(Body::empty())
         .unwrap();
     missing.extensions_mut().insert(anonymous_ctx());
-    let resp = app.clone().oneshot(missing).await.unwrap();
+    let resp = app.call_oneshot(missing).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
     let mut probe = Request::builder()
@@ -341,7 +332,7 @@ async fn livecell_stream_rejects_missing_headers_and_answers_probe() {
         .body(Body::empty())
         .unwrap();
     probe.extensions_mut().insert(anonymous_ctx());
-    let probe_resp = app.oneshot(probe).await.unwrap();
+    let probe_resp = app.call_oneshot(probe).await;
     assert_eq!(probe_resp.status(), StatusCode::OK);
     assert_eq!(
         probe_resp.headers()[header::CONTENT_TYPE],

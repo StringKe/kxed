@@ -3,7 +3,7 @@
 use super::super::Router;
 use super::super::host_pattern::HostPatternMatcher;
 use super::host::send;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, StatusCode};
 use kxed_web_site::HostCaptures;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -129,7 +129,7 @@ async fn host_pattern_respects_priority_and_never_falls_back_to_default() {
         "{:?}",
         router.startup_errors
     );
-    let mut service = router.into_axum().expect("valid router");
+    let mut service = router.into_http().expect("valid router");
 
     assert_eq!(
         send(&mut service, Method::GET, "/who", &["api.admin.edge.test"]).await,
@@ -212,7 +212,7 @@ async fn router_hosts_builds_once_shares_routes_and_validates_inputs() {
         router.startup_errors
     );
 
-    let mut service = router.into_axum().expect("valid hosts router");
+    let mut service = router.into_http().expect("valid hosts router");
     assert_eq!(
         send(&mut service, Method::GET, "/shared", &["a.test"]).await,
         (StatusCode::OK, "shared".to_owned())

@@ -1,14 +1,13 @@
 use super::support::{body_text, from_peer, repository, secured};
 use crate::security::SecurityMetrics;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{CONNECTION, COOKIE, HOST, LOCATION, ORIGIN, UPGRADE};
-use axum::http::{Request, StatusCode};
-use axum::routing::{get, post};
 use kxed_core::RequestOrigin;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::header::{CONNECTION, COOKIE, HOST, LOCATION, ORIGIN, UPGRADE};
+use kxed_core::http::{Request, StatusCode};
+use kxed_core::http::{get, post};
 use serde_json::json;
 use std::net::IpAddr;
-use tower::ServiceExt;
 
 const TRUSTED_PEER: [u8; 4] = [10, 0, 0, 2];
 const UNTRUSTED_PEER: [u8; 4] = [192, 0, 2, 9];
@@ -82,7 +81,7 @@ async fn default_disabled_ignores_x_forwarded_host_across_origin_csrf_and_ws() {
             .unwrap(),
         IpAddr::from(TRUSTED_PEER),
     );
-    let resp = app.http.clone().oneshot(origin_req).await.unwrap();
+    let resp = app.http.call_oneshot(origin_req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(
         body_text(resp.into_body()).await,
@@ -97,7 +96,7 @@ async fn default_disabled_ignores_x_forwarded_host_across_origin_csrf_and_ws() {
         "https://app.example.com",
     );
     assert_eq!(
-        app.http.clone().oneshot(post_req).await.unwrap().status(),
+        app.http.call_oneshot(post_req).await.status(),
         StatusCode::FORBIDDEN
     );
 
@@ -108,7 +107,7 @@ async fn default_disabled_ignores_x_forwarded_host_across_origin_csrf_and_ws() {
         "https://app.example.com",
     );
     assert_eq!(
-        app.http.clone().oneshot(ws_req).await.unwrap().status(),
+        app.http.call_oneshot(ws_req).await.status(),
         StatusCode::FORBIDDEN
     );
 
@@ -133,7 +132,7 @@ async fn untrusted_peer_spoofing_x_forwarded_host_is_refused() {
             .unwrap(),
         IpAddr::from(UNTRUSTED_PEER),
     );
-    let resp = app.http.clone().oneshot(origin_req).await.unwrap();
+    let resp = app.http.call_oneshot(origin_req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(
         body_text(resp.into_body()).await,
@@ -154,7 +153,7 @@ async fn untrusted_peer_spoofing_x_forwarded_host_is_refused() {
         "https://app.example.com",
     );
     assert_eq!(
-        app.http.clone().oneshot(post_req).await.unwrap().status(),
+        app.http.call_oneshot(post_req).await.status(),
         StatusCode::FORBIDDEN
     );
 
@@ -165,7 +164,7 @@ async fn untrusted_peer_spoofing_x_forwarded_host_is_refused() {
         "https://app.example.com",
     );
     assert_eq!(
-        app.http.clone().oneshot(ws_req).await.unwrap().status(),
+        app.http.call_oneshot(ws_req).await.status(),
         StatusCode::FORBIDDEN
     );
 
@@ -204,7 +203,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .unwrap(),
         IpAddr::from(TRUSTED_PEER),
     );
-    let resp = app.http.clone().oneshot(origin_req).await.unwrap();
+    let resp = app.http.call_oneshot(origin_req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(
         body_text(resp.into_body()).await,
@@ -222,7 +221,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .unwrap(),
         IpAddr::from(TRUSTED_PEER),
     );
-    let resp = app.http.clone().oneshot(redirect_req).await.unwrap();
+    let resp = app.http.call_oneshot(redirect_req).await;
     assert_eq!(resp.status(), StatusCode::PERMANENT_REDIRECT);
     assert_eq!(
         resp.headers().get(LOCATION).unwrap(),
@@ -242,7 +241,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .headers_mut()
             .insert("x-origin-verify", ORIGIN_SECRET.parse().unwrap());
         assert_eq!(
-            app.http.clone().oneshot(ok_req).await.unwrap().status(),
+            app.http.call_oneshot(ok_req).await.status(),
             StatusCode::OK,
             "{path}"
         );
@@ -258,7 +257,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .headers_mut()
             .insert("x-origin-verify", ORIGIN_SECRET.parse().unwrap());
         assert_eq!(
-            app.http.clone().oneshot(evil_req).await.unwrap().status(),
+            app.http.call_oneshot(evil_req).await.status(),
             StatusCode::FORBIDDEN,
             "{path}"
         );
@@ -274,10 +273,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
     ws_ok
         .headers_mut()
         .insert("x-origin-verify", ORIGIN_SECRET.parse().unwrap());
-    assert_eq!(
-        app.http.clone().oneshot(ws_ok).await.unwrap().status(),
-        StatusCode::OK
-    );
+    assert_eq!(app.http.call_oneshot(ws_ok).await.status(), StatusCode::OK);
 
     for bad_origin in ["https://evil.example", "http://app.example.com"] {
         let mut ws_bad = ws_request(
@@ -290,7 +286,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .headers_mut()
             .insert("x-origin-verify", ORIGIN_SECRET.parse().unwrap());
         assert_eq!(
-            app.http.clone().oneshot(ws_bad).await.unwrap().status(),
+            app.http.call_oneshot(ws_bad).await.status(),
             StatusCode::FORBIDDEN,
             "{bad_origin}"
         );
@@ -307,7 +303,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         IpAddr::from(TRUSTED_PEER),
     );
     assert_eq!(
-        app.http.clone().oneshot(unverified).await.unwrap().status(),
+        app.http.call_oneshot(unverified).await.status(),
         StatusCode::FORBIDDEN
     );
 
@@ -323,7 +319,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
             .unwrap(),
         IpAddr::from(TRUSTED_PEER),
     );
-    let resp = app.http.clone().oneshot(dup_req).await.unwrap();
+    let resp = app.http.call_oneshot(dup_req).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     assert!(
         body_text(resp.into_body())
@@ -347,7 +343,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
                 .unwrap(),
             IpAddr::from(TRUSTED_PEER),
         );
-        let resp = app.http.clone().oneshot(bad_req).await.unwrap();
+        let resp = app.http.call_oneshot(bad_req).await;
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{bad_host:?}");
         assert!(
             body_text(resp.into_body())

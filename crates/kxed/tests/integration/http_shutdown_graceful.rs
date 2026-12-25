@@ -23,13 +23,13 @@ impl Drop for WsHandlerProbe {
 }
 
 /// 客户端断开仅在服务端实际写出时暴露为 `EPIPE`/`ECONNRESET`：以高频大块持续写出以迅速填满 socket 缓冲并向响应体返回写错误。
-fn endless_body() -> kxed::axum::body::Body {
+fn endless_body() -> kxed::http::Body {
     let stream = futures_util::stream::unfold(0_usize, |sent| async move {
         tokio::time::sleep(Duration::from_millis(1)).await;
         let chunk = Bytes::from_static(&ENDLESS_CHUNK);
         Some((Ok::<Bytes, std::io::Error>(chunk), sent + 1))
     });
-    kxed::axum::body::Body::from_stream(stream)
+    kxed::http::Body::from_stream(stream)
 }
 
 async fn open_get(addr: SocketAddr, path: &str) -> tokio::net::TcpStream {
@@ -234,11 +234,11 @@ async fn shutdown_releases_websocket_handlers_and_closes_the_socket() {
     );
 }
 
-/// 自有 accept 循环替代 `axum::serve` 之后，对端地址靠显式注入的 `ConnectInfo` 供给；
+/// 自有 accept 循环替代 `kxed::http::serve` 之后，对端地址靠显式注入的 `ConnectInfo` 供给；
 /// 少了这一层编译照样通过，依赖它做限流 key 的 plugin 会静默退回可伪造的 header。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_handler_observes_the_real_peer_address() {
-    use kxed::axum::extract::ConnectInfo;
+    use kxed::http::ConnectInfo;
 
     let running = App::new()
         .config(crate::ephemeral::config())

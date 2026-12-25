@@ -1,5 +1,5 @@
 use super::support::Fixture;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::{AUTHORIZE_CONCURRENCY, PanelAccess};
 
@@ -143,7 +143,7 @@ async fn app_launcher_url_propagates_through_panel_access_and_across_clones() {
         .plugin(auth)
         .plugin(crate::livecell::LivecellPlugin::new())
         .plugin(fly)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot fly plugin with app launcher");
 

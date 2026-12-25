@@ -5,19 +5,18 @@ use crate::redis::{RedisPlugin, RedisPool};
 use crate::session::{
     Session, SessionBackendOperation, SessionKey, SessionMetrics, SessionPlugin, SessionReader,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::response::Response;
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::{Arc, OnceLock};
-use tower::ServiceExt;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 async fn counter(session: Session) -> String {
     let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);
@@ -78,15 +77,11 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
         .unwrap();
     let http = running.http().unwrap();
 
-    let first = http.clone().oneshot(request("/", None)).await.unwrap();
+    let first = http.call_oneshot(request("/", None)).await;
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     assert_eq!(body(first).await, "0");
-    let second = http
-        .clone()
-        .oneshot(request("/", Some(&cookie)))
-        .await
-        .unwrap();
+    let second = http.call_oneshot(request("/", Some(&cookie))).await;
     assert_eq!(body(second).await, "1");
 
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
@@ -95,9 +90,8 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
     assert_eq!(reader.read(key, "counter").await.unwrap(), Some(json!(2)));
 
     let rejected = http
-        .oneshot(request("/oversized", Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/oversized", Some(&cookie)))
+        .await;
     assert_eq!(rejected.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(rejected.headers().get(SET_COOKIE).is_none());
     assert_eq!(reader.read(key, "counter").await.unwrap(), Some(json!(2)));
@@ -146,9 +140,8 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
     let response = running
         .http()
         .unwrap()
-        .oneshot(request("/", Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/", Some(&cookie)))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(body(response).await, "0");
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();
@@ -197,16 +190,15 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     let metrics = running.state::<SessionMetrics>().unwrap();
     let http = running.http().unwrap();
 
-    let first = http.clone().oneshot(request("/", None)).await.unwrap();
+    let first = http.call_oneshot(request("/", None)).await;
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
     let key = format!("kxed:session:{{{}}}", SessionKey::of(&id));
 
     let raced = http
-        .oneshot(request("/logout-race", Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/logout-race", Some(&cookie)))
+        .await;
     assert_eq!(raced.status(), StatusCode::OK);
     assert_eq!(body(raced).await, "1");
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();

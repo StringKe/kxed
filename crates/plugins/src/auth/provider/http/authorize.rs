@@ -6,9 +6,9 @@ use crate::auth::provider::{
     ConsentRenderCtx, LogoutConfirmRenderCtx, OAuthErrorCode, OAuthProviderError,
     OAuthProviderService,
 };
-use axum::extract::{Form, OriginalUri, Query, State};
-use axum::http::{Extensions, HeaderMap, StatusCode};
-use axum::response::Response;
+use kxed_core::http::extract::{Form, OriginalUri, Query, State};
+use kxed_core::http::response::Response;
+use kxed_core::http::{Extensions, HeaderMap, StatusCode};
 use std::sync::Arc;
 
 pub(super) async fn authorize(

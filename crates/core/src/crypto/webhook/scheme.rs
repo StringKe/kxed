@@ -1,5 +1,5 @@
 use crate::crypto::signer::SignatureError;
-use axum::http::{HeaderMap, HeaderValue};
+use crate::http::{HeaderMap, HeaderValue};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use std::fmt;

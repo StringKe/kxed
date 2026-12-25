@@ -2,21 +2,20 @@ use super::support::{body, counter_with_id};
 use crate::session::{
     CSRF_HEADER, Session, SessionPlugin, csrf_token, mark_authenticated, persist_until,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::http::{Method, StatusCode};
-use axum::routing::{get, post};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kxed_core::AppErr;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::{Method, StatusCode};
+use kxed_core::http::{get, post};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionPolicy};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use time::OffsetDateTime;
-use tower::ServiceExt;
 
 fn key_b64(byte: u8) -> String {
     let bytes: [u8; 64] =
@@ -24,7 +23,7 @@ fn key_b64(byte: u8) -> String {
     STANDARD.encode(bytes)
 }
 
-fn set_cookie_pair(response: &axum::response::Response) -> Option<String> {
+fn set_cookie_pair(response: &kxed_core::http::Response) -> Option<String> {
     let header = response.headers().get(SET_COOKIE)?.to_str().ok()?;
     Some(header.split(';').next()?.to_owned())
 }
@@ -82,25 +81,15 @@ async fn cookie_backend_crud_zero_set_cookie_on_read_and_stateless() {
 
     // 静态路由与未修改 GET 零 Set-Cookie
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/static", None))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/static", None))
+        .await;
     assert!(res.headers().get(SET_COOKIE).is_none());
 
-    let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/read", None))
-        .await
-        .unwrap();
+    let res = http.call_oneshot(req_at(Method::GET, "/read", None)).await;
     assert_eq!(body(res.into_body()).await, "0");
 
     // 写入并往返读取，验证密文不透明
-    let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/inc", None))
-        .await
-        .unwrap();
+    let res = http.call_oneshot(req_at(Method::GET, "/inc", None)).await;
     let c1 = set_cookie_pair(&res).expect("write emits Set-Cookie");
     let text = body(res.into_body()).await;
     let (count, id) = text.split_once('|').unwrap();
@@ -109,10 +98,8 @@ async fn cookie_backend_crud_zero_set_cookie_on_read_and_stateless() {
 
     // 带 Cookie 的只读 GET 零 Set-Cookie
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/read", Some(&c1)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/read", Some(&c1)))
+        .await;
     assert!(
         res.headers().get(SET_COOKIE).is_none(),
         "unmodified GET must not emit Set-Cookie"
@@ -126,21 +113,18 @@ async fn cookie_backend_crud_zero_set_cookie_on_read_and_stateless() {
         ..Default::default()
     };
     stateless_req.extensions_mut().insert(Arc::new(policy));
-    let res = http.clone().oneshot(stateless_req).await.unwrap();
+    let res = http.call_oneshot(stateless_req).await;
     assert!(res.headers().get(SET_COOKIE).is_none());
 
     // remove 生效
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/remove", Some(&c1)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/remove", Some(&c1)))
+        .await;
     let c2 = set_cookie_pair(&res).unwrap();
     assert_eq!(body(res.into_body()).await, "Some(1)");
     let res = http
-        .oneshot(req_at(Method::GET, "/read", Some(&c2)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/read", Some(&c2)))
+        .await;
     assert_eq!(body(res.into_body()).await, "0");
     running.shutdown().await.unwrap();
 }
@@ -187,34 +171,27 @@ async fn cookie_backend_flash_prg_and_5xx_preserves_flash() {
     let http = running.http().unwrap();
 
     let res = http
-        .clone()
-        .oneshot(req_at(Method::POST, "/flash", None))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::POST, "/flash", None))
+        .await;
     let c1 = set_cookie_pair(&res).unwrap();
 
     // 5xx 不写回 Set-Cookie，客户端保留原 Cookie 重试仍可读到 Flash
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/fail", Some(&c1)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/fail", Some(&c1)))
+        .await;
     assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(res.headers().get(SET_COOKIE).is_none());
 
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/show", Some(&c1)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/show", Some(&c1)))
+        .await;
     let c2 = set_cookie_pair(&res).unwrap();
     assert_eq!(body(res.into_body()).await, "saved|a@b.com:");
 
     // 消费后再次读取为空
     let res = http
-        .oneshot(req_at(Method::GET, "/show", Some(&c2)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/show", Some(&c2)))
+        .await;
     assert_eq!(body(res.into_body()).await, "|");
     running.shutdown().await.unwrap();
 }
@@ -268,11 +245,7 @@ async fn cookie_backend_csrf_cycle_id_flush_and_expiry() {
     let http = running.http().unwrap();
 
     // CSRF 令牌生成与强校验
-    let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/csrf", None))
-        .await
-        .unwrap();
+    let res = http.call_oneshot(req_at(Method::GET, "/csrf", None)).await;
     let c1 = set_cookie_pair(&res).unwrap();
     let token = body(res.into_body()).await;
 
@@ -280,39 +253,33 @@ async fn cookie_backend_csrf_cycle_id_flush_and_expiry() {
     let mut csrf_policy = SitePolicy::default();
     csrf_policy.security.csrf = SiteCsrfPolicy::SynchronizerToken;
     bad.extensions_mut().insert(Arc::new(csrf_policy.clone()));
-    let res = http.clone().oneshot(bad).await.unwrap();
+    let res = http.call_oneshot(bad).await;
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
 
     let mut good = req_at(Method::POST, "/submit", Some(&c1));
     good.headers_mut()
         .insert(CSRF_HEADER, token.parse().unwrap());
     good.extensions_mut().insert(Arc::new(csrf_policy));
-    let res = http.clone().oneshot(good).await.unwrap();
+    let res = http.call_oneshot(good).await;
     assert_eq!(res.status(), StatusCode::OK);
 
     // cycle_id 换新 ID 但保留数据
     let res = http
-        .clone()
-        .oneshot(req_at(Method::POST, "/cycle", Some(&c1)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::POST, "/cycle", Some(&c1)))
+        .await;
     let c2 = set_cookie_pair(&res).unwrap();
     let ids = body(res.into_body()).await;
     let (before, after) = ids.split_once('|').unwrap();
     assert_ne!(before, after);
     let res = http
-        .clone()
-        .oneshot(req_at(Method::GET, "/who", Some(&c2)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::GET, "/who", Some(&c2)))
+        .await;
     assert_eq!(body(res.into_body()).await, "alice");
 
     // persist_until 保留绝对过期时间
     let res = http
-        .clone()
-        .oneshot(req_at(Method::POST, "/persist", Some(&c2)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::POST, "/persist", Some(&c2)))
+        .await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     let max_age: i64 = header
         .split(';')
@@ -324,10 +291,8 @@ async fn cookie_backend_csrf_cycle_id_flush_and_expiry() {
 
     // flush 清除 Cookie（Max-Age=0）
     let res = http
-        .clone()
-        .oneshot(req_at(Method::POST, "/logout", Some(&c2)))
-        .await
-        .unwrap();
+        .call_oneshot(req_at(Method::POST, "/logout", Some(&c2)))
+        .await;
     let clear = res.headers()[SET_COOKIE].to_str().unwrap();
     assert!(clear.contains("Max-Age=0"), "{clear}");
     running.shutdown().await.unwrap();

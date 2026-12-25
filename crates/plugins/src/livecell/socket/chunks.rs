@@ -141,7 +141,7 @@ pub(super) async fn send_body(
     let frames = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
         .map_err(|total| {
             AppErr::new(
-                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                kxed_core::http::StatusCode::PAYLOAD_TOO_LARGE,
                 format!("Livecell proxy response requires {total} WebSocket chunks"),
             )
         })?;
@@ -191,7 +191,10 @@ mod tests {
         }
         assert!(matches!(written(Ok(())), Ok(ControlFlow::Continue(()))));
         let busy = written(Err(Reject::Busy)).unwrap_err();
-        assert_eq!(busy.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            busy.status(),
+            kxed_core::http::StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     #[test]

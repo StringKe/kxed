@@ -1,22 +1,20 @@
 //! `Router::localized_routes`、`Router::localized_root_redirect` 与 `RequestLanguage` 联动测试。
 
 use super::super::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{ACCEPT_LANGUAGE, LOCATION, VARY};
-use axum::http::{Method, StatusCode};
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, LOCATION, VARY};
+use kxed_core::http::{Method, StatusCode};
 use kxed_web_site::SitePolicy;
 
 async fn call(
-    service: &mut axum::Router,
+    service: &mut kxed_core::http::Router,
     request: Request,
-) -> (StatusCode, axum::http::HeaderMap, String) {
-    let response = tower_service::Service::call(service, request)
-        .await
-        .expect("infallible");
+) -> (StatusCode, kxed_core::http::HeaderMap, String) {
+    let response = service.call_oneshot(request).await;
     let status = response.status();
     let headers = response.headers().clone();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, headers, String::from_utf8_lossy(&body).into_owned())
@@ -35,7 +33,7 @@ async fn localized_routes_mounts_prefixed_subtrees_and_injects_site_locale_polic
         });
     });
 
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
     for (path, expected) in [
         ("/en/about", "default=en;supported=en"),
         ("/zh-CN/about", "default=zh-CN;supported=zh-CN"),
@@ -88,7 +86,7 @@ async fn localized_root_redirect_negotiates_accept_language_with_vary_header() {
             docs.localized_root_redirect(&["en", "ar"], "en");
         });
 
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
     for (uri, accept, expected_location) in [
         ("/", Some("ar-SA,ar;q=0.9"), "/ar"),
         (
@@ -115,8 +113,8 @@ async fn localized_root_redirect_negotiates_accept_language_with_vary_header() {
 #[tokio::test]
 async fn localized_routes_enforce_path_locale_in_request_language_end_to_end() {
     use crate::plugins::i18n::{Catalog, I18n, LanguageSetup, Locale, MessageArg, RequestLanguage};
-    use axum::http::header::COOKIE;
     use kxed_core::RequestContext;
+    use kxed_core::http::header::COOKIE;
     use kxed_core::plugin::AppState;
 
     let catalog = Catalog::builder()
@@ -148,7 +146,7 @@ async fn localized_routes_enforce_path_locale_in_request_language_end_to_end() {
             });
         });
 
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
     let mut request = Request::builder()
         .method(Method::GET)
         .uri("/ar/welcome")
@@ -179,13 +177,13 @@ async fn localized_routes_enforce_path_locale_in_request_language_end_to_end() {
 
 #[tokio::test]
 async fn localized_root_redirect_respects_prefixed_and_default_locale_cookie() {
-    use axum::http::header::COOKIE;
+    use kxed_core::http::header::COOKIE;
     use kxed_core::plugin::AppState;
     use kxed_core::{ConfigLoader, RequestContext};
 
     let mut router = Router::new();
     router.localized_root_redirect(&["en", "zh-CN", "ar"], "en");
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
 
     let mut default_req = Request::builder()
         .method(Method::GET)
@@ -227,7 +225,7 @@ async fn localized_root_redirect_respects_prefixed_and_default_locale_cookie() {
 #[tokio::test]
 async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation() {
     use crate::plugins::i18n::{LanguageSetup, Locale, LocaleNegotiation, RouteLocaleRule};
-    use axum::http::header::COOKIE;
+    use kxed_core::http::header::COOKIE;
     use kxed_core::plugin::AppState;
     use kxed_core::{ConfigLoader, RequestContext};
     use kxed_web_site::SiteLocalePolicy;
@@ -238,7 +236,7 @@ async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation(
         .group("/docs", |docs| {
             docs.localized_root_redirect(&["en", "zh-CN", "ar"], "en");
         });
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
 
     // 1. 直接读取 I18nConfig.cookie_name 与 I18nConfig.negotiation = default_first。
     let repo = ConfigLoader::testing()

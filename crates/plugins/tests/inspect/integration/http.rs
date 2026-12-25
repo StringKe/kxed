@@ -1,15 +1,14 @@
 use crate::support::{recording, request, statement};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt as _;
 use kxed_core::ManagementRoutes;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, Router, StatusCode};
 use serde_json::Value;
 use std::time::Duration;
-use tower::ServiceExt as _;
 
-async fn get(router: &axum::Router, uri: &str) -> (StatusCode, Value) {
+async fn get(router: &Router, uri: &str) -> (StatusCode, Value) {
     let request = Request::get(uri).body(Body::empty()).unwrap();
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, serde_json::from_slice(&bytes).unwrap())

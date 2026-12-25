@@ -1,16 +1,10 @@
 use crate::auth::{
     AuthConfig, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore,
 };
-use axum::{
-    Router,
-    body::Body,
-    http::{Request, StatusCode},
-    routing::get,
-};
+use kxed_core::http::{Body, Request, Router, StatusCode, get, to_bytes};
 use kxed_core::{ConfigLoader, ExposeSecret, RequestContext};
 use serde_json::json;
 use std::time::Duration;
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn middleware_accepts_tokens_and_rejects_them_after_revocation() {
@@ -44,21 +38,16 @@ async fn middleware_accepts_tokens_and_rejects_them_after_revocation() {
             .body(Body::empty())
             .unwrap()
     };
-    let response = router.clone().oneshot(request()).await.unwrap();
+    let response = router.call_oneshot(request()).await;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        axum::body::to_bytes(response.into_body(), 1024)
-            .await
-            .unwrap(),
-        "alice"
-    );
+    assert_eq!(to_bytes(response.into_body(), 1024).await.unwrap(), "alice");
     let identity = auth
         .authenticate_token(token.token.expose_secret())
         .await
         .unwrap();
     auth.revoke_current(&identity).await.unwrap();
     assert_eq!(
-        router.oneshot(request()).await.unwrap().status(),
+        router.call_oneshot(request()).await.status(),
         StatusCode::UNAUTHORIZED
     );
     running.shutdown().await.unwrap();
@@ -97,15 +86,13 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
         .unwrap();
     let router = running.http().unwrap();
     let response = router
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/login")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let cookie = response.headers()["set-cookie"]
         .to_str()
@@ -120,7 +107,7 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
         .await
         .unwrap();
     let response = router
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/private")
                 .header("Cookie", cookie)
@@ -131,8 +118,7 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     running.shutdown().await.unwrap();
 }

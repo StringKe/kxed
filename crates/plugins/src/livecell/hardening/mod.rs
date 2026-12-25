@@ -5,11 +5,38 @@ mod csp;
 
 pub(super) use csp::validate_policy;
 
-use axum::http::HeaderValue;
-use axum::http::header::CONTENT_SECURITY_POLICY;
+use kxed_core::http::HeaderValue;
+use kxed_core::http::header::CONTENT_SECURITY_POLICY;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
 use kxed_core::plugin::{AppState, PluginResult, ProcessLocalProbe};
 use kxed_livecell::LivecellLimits;
-use tower_http::set_header::SetResponseHeaderLayer;
+
+/// 响应未设置 `Content-Security-Policy` 时补充默认策略的原生中间件。
+#[derive(Clone, Debug)]
+pub(crate) struct CspLayer(HeaderValue);
+
+impl CspLayer {
+    pub(crate) fn new(value: HeaderValue) -> Self {
+        Self(value)
+    }
+}
+
+impl Middleware for CspLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let value = self.0.clone();
+        BoxHttpService::from_fn(move |req| {
+            let value = value.clone();
+            let next = next.clone();
+            async move {
+                let mut res = next.call(req).await;
+                if !res.headers().contains_key(CONTENT_SECURITY_POLICY) {
+                    res.headers_mut().insert(CONTENT_SECURITY_POLICY, value);
+                }
+                res
+            }
+        })
+    }
+}
 
 /// 上传端点同时受核心 body 上限与 SecurityPlugin 的 body 上限约束，两者都由配置决定，预检与 build 走同一判定；transport 已固定的上限只能拒绝启动，不能替运维放大。
 pub(super) fn validate_body_limits(
@@ -25,15 +52,10 @@ pub(super) fn validate_body_limits(
 
 /// Livecell 与 Fly 账户路由自带的 CSP 头。只在响应还没有 CSP 时写入，handler 自己设的值优先；
 /// SecurityPlugin 的全站 CSP 同样只补缺，因此这条策略不会被 `default-src 'none'` 覆盖。
-pub(crate) fn csp_layer(
-    section: &crate::livecell::LivecellConfig,
-) -> PluginResult<SetResponseHeaderLayer<HeaderValue>> {
+pub(crate) fn csp_layer(section: &crate::livecell::LivecellConfig) -> PluginResult<CspLayer> {
     let value = HeaderValue::from_str(section.content_security_policy())
         .map_err(kxed_core::plugin::PluginError::config)?;
-    Ok(SetResponseHeaderLayer::if_not_present(
-        CONTENT_SECURITY_POLICY,
-        value,
-    ))
+    Ok(CspLayer::new(value))
 }
 
 /// Livecell 的 HTTP 命令、上传与首屏挂载都在 `command_timeout` 内收尾，超时摘页再加判定余量；handler 时限更短时浏览器先拿到 504，服务端命令却可能已经提交。

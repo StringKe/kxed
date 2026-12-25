@@ -2,10 +2,9 @@ use crate::openapi::config::validate_route_path;
 use crate::openapi::document::{RouteDocs, build};
 use crate::openapi::page::{init_script_path, router, scalar_script_path};
 use crate::openapi::{OpenApiConfig, procedures};
-use axum::body::Bytes;
-use axum::http::Method;
 use kxed_core::ConfigRepository;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::{Bytes, Method, Router, get, header::CONTENT_TYPE};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
@@ -236,16 +235,11 @@ impl Plugin for OpenApiPlugin {
                 serde_json::to_vec(&asyncapi)
                     .map_err(|error| PluginError::message(format!("asyncapi: {error}")))?,
             );
-            let push = axum::Router::new().route(
+            let push = Router::new().route(
                 asyncapi_path,
-                axum::routing::get(move || {
+                get(move || {
                     let body = asyncapi.clone();
-                    async move {
-                        (
-                            [(axum::http::header::CONTENT_TYPE, "application/json")],
-                            body,
-                        )
-                    }
+                    async move { ([(CONTENT_TYPE, "application/json")], body) }
                 }),
             );
             mounted = mounted.merge(push);

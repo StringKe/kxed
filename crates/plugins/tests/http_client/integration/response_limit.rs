@@ -1,5 +1,5 @@
 use crate::{Upstream, client};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::http_client::{FakeResponse, HttpClient, HttpClientError, HttpFake, Method};
 use std::time::Duration;

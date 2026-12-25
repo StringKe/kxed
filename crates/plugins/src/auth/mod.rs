@@ -125,8 +125,7 @@ pub use rate_limit::{
 };
 pub use recent_auth::{
     PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
-    RECENT_AUTH_SESSION_KEY, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
-    require_recent_auth,
+    RECENT_AUTH_SESSION_KEY, RecentAuth, RequireRecentAuth, require_recent_auth,
 };
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]

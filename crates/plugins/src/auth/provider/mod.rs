@@ -49,8 +49,8 @@ pub use pages::{
 };
 pub use plugin::{AppCtxOAuthProvider, OAuthProviderCapability, OAuthProviderPlugin};
 pub use resource::{
-    OAuthBearer, OAuthResourceConfig, OAuthResourceLayer, OAuthResourceMiddleware,
-    OAuthResourceVerifier, VerifiedAccessToken,
+    OAuthBearer, OAuthResourceConfig, OAuthResourceLayer, OAuthResourceVerifier,
+    VerifiedAccessToken,
 };
 pub use service::{
     AuthorizeDecision, AuthorizeRequest, ClientCredentials, ConsentDecision, ConsentPrompt,

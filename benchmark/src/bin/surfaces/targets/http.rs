@@ -1,10 +1,8 @@
 use super::support::{IO_LIMIT, SECURED_OVERRIDES, config, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use bytes::Bytes;
 use kxed::App;
-use kxed::axum::Router;
-use kxed::axum::body::Bytes;
-use kxed::axum::http::StatusCode;
-use kxed::http::{MethodRoute, get, post};
+use kxed::http::{MethodRoute, Router, StatusCode, get, post};
 use kxed::plugins::security::SecurityPlugin;
 use kxed_bench::http::{CAPACITY_REQUEST, KeepAlive};
 use std::net::SocketAddr;
@@ -79,8 +77,10 @@ async fn serve(
                 .await
                 .map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let router = Router::new().route(path, route.into_axum());
-            let server = tokio::spawn(async move { kxed::axum::serve(listener, router).await });
+            let mut router = Router::new();
+            router.route(path, route);
+            let router = router.into_http()?;
+            let server = tokio::spawn(async move { kxed::http::serve(listener, router).await });
             Ok((
                 addr,
                 Box::pin(async move {

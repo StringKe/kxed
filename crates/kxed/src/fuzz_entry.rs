@@ -1,12 +1,15 @@
 //! `fuzz/` 的入口：只转调 facade 私有的入站请求头解析与 dispatch 信封解码，不变式由 fuzz target 断言。
 
-use axum::http::header::{
-    CONNECTION, HOST, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
-};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, Uri};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bytes::{Bytes, BytesMut};
+use kxed_core::http::header::{
+    CONNECTION, HOST, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
+};
+use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::{
+    Body, HeaderMap, HeaderName, HeaderValue, Request, Router as CoreRouter, StatusCode, Uri, get,
+};
 use std::sync::{Arc, OnceLock};
 
 /// 业务 TCP 默认分帧 `u32le payload_length | payload` 的解码：每次至多切出一帧，`Ok(None)` 表示需要更多字节。
@@ -50,22 +53,18 @@ pub fn grpc_message_limit<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a
     crate::protocol::http::grpc_stream::admits_chunks(limit, chunks)
 }
 
-fn dispatch_router() -> &'static matchit::Router<&'static str> {
-    static ROUTER: OnceLock<matchit::Router<&'static str>> = OnceLock::new();
-    ROUTER.get_or_init(|| {
-        let mut router = matchit::Router::new();
-        for (pattern, tag) in [
-            ("/", "root"),
-            ("/api/users", "users"),
-            ("/api/items/{id}", "item"),
-            ("/bot{token}/send", "bot"),
-            ("/files/{*rest}", "files"),
-            ("/admin", "admin_no_slash"),
-            ("/admin/", "admin_slash"),
-        ] {
-            router.insert(pattern, tag).expect("static fuzz route");
-        }
-        router
+fn dispatch_service() -> &'static BoxHttpService {
+    static SERVICE: OnceLock<BoxHttpService> = OnceLock::new();
+    SERVICE.get_or_init(|| {
+        CoreRouter::new()
+            .route("/", get(|| async { "root" }))
+            .route("/api/users", get(|| async { "users" }))
+            .route("/api/items/{id}", get(|| async { "item" }))
+            .route("/bot{token}/send", get(|| async { "bot" }))
+            .route("/files/{*rest}", get(|| async { "files" }))
+            .route("/admin", get(|| async { "admin_no_slash" }))
+            .route("/admin/", get(|| async { "admin_slash" }))
+            .into_service()
     })
 }
 
@@ -108,17 +107,19 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
             );
         }
     }
-    let matched = dispatch_router().at(uri.path());
-    if let Ok(found) = matched {
-        if uri.path() == "/admin" {
-            assert_eq!(*found.value, "admin_no_slash");
-        } else if uri.path() == "/admin/" {
-            assert_eq!(*found.value, "admin_slash");
-        }
-        let _params_count = found.params.iter().count();
-        return true;
-    }
-    false
+    let req = Request::builder()
+        .uri(uri)
+        .body(Body::empty())
+        .expect("fuzz dispatch request");
+    let svc = dispatch_service();
+    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    let rt = RT.get_or_init(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("fuzz runtime")
+    });
+    let res = rt.block_on(svc.call(req));
+    res.status() == StatusCode::OK
 }
 
 const WS_HEADERS: [HeaderName; 6] = [

@@ -1,10 +1,10 @@
 use crate::cache::http::config::{ResponseCacheConfig, ResponseCacheQueryMode};
-use axum::body::Body;
-use axum::http::header::{
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, IF_NONE_MATCH, SET_COOKIE, VARY,
+use kxed_core::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderName, IF_NONE_MATCH,
+    SET_COOKIE, VARY,
 };
-use axum::http::response::Parts;
-use axum::http::{HeaderMap, Method, Request};
+use kxed_core::http::response::Parts;
+use kxed_core::http::{Body, HeaderMap, Method, Request};
 use kxed_core::{RequestContext, canonical_path};
 use kxed_web_site::HostCaptures;
 
@@ -238,7 +238,7 @@ fn extract_query(
     Some(kept)
 }
 
-fn joined_header(headers: &HeaderMap, name: &axum::http::header::HeaderName) -> String {
+fn joined_header(headers: &HeaderMap, name: &HeaderName) -> String {
     let mut values = Vec::new();
     for value in headers.get_all(name) {
         if let Ok(text) = value.to_str() {

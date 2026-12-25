@@ -1,9 +1,9 @@
 //! 覆盖 `JsonRpcPlugin` 严格单请求选项：非空字符串 `id`、长度上限、拒绝未知/重复字段、先鉴权后解析与自定义协议错误返回格式。
 
 use super::support::{boot, post_json, post_raw, post_raw_exact_headers, with_test_context};
-use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use kxed_core::http::extract::Json;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rpc::jsonrpc::{

@@ -1,8 +1,7 @@
 use super::*;
 use crate::web_ssr::WebSsrPlugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use kxed_core::ConfigLoader;
+use kxed_core::http::{Body, Request, StatusCode};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_runtime::procedure::ProcedurePlugin;
 
@@ -111,7 +110,7 @@ async fn ready_refreshes_api_version_from_late_rpc_state() {
 #[tokio::test]
 async fn web_ssr_registers_anonymous_paths_without_punching_through_api() {
     use crate::auth::AuthPlugin;
-    use axum::routing::get;
+    use kxed_core::http::get;
 
     let ssr_js = r#"export async function render() { return { status: 200, html: '<p>hi</p>' }; }"#;
     let dir = make_ssr_dir(ssr_js);

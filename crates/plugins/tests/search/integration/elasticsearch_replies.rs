@@ -1,9 +1,8 @@
 //! Elasticsearch 检索与聚合回包的分片完整性与大小上限，用本地 stub 回包与记录请求，不需要真实集群。
 
-use axum::Router;
-use axum::extract::State;
-use axum::http::{StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Router, StatusCode, Uri};
 use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Dimension, Metric};
 use kxed_plugins::search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexSchema, Scope, SearchEngine, SearchError,
@@ -36,7 +35,7 @@ async fn engine(status: StatusCode, body: String) -> (ElasticsearchEngine, Stub)
         log: Arc::default(),
     };
     let app = Router::new().fallback(reply).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
     (engine, stub)
 }

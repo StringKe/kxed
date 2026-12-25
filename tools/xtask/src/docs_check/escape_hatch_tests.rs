@@ -10,7 +10,7 @@ fn bodies_cover_each_function() {
 
 #[test]
 fn a_business_action_in_the_same_escape_hatch_fence_fails() {
-    let source = "```rust\nlet app = App::new().axum_router(router);\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\n```\n";
+    let source = "```rust\nlet app = App::new().http_router(router);\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\n```\n";
     let failures = fences("docs/guide/x.md", source);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("apps/guide") || failures[0].contains("docs/guide/x.md"));
@@ -18,13 +18,13 @@ fn a_business_action_in_the_same_escape_hatch_fence_fails() {
 
 #[test]
 fn separate_fences_and_plain_transport_code_pass() {
-    let source = "```rust\nlet app = App::new().axum_router(router);\n```\n\n```rust\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\n```\n\n```rust\nasync fn health() -> &'static str { \"ok\" }\n```\n";
+    let source = "```rust\nlet app = App::new().http_router(router);\n```\n\n```rust\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\n```\n\n```rust\nasync fn health() -> &'static str { \"ok\" }\n```\n";
     assert!(fences("docs/guide/x.md", source).is_empty());
 }
 
 #[test]
 fn a_business_action_in_the_same_handler_body_fails() {
-    let source = "async fn handler(ctx: AppCtx) {\n    ctx.submit(Job).await;\n    let _ = App::new().axum_router(router);\n}\n";
+    let source = "async fn handler(ctx: AppCtx) {\n    ctx.submit(Job).await;\n    let _ = App::new().http_router(router);\n}\n";
     let failures = functions("examples/x.rs", source);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].starts_with("examples/x.rs:"), "{failures:?}");
@@ -32,7 +32,7 @@ fn a_business_action_in_the_same_handler_body_fails() {
 
 #[test]
 fn different_handlers_and_braces_in_strings_do_not_mix() {
-    let source = "async fn route(ctx: AppCtx) { let _ = App::new().axum_router(router); }\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\nasync fn text() { let _ = \"}\"; }\n";
+    let source = "async fn route(ctx: AppCtx) { let _ = App::new().http_router(router); }\nasync fn charge(ctx: AppCtx) { ctx.submit(Job).await; }\nasync fn text() { let _ = \"}\"; }\n";
     assert!(functions("examples/x.rs", source).is_empty());
 }
 

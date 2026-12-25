@@ -12,11 +12,9 @@ use super::restricted;
 use super::schema::{flat_tools, governance_tools};
 use super::{McpGovernanceConfig, McpModeState, McpState};
 use crate::rpc::http::{check_origin, is_json_content, resolve_bearer_credential};
-use axum::Json;
-use axum::body::to_bytes;
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::{Json, State};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Extensions, HeaderMap, Request, Response, StatusCode, to_bytes};
 use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
 use kxed_runtime::procedure::{
     CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, Origin, Session,
@@ -136,7 +134,7 @@ async fn call(
     governance: Option<&McpGovernanceConfig>,
     event_hook: Option<&SharedMcpEventHook>,
     headers: &HeaderMap,
-    extensions: &axum::http::Extensions,
+    extensions: &Extensions,
     params: Option<&Value>,
 ) -> CallOutcome {
     let mode_label = if governance.is_some() {
@@ -274,7 +272,7 @@ async fn call_governed(
 async fn call_flat(
     session: &Session,
     headers: &HeaderMap,
-    extensions: &axum::http::Extensions,
+    extensions: &Extensions,
     formatter: Option<&kxed_core::SharedErrorFormatter>,
     name: &str,
     arguments: Value,

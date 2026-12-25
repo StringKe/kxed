@@ -2,10 +2,10 @@
 //! `kxed` 默认兜底错误页与 `templates::ErrorPages` 共同复用，仅各自提供模板或兜底页渲染回调。
 
 use crate::AppErrCode;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, VARY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
+use crate::http::body::Body;
+use crate::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, VARY};
+use crate::http::response::Response;
+use crate::http::{HeaderMap, HeaderValue, StatusCode};
 
 const X_REQUEST_ID: &str = "x-request-id";
 
@@ -113,8 +113,8 @@ fn is_html_content_type(headers: &HeaderMap) -> bool {
 #[cfg(test)]
 mod tests {
     use super::prefers_html;
-    use axum::http::HeaderMap;
-    use axum::http::header::ACCEPT;
+    use crate::http::HeaderMap;
+    use crate::http::header::ACCEPT;
 
     fn prefers(values: &[&str]) -> bool {
         let mut headers = HeaderMap::new();

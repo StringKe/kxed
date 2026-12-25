@@ -3,12 +3,12 @@
 mod consistency;
 
 use super::grpc_codec::Raw;
-use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use kxed::auth::{
     AccessResource, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason,
     FilterPlan, FilterRequest,
 };
+use kxed::http::uri::PathAndQuery;
 use kxed::identity::{GuardName, Identity};
 use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;

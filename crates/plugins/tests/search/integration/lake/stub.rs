@@ -1,6 +1,5 @@
-use axum::Router;
-use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use kxed_core::http::extract::State;
+use kxed_core::http::{HeaderMap, Method, Router, StatusCode, Uri};
 use kxed_plugins::analytics::LakeEngine;
 use kxed_plugins::search::IndexSchema;
 use serde_json::Value;
@@ -89,7 +88,7 @@ pub async fn serve(stub: &Arc<Stub>) -> LakeEngine {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let app = Router::new().fallback(handle).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let dsn = format!("lake://reader:p%40ss@{address}/sales?warehouse=wh&sslmode=disable");
     LakeEngine::new(&dsn).unwrap()
 }

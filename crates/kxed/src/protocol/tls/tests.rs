@@ -3,10 +3,10 @@ use super::redirect::{AcmeChallengeStore, RedirectHostAllowlist, handle_request}
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
 use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
-use axum::body::{Body, to_bytes};
-use axum::http::header::{CONTENT_TYPE, HOST, LOCATION};
-use axum::http::{Method, Request, StatusCode};
 use kxed_core::ConfigLoader;
+use kxed_core::http::header::{CONTENT_TYPE, HOST, LOCATION};
+use kxed_core::http::{Body, to_bytes};
+use kxed_core::http::{Method, Request, StatusCode};
 use rustls::sign::CertifiedKey;
 use std::sync::Arc;
 use std::time::Duration;

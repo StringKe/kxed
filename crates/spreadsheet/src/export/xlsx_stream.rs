@@ -5,9 +5,9 @@ use crate::TabularFormat;
 #[cfg(feature = "xlsx")]
 use crate::xlsx::{XlsxOptions, XlsxWriter};
 use crate::{CellValue, SpreadsheetError, TabularSchema};
-use axum::response::Response;
 #[cfg(feature = "xlsx")]
 use futures_util::stream::{self, BoxStream, StreamExt};
+use kxed_core::http::Response;
 use std::future::Future;
 #[cfg(feature = "xlsx")]
 use std::io::Read;

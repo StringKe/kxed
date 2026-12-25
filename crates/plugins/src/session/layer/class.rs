@@ -1,8 +1,8 @@
 use crate::session::{Session, SessionClass, SessionError};
 use serde_json::Value;
 use time::OffsetDateTime;
-use tower_sessions::Expiry;
-use tower_sessions::session::Record;
+use tower_sessions_core::Expiry;
+use tower_sessions_core::session::Record;
 
 /// 标记会话处于已登录状态的保留字段名；业务数据请勿使用 `kxed.session.` 前缀。
 pub const AUTHENTICATED_KEY: &str = "kxed.session.authenticated";
@@ -21,7 +21,7 @@ pub async fn persist_until(session: &Session, until: OffsetDateTime) -> Result<(
 }
 
 /// 仅在会话将被保存或需重签 Cookie 时恢复 [`PERSIST_UNTIL_KEY`] 记录的到期时刻，避免只读请求额外访问存储。
-pub(crate) async fn restore_persistence(session: &tower_sessions::Session, saving: bool) {
+pub(crate) async fn restore_persistence(session: &tower_sessions_core::Session, saving: bool) {
     if !session.is_modified() && !saving {
         return;
     }
@@ -40,7 +40,7 @@ pub(crate) async fn restore_persistence(session: &tower_sessions::Session, savin
 
 /// 已认证的 `OnInactivity` 会话在剩余时间不超过一半时自动滑动续期，避免每次请求写存储或写 Cookie。
 pub(crate) async fn maybe_renew_inactivity(
-    session: &tower_sessions::Session,
+    session: &tower_sessions_core::Session,
     loaded: crate::session::store::LoadedSession,
     default_expiry: Expiry,
     always_save: bool,

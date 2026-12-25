@@ -10,10 +10,10 @@ use super::words::Words;
 use super::{Failure, forms};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::extract::{Query, State};
-use axum::http::HeaderMap;
-use axum::response::{IntoResponse, Redirect, Response};
 use identifiers::render_identifiers;
+use kxed_core::http::HeaderMap;
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -275,7 +275,7 @@ async fn profile_page(
         Failure(error).apply(&mut reply);
     }
     if issue.is_some() {
-        *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
+        *reply.status_mut() = kxed_core::http::StatusCode::UNPROCESSABLE_ENTITY;
     }
     Ok(reply)
 }
@@ -286,13 +286,13 @@ impl FlyAccounts {
         &self,
         session: &Session,
         headers: &HeaderMap,
-        status: axum::http::StatusCode,
+        status: kxed_core::http::StatusCode,
     ) -> Response {
         let words = Words::negotiate(self, headers);
         let query = ProfileQuery::default();
         match profile_page(self, &words, session, headers, None, None, &query).await {
             Ok(mut response) => {
-                if response.status() == axum::http::StatusCode::OK {
+                if response.status() == kxed_core::http::StatusCode::OK {
                     *response.status_mut() = status;
                 }
                 response

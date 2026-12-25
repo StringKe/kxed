@@ -9,7 +9,7 @@ use crate::client_meta::device::metrics;
 use crate::client_meta::device::model::DeviceInfo;
 use crate::client_meta::device::rules::{CompiledRuleSet, RuleReloadSummary};
 use arc_swap::ArcSwap;
-use axum::http::{HeaderMap, header::USER_AGENT};
+use kxed_core::http::{HeaderMap, header::USER_AGENT};
 use kxed_utils::text::truncate_bytes;
 use std::sync::Arc;
 

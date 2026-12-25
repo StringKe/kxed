@@ -1,7 +1,7 @@
 use super::*;
-use axum::http::HeaderMap;
-use axum::routing::{get as axum_get, post as axum_post};
-use axum::{Json, Router};
+use kxed_core::http::response::Json;
+use kxed_core::http::router::{Router, get as http_get, post as http_post};
+use kxed_core::http::{Body, HeaderMap, header};
 use std::sync::{Arc, Mutex};
 
 #[tokio::test]
@@ -127,8 +127,27 @@ async fn invalid_items_and_remote_errors_terminate_without_a_synthetic_item() {
 async fn remote(app: Router) -> (RpcRouter, tokio::task::JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let service = app.into_service();
     let server = tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
+        while let Ok((stream, _)) = listener.accept().await {
+            let service = service.clone();
+            tokio::spawn(async move {
+                let io = hyper_util::rt::TokioIo::new(stream);
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(
+                        io,
+                        hyper::service::service_fn(move |req| {
+                            let service = service.clone();
+                            async move {
+                                Ok::<_, std::convert::Infallible>(
+                                    service.call(req.map(Body::new)).await,
+                                )
+                            }
+                        }),
+                    )
+                    .await;
+            });
+        }
     });
     let config = crate::procedure::RpcConfig {
         remote: Some(format!("http://{addr}")),
@@ -141,13 +160,13 @@ async fn remote(app: Router) -> (RpcRouter, tokio::task::JoinHandle<()>) {
 async fn only_the_initial_sse_bom_is_ignored_on_a_remote_subscription() {
     let app = Router::new().route(
         "/_rpc/orders.watch",
-        axum_post(|| async {
+        http_post(|| async {
             let wire = concat!(
                 "\u{feff}event: item\rdata: {\"payload\":\"订单\",\"seq\":3,\"epoch\":\"a\"}\r\r",
                 "\u{feff}event: item\ndata: {\"payload\":0}\n\n",
                 "event: done\r\n\r\n"
             );
-            ([(axum::http::header::CONTENT_TYPE, EVENT_STREAM)], wire)
+            ([(header::CONTENT_TYPE, EVENT_STREAM)], wire)
         }),
     );
     let (router, server) = remote(app).await;
@@ -180,11 +199,11 @@ async fn rpc_remote_propagates_x_request_id_on_post_and_get() {
     let app = Router::new()
         .route(
             "/_rpc/orders.ping",
-            axum_post(respond(serde_json::json!({"ok": true}))),
+            http_post(respond(serde_json::json!({"ok": true}))),
         )
         .route(
             "/_rpc/health",
-            axum_get(respond(serde_json::json!({"status": "ok"}))),
+            http_get(respond(serde_json::json!({"status": "ok"}))),
         );
     let (router, server) = remote(app).await;
     let req_ctx =

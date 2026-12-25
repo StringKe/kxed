@@ -5,13 +5,12 @@ use crate::livecell::mesh::scripted::browser_socket;
 use crate::livecell::socket::{self, ForwardSlot};
 use crate::livecell::sse::{HEADER_CONNECTION, HEADER_CSRF, HEADER_PAGE, HEADER_REVISION};
 use crate::livecell::warn_count::WarnCount;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ws::Message;
-use axum::http::{Request, StatusCode, header};
 use futures_util::StreamExt;
+use http_body_util::BodyDataStream;
 use kxed_core::ProcessRole;
 use kxed_core::crypto::AppKey;
+use kxed_core::http::ws::WsMessage as Message;
+use kxed_core::http::{Body, Request, Router, StatusCode, header, to_bytes};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::{ACTION_FORM_SAVE, FlyForm, FlyFormRender, ResourceError};
 use kxed_livecell::sdui::Schema;
@@ -24,7 +23,6 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
-use tower::ServiceExt;
 
 #[derive(Clone)]
 struct SharedRecord {
@@ -153,7 +151,7 @@ impl WebNode {
     }
 
     async fn send(&self, request: Request<Body>) -> (StatusCode, Option<String>, String) {
-        let resp = self.router.clone().oneshot(request).await.unwrap();
+        let resp = self.router.clone().call_oneshot(request).await;
         let status = resp.status();
         let cookie = resp
             .headers()
@@ -164,7 +162,7 @@ impl WebNode {
                 pair.starts_with("kxed_livecell_session=")
                     .then(|| pair.to_owned())
             });
-        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        let bytes = kxed_core::http::body::to_bytes(resp.into_body(), 1024 * 1024)
             .await
             .unwrap();
         (status, cookie, String::from_utf8(bytes.to_vec()).unwrap())
@@ -189,9 +187,9 @@ impl WebNode {
             .header(HEADER_REVISION, "0")
             .body(Body::empty())
             .unwrap();
-        let resp = self.router.clone().oneshot(req).await.unwrap();
+        let resp = self.router.call_oneshot(req).await;
         assert_eq!(resp.status(), StatusCode::OK);
-        let mut stream = resp.into_body().into_data_stream();
+        let mut stream = BodyDataStream::new(resp.into_body());
         let mut collected = String::new();
         let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
         while !collected.contains("\n\n") {

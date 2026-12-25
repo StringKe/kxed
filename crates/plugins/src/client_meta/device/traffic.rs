@@ -1,6 +1,6 @@
 //! 请求流量细分：基于 User-Agent 与预取请求头识别人类访客、广告审核爬虫、链接预览与预取流量。
 
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use serde::{Deserialize, Serialize};
 
 const AD_CRAWLER_PATTERNS: &[&str] = &[
@@ -175,7 +175,7 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::HeaderValue;
+    use kxed_core::http::HeaderValue;
 
     use super::*;
 

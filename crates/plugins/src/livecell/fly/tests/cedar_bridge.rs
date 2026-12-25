@@ -4,13 +4,13 @@ use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::get;
 use kxed_core::auth::{
     ActionMeta, ActionSchema, ActionSet, Authorizer, AuthzRequest, EntityTypeSchema, PrincipalUid,
     SchemaFragment,
 };
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::router::get;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::account::NewAccount;

@@ -3,10 +3,9 @@ use super::cookie_fallback::StatelessCookieOutcome;
 #[cfg(feature = "auth-session")]
 use crate::auth::UnavailableCause;
 use crate::auth::{AuthError, AuthMetrics, AuthOutcome};
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::AUTHORIZATION;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use kxed_core::{AppErr, GuardName, IdentitySet, RequestContext};
 use std::sync::Arc;
 
@@ -36,14 +35,14 @@ impl SessionCredential {
 
 pub(super) struct ResolveOutcome {
     pub(super) stale_session_binding: bool,
-    pub(super) renewed_sso_cookie: Option<axum::http::HeaderValue>,
+    pub(super) renewed_sso_cookie: Option<HeaderValue>,
 }
 
 /// 解析请求携带的全部凭据并写入 `RequestContext`；同一 guard 同时出现多种凭据或与上游身份冲突时返回 400。
 pub(super) async fn resolve(
     runtime: &AuthRuntime,
     credentials: Credentials<'_>,
-    headers: &axum::http::HeaderMap,
+    headers: &HeaderMap,
     context: &RequestContext,
     path: &str,
     #[cfg_attr(not(feature = "auth-session"), allow(unused_variables))] required: bool,

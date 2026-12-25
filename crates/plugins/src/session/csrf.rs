@@ -2,10 +2,10 @@
 //! 登录轮换会话并清空匿名数据时令牌同步失效，登录前打开的页面须重新获取新令牌。
 
 use crate::session::Session;
-use axum::extract::FromRequestParts;
-use axum::http::StatusCode;
-use axum::http::request::Parts;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::request::Parts;
 use subtle::ConstantTimeEq;
 
 /// CSRF 令牌在会话记录中的存储键名。

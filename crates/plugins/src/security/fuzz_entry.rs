@@ -1,7 +1,7 @@
 //! `fuzz/` 模糊测试入口：验证无状态 CSRF 同源判定、Origin 白名单比对与请求主机名规范化解析。
 
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, HeaderValue, Request, Uri};
+use kxed_core::http::header::HOST;
+use kxed_core::http::{HeaderMap, HeaderValue, Request, Uri};
 
 /// 判断请求头 `Origin` 是否与请求 `Host`（缺失时回退 URI authority）同源。
 pub fn is_same_origin(origin: &HeaderValue, headers: &HeaderMap, uri: &Uri) -> bool {

@@ -3,8 +3,8 @@
 use super::path_policy::{PathAuthMode, PathPolicy};
 use crate::auth::layer::AnonymousRule;
 use crate::auth::{AnonymousPaths, AuthConfig};
-use axum::http::Method;
 use kxed_core::ConfigSection;
+use kxed_core::http::Method;
 use kxed_runtime::procedure::ProcedureTransportEndpoint;
 use kxed_web_site::SiteAuthPolicy;
 use std::collections::BTreeMap;

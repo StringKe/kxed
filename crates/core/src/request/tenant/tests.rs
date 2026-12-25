@@ -1,12 +1,11 @@
 use super::*;
+use crate::http::Request;
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::response::Response;
+use crate::http::router::get;
 use crate::plugin::AppState;
 use crate::{AppErrCode, GuardName, IdentitySet};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::response::Response;
-use axum::routing::get;
-use tower::ServiceExt;
 
 fn anonymous() -> RequestContext {
     RequestContext::new("request", AppState::default())
@@ -37,7 +36,7 @@ fn outcome(error: &AppErr) -> (StatusCode, Option<&str>) {
 }
 
 async fn extract(context: Option<RequestContext>) -> Result<CurrentTenant, AppErr> {
-    let mut request = Request::new(());
+    let mut request = ::http::Request::new(());
     if let Some(context) = context {
         request.extensions_mut().insert(context);
     }
@@ -185,7 +184,7 @@ async fn call(path: &str, context: Option<RequestContext>) -> Response {
     if let Some(context) = context {
         request.extensions_mut().insert(context);
     }
-    app().oneshot(request).await.unwrap()
+    app().call_oneshot(request).await
 }
 
 fn code(response: &Response) -> Option<&str> {
@@ -199,7 +198,7 @@ fn code(response: &Response) -> Option<&str> {
 async fn a_tenant_route_admits_only_the_tenant_of_the_identity() {
     let response = call("/tenants/acme/orders", Some(signed_in(Some("acme")))).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), 64)
+    let body = crate::http::body::to_bytes(response.into_body(), 64)
         .await
         .unwrap();
     assert_eq!(&body[..], b"acme");

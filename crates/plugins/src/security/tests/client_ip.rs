@@ -1,14 +1,13 @@
 use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, SecurityPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
 use kxed_core::{ClientIp, ConfigLoader, ConfigRepository};
 use serde_json::{Value, json};
 use std::net::IpAddr;
-use tower::ServiceExt;
 
 fn echo() -> Router {
     Router::new().route(
@@ -36,7 +35,7 @@ fn via(peer: [u8; 4], header: &str, value: &str) -> Request<Body> {
 }
 
 async fn call(router: &Router, request: Request<Body>) -> (StatusCode, String) {
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     (status, body_text(response.into_body()).await)
 }

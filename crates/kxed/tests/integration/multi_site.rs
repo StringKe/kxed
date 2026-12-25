@@ -53,9 +53,9 @@ fn header_values<'a>(headers: &'a [(String, String)], name: &str) -> Vec<&'a str
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn hosts_host_pattern_host_redirect_and_raw_request_uri_end_to_end() {
-    let nested = kxed::axum::Router::new().route(
+    let nested = kxed::http::CoreRouter::new().route(
         "/items/{id}",
-        kxed::axum::routing::get(
+        kxed::http::router::get(
             |raw: RawRequestUri| async move { raw.path_and_query().to_owned() },
         ),
     );
@@ -72,7 +72,7 @@ async fn hosts_host_pattern_host_redirect_and_raw_request_uri_end_to_end() {
                     let canonical = raw.require_canonical_path()?;
                     Ok::<String, AppErr>(canonical.into_owned())
                 })
-                .nest_axum("/nested", nested)
+                .nest_http("/nested", nested)
                 .hosts(&["alpha.multi.test", "beta.multi.test"], |shared| {
                     shared.get("/shared", || async { "shared-hosts" });
                 })

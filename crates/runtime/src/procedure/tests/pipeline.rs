@@ -2,7 +2,8 @@ use super::{Found, Note, NoteTable, anonymous, as_user, state};
 use crate::procedure::{
     AppCtxProcedures, Caller, Id, Procedure, WireOutput, WithId, execute, find, mutation, query,
 };
-use axum::response::IntoResponse;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::to_bytes;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 
 #[derive(serde::Serialize, serde::Deserialize, garde::Validate, utoipa::ToSchema)]
@@ -57,9 +58,7 @@ async fn body(error: AppErr) -> (StatusCode, bytes::Bytes) {
     let status = response.status();
     (
         status,
-        axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap(),
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
     )
 }
 

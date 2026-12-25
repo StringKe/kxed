@@ -1,7 +1,7 @@
 //! gRPC 统一脱敏事件发射钩子与认证错误分类辅助。
 
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use std::sync::Arc;
 
 /// gRPC 调用或鉴权事件结果分类（脱敏摘要）。

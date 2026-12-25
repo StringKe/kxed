@@ -9,9 +9,8 @@ use super::plugin::JsonRpcState;
 use super::protocol;
 use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
 use super::types::{DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, JsonRpcError};
-use axum::Router;
-use axum::routing::post;
 use kxed_core::HttpListenerService;
+use kxed_core::http::{Router, post};
 use kxed_core::plugin::{PluginError, PluginResult};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -303,7 +302,7 @@ impl JsonRpcRouter {
         })
     }
 
-    pub(crate) fn build_axum_router(
+    pub(crate) fn build_router(
         &self,
         error_formatter: Option<kxed_core::SharedErrorFormatter>,
     ) -> PluginResult<Router> {
@@ -314,9 +313,9 @@ impl JsonRpcRouter {
             .with_state(state))
     }
 
-    /// 构造独立 Axum `Router`，供 `App::http_listener` 或 `PluginRun::register_http_listener` 挂载。
+    /// 构造独立原生 `Router`，供 `App::http_listener` 或 `PluginRun::register_http_listener` 挂载。
     pub fn into_router(self) -> PluginResult<Router> {
-        self.build_axum_router(None)
+        self.build_router(None)
     }
 
     /// 构造独立 HTTP 监听服务 `HttpListenerService`，可直接链式追加 `with_bind_addr`、`with_loopback_only`、`with_max_body_bytes` 与 `with_bind_policy`；

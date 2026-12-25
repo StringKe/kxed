@@ -4,9 +4,9 @@ use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::{get, post};
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::router::{get, post};
 use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
 

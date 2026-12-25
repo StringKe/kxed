@@ -1,10 +1,8 @@
 use super::*;
 use crate::session::{Session, SessionPlugin, csrf_token};
 use crate::web_ssr::WebSsrPlugin;
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::{Body, StatusCode, get};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
 

@@ -3,7 +3,7 @@ use super::{
     Limits, peers, process, rejects, rides_out_failover, rides_out_partition, send,
     shares_global_and_route_tiers, shares_handler_counters,
 };
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_plugins::security::{RateLimiter, SecurityRejectReason};
 
 const URL: &str = "KXED_TEST_REDIS_SENTINEL_URL";

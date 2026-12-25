@@ -2,7 +2,7 @@
 
 use super::{AppErr, Failure, FailureClass, FieldErrors, UNCODED, is_code};
 use crate::handler::FieldViolation;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};

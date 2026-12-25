@@ -1,14 +1,13 @@
 use super::support::*;
 use crate::auth::{AuthConfig, AuthGuard, AuthPlugin, AuthPolicy, MemoryAuthStore};
-use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use jsonwebtoken::Algorithm;
 use kxed_core::ConfigLoader;
+use kxed_core::http::StatusCode;
 use kxed_core::plugin::PluginManager;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const INTERNAL: &str = "https://idp.internal";
 const PARTNER: &str = "https://partner.example";
@@ -162,10 +161,8 @@ async fn same_subject_from_two_issuers_resolves_to_distinct_identities() {
     for (kid, secret, issuer, expected, identities) in cases {
         let token = token_for(Algorithm::HS256, secret, Some(kid), issuer, "kxed-api");
         let response = router
-            .clone()
-            .oneshot(request("/identities", Some(&token)))
-            .await
-            .unwrap();
+            .call_oneshot(request("/identities", Some(&token)))
+            .await;
         let (status, body) = response_body(response).await;
         assert_eq!(status, expected, "kid={kid} iss={issuer}");
         if status == StatusCode::OK {
@@ -180,10 +177,8 @@ async fn same_subject_from_two_issuers_resolves_to_distinct_identities() {
         "kxed-api",
     );
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&partner)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&partner)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }

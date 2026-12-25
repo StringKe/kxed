@@ -4,10 +4,10 @@ use super::exit;
 use crate::AppErr;
 use crate::app::{AddrFile, App};
 use crate::server::RuntimeConfig;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use kxed_core::command::usage_error;
+use kxed_core::http::Body;
+use kxed_core::http::{Method, Request, StatusCode, header};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 use tokio::net::TcpStream;
@@ -126,7 +126,7 @@ async fn send_once(
         .await
         .map_err(|error| format!("request failed: {error}"))?;
     let status = response.status();
-    let body = axum::body::to_bytes(Body::new(response.into_body()), limit)
+    let body = kxed_core::http::to_bytes(Body::new(response.into_body()), limit)
         .await
         .map_err(|error| format!("cannot read response: {error}"))?;
     Ok(HttpReply {

@@ -1,16 +1,14 @@
 use super::{MIB, boot, files};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{Request, StatusCode, header};
-use axum::routing::post;
 use futures_util::StreamExt;
 use http_body_util::BodyExt;
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::State;
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Body, BodyLimit, Request, Router, StatusCode, header, post};
 use kxed_core::{AppErr, FileRule, FormPart, Multipart};
 use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::{FilePartStore, ObjectStoreClient};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 type Chunks = Vec<Result<Bytes, std::io::Error>>;
 
@@ -45,7 +43,10 @@ pub(super) fn whole(len: usize) -> Chunks {
 pub(super) async fn send(stores: &Arc<ObjectStoreClient>, chunks: Chunks) -> (StatusCode, String) {
     let app = Router::new()
         .route("/files", post(receive))
-        .layer(DefaultBodyLimit::disable())
+        .layer(map_request(|mut req| async move {
+            req.extensions_mut().insert(BodyLimit(usize::MAX));
+            req
+        }))
         .with_state(stores.clone());
     let paced = futures_util::stream::iter(chunks).then(|chunk| async move {
         tokio::task::yield_now().await;
@@ -57,7 +58,7 @@ pub(super) async fn send(stores: &Arc<ObjectStoreClient>, chunks: Chunks) -> (St
         .header(header::CONTENT_TYPE, "multipart/form-data; boundary=X")
         .body(Body::from_stream(paced))
         .unwrap();
-    let response = app.oneshot(request).await.unwrap();
+    let response = app.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&bytes).into_owned())

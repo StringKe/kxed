@@ -7,18 +7,17 @@ use crate::livecell::fly::{
     render_app_launcher_html,
 };
 use crate::session::SessionPlugin;
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode, header};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, DenyReason, FilterPlan, FilterRequest,
 };
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::AppLink;
 use kxed_livecell::{Language, Locale, Viewer};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct AllowOnlySlugAuthorizer {
     allowed_slug: &'static str,
@@ -102,9 +101,8 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
     // 1. 未登录访问 / -> 303 重定向至登录页、带 Cache-Control: no-store 且不泄露卡片
     let anon_resp = router
         .clone()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(anon_resp.status(), StatusCode::SEE_OTHER);
     assert_eq!(
         anon_resp
@@ -146,15 +144,14 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
         .await;
     let cookie = browser.cookie.clone().expect("logged-in cookie");
     let authed_resp = router
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/")
                 .header(header::COOKIE, cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(authed_resp.status(), StatusCode::OK);
     assert_eq!(
         authed_resp

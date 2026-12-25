@@ -2,19 +2,14 @@ use super::store::{StoredEntry, decode_entry, request_fingerprint, storage_key};
 use super::{IDEMPOTENCY_OPERATION_ID_HEADER, IdempotencyConfig, IdempotencyKey, idempotency};
 use crate::cache::{Cache, CachePlugin};
 use crate::proptest_support::run_cases;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderValue, Method, Request, StatusCode};
-use axum::response::IntoResponse;
-use axum::routing::post;
-use http_body_util::BodyExt;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderValue, Method, Request, Router, StatusCode, post, to_bytes};
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 async fn memory_cache() -> (Cache, kxed_core::testing::RunningPluginHarness) {
     let running = PluginHarness::new()
@@ -30,7 +25,7 @@ async fn send_resp(
     router: &Router,
     req: Request<Body>,
 ) -> (StatusCode, Option<String>, Option<String>, String) {
-    let resp = router.clone().oneshot(req).await.unwrap();
+    let resp = router.call_oneshot(req).await;
     let status = resp.status();
     let replayed = resp
         .headers()
@@ -42,7 +37,7 @@ async fn send_resp(
         .get(IDEMPOTENCY_OPERATION_ID_HEADER)
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     (
         status,
         replayed,

@@ -1,6 +1,6 @@
 use super::super::*;
 use super::{PNG, body, file, read_all, text};
-use axum::body::Body;
+use crate::http::body::Body;
 
 const PDF: &[u8] = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n";
 

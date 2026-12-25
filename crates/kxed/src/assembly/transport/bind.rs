@@ -8,8 +8,8 @@ use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
 use crate::protocol::{HostDispatch, Router};
 use crate::server::{HttpServeConfig, Runtime};
-use axum::Router as AxumRouter;
 use kxed_core::ConfigRepository;
+use kxed_core::http::Router as CoreRouter;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ pub(crate) struct TransportState {
 }
 
 pub(super) type SitePolicyApplier =
-    Box<dyn FnOnce(AxumRouter, Option<AxumRouter>) -> (AxumRouter, Option<AxumRouter>) + Send>;
+    Box<dyn FnOnce(CoreRouter, Option<CoreRouter>) -> (CoreRouter, Option<CoreRouter>) + Send>;
 
 pub(super) struct PreparedRoutes {
     pub(super) router: Router,

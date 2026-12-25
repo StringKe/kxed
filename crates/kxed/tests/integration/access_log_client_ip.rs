@@ -2,7 +2,7 @@
 //! subscriber 只装在本用例的线程上，同进程并行用例的访问日志收不到，`cargo test` 与 nextest 一致。
 
 use super::transport_limits::{split_response, transport_config};
-use kxed::axum::routing::get;
+use kxed::http::router::get;
 use kxed::logging::tracing_subscriber::Registry;
 use kxed::logging::tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
@@ -48,7 +48,8 @@ impl Plugin for MainRoute {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(
-                kxed::axum::Router::new().route("/plugin-only", get(|| async { "plugin-main" })),
+                kxed::http::CoreRouter::new()
+                    .route("/plugin-only", get(|| async { "plugin-main" })),
             )
         })
     }

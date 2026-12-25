@@ -1,20 +1,16 @@
 use crate::openapi::OpenApiPlugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt as _;
 use kxed_core::ConfigLoader;
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
 use kxed_runtime::procedure::RpcEndpoint;
 use serde_json::Value;
-use tower::ServiceExt as _;
 
-async fn fetch(router: &axum::Router, path: &str) -> (StatusCode, String) {
+async fn fetch(router: &Router, path: &str) -> (StatusCode, String) {
     let response = router
-        .clone()
-        .oneshot(Request::get(path).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(bytes.to_vec()).unwrap())
@@ -35,7 +31,7 @@ async fn openapi_reads_late_rpc_endpoint_during_ready() {
     let mut running = PluginHarness::new()
         .plugin(OpenApiPlugin::new())
         .plugin(LateRpcProvider)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .expect("boot");
     let http = running.http().unwrap();
@@ -64,7 +60,7 @@ async fn asyncapi_path_can_be_customized_or_disabled() {
     let mut disabled = PluginHarness::new()
         .config_override("openapi.asyncapi_path", "")
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = disabled.http().unwrap();
@@ -78,7 +74,7 @@ async fn asyncapi_path_can_be_customized_or_disabled() {
     // 2. 通过 builder 关闭或自定义路径。
     let mut custom = PluginHarness::new()
         .plugin(OpenApiPlugin::new().with_asyncapi_path("/spec/asyncapi.json"))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = custom.http().unwrap();
@@ -94,7 +90,7 @@ async fn asyncapi_path_can_be_customized_or_disabled() {
 
     let mut turned_off = PluginHarness::new()
         .plugin(OpenApiPlugin::new().without_asyncapi())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = turned_off.http().unwrap();
@@ -116,7 +112,7 @@ async fn openapi_anonymous_paths_registration_is_explicit_and_controlled() {
         .config_override("openapi.docs_path", "/docs")
         .plugin(AuthPlugin::new())
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = private_app.http().unwrap();
@@ -137,7 +133,7 @@ async fn openapi_anonymous_paths_registration_is_explicit_and_controlled() {
         .config_override("openapi.docs_path", "/docs")
         .plugin(AuthPlugin::new())
         .plugin(OpenApiPlugin::new().with_public(true))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = public_app.http().unwrap();

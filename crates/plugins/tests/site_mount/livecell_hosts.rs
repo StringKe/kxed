@@ -1,7 +1,5 @@
 use super::support::*;
-use axum::Router;
-use axum::http::{Method, StatusCode};
-use axum::routing::get;
+use kxed_core::http::{Method, Router, StatusCode, get};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
 use kxed_plugins::livecell::LivecellPlugin;

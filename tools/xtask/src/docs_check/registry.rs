@@ -92,7 +92,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["escape_hatch.rs"],
-        text: "docs/guide Rust code blocks and examples handlers that take an escape hatch (axum_router, Sse::new, Socket::relay, TcpService, UdpService, App::ws, WsRoutes, subscribe_topic) perform no business action (ctx.submit, ctx.resident, ctx.call, ctx.publish, ctx.rate_limiter, RateLimiter::check) in the same block or function body",
+        text: "docs/guide Rust code blocks and examples handlers that take an escape hatch (http_router, Sse::new, Socket::relay, TcpService, UdpService, App::ws, WsRoutes, subscribe_topic) perform no business action (ctx.submit, ctx.resident, ctx.call, ctx.publish, ctx.rate_limiter, RateLimiter::check) in the same block or function body",
     },
     Rule {
         modules: &["command_verbs.rs"],

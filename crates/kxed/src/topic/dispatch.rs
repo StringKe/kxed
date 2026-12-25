@@ -2,8 +2,8 @@ use crate::connection::{ConnectionWire, validate_binary_frame};
 use crate::protocol;
 use crate::server::Runtime;
 use crate::topic::{FilteredSend, TopicFanout, TopicSnapshot, send_filtered};
-use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
+use kxed_core::http::ws::Utf8Bytes;
 use kxed_core::{CallFailure, PushError};
 use kxed_runtime::event::{
     __event_codec, Event, EventJsonError, encode_event, event_json_from_parts, event_json_result,

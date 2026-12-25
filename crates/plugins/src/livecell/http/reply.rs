@@ -4,10 +4,10 @@ use super::super::forward::{
     ForwardFailure, LcOp, LivecellForward, RETRY_AFTER, unavailable_response_body,
 };
 use super::super::session_cookie;
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
-use axum::response::IntoResponse;
+use kxed_core::http::StatusCode;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::response::IntoResponse;
 use kxed_livecell::{LivecellRuntime, ProtocolError};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ pub(crate) fn status_with_cookie(
     http_status: u16,
     body: bytes::Bytes,
     session: Option<&str>,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut response = json_bytes(status, body);
     if let Some(session) = session {
@@ -24,7 +24,10 @@ pub(crate) fn status_with_cookie(
     response
 }
 
-pub(crate) fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::response::Response {
+pub(crate) fn remount_reply(
+    status: StatusCode,
+    body: bytes::Bytes,
+) -> kxed_core::http::response::Response {
     json_bytes(status, body)
 }
 
@@ -32,7 +35,7 @@ pub(crate) fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::res
 pub(super) fn draining_reply(
     forward: &LivecellForward,
     probe: &super::command::MessageProbe,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     if !forward.is_recovery_enabled() {
         return retry_after(StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -44,7 +47,7 @@ pub(crate) fn failure_response(
     forward: &Arc<LivecellForward>,
     op: LcOp,
     failure: &ForwardFailure,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     forward.record_failure(op, failure);
     if matches!(failure, ForwardFailure::Unsettled(_)) {
         return crate::livecell::error_response::runtime_error_response(failure.runtime_error());
@@ -54,7 +57,7 @@ pub(crate) fn failure_response(
     retry_after(status)
 }
 
-pub(crate) fn retry_after(status: StatusCode) -> axum::response::Response {
+pub(crate) fn retry_after(status: StatusCode) -> kxed_core::http::response::Response {
     let mut response = json_bytes(
         status,
         serde_json::to_vec(&serde_json::json!({
@@ -63,7 +66,7 @@ pub(crate) fn retry_after(status: StatusCode) -> axum::response::Response {
         .expect("Livecell forward error JSON"),
     );
     response.headers_mut().insert(
-        axum::http::header::RETRY_AFTER,
+        kxed_core::http::header::RETRY_AFTER,
         RETRY_AFTER.parse().expect("retry after"),
     );
     response
@@ -73,14 +76,14 @@ pub(crate) fn retry_after(status: StatusCode) -> axum::response::Response {
 pub(crate) fn decode_error_response(
     runtime: &LivecellRuntime,
     body: &[u8],
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     match runtime.decode_message(body) {
         Ok(_) => protocol_error_response(ProtocolError::InvalidOperations),
         Err(error) => protocol_error_response(error),
     }
 }
 
-pub(crate) fn protocol_error_response(error: ProtocolError) -> axum::response::Response {
+pub(crate) fn protocol_error_response(error: ProtocolError) -> kxed_core::http::response::Response {
     let status = match error {
         ProtocolError::MessageTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         _ => StatusCode::BAD_REQUEST,
@@ -96,7 +99,10 @@ pub(crate) fn protocol_error_response(error: ProtocolError) -> axum::response::R
     )
 }
 
-pub(crate) fn json_bytes(status: StatusCode, bytes: impl Into<Body>) -> axum::response::Response {
+pub(crate) fn json_bytes(
+    status: StatusCode,
+    bytes: impl Into<Body>,
+) -> kxed_core::http::response::Response {
     (
         status,
         [(CONTENT_TYPE, "application/json; charset=utf-8")],

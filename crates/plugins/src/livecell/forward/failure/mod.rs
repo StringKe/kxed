@@ -4,8 +4,8 @@ use super::wire::{ForwardWireError, LcMessage, LcOp, LcReply};
 use crate::livecell::error_response;
 use crate::livecell::mesh::MeshAskError;
 use crate::livecell::metrics::ForwardOutcome;
-use axum::http::StatusCode;
 use bytes::Bytes;
+use kxed_core::http::StatusCode;
 use kxed_livecell::{ClientKind, DocumentError, MountError, RuntimeError};
 
 /// 转发失败的来源：wire 编码越界、mesh ask 失败，以及写命令发出后等不到回执。

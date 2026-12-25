@@ -10,10 +10,8 @@ use crate::auth::provider::{
     OAuthResourceVerifier, OAuthSubjectSource, SigningKey, SigningKeySet, StoredAuthCode,
     StoredToken, StoredTokenKind,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::LOCATION;
-use axum::routing::get;
+use kxed_core::http::header::LOCATION;
+use kxed_core::http::{Router, StatusCode, get};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface};

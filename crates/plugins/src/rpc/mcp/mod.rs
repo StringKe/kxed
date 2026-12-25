@@ -19,12 +19,10 @@ pub use restricted::{
     RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity, RestrictedMcpRequest,
 };
 
-use axum::Router;
-use axum::http::Method;
-use axum::routing::post;
 use events::{SharedMcpEventHook, validate_resource_metadata_url};
 use kxed_core::ConfigRepository;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::{Method, Router, post};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };

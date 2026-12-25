@@ -4,7 +4,7 @@ mod request;
 
 pub(crate) use request::{Localizer, validation_failed};
 
-use axum::http::HeaderMap;
+use crate::http::HeaderMap;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::sync::Arc;

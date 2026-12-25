@@ -2,10 +2,10 @@ mod merge;
 
 pub(crate) use merge::merge_kxed_context;
 
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
 use kxed_core::AppCtx;
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::Next;
+use kxed_core::http::response::Response;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::future::Future;

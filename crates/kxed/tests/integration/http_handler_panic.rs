@@ -1,7 +1,7 @@
 //! 普通 HTTP handler 与它返回的流式响应体 panic 时，与 WS/TCP/UDP/dispatch 一样收口并计数。
 
 use futures_util::StreamExt;
-use kxed::axum::body::Body;
+use kxed::http::Body;
 use kxed::prelude::*;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

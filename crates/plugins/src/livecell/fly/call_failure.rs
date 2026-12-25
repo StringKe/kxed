@@ -45,7 +45,7 @@ pub fn into_resource_error(error: impl Into<AppErr>) -> ResourceError {
 mod tests {
     use super::*;
     use crate::livecell::LivecellAppCtx;
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
     use kxed_core::{CallFailure, FailureClass, Reject, call_failure_error_of};
     use kxed_livecell::Language;
 

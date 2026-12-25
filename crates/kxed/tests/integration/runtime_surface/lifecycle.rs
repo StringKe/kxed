@@ -38,7 +38,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
                             release.notified().await;
                             Ok::<_, std::convert::Infallible>(Bytes::from_static(b"done"))
                         });
-                        kxed::axum::body::Body::from_stream(body)
+                        kxed::http::Body::from_stream(body)
                     }
                 });
             }
@@ -93,7 +93,7 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
                             release.notified().await;
                             Ok::<_, std::convert::Infallible>(Bytes::from_static(b"done"))
                         });
-                        kxed::axum::body::Body::from_stream(body)
+                        kxed::http::Body::from_stream(body)
                     }
                 });
             }

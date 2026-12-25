@@ -1,6 +1,6 @@
 use super::support::Fixture;
-use axum::http::StatusCode;
 use kxed_core::audit::Actor;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 
 #[tokio::test]

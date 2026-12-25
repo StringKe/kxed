@@ -1,9 +1,9 @@
 use crate::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
-use crate::session::tower_sessions::session::Id;
 use crate::session::{
     MemorySessionStore, Session, SessionPlugin, SessionRecords, SessionStore, is_authenticated,
 };
 use std::sync::Arc;
+use tower_sessions_core::session::Id;
 
 /// 登录把 cookie record 标为已登录；随后未认证请求批量建 session 只淘汰匿名池，登录态保留。
 #[tokio::test]

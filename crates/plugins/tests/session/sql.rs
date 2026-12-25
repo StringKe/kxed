@@ -1,21 +1,20 @@
 #![cfg(all(feature = "session", feature = "seaorm-sqlite"))]
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
 use http_body_util::BodyExt;
 use kxed_core::ProcessTopology;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::session::tower_sessions::session::Id;
+use kxed_plugins::session::tower_sessions_core::session::Id;
 use kxed_plugins::session::{
     LoadedRecord, Session, SessionBackend, SessionClass, SessionKey, SessionMetrics, SessionPlugin,
     SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use time::{Duration, OffsetDateTime};
-use tower::ServiceExt;
 
 async fn file_database(directory: &tempfile::TempDir) -> DatabaseConnection {
     let path = directory.path().join("sessions.sqlite");
@@ -243,7 +242,7 @@ fn request(cookie: Option<&str>) -> Request {
     builder.body(Body::empty()).unwrap()
 }
 
-async fn text(response: axum::response::Response) -> String {
+async fn text(response: kxed_core::http::Response) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     String::from_utf8(bytes.to_vec()).unwrap()
 }
@@ -278,7 +277,7 @@ async fn a_file_database_serves_a_cluster_through_the_plugin_lifecycle() {
     assert_eq!(scope.locality(), SessionStoreLocality::Shared);
     assert!(!scope.is_degraded());
     let http = running.http().unwrap();
-    let first = http.clone().oneshot(request(None)).await.unwrap();
+    let first = http.call_oneshot(request(None)).await;
     let cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     assert_eq!(text(first).await, "0");
@@ -297,9 +296,8 @@ async fn a_file_database_serves_a_cluster_through_the_plugin_lifecycle() {
     let again = restarted
         .http()
         .unwrap()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&cookie)))
+        .await;
     assert_eq!(text(again).await, "1");
     restarted.shutdown().await.unwrap();
 }

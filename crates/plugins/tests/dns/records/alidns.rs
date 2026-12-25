@@ -1,8 +1,6 @@
 use super::support::{owner, serve};
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::post;
-use axum::{Json, Router};
+use kxed_core::http::extract::{Json, Query, State};
+use kxed_core::http::{HeaderMap, Router, StatusCode, post};
 use kxed_plugins::dns::{
     Acs3Request, AliDnsConfig, DnsDeleteOutcome, DnsError, DnsRecordClient, DnsRecordData,
     DnsRecordKey, DnsRecordSpec, DnsRecordType, DnsWriteOutcome, acs3_sign,

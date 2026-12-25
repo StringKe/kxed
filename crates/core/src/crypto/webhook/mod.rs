@@ -20,8 +20,8 @@ use scheme::single;
 
 use super::AppConfig;
 use super::signer::{SignatureError, unix_now};
+use crate::http::{HeaderMap, HeaderValue};
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigRepository, FailureClass};
-use axum::http::{HeaderMap, HeaderValue};
 use kxed_utils::crypto::{fill_random_bytes, hmac_sha256, is_constant_time_eq, sha256_hex};
 use std::fmt;
 use std::sync::Arc;

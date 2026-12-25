@@ -1,7 +1,6 @@
 use super::*;
 use crate::web_ssr::WebSsrPlugin;
-use axum::body::Body;
-use axum::http::StatusCode;
+use kxed_core::http::{Body, StatusCode};
 
 #[tokio::test]
 async fn clearing_timers_with_invalid_ids_is_a_no_op_and_valid_ids_still_cancel() {

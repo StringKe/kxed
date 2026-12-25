@@ -2,17 +2,16 @@
 
 use super::support::{body, counter_with_id, request};
 use crate::session::{MemorySessionStore, Session, SessionPlugin, persist_until};
-use axum::Router;
-use axum::http::header::SET_COOKIE;
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Response;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use time::OffsetDateTime;
-use tower::ServiceExt;
 
 fn app_key(byte: u8) -> String {
     let bytes: [u8; 64] =
@@ -44,12 +43,7 @@ fn set_cookie(response: &Response) -> Option<String> {
 }
 
 async fn issue(running: &mut RunningPluginHarness) -> String {
-    let response = running
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let response = running.http().unwrap().call_oneshot(request(None)).await;
     set_cookie(&response).expect("a new session sets a cookie")
 }
 
@@ -63,11 +57,11 @@ async fn rotating_app_key_reissues_old_cookies_without_losing_the_session() {
 
         let mut rotated = derived(&store, mode, 2, &[1]).await;
         let router = rotated.http().unwrap();
-        let response = router.clone().oneshot(request(Some(&old))).await.unwrap();
+        let response = router.call_oneshot(request(Some(&old))).await;
         let fresh = set_cookie(&response).expect("the old cookie is reissued");
         assert_ne!(fresh, old, "{mode}");
         assert!(body(response.into_body()).await.starts_with("1|"), "{mode}");
-        let response = router.oneshot(request(Some(&fresh))).await.unwrap();
+        let response = router.call_oneshot(request(Some(&fresh))).await;
         assert!(body(response.into_body()).await.starts_with("2|"), "{mode}");
         rotated.shutdown().await.unwrap();
 
@@ -75,9 +69,8 @@ async fn rotating_app_key_reissues_old_cookies_without_losing_the_session() {
         let response = dropped
             .http()
             .unwrap()
-            .oneshot(request(Some(&old)))
-            .await
-            .unwrap();
+            .call_oneshot(request(Some(&old)))
+            .await;
         assert!(
             body(response.into_body()).await.starts_with("0|"),
             "{mode}: a cookie of a removed key no longer restores the session"
@@ -105,9 +98,8 @@ async fn explicit_keys_override_app_key_and_keep_their_own_previous_keys() {
     let response = rotated
         .http()
         .unwrap()
-        .oneshot(request(Some(&old)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&old)))
+        .await;
     assert!(set_cookie(&response).is_some_and(|fresh| fresh != old));
     assert!(body(response.into_body()).await.starts_with("1|"));
     rotated.shutdown().await.unwrap();
@@ -202,23 +194,19 @@ pub(super) async fn keeps_persistent_lifetime(harness: impl Fn() -> PluginHarnes
             .unwrap();
         let router = running.http().unwrap();
         let request = |uri: &str, cookie: Option<&str>| {
-            let mut builder = axum::http::Request::builder().uri(uri);
+            let mut builder = kxed_core::http::Request::builder().uri(uri);
             if let Some(cookie) = cookie {
-                builder = builder.header(axum::http::header::COOKIE, cookie);
+                builder = builder.header(kxed_core::http::header::COOKIE, cookie);
             }
-            builder.body(axum::body::Body::empty()).unwrap()
+            builder.body(kxed_core::http::Body::empty()).unwrap()
         };
-        let response = router
-            .clone()
-            .oneshot(request("/remember", None))
-            .await
-            .unwrap();
+        let response = router.call_oneshot(request("/remember", None)).await;
         let header = response.headers()[SET_COOKIE].to_str().unwrap().to_owned();
         let day = 86_400;
         assert!(max_age(&header) > 29 * day, "{header}");
         let cookie = header.split(';').next().unwrap().to_owned();
         let later = if always_save { "/peek" } else { "/touch" };
-        let response = router.oneshot(request(later, Some(&cookie))).await.unwrap();
+        let response = router.call_oneshot(request(later, Some(&cookie))).await;
         let header = response.headers()[SET_COOKIE].to_str().unwrap();
         assert!(max_age(header) > 29 * day, "{later}: {header}");
         running.shutdown().await.unwrap();

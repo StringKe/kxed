@@ -1,10 +1,10 @@
 //! Livecell 读的 `i18n.*` 配置合同与请求侧行为：来源优先级、非法 locale 让启动失败、首屏 `<html lang>`、handler 参数 `RequestLanguage` 与页面同一协商、切换 action 写 cookie 与重挂后沿用新语言。
 
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Router;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugins::i18n::I18nPlugin;
@@ -13,7 +13,6 @@ use kxed_plugins::livecell::{
     RenderSsr, RequestLanguage, Text,
 };
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 struct Greeting;
 
@@ -63,7 +62,7 @@ async fn boot(overrides: &[(&str, Value)]) -> Result<RunningPluginHarness, Strin
 }
 
 async fn send(router: &Router, request: Request<Body>) -> (StatusCode, Vec<String>, String) {
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.clone().call_oneshot(request).await;
     let status = response.status();
     let cookies = response
         .headers()

@@ -1,10 +1,8 @@
 //! `/openapi.json` 与可选的 API 参考页。参考页的 Scalar 是仓库内 vendor 的构建，与初始化脚本都同源提供，页面 CSP 因此只放行 `script-src 'self'`；SecurityPlugin 只给没有 CSP 的响应补默认值。
 
 use crate::openapi::OpenApiConfig;
-use axum::Router;
-use axum::body::Bytes;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
-use axum::routing::get;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
+use kxed_core::http::{Bytes, Router, get};
 use std::sync::{Arc, PoisonError, RwLock};
 
 /// 与 `assets/vendor/README.md` 记录的版本一致，写进脚本地址的查询串，升级后浏览器缓存随之失效。

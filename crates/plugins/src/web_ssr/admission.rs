@@ -1,7 +1,7 @@
 //! 渲染名额：满额时在本次渲染预算内排队，排队人数有上限，超出上限才立即 503。
 
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;

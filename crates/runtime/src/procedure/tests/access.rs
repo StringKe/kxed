@@ -2,7 +2,8 @@
 
 use super::{Found, NoteTable, as_user, state};
 use crate::procedure::{AppCtxProcedures, Id, mutation, query};
-use axum::response::IntoResponse;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::to_bytes;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 
 #[query(can = ["update", "view"])]
@@ -79,9 +80,7 @@ async fn body(error: AppErr) -> (StatusCode, bytes::Bytes) {
     let status = response.status();
     (
         status,
-        axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap(),
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
     )
 }
 

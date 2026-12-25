@@ -36,7 +36,7 @@ mod tests {
     use super::*;
     use crate::connection::ConnectionTermination;
     use crate::outbound::{ClientFrameReceiver, ClientFrameSender, PROCESS_OUTBOUND_BYTE_CAPACITY};
-    use axum::extract::ws::Utf8Bytes;
+    use kxed_core::http::ws::Utf8Bytes;
     use std::sync::Arc;
 
     fn channel(process: &Arc<tokio::sync::Semaphore>) -> (ClientFrameSender, ClientFrameReceiver) {

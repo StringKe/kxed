@@ -4,7 +4,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use std::time::Duration;
 use time::OffsetDateTime;
-use tower_sessions::Expiry;
+use tower_sessions_core::Expiry;
 
 /// `session.expiry` 会话默认过期策略。
 #[derive(Clone, Copy, PartialEq, Eq)]

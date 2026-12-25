@@ -1,7 +1,5 @@
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, HOST, LOCATION};
-use axum::http::{HeaderValue, Method, Request, Response, StatusCode};
+use kxed_core::http::header::{CONTENT_TYPE, HOST, LOCATION};
+use kxed_core::http::{Body, HeaderValue, Method, Request, Response, Router, StatusCode};
 use kxed_core::parse_authority;
 use parking_lot::RwLock;
 use std::collections::BTreeMap;

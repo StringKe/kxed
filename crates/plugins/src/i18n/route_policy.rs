@@ -2,10 +2,10 @@
 
 use crate::i18n::I18nPlugin;
 use crate::i18n::config::LocaleNegotiation;
-use axum::body::Body;
-use axum::http::header::{LOCATION, VARY};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::Response;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{LOCATION, VARY};
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_i18n::Locale;
 use kxed_web_site::SiteLocalePolicy;
 

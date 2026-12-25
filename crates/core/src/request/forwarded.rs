@@ -1,6 +1,6 @@
 //! 可信代理写入的来源地址。SecurityPlugin 用它还原 `ClientIp`，handler 与其他 plugin 读 `ClientIp`，不直接调用这里。
 
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use crate::http::{HeaderMap, HeaderName, HeaderValue};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
 /// `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 三个 header 合计最多解析的字节数，超出按取不到处理。

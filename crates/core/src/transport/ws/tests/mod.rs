@@ -71,7 +71,7 @@ fn upgraded_in(state: AppState, identities: Option<crate::IdentitySet>) -> Ws {
         request: Some(context),
         ..RecordingSink::default()
     };
-    let events = Vec::<Result<Message, axum::Error>>::new();
+    let events = Vec::<Result<WsMessage, WsError>>::new();
     let stream = futures_util::stream::iter(events);
     Ws::with_read_pump(stream, Arc::new(sink), watch::channel(false).1, None).0
 }

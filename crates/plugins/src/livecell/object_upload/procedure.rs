@@ -3,8 +3,8 @@
 use super::direct::{DIRECT_CONTENT_TYPE, DIRECT_URL_TTL};
 use super::{DIRECT_MAX_BYTES_LIMIT, ObjectStoreUploads, sanitize};
 use crate::object_store::ObjectStoreError;
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, Method};
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{HeaderValue, Method};
 use kxed_core::{AppErr, Identity, StatusCode};
 use kxed_livecell::Viewer;
 use kxed_runtime::procedure::{Begin, UploadService, UploadTicket};

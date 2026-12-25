@@ -1,7 +1,6 @@
 use crate::RefundLedger;
 use crate::support::{boot, mcp_post};
-use axum::Router;
-use axum::http::StatusCode;
+use kxed_core::http::{Router, StatusCode};
 use kxed_plugins::rpc::mcp::{DEFAULT_MAX_EXECUTE_CALLS, EXECUTE_TOOLS_NAME, McpPlugin};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

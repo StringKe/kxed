@@ -3,12 +3,12 @@ use super::{
 };
 use crate::app::App;
 use crate::server::RuntimeConfig;
-use axum::http::Method;
 use futures_util::future::BoxFuture;
 use kxed_core::command::{
     ArgKind, Cell, CommandTier, JSON_OPTION, Output, ParsedArgs, RouteInfo, RouteKind, Table,
     usage_error,
 };
+use kxed_core::http::Method;
 use kxed_core::{AppErr, ProcessCapabilities, RESERVED_HTTP_PATHS};
 
 pub(super) const ROUTES: Builtin = Builtin {
@@ -265,7 +265,7 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     }
     if !mounts.is_empty() {
         table = table.note(format!(
-            "routes under the mount rows ({}) are not listed: a mount is an axum Router or a static directory, and * is an axum graph from map_axum, merge_axum, fallback or App::axum_router; routes registered with Router::group and gRPC services passed as kxed::grpc::GrpcRoutes are listed one by one",
+            "routes under the mount rows ({}) are not listed: a mount is an HTTP router or a static directory, and * is a route graph from map_http, merge_http, fallback or App::http_router; routes registered with Router::group and gRPC services passed as kxed::grpc::GrpcRoutes are listed one by one",
             mounts.join(", ")
         ));
     }

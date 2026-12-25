@@ -3,18 +3,14 @@
 use super::{BROWSER, accepting, store};
 use crate::auth::{AppCtxAuth, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::header::{ACCEPT, COOKIE, LOCATION, SET_COOKIE};
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use kxed_core::AppCtx;
+use kxed_core::http::extract::Path;
+use kxed_core::http::header::{ACCEPT, COOKIE, LOCATION, SET_COOKIE};
+use kxed_core::http::{Body, Request, Router, StatusCode, get, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 /// 登录 `guard` 后取出原地址；没有时回 `-`。
 async fn finish(ctx: AppCtx, session: Session, Path(guard): Path<String>) -> String {
@@ -90,7 +86,7 @@ impl Browser {
             request = request.header(COOKIE, cookie);
         }
         let request = request.body(Body::empty()).unwrap();
-        let response = self.router.clone().oneshot(request).await.unwrap();
+        let response = self.router.call_oneshot(request).await;
         if let Some(value) = response.headers().get(SET_COOKIE) {
             let pair = value.to_str().unwrap().split(';').next().unwrap();
             self.cookie = Some(pair.to_owned());
@@ -100,9 +96,7 @@ impl Browser {
             .headers()
             .get(LOCATION)
             .map(|value| value.to_str().unwrap().to_owned());
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .unwrap();
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
         (status, location, String::from_utf8(body.to_vec()).unwrap())
     }
 

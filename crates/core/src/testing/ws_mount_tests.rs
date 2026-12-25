@@ -1,14 +1,13 @@
 use super::PluginHarness;
 use crate::WsRoutes;
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::response::IntoResponse;
+use crate::http::router::get;
+use crate::http::{Request, StatusCode, header};
 use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginStop};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::response::IntoResponse;
-use axum::routing::get;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tower::ServiceExt;
 
 struct Routes(Arc<AtomicBool>);
 
@@ -38,9 +37,8 @@ async fn status(router: &Router, path: &str, upgrade: bool) -> StatusCode {
     }
     router
         .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
+        .call_oneshot(request.body(Body::empty()).unwrap())
         .await
-        .unwrap()
         .status()
 }
 

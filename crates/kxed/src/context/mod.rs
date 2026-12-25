@@ -16,8 +16,8 @@ pub use kxed_core::AppCtx;
 
 /// 耗时直方图与 5xx 日志的标签：method 与匹配到的路由模板，没有匹配时为 `unmatched`。
 pub(crate) struct HttpRequestLabels {
-    pub(crate) method: axum::http::Method,
-    pub(crate) route: Option<axum::extract::MatchedPath>,
+    pub(crate) method: kxed_core::http::Method,
+    pub(crate) route: Option<kxed_core::http::MatchedPath>,
     /// 按 Host 分发的内层路由树匹配后回填，外层没有匹配时用它。
     pub(crate) inner_route: kxed_core::MatchedRouteSlot,
     /// 业务端口上的非运维请求；探针、抓取与管理端口的请求不写访问日志与慢请求日志。
@@ -31,7 +31,7 @@ impl HttpRequestLabels {
         self.route
             .as_ref()
             .or_else(|| self.inner_route.get())
-            .map_or(UNMATCHED_ROUTE, axum::extract::MatchedPath::as_str)
+            .map_or(UNMATCHED_ROUTE, kxed_core::http::MatchedPath::as_str)
     }
 }
 
@@ -118,7 +118,7 @@ impl HttpRequestGuard {
     /// 日志只带 `AppErr` 的 code，不带 message：message 由业务填写，可能含用户数据。
     pub(crate) fn record_response(
         &self,
-        response: &axum::response::Response,
+        response: &kxed_core::http::Response,
         ended: std::time::Instant,
     ) {
         let status = response.status();
@@ -158,7 +158,7 @@ impl HttpRequestGuard {
 
     fn finished(
         &self,
-        status: axum::http::StatusCode,
+        status: kxed_core::http::StatusCode,
         elapsed: std::time::Duration,
     ) -> crate::protocol::http::trace::Finished<'_> {
         crate::protocol::http::trace::Finished {
@@ -172,7 +172,7 @@ impl HttpRequestGuard {
 
     #[cold]
     #[inline(never)]
-    fn server_error(&self, response: &axum::response::Response, ended: std::time::Instant) {
+    fn server_error(&self, response: &kxed_core::http::Response, ended: std::time::Instant) {
         let status = response.status();
         let extensions = response.extensions();
         let code = extensions
@@ -260,19 +260,19 @@ impl Drop for HttpRequestGuard {
 }
 
 pub(crate) struct HttpRequestBody {
-    inner: axum::body::Body,
+    inner: kxed_core::http::Body,
     guard: HttpRequestGuard,
 }
 
 impl HttpRequestBody {
-    pub(crate) fn new(inner: axum::body::Body, guard: HttpRequestGuard) -> Self {
+    pub(crate) fn new(inner: kxed_core::http::Body, guard: HttpRequestGuard) -> Self {
         Self { inner, guard }
     }
 }
 
-impl axum::body::HttpBody for HttpRequestBody {
+impl http_body::Body for HttpRequestBody {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = kxed_core::http::BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
@@ -290,7 +290,9 @@ impl axum::body::HttpBody for HttpRequestBody {
         polled.unwrap_or_else(|_| {
             // 响应头已经发出，只能以错误结束 body 让 hyper 断开连接。
             guard.handler_panicked("response_body");
-            std::task::Poll::Ready(Some(Err(axum::Error::new("HTTP response body panicked"))))
+            std::task::Poll::Ready(Some(Err(Box::new(std::io::Error::other(
+                "HTTP response body panicked",
+            )))))
         })
     }
 

@@ -16,7 +16,7 @@ pub use kxed_plugins::session::{
     SessionExpiry, SessionKey, SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader,
     SessionRecords, SessionStore, SessionStoreLocality, SessionStoreScope, SessionTables,
     StoredRecord, clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated,
-    mark_authenticated, persist_until, session_block, tower_sessions, verify_csrf,
+    mark_authenticated, persist_until, session_block, tower_sessions_core, verify_csrf,
 };
 #[cfg(feature = "session-lease")]
 pub use kxed_plugins::session::{

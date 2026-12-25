@@ -30,7 +30,7 @@ pub use error::{
 pub use extract::{Form, Json, Path, Query};
 pub use guard::{Authenticated, Guard};
 pub use idempotency::IdempotencyKeyHeader;
-pub use multipart::{FilePart, FileRule, FormPart, Multipart, detect_mime};
+pub use multipart::{FilePart, FileRule, FormPart, Multipart, MultipartError, detect_mime};
 pub use negotiate::Accepts;
 pub use pagination::{
     Collection, Cursor, CursorQuery, DEFAULT_PER_PAGE, DeadLetterPage, FilterMatch, FilterOp,

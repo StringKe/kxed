@@ -289,16 +289,16 @@ fn jwt_bearer(sub: &str) -> Result<String, String> {
     Ok(format!("Bearer {token}"))
 }
 
-async fn session_counter(session: Session) -> Result<String, kxed::axum::http::StatusCode> {
+async fn session_counter(session: Session) -> Result<String, kxed::http::StatusCode> {
     let value = session
         .get::<u64>("counter")
         .await
-        .map_err(|_| kxed::axum::http::StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|_| kxed::http::StatusCode::INTERNAL_SERVER_ERROR)?
         .unwrap_or(0);
     session
         .insert("counter", value + 1)
         .await
-        .map_err(|_| kxed::axum::http::StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|_| kxed::http::StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(value.to_string())
 }
 

@@ -11,16 +11,12 @@ use crate::auth::{
     AnonymousPaths, AuthCapability, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions,
     LoginPageRegistration, MemoryAuthStore,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, AUTHORIZATION, LOCATION};
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::header::{ACCEPT, AUTHORIZATION, LOCATION};
+use kxed_core::http::{Body, Method, Request, Router, StatusCode, get};
 use kxed_core::plugin::{Plugin, PluginDeclaration};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
@@ -102,7 +98,7 @@ async fn call(
         request = request.header(AUTHORIZATION, format!("Bearer {token}"));
     }
     let request = request.body(Body::empty()).unwrap();
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let location = response
         .headers()
         .get(LOCATION)
@@ -328,7 +324,7 @@ async fn browser_requests_redirect_guests_only_for_document_navigation() {
                     builder = builder.header("x-requested-with", value);
                 }
                 let request = builder.body(Body::empty()).unwrap();
-                let response = router.clone().oneshot(request).await.unwrap();
+                let response = router.call_oneshot(request).await;
                 let location = response
                     .headers()
                     .get(LOCATION)

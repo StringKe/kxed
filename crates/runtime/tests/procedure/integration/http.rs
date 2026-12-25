@@ -1,7 +1,7 @@
 //! `POST /_rpc/{name}` 的传输层行为：方法、内容类型、CSRF、版本头、名字查找与授权拒绝。
 
 use crate::support::{as_bearer, as_user, body_json, boot, post};
-use axum::http::StatusCode;
+use kxed_core::http::{Body, Request, StatusCode};
 
 #[tokio::test]
 async fn a_query_answers_the_value_and_rejects_anonymous_callers() {
@@ -110,9 +110,9 @@ async fn a_cross_site_bearer_call_passes_where_a_cookie_one_is_refused() {
 async fn a_cookie_write_without_a_content_type_is_refused() {
     let mut running = boot(1, 1).await;
     let bare = |path: &str| {
-        axum::http::Request::post(path)
+        Request::post(path)
             .header("sec-fetch-site", "same-origin")
-            .body(axum::body::Body::from(r#"{"text":"hello"}"#))
+            .body(Body::from(r#"{"text":"hello"}"#))
             .unwrap()
     };
     let cookie = as_user(running.http().unwrap(), running.app_state(), "ann");
@@ -178,9 +178,9 @@ async fn only_post_and_json_reach_a_procedure() {
 
     let (status, _, body) = crate::support::send(
         &http,
-        axum::http::Request::post("/_rpc/test.echo")
+        Request::post("/_rpc/test.echo")
             .header("content-type", "text/plain")
-            .body(axum::body::Body::from("hello"))
+            .body(Body::from("hello"))
             .unwrap(),
     )
     .await;

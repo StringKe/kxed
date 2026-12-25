@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(not(kxed_loom))]
 use std::time::Instant;
 use time::OffsetDateTime;
-use tower_sessions::session_store::{self, Error};
+use tower_sessions_core::session_store::{self, Error};
 
 mod lease;
 #[cfg(feature = "seaorm-migration")]

@@ -5,12 +5,12 @@ use crate::auth::{
     AuthSessions, AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
-use axum::http::Extensions;
 use kxed_core::audit::{Actor, current_actor, within_request};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
 };
+use kxed_core::http::Extensions;
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, ClientIp, Identity, RequestContext};
 use std::collections::HashMap;

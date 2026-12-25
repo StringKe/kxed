@@ -1,7 +1,7 @@
 use crate::session::{MemorySessionStore, SessionBackend, SessionKey};
 use kxed_core::testing::{STORAGE_SETTLE, UNTESTED_LEASE};
 use std::time::Duration;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(STORAGE_SETTLE, async {

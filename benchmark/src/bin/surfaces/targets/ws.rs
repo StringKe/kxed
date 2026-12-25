@@ -1,13 +1,13 @@
 use super::support::{IO_LIMIT, WsMessage, WsSocket, config, payload, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::axum;
-use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
-use kxed::axum::response::Response;
-use kxed::axum::routing::get;
+use futures_util::{SinkExt, StreamExt};
+use kxed::http::StatusCode;
 use kxed::net::{Ws, WsFrame};
 use kxed::{App, AppErr};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 const PAYLOAD_BYTES: usize = 64;
 
@@ -30,9 +30,23 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         "axum" => {
             let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let app = axum::Router::new().route("/ws", get(echo_axum));
             let server = tokio::spawn(async move {
-                let _ = axum::serve(listener, app).await;
+                let ws_cfg =
+                    WebSocketConfig::default().read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
+                while let Ok((stream, _)) = listener.accept().await {
+                    tokio::spawn(async move {
+                        let Ok(mut socket) =
+                            tokio_tungstenite::accept_async_with_config(stream, Some(ws_cfg)).await
+                        else {
+                            return;
+                        };
+                        while let Some(Ok(Message::Binary(bytes))) = socket.next().await {
+                            if socket.send(Message::Binary(bytes)).await.is_err() {
+                                break;
+                            }
+                        }
+                    });
+                }
             });
             (
                 addr,
@@ -60,7 +74,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
 async fn echo_kxed(mut ws: Ws) -> Result<(), AppErr> {
     while let Some(frame) = ws.recv().await? {
         let WsFrame::Binary(bytes) = frame else {
-            let status = axum::http::StatusCode::BAD_REQUEST;
+            let status = StatusCode::BAD_REQUEST;
             return Err(AppErr::new(status, "S5 expects binary frames"));
         };
         if ws.send_bytes(bytes).is_err() {
@@ -68,17 +82,6 @@ async fn echo_kxed(mut ws: Ws) -> Result<(), AppErr> {
         }
     }
     Ok(())
-}
-
-async fn echo_axum(upgrade: WebSocketUpgrade) -> Response {
-    let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
-    upgrade.on_upgrade(|mut socket| async move {
-        while let Some(Ok(Message::Binary(bytes))) = socket.recv().await {
-            if socket.send(Message::Binary(bytes)).await.is_err() {
-                break;
-            }
-        }
-    })
 }
 
 struct Echo {

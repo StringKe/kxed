@@ -10,9 +10,9 @@ pub use after_response::AfterWork;
 
 use crate::crypto::{AppKey, AppKeyRing};
 use crate::handler::AppErr;
+use crate::http::{extract::FromRequestParts, request::Parts};
 use crate::plugin::AppState;
 use crate::{ClientIp, ConfigError, ConfigRepository, ConfigSection, RequestContext, TenantId};
-use axum::{extract::FromRequestParts, http::request::Parts};
 use recheck::ConnectionChecks;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -110,7 +110,7 @@ impl AppCtx {
 
     /// 从框架准入时写进请求扩展的 `RequestContext` 构造，与 handler 参数 `AppCtx` 同一结论；
     /// tonic 生成的 service 只拿到 `tonic::Request`，用 `request.extensions()` 调它。
-    pub fn from_extensions(extensions: &axum::http::Extensions) -> Result<Self, AppErr> {
+    pub fn from_extensions(extensions: &crate::http::Extensions) -> Result<Self, AppErr> {
         let request = extensions
             .get::<RequestContext>()
             .ok_or_else(AppErr::request_context_unavailable)?;

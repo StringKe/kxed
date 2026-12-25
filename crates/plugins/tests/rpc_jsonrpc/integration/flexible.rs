@@ -1,7 +1,7 @@
 //! 覆盖 H3 `JsonRpcPlugin` 灵活模式：禁用 Batch/Notification、强制对象 params、自定义鉴权（HTTP 401 vs JSON-RPC 错误）与非 Procedure 自定义分发。
 
 use super::support::{boot, post_json, with_test_context};
-use axum::http::{HeaderMap, StatusCode};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rpc::jsonrpc::{
     INVALID_PARAMS, INVALID_REQUEST, JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx,

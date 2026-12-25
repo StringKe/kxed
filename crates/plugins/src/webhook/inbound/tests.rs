@@ -1,7 +1,7 @@
 use super::*;
-use axum::http::HeaderValue;
-use axum::http::header::HOST;
 use kxed_core::crypto::WebhookScheme;
+use kxed_core::http::HeaderValue;
+use kxed_core::http::header::HOST;
 
 struct BotMapResolver {
     secrets: BTreeMap<String, InboundWebhookCredential>,

@@ -13,7 +13,7 @@ mod tenant;
 
 use super::{service::Directory, sso::boot_cookie_app};
 use crate::{auth::MemoryAuthStore, livecell::FlySsoConfig};
-use axum::Router;
+use kxed_core::http::Router;
 use kxed_core::testing::RunningPluginHarness;
 use std::sync::Arc;
 

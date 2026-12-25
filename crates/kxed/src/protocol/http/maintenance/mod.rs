@@ -13,24 +13,17 @@ use super::client_source::Sources;
 use crate::plugin::AppState;
 use crate::{App, AppErr};
 use arc_swap::ArcSwap;
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
 use bypass::{Bypass, Open, bypass_cookie_name};
 use kxed_core::ConfigRepository;
 use kxed_core::crypto::AppConfig;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Request, Response, Router, StatusCode};
 use kxed_runtime::task::{Maintenance, MaintenanceSnapshot, TaskService};
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::sync::watch;
-use tower_layer::Layer;
-use tower_service::Service;
 
 /// 维护响应的错误码，写进 JSON 响应的 `error` 字段。
 const MAINTENANCE_CODE: &str = "maintenance";
@@ -181,9 +174,9 @@ impl MaintenanceGate {
 /// Transport 在 pipeline 之后、并入运维端点之前调用：公网业务 graph 与独立 WebSocket graph 共用一个 gate。
 pub(crate) fn guard(
     state: &AppState,
-    router: AxumRouter,
-    separate: Option<AxumRouter>,
-) -> (AxumRouter, Option<AxumRouter>) {
+    router: Router,
+    separate: Option<Router>,
+) -> (Router, Option<Router>) {
     let page = state.get::<MaintenancePage>();
     let app = state
         .get::<ConfigRepository>()
@@ -199,109 +192,38 @@ pub(crate) fn guard(
     (layer(router, gate), separate)
 }
 
-/// `Router::layer` 套在每条路由与 fallback 上：未匹配的路径与放行入口也经过这里，外层准入仍读得到 `MatchedPath`；与运维端点 merge 时两边都是缺省 fallback，axum 取后者，即这一份。
-fn layer(router: AxumRouter, gate: MaintenanceGate) -> AxumRouter {
+/// `Router::layer` 套在每条路由与 fallback 上：未匹配的路径与放行入口也经过这里，外层准入仍读得到 `MatchedPath`。
+fn layer(router: Router, gate: MaintenanceGate) -> Router {
     router.layer(MaintenanceLayer(gate))
 }
 
 #[derive(Clone)]
 struct MaintenanceLayer(MaintenanceGate);
 
-impl<S> Layer<S> for MaintenanceLayer {
-    type Service = Maintained<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        Maintained {
-            inner,
-            gate: self.0.clone(),
-        }
-    }
-}
-
-/// 手写 Service 而不用 `from_fn`：没有维护的常态下每个请求只读一次快照，不克隆 `watch` 接收端，也不装箱 `Next` 与 future。
-#[derive(Clone)]
-struct Maintained<S> {
-    inner: S,
-    gate: MaintenanceGate,
-}
-
-type Waiting = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-enum MaintainedFuture<F> {
-    Inner(F),
-    Refused(Option<Response>),
-    /// 启动后第一次读取之前的请求，只在进程刚启动时出现。
-    Waiting(Waiting),
-}
-
-impl<S> Service<Request> for Maintained<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + Unpin + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = MaintainedFuture<S::Future>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let snapshot = self.gate.current.load();
-        let active = match &**snapshot {
-            Snapshot::Loaded(None) => return MaintainedFuture::Inner(self.inner.call(request)),
-            Snapshot::Loaded(Some(active)) => active.clone(),
-            Snapshot::Unloaded => {
-                drop(snapshot);
-                return self.wait_for_first_load(request);
+impl Middleware for MaintenanceLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let gate = self.0.clone();
+        BoxHttpService::from_fn(move |request: Request| {
+            let gate = gate.clone();
+            let next = next.clone();
+            async move {
+                let snapshot = gate.current.load();
+                let active = match &**snapshot {
+                    Snapshot::Loaded(None) => return next.call(request).await,
+                    Snapshot::Loaded(Some(active)) => Some(active.clone()),
+                    Snapshot::Unloaded => {
+                        drop(snapshot);
+                        gate.loaded_active().await
+                    }
+                };
+                if let Some(active) = active
+                    && let Some(response) = gate.verdict(&active, &request)
+                {
+                    return response;
+                }
+                next.call(request).await
             }
-        };
-        drop(snapshot);
-        match self.gate.verdict(&active, &request) {
-            None => MaintainedFuture::Inner(self.inner.call(request)),
-            Some(response) => MaintainedFuture::Refused(Some(response)),
-        }
-    }
-}
-
-impl<S> Maintained<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + Unpin + 'static,
-{
-    #[cold]
-    fn wait_for_first_load(&mut self, request: Request) -> MaintainedFuture<S::Future> {
-        let not_ready = self.inner.clone();
-        let mut ready = std::mem::replace(&mut self.inner, not_ready);
-        let gate = self.gate.clone();
-        MaintainedFuture::Waiting(Box::pin(async move {
-            let refused = match gate.loaded_active().await {
-                Some(active) => gate.verdict(&active, &request),
-                None => None,
-            };
-            match refused {
-                Some(response) => Ok(response),
-                None => ready.call(request).await,
-            }
-        }))
-    }
-}
-
-impl<F> Future for MaintainedFuture<F>
-where
-    F: Future<Output = Result<Response, Infallible>> + Unpin,
-{
-    type Output = Result<Response, Infallible>;
-
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.get_mut() {
-            Self::Inner(future) => Pin::new(future).poll(context),
-            Self::Refused(response) => Poll::Ready(Ok(response
-                .take()
-                .expect("maintenance response polled after completion"))),
-            Self::Waiting(future) => future.as_mut().poll(context),
-        }
+        })
     }
 }
 

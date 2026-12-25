@@ -2,8 +2,8 @@
 
 use crate::delivery::DeliverySigningKey;
 use crate::nsh::{NshConfig, NshWebConfig};
-use axum::http::Method;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, ProcessLocalSurface, ProcessTopology};
 

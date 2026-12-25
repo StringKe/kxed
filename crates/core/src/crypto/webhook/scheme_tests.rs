@@ -1,7 +1,7 @@
 use super::tests::{AT, BODY, Billing, configured, deliver_to};
 use super::*;
 use crate::StatusCode;
-use axum::http::HeaderValue;
+use crate::http::HeaderValue;
 
 const SCHEMES: [WebhookScheme; 4] = [
     WebhookScheme::Kxed,

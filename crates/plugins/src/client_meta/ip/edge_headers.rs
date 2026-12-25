@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 
 use super::{IpDatabase, IpError, IpInfo};
 
@@ -125,7 +125,7 @@ fn header_asn(headers: &HeaderMap, name: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::HeaderValue;
+    use kxed_core::http::HeaderValue;
 
     use super::*;
 

@@ -1,10 +1,9 @@
 use super::*;
 use crate::nsh::{NshWebConfig, sha256_hex, web};
-use axum::body::{Body, to_bytes};
+use kxed_core::http::body::{Body, to_bytes};
 use serde_json::json;
 use std::fs;
 use tempfile::TempDir;
-use tower::ServiceExt;
 
 mod contracts;
 mod options;
@@ -70,9 +69,8 @@ fn load(dir: &TempDir) -> io::Result<NshSsr> {
 async fn get(ssr: &NshSsr, path: &str) -> Response {
     let config = NshWebConfig::static_dir("/", ssr.web_dir());
     web::ssr_router(&config, ssr.clone())
-        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .call_oneshot(Request::get(path).body(Body::empty()).unwrap())
         .await
-        .unwrap()
 }
 
 async fn html(response: Response) -> String {

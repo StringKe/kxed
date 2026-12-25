@@ -1,13 +1,12 @@
 use super::Uploads;
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellLimits, PROTOCOL_VERSION};
 use serde_json::json;
 use std::time::Duration;
-use tower::ServiceExt;
 
 /// 字节预算在读 body 之前判定；请求断开后仍在写入的 handler 继续占着它的字节。
 /// 每条上传至少按 min(4096, max_upload_bytes) 计费，申报 3 字节在这里扣 4。
@@ -27,9 +26,8 @@ async fn an_upload_beyond_the_in_flight_byte_budget_is_refused_before_its_body_i
     let refused = uploads
         .router
         .clone()
-        .oneshot(Uploads::request(&page, "ok.txt", 3, "abc"))
-        .await
-        .unwrap();
+        .call_oneshot(Uploads::request(&page, "ok.txt", 3, "abc"))
+        .await;
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
     let snapshot = uploads.runtime.metrics_snapshot();
@@ -73,9 +71,8 @@ async fn a_busy_upload_handler_answers_a_retryable_503() {
     let busy = uploads
         .router
         .clone()
-        .oneshot(Uploads::request(&page, "busy.txt", 3, "abc"))
-        .await
-        .unwrap();
+        .call_oneshot(Uploads::request(&page, "busy.txt", 3, "abc"))
+        .await;
     assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(busy.headers().contains_key(header::RETRY_AFTER));
     let stats = uploads.runtime.metrics_snapshot();
@@ -99,9 +96,8 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
     let refused = uploads
         .router
         .clone()
-        .oneshot(Uploads::request(&page, "ok.txt", 3, "abc"))
-        .await
-        .unwrap();
+        .call_oneshot(Uploads::request(&page, "ok.txt", 3, "abc"))
+        .await;
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
     let snapshot = uploads.runtime.metrics_snapshot();
@@ -116,7 +112,7 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(event.to_string()))
         .unwrap();
-    let response = uploads.router.clone().oneshot(command).await.unwrap();
+    let response = uploads.router.clone().call_oneshot(command).await;
     assert_eq!(response.status(), StatusCode::OK);
     let snapshot = uploads.runtime.metrics_snapshot();
     assert_eq!(snapshot.command_busy_reject_total, 0);

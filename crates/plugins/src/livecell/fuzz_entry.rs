@@ -87,7 +87,7 @@ const UPLOAD_HEADERS: [&str; 8] = [
 /// 解出的凭据必填项非空，元数据按百分号编码写回再解析得到同一份凭据。
 pub fn upload_headers(data: &[u8]) -> bool {
     use crate::livecell::http::upload::headers::{declared_length, upload_credentials};
-    use axum::http::{HeaderMap, HeaderName, HeaderValue};
+    use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
     let mut headers = HeaderMap::new();
     for line in data.split(|byte| *byte == b'\n') {
         let Some((kind, value)) = line.split_first() else {

@@ -8,8 +8,8 @@ use super::{
     public_document_message, public_mount_message, public_runtime_message, retry_after_header,
     runtime_error_response, runtime_live_error, runtime_retryable, runtime_status,
 };
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
 use std::sync::LazyLock;
 
@@ -45,13 +45,13 @@ impl FirstScreen<'_> {
         }
         let retry = fallback
             .headers()
-            .get(axum::http::header::RETRY_AFTER)
+            .get(kxed_core::http::header::RETRY_AFTER)
             .cloned();
         let mut response = self.page(status, None);
         if let Some(retry) = retry {
             response
                 .headers_mut()
-                .insert(axum::http::header::RETRY_AFTER, retry);
+                .insert(kxed_core::http::header::RETRY_AFTER, retry);
         }
         response
     }

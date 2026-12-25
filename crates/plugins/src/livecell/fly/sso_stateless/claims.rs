@@ -212,13 +212,13 @@ pub(crate) fn now_unix() -> Option<i64> {
     .ok()
 }
 
-pub(super) fn extract_cookie(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+pub(super) fn extract_cookie(headers: &kxed_core::http::HeaderMap, name: &str) -> Option<String> {
     headers
-        .get_all(axum::http::header::COOKIE)
+        .get_all(kxed_core::http::header::COOKIE)
         .iter()
         .filter_map(|h| h.to_str().ok())
         .flat_map(|text| text.split(';'))
-        .filter_map(|pair| tower_cookies::Cookie::parse_encoded(pair.trim().to_owned()).ok())
+        .filter_map(|pair| kxed_core::crypto::Cookie::parse_encoded(pair.trim().to_owned()).ok())
         .find(|cookie| cookie.name() == name)
         .map(|cookie| cookie.value().to_owned())
 }

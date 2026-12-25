@@ -42,12 +42,10 @@ mod topic;
 #[cfg(test)]
 mod tests;
 
-pub use axum;
 pub use bytes;
 pub use metrics;
 pub use serde;
 pub use serde_json;
-pub use tower_http;
 pub use tracing;
 
 /// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：不启动 App 的进程也能直接写 `#[kxed::tokio::main]`；启动 App 的进程写 `#[kxed::main]`。
@@ -113,11 +111,11 @@ pub mod command {
 }
 pub use kxed_core::{command_group, username_or_id_command};
 
-/// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
+/// HTTP 路由、请求上下文、SSE、WebSocket、中间件与 handler 常用 extractor。
 pub mod http {
     pub use crate::protocol::http::{
         AssetManifest, EmbeddedAsset, EmbeddedAssets, Etagged, TrailingSlashLayer,
-        TrailingSlashPolicy, TrailingSlashService, pwa, seo, sitemap, sse,
+        TrailingSlashPolicy, TrailingSlashService, pwa, seo, serve_router as serve, sitemap, sse,
     };
     /// [`Router`] 的作用域标记，只出现在类型里：应用写 `Router` 与 `RouteGroup` 两个名字即可。
     pub use crate::protocol::{Grouped, TopLevel};
@@ -125,8 +123,13 @@ pub mod http {
         IntoMethodRoute, MethodRoute, ResourceRoutes, RouteGroup, Router, any, delete, get, head,
         on, options, patch, post, put,
     };
-    pub use axum::http::StatusCode;
-    pub use axum::routing::MethodFilter;
+    pub use kxed_core::http::Router as CoreRouter;
+    pub use kxed_core::http::{
+        Body, BodyLimit, BodyLimitError, BoxError, Bytes, ConnectInfo, DEFAULT_BODY_LIMIT,
+        Extensions, HeaderMap, HeaderName, HeaderValue, MatchedPath, Method, MethodFilter,
+        OriginalUri, Request, Response, StatusCode, Uri, Version, header, middleware, range,
+        request, response, router, to_bytes, uri, ws,
+    };
     pub use kxed_core::{
         Collection, Cursor, HttpDrainSignal, HttpListenerBindPolicy, HttpListenerService,
         MAX_RETURN_PATH_BYTES, PageLinks, PageMeta, RequestContext, RequestOrigin, accepts_html,
@@ -142,7 +145,11 @@ pub mod http {
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
         #[cfg(feature = "multipart")]
-        pub use axum::extract::multipart::MultipartError;
+        pub use kxed_core::MultipartError;
+        pub use kxed_core::http::extract::{
+            Extension, FromRequest, FromRequestParts, OptionalFromRequest,
+            OptionalFromRequestParts, RawPathSegments, RawQuery, State, rejection,
+        };
         pub use kxed_core::{
             Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,
             PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,

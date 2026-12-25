@@ -160,7 +160,7 @@ fn cursor_query(after: Option<&str>, limit: usize) -> Result<CursorQuery, Resour
         uri.push_str("&after=");
         uri.push_str(after);
     }
-    let uri: axum::http::Uri = uri.parse().map_err(|_| invalid())?;
+    let uri: kxed_core::http::Uri = uri.parse().map_err(|_| invalid())?;
     CursorQuery::from_uri(&uri).map_err(|_| invalid())
 }
 

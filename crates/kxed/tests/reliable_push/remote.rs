@@ -1,8 +1,9 @@
 use super::support::{Client, SseStream, config, next_sse_with_id, open_sse, say_room};
 use futures_util::StreamExt;
 use kxed::app::{AddrFile, Running};
-use kxed::axum::{extract::Request, middleware::Next};
+use kxed::http::Request;
 use kxed::http::RequestContext;
+use kxed::http::middleware::Next;
 use kxed::identity::{GuardName, Identity};
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed::plugins::reliable_push::ReliablePushPlugin;
@@ -31,7 +32,7 @@ impl Plugin for Endpoint {
         }
         let endpoint = self.clone();
         ctx.http_transform(HttpStage::Authentication, move |graphs| {
-            graphs.layer_all(kxed::axum::middleware::from_fn(
+            graphs.layer_all(kxed::http::middleware::from_fn(
                 move |request: Request, next: Next| {
                     match &endpoint {
                         Endpoint::Relay

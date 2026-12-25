@@ -1,6 +1,6 @@
 use super::*;
-use axum::body::{Body, Bytes};
-use axum::http::header;
+use crate::http::body::{Body, Bytes};
+use crate::http::header;
 
 mod field;
 
@@ -140,8 +140,8 @@ async fn multipart_type_rejection_has_the_valid_response_shape() {
     let error = read_all(Body::from(parts), &images())
         .await
         .expect_err("text is not an image");
-    let response = axum::response::IntoResponse::into_response(error);
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let response = crate::http::response::IntoResponse::into_response(error);
+    let bytes = crate::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     let json: serde_json::Value = serde_json::from_slice(&bytes).expect("json");

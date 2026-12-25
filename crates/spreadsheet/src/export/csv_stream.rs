@@ -1,8 +1,8 @@
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 use crate::csv::{CsvOptions, CsvWriter};
 use crate::{CellValue, SpreadsheetError, TabularFormat, TabularSchema};
-use axum::response::Response;
 use futures_util::stream::{self, BoxStream, StreamExt};
+use kxed_core::http::Response;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;

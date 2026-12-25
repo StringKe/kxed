@@ -2,8 +2,8 @@ use crate::auth::layer::cookie_fallback::{
     StatelessCookieFallback, StatelessCookieOutcome, StatelessCookieVerifier,
 };
 use crate::auth::{AuthConfig, AuthGuards};
-use axum::http::HeaderMap;
 use kxed_core::auth::Initiator;
+use kxed_core::http::HeaderMap;
 use kxed_core::{ConfigSection, GuardName, Identity};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;

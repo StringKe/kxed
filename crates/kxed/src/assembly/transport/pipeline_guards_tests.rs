@@ -2,12 +2,12 @@
 
 use crate::App;
 use crate::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
-use axum::extract::Request;
-use axum::http::header::{ACCEPT, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::Next;
-use axum::response::Response;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::header::{ACCEPT, CONTENT_TYPE};
+use kxed_core::http::middleware::Next;
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::procedure::{ProcedurePlugin, RpcEndpoint, RpcState};
 use kxed_runtime::task::{Maintenance, TaskService};
@@ -87,7 +87,7 @@ struct CustomErrorPagesPlugin;
 impl Plugin for CustomErrorPagesPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ErrorPages, |graphs| {
-            graphs.layer_all(axum::middleware::from_fn(
+            graphs.layer_all(kxed_core::http::middleware::from_fn(
                 |request: Request, next: Next| async move {
                     let wants_html = request
                         .headers()
@@ -97,7 +97,7 @@ impl Plugin for CustomErrorPagesPlugin {
                     let response = next.run(request).await;
                     let status = response.status();
                     if wants_html && (status.is_client_error() || status.is_server_error()) {
-                        let mut custom = Response::new(axum::body::Body::from(format!(
+                        let mut custom = Response::new(kxed_core::http::Body::from(format!(
                             "custom-error-page:{}",
                             status.as_u16()
                         )));

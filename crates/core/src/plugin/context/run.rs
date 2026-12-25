@@ -245,7 +245,7 @@ impl PluginRun {
 
     /// 把 `router` 合并为主路由的最内层：应用路由与其他插件路由优先，未命中的请求才交给它；
     /// 按 Host 分发后台的 Livecell 包在外层。`router` 可带 fallback，主路由已有 fallback 时启动失败并指名插件。
-    pub fn http_fallback_route(&self, router: axum::Router) -> PluginResult {
+    pub fn http_fallback_route(&self, router: crate::http::Router) -> PluginResult {
         self.gate.while_open(|| {
             self.http
                 .register_fallback_route(self.plugin, self.rank, move |graphs| {

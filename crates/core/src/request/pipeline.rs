@@ -1,12 +1,9 @@
+use crate::http::Router;
+use crate::http::middleware::Middleware;
 use crate::plugin::{PluginError, PluginResult};
-use axum::Router;
-use axum::response::IntoResponse;
-use axum::routing::Route;
 use parking_lot::Mutex;
-use std::convert::Infallible;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use tower::{Layer, Service};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum HttpStage {
@@ -43,13 +40,9 @@ impl PublicHttpGraphs {
         }
     }
 
-    pub fn layer_all<L>(self, layer: L) -> Self
+    pub fn layer_all<M>(self, layer: M) -> Self
     where
-        L: Layer<Route> + Clone + Send + Sync + 'static,
-        L::Service: Service<axum::extract::Request> + Clone + Send + Sync + 'static,
-        <L::Service as Service<axum::extract::Request>>::Response: IntoResponse + 'static,
-        <L::Service as Service<axum::extract::Request>>::Error: Into<Infallible> + 'static,
-        <L::Service as Service<axum::extract::Request>>::Future: Send + 'static,
+        M: Middleware + Clone,
     {
         let http = if self.route_layer_http {
             self.http.route_layer(layer.clone())
@@ -246,7 +239,7 @@ impl SealedHttpPipeline {
             let transform = registration.transform;
             graphs = match catch_unwind(AssertUnwindSafe(move || transform(graphs))) {
                 Ok(graphs) => graphs,
-                // host 只能在整张 graph 外层捕获 axum 的冲突 panic，owner 只有这里知道。
+                // host 只能在整张 graph 外层捕获路由冲突 panic，owner 只有这里知道。
                 Err(payload) => std::panic::panic_any(format!(
                     "{} http_transform: {}",
                     registration.owner,

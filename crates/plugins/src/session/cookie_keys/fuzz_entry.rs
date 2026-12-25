@@ -4,14 +4,12 @@ use super::{CookieKeys, CookieSessionKeys, Reissued, Reissuer};
 use crate::session::store::cookie::cipher::{
     CookiePayload, CookieSessionCipher, MAX_COOKIE_VALUE_BYTES, extract_cookie_value,
 };
-use axum::extract::Request;
-use axum::http::header::COOKIE;
-use axum::http::{HeaderMap, HeaderValue};
+use cookie::{Cookie, CookieJar, Key};
 use kxed_core::crypto::AppKey;
+use kxed_core::http::header::COOKIE;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Request};
 use std::collections::HashMap;
-use tower_cookies::Key;
-use tower_cookies::cookie::{Cookie, CookieJar};
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 const NAME: &str = "id";
 const FIXED_NOW_UNIX: i64 = 1_750_000_000;
@@ -47,7 +45,7 @@ pub fn reissue(data: &[u8]) -> bool {
         return false;
     };
     let (reissuer, _) = reissuer(mode & 1 == 1);
-    let mut request = Request::new(axum::body::Body::empty());
+    let mut request = Request::new(Body::empty());
     request.headers_mut().insert(COOKIE, value.clone());
     reissuer.rewrite(&mut request);
     if request.extensions().get::<Reissued>().is_none() {

@@ -1,6 +1,6 @@
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, StatusCode};
 use std::fmt::Write as _;
 
 /// 主流 AI 模型训练爬虫预设列表。

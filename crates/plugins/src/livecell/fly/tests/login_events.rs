@@ -3,8 +3,8 @@
 use super::service::CHALLENGE_FAILURES;
 use super::support::Fixture;
 use crate::auth::{AuthEvent, AuthObserver};
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
 use tokio::sync::mpsc;
 

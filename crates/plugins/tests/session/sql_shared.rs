@@ -3,18 +3,18 @@
     any(feature = "seaorm-postgres", feature = "seaorm-mysql")
 ))]
 
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
 use http_body_util::BodyExt;
 use kxed_core::ProcessTopology;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::{
     EVENT_LIMIT, PluginHarness, RunningPluginHarness, STORAGE_SETTLE, UNTESTED_LEASE,
 };
 use kxed_plugins::seaorm::SeaOrmPlugin;
-use kxed_plugins::session::tower_sessions::session::Id;
+use kxed_plugins::session::tower_sessions_core::session::Id;
 use kxed_plugins::session::{
     LoadedRecord, Session, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
@@ -25,7 +25,6 @@ use sea_orm::{
 };
 use time::{Duration, OffsetDateTime};
 use tokio::sync::RwLock;
-use tower::ServiceExt;
 
 /// 删索引的用例独占，其余用例共享：缺索引期间别的用例启动时的 migrate 会走 DDL，撞上那里持锁的写事务。
 static SCHEMA: RwLock<()> = RwLock::const_new(());
@@ -274,9 +273,8 @@ async fn visit(node: &RunningPluginHarness, cookie: Option<&str>) -> (String, Op
     let response = node
         .http()
         .unwrap()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let cookie = response.headers().get(SET_COOKIE).map(|value| {
         value
             .to_str()

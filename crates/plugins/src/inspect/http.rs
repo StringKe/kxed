@@ -3,11 +3,11 @@
 use crate::inspect::mcp::{MCP_PATH, handle as mcp_handle};
 use crate::inspect::panels::{InspectedPanelTrace, InspectedPanels};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
-use axum::extract::{RawQuery, State};
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use kxed_core::AppErr;
 use kxed_core::debug_trace::TraceRegistry;
+use kxed_core::http::extract::{RawQuery, State};
+use kxed_core::http::response::Json;
+use kxed_core::http::{Router, get, post};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};

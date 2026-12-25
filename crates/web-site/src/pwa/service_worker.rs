@@ -1,6 +1,6 @@
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderName, HeaderValue};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderName, HeaderValue};
 
 const JS_CONTENT_TYPE: HeaderValue =
     HeaderValue::from_static("application/javascript; charset=utf-8");

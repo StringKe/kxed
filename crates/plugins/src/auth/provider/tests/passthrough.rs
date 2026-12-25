@@ -2,7 +2,7 @@ use super::support::{DemoSubjectSource, basic_auth, generate_p256_pkcs8_pem, sen
 use crate::auth::AuthPlugin;
 use crate::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeySet};
 use crate::proptest_support::Rng;
-use axum::{Router, http::StatusCode, routing::get};
+use kxed_core::http::{Router, StatusCode, get};
 use kxed_core::testing::PluginHarness;
 use serde_json::{Value, json};
 

@@ -11,9 +11,9 @@ use crate::livecell::http::{
 use crate::livecell::object_upload::direct::DirectRequest;
 use crate::livecell::placement::Locality;
 use crate::livecell::{ObjectStoreUploads, as_viewer, runtime_error_response};
-use axum::extract::Request;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::{AllowedOrigins, AppCtx, RequestScheme, TrustedForwardedHost};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, Viewer};
 use std::sync::Arc;
@@ -130,7 +130,7 @@ pub(crate) async fn grant(
             viewer: &prelude.viewer,
         };
         match prelude.uploads.grant(&direct).await {
-            Ok(grant) => (StatusCode::OK, axum::Json(grant)).into_response(),
+            Ok(grant) => (StatusCode::OK, kxed_core::http::extract::Json(grant)).into_response(),
             Err(error) => runtime_error_response(RuntimeError::Upload(error)),
         }
     })
@@ -168,7 +168,7 @@ pub(crate) async fn complete(
             )
             .await
         {
-            Ok(file) => (StatusCode::OK, axum::Json(file)).into_response(),
+            Ok(file) => (StatusCode::OK, kxed_core::http::extract::Json(file)).into_response(),
             Err(error) => runtime_error_response(RuntimeError::Upload(error)),
         }
     })

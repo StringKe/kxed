@@ -1,12 +1,11 @@
 use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::HOST;
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::post;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::header::HOST;
+use kxed_core::http::post;
+use kxed_core::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const HOST_NAME: &str = "app.example:8080";
 const EVIL: &str = "https://evil.example";
@@ -28,7 +27,7 @@ fn request(method: Method, headers: &[(&str, &str)]) -> Request<Body> {
 }
 
 async fn status(app: &TestApp, request: Request<Body>) -> StatusCode {
-    app.http.clone().oneshot(request).await.unwrap().status()
+    app.http.call_oneshot(request).await.status()
 }
 
 fn csrf_rejects(app: &TestApp) -> u64 {
@@ -47,10 +46,8 @@ async fn cross_site_writes_are_rejected_and_counted() {
     assert_eq!(csrf_rejects(&app), 2);
     let response = app
         .http
-        .clone()
-        .oneshot(request(Method::POST, &[("origin", EVIL)]))
-        .await
-        .unwrap();
+        .call_oneshot(request(Method::POST, &[("origin", EVIL)]))
+        .await;
     assert!(response.headers().contains_key("x-content-type-options"));
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
     assert!(
@@ -123,10 +120,8 @@ async fn a_wildcard_origin_does_not_allow_cross_site_writes() {
     assert_eq!(status(&app, evil).await, StatusCode::FORBIDDEN);
     let read = app
         .http
-        .clone()
-        .oneshot(request(Method::GET, &[("origin", EVIL)]))
-        .await
-        .unwrap();
+        .call_oneshot(request(Method::GET, &[("origin", EVIL)]))
+        .await;
     assert_eq!(read.headers()["access-control-allow-origin"], "*");
     assert!(!read.headers().contains_key("vary"));
     app.manager.shutdown().await.unwrap();

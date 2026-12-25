@@ -1,16 +1,16 @@
 use super::FrontendMount;
 use crate::livecell::error_response::{error_body, live_status};
 use crate::livecell::http;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, RETRY_AFTER};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::Response;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, RETRY_AFTER};
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed_livecell::{Language, LiveError};
 use serde_json::Value;
 
 pub(super) fn json_response(mount: &FrontendMount, status: StatusCode, value: &Value) -> Response {
     let bytes = serde_json::to_vec(value).unwrap_or_else(|_| b"null".to_vec());
-    let mut response = Response::new(axum::body::Body::from(bytes));
+    let mut response = Response::new(kxed_core::http::body::Body::from(bytes));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(

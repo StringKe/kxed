@@ -30,7 +30,7 @@ async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
     assert!(started.is_ok(), "{started:?}");
 }
 
-/// axum 会 panic 的登记组合不 panic：预检列出、start 失败，不同方法照常共用路径。
+/// 冲突的登记组合不 panic：预检列出、start 失败，不同方法照常共用路径。
 #[tokio::test]
 async fn a_conflicting_http_route_is_a_startup_error() {
     use crate::protocol::{get, post};
@@ -67,8 +67,9 @@ async fn a_conflicting_http_route_is_a_startup_error() {
             .routes(|router| {
                 router.get("/notes", || async { "first" });
             })
-            .axum_router(
-                axum::Router::new().route("/notes", axum::routing::get(|| async { "second" })),
+            .http_router(
+                kxed_core::http::Router::new()
+                    .route("/notes", kxed_core::http::get(|| async { "second" })),
             )
     }
     fn chained() -> App {
@@ -93,7 +94,7 @@ async fn a_conflicting_http_route_is_a_startup_error() {
     both_reject(method_router, &[], duplicate_get).await;
     both_reject(mixed, &[], "conflicting HTTP route /notes").await;
     both_reject(parameter_names, &[], "conflicting HTTP route /notes/{note}").await;
-    both_reject(merged, &[], "conflicting axum router").await;
+    both_reject(merged, &[], "conflicting http router").await;
     both_reject(
         chained,
         &[],

@@ -2,12 +2,12 @@ use crate::auth::{
     AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, AuthStore,
     LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use crate::session::tower_sessions::session_store;
 use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     SessionRecords, SessionStore, StoredRecord,
 };
 use std::sync::{Arc, atomic::Ordering};
+use tower_sessions_core::session_store;
 
 #[tokio::test]
 async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {

@@ -93,7 +93,7 @@ async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
     let mut running = s3_harness(&endpoint)
         .plugin(ObjectStorePlugin::new())
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot against the S3 endpoint");
     let router = running.http().expect("http router");
@@ -176,8 +176,8 @@ fn direct(
     page: &MountedPage,
     path: &str,
     extra: (&str, &str),
-) -> axum::http::Request<axum::body::Body> {
-    axum::http::Request::post(path)
+) -> kxed_core::http::Request<kxed_core::http::body::Body> {
+    kxed_core::http::Request::post(path)
         .header("x-kxed-page", &page.page)
         .header("x-kxed-connection", &page.connection)
         .header("x-kxed-csrf", &page.csrf)
@@ -186,23 +186,22 @@ fn direct(
         .header("x-kxed-upload-name", "direct.txt")
         .header("x-kxed-upload-type", "text%2Fplain")
         .header(extra.0, extra.1)
-        .body(axum::body::Body::empty())
+        .body(kxed_core::http::body::Body::empty())
         .unwrap()
 }
 
 async fn post(
-    router: &axum::Router,
-    request: axum::http::Request<axum::body::Body>,
+    router: &kxed_core::http::Router,
+    request: kxed_core::http::Request<kxed_core::http::body::Body>,
 ) -> serde_json::Value {
-    use tower::ServiceExt;
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.clone().call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     assert_eq!(
         status,
-        axum::http::StatusCode::OK,
+        kxed_core::http::StatusCode::OK,
         "{}",
         String::from_utf8_lossy(&body)
     );

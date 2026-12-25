@@ -1,8 +1,8 @@
 use super::PathAuthMode;
 use crate::auth::layer::AnonymousRule;
 use crate::auth::layer::anonymous::normalize_host_scope;
-use axum::http::Method;
 use kxed_core::PathPrefixTable;
+use kxed_core::http::Method;
 use std::collections::{BTreeSet, HashMap};
 
 pub(super) struct CompiledRules<'a> {

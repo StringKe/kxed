@@ -1,7 +1,7 @@
 use super::super::{sso::send, support::Fixture};
 use crate::auth::{AppCtxAuth, RevokeScope};
 use crate::proptest_support::Rng;
-use axum::http::{StatusCode, header};
+use kxed_core::http::{StatusCode, header};
 use kxed_utils::codec::encode_url_component;
 use serde_json::json;
 

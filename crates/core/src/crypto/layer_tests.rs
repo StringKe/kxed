@@ -1,14 +1,13 @@
 use super::*;
+use crate::http::Request;
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::router::get;
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use std::time::Duration;
-use tower::ServiceExt;
 
 fn state(key: Option<u8>) -> AppState {
     let mut loader = ConfigLoader::testing();
@@ -39,7 +38,7 @@ async fn call(state: &AppState, uri: &str) -> (StatusCode, Option<String>) {
     request
         .extensions_mut()
         .insert(RequestContext::new("request", state.clone()));
-    let response = routes().oneshot(request).await.unwrap();
+    let response = routes().call_oneshot(request).await;
     let code = response
         .extensions()
         .get::<AppErrCode>()
@@ -94,6 +93,6 @@ async fn require_signature_fails_closed_without_app_key_or_request_context() {
     let request = Request::get("/mail/unsubscribe")
         .body(Body::empty())
         .unwrap();
-    let response = routes().oneshot(request).await.unwrap();
+    let response = routes().call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

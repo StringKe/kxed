@@ -1,7 +1,7 @@
-use kxed::axum::Router as AxumRouter;
-use kxed::axum::response::IntoResponse;
-use kxed::axum::routing::get;
+use kxed::http::CoreRouter as AxumRouter;
 use kxed::http::pwa::{ManifestIcon, WebManifest, service_worker_response};
+use kxed::http::response::IntoResponse;
+use kxed::http::router::get;
 use kxed::plugins::web_ssr::{
     DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES, SsrContributeCtx,
     SsrContribution, SsrContributor, SsrCookiePolicy, SsrDocumentHook, SsrDocumentHookCtx,
@@ -249,7 +249,7 @@ async fn sw_handler() -> impl IntoResponse {
 async fn icon_handler() -> impl IntoResponse {
     (
         [(
-            kxed::axum::http::header::CONTENT_TYPE,
+            kxed::http::header::CONTENT_TYPE,
             "image/svg+xml; charset=utf-8",
         )],
         ICON_SVG,
@@ -296,7 +296,7 @@ async fn main() -> kxed::Result<()> {
 
     App::new()
         .routes(|r| {
-            r.merge_axum(pwa_routes);
+            r.merge_http(pwa_routes);
         })
         .plugin(plugin)
         .run()

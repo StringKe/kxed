@@ -2,8 +2,8 @@ use super::deferred::{AfterRefusal, Deferred};
 use super::{Identity, IdentitySet, IdentitySetError};
 use crate::auth::{AuthContext, Authorizer, AuthzError, PrincipalUid};
 use crate::handler::AfterWork;
+use crate::http::HeaderValue;
 use crate::plugin::AppState;
-use axum::http::HeaderValue;
 use parking_lot::{Mutex, RwLock};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -316,14 +316,14 @@ impl RequestContext {
     }
 }
 
-impl<S> axum::extract::FromRequestParts<S> for RequestContext
+impl<S> crate::http::extract::FromRequestParts<S> for RequestContext
 where
     S: Send + Sync,
 {
     type Rejection = crate::AppErr;
 
     async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
+        parts: &mut crate::http::request::Parts,
         _state: &S,
     ) -> Result<Self, Self::Rejection> {
         parts

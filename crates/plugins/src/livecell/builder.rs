@@ -4,8 +4,8 @@ use crate::livecell::{
     Catalog, I18nError, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
     LivecellRuntime, MountError, NotificationRenderer, UploadHandler,
 };
-use axum::http::Method;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 
 const DEFAULT_ENDPOINT: &str = "/_livecell";
 const DEFAULT_CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(300);

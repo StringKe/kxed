@@ -2,9 +2,9 @@
 
 use crate::AppErr;
 use crate::protocol::{Router, Ws, get};
-use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::response::IntoResponse;
+use kxed_core::http::Body;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn at(secs: u64) -> SystemTime {
@@ -20,15 +20,13 @@ async fn headers_of(router: &Router, path: &str) -> (StatusCode, HeaderMap) {
 }
 
 async fn headers_for(router: &Router, method: Method, path: &str) -> (StatusCode, HeaderMap) {
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method(method)
         .uri(path)
         .body(Body::empty())
         .expect("request");
     let mut service = router.inner.clone();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     (response.status(), response.headers().clone())
 }
 

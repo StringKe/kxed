@@ -1,12 +1,11 @@
 use super::{boot_cache, send};
 use crate::cache::{ResponseCacheConfig, response_cache};
-use axum::Router;
-use axum::http::header::{
+use kxed_core::http::extract::Path;
+use kxed_core::http::header::{
     ACCEPT_LANGUAGE, AUTHORIZATION, CACHE_CONTROL, COOKIE, HOST, SET_COOKIE, VARY,
 };
-use axum::http::{Method, StatusCode};
-use axum::response::IntoResponse;
-use axum::routing::get;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Method, Router, StatusCode, get};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -102,30 +101,26 @@ async fn private_and_oversized_responses_are_never_stored_in_cache() {
     let app = Router::new()
         .route(
             "/case/{kind}",
-            get(
-                move |axum::extract::Path(kind): axum::extract::Path<String>| {
-                    let count = Arc::clone(&count);
-                    async move {
-                        let n = count.fetch_add(1, Ordering::SeqCst) + 1;
-                        match kind.as_str() {
-                            "cookie" => ([(SET_COOKIE, "a=1")], format!("c-{n}")).into_response(),
-                            "private" => {
-                                ([(CACHE_CONTROL, "private, max-age=60")], format!("p-{n}"))
-                                    .into_response()
-                            }
-                            "nostore" => {
-                                ([(CACHE_CONTROL, "no-store")], format!("ns-{n}")).into_response()
-                            }
-                            "nocache" => {
-                                ([(CACHE_CONTROL, "no-cache")], format!("nc-{n}")).into_response()
-                            }
-                            "varystar" => ([(VARY, "*")], format!("vs-{n}")).into_response(),
-                            "big" => "x".repeat(128).into_response(),
-                            _ => (StatusCode::NOT_FOUND, "missing").into_response(),
+            get(move |Path(kind): Path<String>| {
+                let count = Arc::clone(&count);
+                async move {
+                    let n = count.fetch_add(1, Ordering::SeqCst) + 1;
+                    match kind.as_str() {
+                        "cookie" => ([(SET_COOKIE, "a=1")], format!("c-{n}")).into_response(),
+                        "private" => ([(CACHE_CONTROL, "private, max-age=60")], format!("p-{n}"))
+                            .into_response(),
+                        "nostore" => {
+                            ([(CACHE_CONTROL, "no-store")], format!("ns-{n}")).into_response()
                         }
+                        "nocache" => {
+                            ([(CACHE_CONTROL, "no-cache")], format!("nc-{n}")).into_response()
+                        }
+                        "varystar" => ([(VARY, "*")], format!("vs-{n}")).into_response(),
+                        "big" => "x".repeat(128).into_response(),
+                        _ => (StatusCode::NOT_FOUND, "missing").into_response(),
                     }
-                },
-            ),
+                }
+            }),
         )
         .layer(response_cache(cache, config));
 

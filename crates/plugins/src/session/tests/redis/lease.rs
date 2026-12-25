@@ -4,7 +4,7 @@ use crate::redis::{RedisPlugin, RedisPool};
 use crate::session::store::redis::{RELEASE, RELEASE_SHA1};
 use crate::session::{RedisSessionStore, SessionBackend, SessionKey};
 use kxed_core::testing::{PluginHarness, UNTESTED_LEASE};
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]

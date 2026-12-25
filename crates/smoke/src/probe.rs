@@ -1,7 +1,8 @@
 //! `SMOKE_PROBE` 设置时注册的测试 plugin：带一条 plugin 命令、一条声明过的路由与一个 `/stat` 段落，不注册时三者都不出现。
 
-use kxed::axum::http::Method;
 use kxed::config::ConfigRepository;
+use kxed::http::Method;
+use kxed::http::router::{Router, get};
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed::plugin::{RouteInfo, StatSections};
 use kxed::prelude::*;
@@ -21,8 +22,8 @@ impl Plugin for ProbePlugin {
         ctx.require_state::<StatSections>()?
             .register("probe", || json!({ "ready": true }))?;
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-            let probe = kxed::axum::routing::get(|| async { "probe" });
-            graphs.merge_main(kxed::axum::Router::new().route(PATH, probe))
+            let probe = get(|| async { "probe" });
+            graphs.merge_main(Router::new().route(PATH, probe))
         })
     }
 

@@ -1,6 +1,4 @@
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::{Body, Request, Router, StatusCode, header, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::{
@@ -16,7 +14,6 @@ use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed_spreadsheet::SpreadsheetPlugin;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 pub const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 pub const PASSWORD: &str = "fly-spreadsheet-password";
@@ -185,7 +182,7 @@ impl Browser {
     }
 
     async fn send(&mut self, request: Request<Body>) -> RawReply {
-        let response = self.router.clone().oneshot(request).await.unwrap();
+        let response = self.router.call_oneshot(request).await;
         let status = response.status();
         let content_type = response
             .headers()
@@ -199,7 +196,7 @@ impl Browser {
         {
             self.cookie = Some(pair.to_owned());
         }
-        let body = axum::body::to_bytes(response.into_body(), 4 << 20)
+        let body = to_bytes(response.into_body(), 4 << 20)
             .await
             .unwrap()
             .to_vec();

@@ -1,8 +1,7 @@
 //! JSON-RPC 2.0 严格单请求选项与可配置协议错误格式化器。
 
 use super::types::{JsonRpcError, JsonRpcId};
-use axum::http::HeaderMap;
-use axum::response::Response;
+use kxed_core::http::{HeaderMap, Response};
 
 /// 严格单请求模式下字符串 `id` 的默认最大字节数。
 pub const DEFAULT_STRICT_MAX_ID_BYTES: usize = 128;

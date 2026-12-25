@@ -14,11 +14,11 @@ pub use dedupe::{
 pub use kxed_utils::crypto::is_constant_time_eq;
 
 use super::signer::WebhookSigner;
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, StatusCode};
 use futures_util::future::BoxFuture;
 use kxed_core::AppErr;
 use kxed_core::crypto::WebhookScheme;
+use kxed_core::http::header::HOST;
+use kxed_core::http::{HeaderMap, StatusCode};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

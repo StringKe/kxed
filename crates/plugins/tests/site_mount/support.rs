@@ -1,14 +1,11 @@
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
+use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode};
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStorePlugin};
 use kxed_plugins::site_mount::{SiteMountPlugin, SiteMountRegistry};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use tempfile::TempDir;
-use tower::ServiceExt;
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     const_hex::encode(Sha256::digest(bytes))
@@ -102,10 +99,8 @@ pub async fn send(
         builder = builder.header(*name, *value);
     }
     let response = http
-        .clone()
-        .oneshot(builder.body(Body::empty()).expect("request"))
-        .await
-        .expect("response");
+        .call_oneshot(builder.body(Body::empty()).expect("request"))
+        .await;
     let status = response.status();
     let headers = response.headers().clone();
     let body = response

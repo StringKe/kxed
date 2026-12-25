@@ -15,10 +15,9 @@ pub use dto::RouteSlot;
 use crate::identity::middleware::IdentitySessionMiddleware;
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;
-use axum::http::Method;
-use axum::routing::{MethodRouter, delete, get, patch, post};
-use axum::{Extension, Router};
 use http::{join_prefix, normalize_prefix};
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Method, MethodRoute, Request, Router, delete, get, patch, post};
 use std::collections::HashMap;
 
 #[derive(Clone)]
@@ -33,7 +32,7 @@ pub struct IdentityRoutes {
     handle: IdentityHandle,
     prefix: String,
     realm_id: String,
-    overrides: HashMap<RouteSlot, MethodRouter>,
+    overrides: HashMap<RouteSlot, MethodRoute>,
     custom_routers: Vec<Router>,
     tenancy: Option<TenancyService>,
     allow_self_service_identities: bool,
@@ -73,7 +72,7 @@ impl IdentityRoutes {
     }
 
     #[must_use]
-    pub fn override_route(mut self, slot: RouteSlot, router: MethodRouter) -> Self {
+    pub fn override_route(mut self, slot: RouteSlot, router: MethodRoute) -> Self {
         self.overrides.insert(slot, router);
         self
     }
@@ -126,7 +125,7 @@ impl IdentityRoutes {
             .then(|| join_prefix(&self.prefix, "/oauth"))
     }
 
-    /// 构建完整 Axum `Router`，自动挂载可选会话中间件、状态扩展与策略驱动端点。
+    /// 构建完整 HTTP `Router`，自动挂载可选会话中间件、状态扩展与策略驱动端点。
     pub fn build(mut self) -> Router {
         let routes = self.collect_routes();
         let state = IdentityRoutesState {
@@ -137,31 +136,32 @@ impl IdentityRoutes {
         let mut inner = Router::new();
         for (slot, path, default) in routes {
             let method_router = self.overrides.remove(&slot).unwrap_or(default);
-            inner = inner.route(path, method_router);
+            inner = inner.route(&join_prefix(&self.prefix, path), method_router);
         }
         for custom in self.custom_routers {
             inner = inner.merge(custom);
         }
-        let layered = inner
-            .layer(IdentitySessionMiddleware::optional(
-                self.handle.clone(),
+        let handle = self.handle;
+        inner
+            .route_layer(IdentitySessionMiddleware::optional(
+                handle.clone(),
                 self.realm_id.clone(),
             ))
-            .layer(Extension(state))
-            .layer(Extension(self.handle));
-
-        if self.prefix.is_empty() || self.prefix == "/" {
-            layered
-        } else {
-            Router::new().nest(&self.prefix, layered)
-        }
+            .route_layer(map_request(move |mut req: Request| {
+                let (state, handle) = (state.clone(), handle.clone());
+                async move {
+                    req.extensions_mut().insert(state);
+                    req.extensions_mut().insert(handle);
+                    req
+                }
+            }))
     }
 
-    fn collect_routes(&self) -> Vec<(RouteSlot, &'static str, MethodRouter)> {
+    fn collect_routes(&self) -> Vec<(RouteSlot, &'static str, MethodRoute)> {
         use RouteSlot as S;
         let policy = self.handle.policy();
         let sess = self.handle.session_policy_for_realm(&self.realm_id);
-        let mut r: Vec<(S, &'static str, MethodRouter)> = vec![
+        let mut r: Vec<(S, &'static str, MethodRoute)> = vec![
             (S::Register, "/register", post(auth::register)),
             (S::Login, "/login", post(auth::login)),
             (S::Logout, "/logout", post(auth::logout)),

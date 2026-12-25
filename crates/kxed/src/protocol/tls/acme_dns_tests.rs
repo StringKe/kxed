@@ -2,11 +2,12 @@ use super::acme_dns::{
     Dns01Client, Dns01Config, DnsProvider, candidate_zones, challenge_fqdn, group_dns01_challenges,
 };
 use crate::server::RuntimeConfig;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
 use kxed_core::ConfigLoader;
+use kxed_core::http::Router;
+use kxed_core::http::extract::Json;
+use kxed_core::http::extract::{Path, Query, State};
+use kxed_core::http::{HeaderMap, StatusCode};
+use kxed_core::http::{delete, get, post};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -31,7 +32,7 @@ async fn spawn_mock_server(app: Router) -> SocketAddr {
         .expect("bind loopback");
     let addr = listener.local_addr().expect("local addr");
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = crate::protocol::http::serve_router(listener, app).await;
     });
     addr
 }

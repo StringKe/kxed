@@ -1,7 +1,7 @@
 //! Fly 界面语言只由 `i18n.default_locale` 与 `i18n.supported` 声明：`with_messages` 交入的目录提供文案，默认语言与可协商集合取自配置。
 
 use crate::livecell::{LivecellPlugin, LivecellRuntime};
-use axum::Router;
+use kxed_core::http::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::Locale;
 use kxed_livecell::sdui::i18n::Builtin;
@@ -83,12 +83,11 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
 #[cfg(feature = "livecell-fly")]
 mod panel_page_labels {
     use super::{Builtin, LazyLock, LivecellPlugin, PluginHarness, Router, json};
-    use axum::body::Body;
-    use axum::http::{Request, header};
+    use kxed_core::http::body::Body;
+    use kxed_core::http::{Request, header};
     use kxed_livecell::fly::{Label, Panel, PanelAccess};
     use kxed_livecell::{LiveComponent, PreEscaped, RenderCtx, RenderSsr, Viewer};
     use std::sync::Arc;
-    use tower::ServiceExt;
 
     static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| {
         Builtin::new(&[
@@ -136,8 +135,8 @@ mod panel_page_labels {
                 .header(header::ACCEPT_LANGUAGE, language)
                 .body(Body::empty())
                 .unwrap();
-            let response = running.http().unwrap().oneshot(request).await.unwrap();
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let response = running.http().unwrap().call_oneshot(request).await;
+            let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             let body = String::from_utf8(body.to_vec()).unwrap();

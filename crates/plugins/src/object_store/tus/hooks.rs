@@ -1,7 +1,7 @@
 use super::TusError;
 use crate::object_store::ObjectPath;
 use async_trait::async_trait;
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use std::collections::BTreeMap;
 
 /// `POST` 创建上传会话时交给 [`TusHooks::authorize_create`] 的上下文数据。

@@ -39,9 +39,8 @@ fn fly_account_config_parses_compliance_policies_and_validates() {
 #[tokio::test]
 async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clearing_cookie() {
     use super::support::Fixture;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode, header};
-    use tower::ServiceExt;
+    use kxed_core::http::body::Body;
+    use kxed_core::http::{Request, StatusCode, header};
 
     let mut fixture = Fixture::single_tenant_with_require_totp(serde_json::json!(true)).await;
     let login_reply = fixture.browser.login().await;
@@ -61,13 +60,7 @@ async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clear
         .header(header::COOKIE, &cookie)
         .body(Body::empty())
         .unwrap();
-    let panel_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(panel_req)
-        .await
-        .unwrap();
+    let panel_resp = fixture.browser.router.clone().call_oneshot(panel_req).await;
     assert_eq!(panel_resp.status(), StatusCode::SEE_OTHER);
     assert_eq!(
         panel_resp
@@ -106,7 +99,7 @@ async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clear
 async fn first_login_flow_changes_password_keeps_current_session_revokes_others_then_binds_totp_and_returns_to_target()
  {
     use super::support::{Browser, Fixture};
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
 
     let mut fixture = Fixture::single_tenant_with_require_totp(serde_json::json!(true)).await;
     fixture.directory.require_password_change();
@@ -259,7 +252,7 @@ async fn first_login_flow_changes_password_keeps_current_session_revokes_others_
 #[tokio::test]
 async fn password_setup_without_current_password_rejects_non_forced_account_and_invalid_session() {
     use super::support::{Browser, Fixture};
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
 
     let mut fixture = Fixture::single_tenant().await;
 
@@ -339,7 +332,7 @@ async fn password_setup_without_current_password_rejects_non_forced_account_and_
 #[tokio::test]
 async fn non_totp_role_enters_original_target_directly_after_forced_password_setup() {
     use super::support::Fixture;
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
 
     let mut fixture = Fixture::single_tenant().await;
     fixture.directory.require_password_change();

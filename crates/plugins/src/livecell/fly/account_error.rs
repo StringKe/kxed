@@ -98,8 +98,8 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::header::RETRY_AFTER;
-    use axum::response::IntoResponse;
+    use kxed_core::http::header::RETRY_AFTER;
+    use kxed_core::http::response::IntoResponse;
     use kxed_core::{CallFailure, FailureClass};
 
     /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 401、403、404、409、422、429 与 500 上。

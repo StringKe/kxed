@@ -10,14 +10,13 @@ use crate::rpc::grpc::events::{
 };
 use crate::rpc::grpc::status::grpc_code_of;
 use crate::rpc::grpc::{GrpcState, Method};
-use axum::body::Body;
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
-use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
 use http_body::Frame;
 use http_body_util::StreamBody;
+use kxed_core::http::extract::{Extension, Path, State};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Response, StatusCode, Uri, header};
 use kxed_core::{
     AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme, TrustedForwardedHost,
     accepts_with_trusted_host,
@@ -36,7 +35,7 @@ pub(crate) async fn handle(
     Path(method): Path<String>,
     uri: Uri,
     scheme: RequestScheme,
-    trusted_host: Option<axum::Extension<TrustedForwardedHost>>,
+    trusted_host: Option<Extension<TrustedForwardedHost>>,
     headers: HeaderMap,
     ctx: AppCtx,
     body: Bytes,
@@ -65,7 +64,7 @@ pub(crate) async fn handle(
         );
         error_response(error)
     };
-    let trusted_host = trusted_host.as_ref().map(|axum::Extension(host)| host);
+    let trusted_host = trusted_host.as_ref().map(|Extension(host)| host);
     if let Err(error) = check_cookie_origin(&ctx, &headers, &uri, scheme, trusted_host) {
         return fail(None, None, None, error);
     }

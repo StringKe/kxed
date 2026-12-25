@@ -98,7 +98,7 @@ fn color_always_renders_semantic_styles_and_header_rule() {
     console.output(&Output::from(record));
     console.dry_run_notice();
     let _ = console.error(&AppErr::new(
-        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        kxed_core::http::StatusCode::INTERNAL_SERVER_ERROR,
         "boom",
     ));
     let stdout = captured.stdout();

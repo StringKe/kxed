@@ -4,7 +4,7 @@ use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
@@ -42,7 +42,7 @@ async fn account_app_layout_renders_launcher_trigger_for_host_panel_and_standalo
                 }),
         )
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot host panel launcher app");
 
@@ -88,7 +88,7 @@ async fn account_app_layout_renders_launcher_trigger_for_host_panel_and_standalo
         )
         .plugin(FlyAccountPlugin::new(standalone_accounts.clone()))
         .plugin(LivecellPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot standalone launcher app");
 

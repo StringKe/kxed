@@ -24,7 +24,7 @@ fn mcp_tool_error_uses_shared_error_formatter_for_structured_content() {
     let err = AppErr::new(StatusCode::FORBIDDEN, "禁止停用超管")
         .with_code("admin_employee_last_super_admin");
     let fmt = SharedErrorFormatter::new(TestFormatter);
-    let mut ext = axum::http::Extensions::new();
+    let mut ext = kxed_core::http::Extensions::new();
     ext.insert(OperationId::new("op-88"));
     let out = tool_app_error_with(&err, Some(&fmt), None, Some(&ext));
     assert_eq!(out["isError"], true);

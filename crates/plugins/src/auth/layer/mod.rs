@@ -25,11 +25,10 @@ use crate::auth::jwt::JwtVerifier;
 use crate::auth::login_page::is_navigation;
 use crate::auth::stateful::token_guard;
 use crate::auth::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::Response;
 use cookie_fallback::redirect_unauthenticated;
 use kxed_core::audit::ActorIdKind;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::{Request, Response, StatusCode};
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 use kxed_core::{AppErr, Identity, RequestContext, canonical_path};
 use kxed_web_site::{SiteAuthPolicy, SitePolicy};
@@ -39,12 +38,7 @@ use resolve::{
     Credentials, Rejection as LayerRejection, bearer_token as extract_bearer,
     resolve as resolve_identities,
 };
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 pub(crate) struct AuthRuntime {
     max_bearer_bytes: usize,
@@ -126,57 +120,28 @@ pub(crate) fn transform(
     move |graphs| graphs.layer_all(AuthLayer(runtime))
 }
 
-/// 直接实现 `tower::Service`，避免 `middleware::from_fn` 额外装箱 `Next` 与提取器适配层。
 #[derive(Clone)]
 struct AuthLayer(Arc<AuthRuntime>);
 
-impl<S> Layer<S> for AuthLayer {
-    type Service = Authenticate<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        Authenticate {
-            inner,
-            runtime: Arc::clone(&self.0),
-        }
-    }
-}
-
-#[derive(Clone)]
-struct Authenticate<S> {
-    inner: S,
-    runtime: Arc<AuthRuntime>,
-}
-
-impl<S> Service<Request> for Authenticate<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let clone = self.inner.clone();
-        let ready = std::mem::replace(&mut self.inner, clone);
-        let runtime = Arc::clone(&self.runtime);
-        Box::pin(async move {
-            Ok(crate::auth::stateful::request_cache::scope(
-                crate::auth::engine::closure_cache::scope(authenticate(&runtime, request, ready)),
-            )
-            .await)
+impl Middleware for AuthLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let runtime = Arc::clone(&self.0);
+        BoxHttpService::from_fn(move |request: Request| {
+            let runtime = Arc::clone(&runtime);
+            let next = next.clone();
+            async move {
+                crate::auth::stateful::request_cache::scope(
+                    crate::auth::engine::closure_cache::scope(authenticate(
+                        &runtime, request, next,
+                    )),
+                )
+                .await
+            }
         })
     }
 }
 
-async fn authenticate<S>(runtime: &AuthRuntime, request: Request, mut next: S) -> Response
-where
-    S: Service<Request, Response = Response, Error = Infallible>,
-{
+async fn authenticate(runtime: &AuthRuntime, request: Request, next: BoxHttpService) -> Response {
     let metrics = &runtime.metrics;
     let context = match request.extensions().get::<RequestContext>() {
         Some(context) => context,
@@ -210,8 +175,7 @@ where
     // 透传路径跳过全部凭据提取与校验，原样保留 Authorization 头且不注入任何 Cookie 身份。
     if mode == path_policy::PathAuthMode::Passthrough {
         metrics.record(guard, AuthOutcome::Anonymous);
-        let Ok(response) = next.call(request).await;
-        return response;
+        return next.call(request).await;
     }
     let required = mode == path_policy::PathAuthMode::Required;
     #[cfg(feature = "auth-session")]
@@ -224,11 +188,7 @@ where
                 SessionCredential::Stateless
             } else {
                 SessionCredential::Enabled(
-                    request
-                        .extensions()
-                        .get::<crate::session::tower_sessions::Session>()
-                        .cloned()
-                        .map(crate::session::Session::from),
+                    crate::session::Session::from_extensions(request.extensions()).ok(),
                 )
             },
         },
@@ -299,7 +259,7 @@ where
             .await;
     }
     metrics.record(guard, outcome);
-    let Ok(mut response) = next.call(request).await;
+    let mut response = next.call(request).await;
     if let Some(cookie) = renewed_sso_cookie {
         runtime
             .cookie_fallback

@@ -4,8 +4,8 @@ use super::words::Words;
 use super::{Failure, pages, protected, status};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::extract::{Query, State};
-use axum::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 use kxed_livecell::MessageArg;
 use kxed_livecell::fly::account::{AccountError, AccountForm};
 use serde::Deserialize;
@@ -23,7 +23,7 @@ pub(super) async fn confirm(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
-    headers: axum::http::HeaderMap,
+    headers: kxed_core::http::HeaderMap,
     Query(choice): Query<Choice>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {

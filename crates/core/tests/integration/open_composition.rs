@@ -1,12 +1,11 @@
-use axum::Router;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::plugin::{
     HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDeclaration, PluginManager,
     PluginRegistry, PluginResult, PluginRun, PublicHttpGraphs, SealedHttpPipeline,
 };
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 struct Seed(u8);
 
@@ -77,13 +76,12 @@ async fn direct_assembly_owns_state_plugins_http_and_shutdown() {
     let (http, websocket) = graphs.into_parts();
     assert!(websocket.is_none());
     let response = http
-        .oneshot(
+        .call_oneshot(
             Request::get("/plugin")
-                .body(axum::body::Body::empty())
+                .body(kxed_core::http::body::Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
     manager.shutdown().await.unwrap();

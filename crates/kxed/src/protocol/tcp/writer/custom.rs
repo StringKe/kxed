@@ -4,8 +4,8 @@ use crate::outbound::ClientFrameReceiver;
 use crate::protocol::MAX_TCP_PAYLOAD;
 use crate::protocol::tcp::TcpEncoder;
 use crate::protocol::tls::tcp_io::TcpWriteHalf;
-use axum::http::StatusCode;
 use bytes::BytesMut;
+use kxed_core::http::StatusCode;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 

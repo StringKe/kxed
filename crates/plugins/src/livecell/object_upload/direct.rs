@@ -3,8 +3,8 @@
 
 use super::{ObjectStoreUploads, mirror_failed, sanitize, store_error};
 use crate::object_store::ObjectPath;
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, Method};
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{HeaderValue, Method};
 use kxed_livecell::{LiveError, LiveResult, UploadedFile, Viewer};
 use object_store::signer::SignedUrlOptions;
 use serde::Serialize;

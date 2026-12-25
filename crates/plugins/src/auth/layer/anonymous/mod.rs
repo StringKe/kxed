@@ -4,7 +4,7 @@ pub(crate) use validate::normalize_host_scope;
 
 use crate::auth::AuthConfig;
 use crate::auth::plugin::LoginPage;
-use axum::http::Method;
+use kxed_core::http::Method;
 use kxed_core::plugin::PluginResult;
 use kxed_core::{GuardName, is_path_rule};
 use std::collections::{BTreeMap, BTreeSet};

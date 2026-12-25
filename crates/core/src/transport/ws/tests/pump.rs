@@ -1,12 +1,12 @@
 use super::*;
 use crate::transport::ws::pump::ReadPump;
 
-fn io_failure(kind: std::io::ErrorKind) -> axum::Error {
-    axum::Error::new(tungstenite::Error::Io(kind.into()))
+fn io_failure(kind: std::io::ErrorKind) -> WsError {
+    WsError::Io(kind.into())
 }
 
 async fn receive_through_pump(
-    events: Vec<Result<Message, axum::Error>>,
+    events: Vec<Result<WsMessage, WsError>>,
 ) -> (Vec<Result<Option<String>, StatusCode>>, bool) {
     let (pump, receiver) = ReadPump::new(futures_util::stream::iter(events), None);
     let sink = Arc::new(RecordingSink::default());
@@ -54,7 +54,7 @@ async fn a_vanished_peer_ends_recv_as_a_departure_for_every_timeout_and_route_er
         ErrorKind::BrokenPipe,
         ErrorKind::UnexpectedEof,
     ] {
-        let events = vec![Ok(Message::Text("hello".into())), Err(io_failure(kind))];
+        let events = vec![Ok(WsMessage::Text("hello".into())), Err(io_failure(kind))];
         let (seen, terminated) = receive_through_pump(events).await;
         assert_eq!(seen, [Ok(Some("hello".to_owned())), Ok(None)], "{kind:?}");
         assert!(terminated, "{kind:?} terminates the connection");
@@ -67,8 +67,7 @@ async fn a_local_io_failure_and_a_protocol_violation_keep_their_statuses() {
     let (seen, terminated) = receive_through_pump(vec![Err(local)]).await;
     assert_eq!(seen, [Err(StatusCode::INTERNAL_SERVER_ERROR)]);
     assert!(terminated);
-    let violation = tungstenite::error::ProtocolError::NonZeroReservedBits;
-    let violation = axum::Error::new(tungstenite::Error::Protocol(violation));
+    let violation = WsError::Protocol("non-zero reserved bits".to_owned());
     let (seen, _) = receive_through_pump(vec![Err(violation)]).await;
     assert_eq!(seen, [Err(StatusCode::BAD_REQUEST)]);
 }
@@ -76,11 +75,11 @@ async fn a_local_io_failure_and_a_protocol_violation_keep_their_statuses() {
 #[tokio::test]
 async fn control_frames_are_consumed_by_the_pump_and_close_ends_recv() {
     let events = vec![
-        Ok(Message::Ping(Bytes::from_static(b"p"))),
-        Ok(Message::Binary(Bytes::from_static(b"b"))),
-        Ok(Message::Pong(Bytes::new())),
-        Ok(Message::Close(None)),
-        Ok(Message::Text("after close".into())),
+        Ok(WsMessage::Ping(Bytes::from_static(b"p"))),
+        Ok(WsMessage::Binary(Bytes::from_static(b"b"))),
+        Ok(WsMessage::Pong(Bytes::new())),
+        Ok(WsMessage::Close(None)),
+        Ok(WsMessage::Text("after close".into())),
     ];
     let (seen, terminated) = receive_through_pump(events).await;
     assert_eq!(seen, [Ok(Some("binary".to_owned())), Ok(None)]);
@@ -90,11 +89,10 @@ async fn control_frames_are_consumed_by_the_pump_and_close_ends_recv() {
 #[tokio::test]
 async fn the_pump_keeps_reading_after_a_failure_with_or_without_a_receiver() {
     for keep_receiver in [true, false] {
-        let violation = tungstenite::error::ProtocolError::NonZeroReservedBits;
-        let events: Vec<Result<Message, axum::Error>> = vec![
-            Err(axum::Error::new(tungstenite::Error::Protocol(violation))),
-            Ok(Message::Ping(Bytes::new())),
-            Ok(Message::Close(None)),
+        let events: Vec<Result<WsMessage, WsError>> = vec![
+            Err(WsError::Protocol("non-zero reserved bits".to_owned())),
+            Ok(WsMessage::Ping(Bytes::new())),
+            Ok(WsMessage::Close(None)),
         ];
         let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = read.clone();
@@ -115,10 +113,10 @@ async fn the_pump_keeps_reading_after_a_failure_with_or_without_a_receiver() {
 
 #[tokio::test]
 async fn a_dropped_ws_does_not_stop_the_pump_from_reading() {
-    let events: Vec<Result<Message, axum::Error>> = vec![
-        Ok(Message::Text("unread".into())),
-        Ok(Message::Ping(Bytes::new())),
-        Ok(Message::Text("unread".into())),
+    let events: Vec<Result<WsMessage, WsError>> = vec![
+        Ok(WsMessage::Text("unread".into())),
+        Ok(WsMessage::Ping(Bytes::new())),
+        Ok(WsMessage::Text("unread".into())),
     ];
     let (pump, receiver) = ReadPump::new(futures_util::stream::iter(events), None);
     drop(receiver);
@@ -131,8 +129,8 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// 依次按给定延迟产出消息，随后流保持 pending 以模拟静默对端。
 fn delayed(
-    events: Vec<(std::time::Duration, Message)>,
-) -> impl futures_util::Stream<Item = Result<Message, axum::Error>> + Send + 'static {
+    events: Vec<(std::time::Duration, WsMessage)>,
+) -> impl futures_util::Stream<Item = Result<WsMessage, WsError>> + Send + 'static {
     futures_util::stream::iter(events)
         .then(|(delay, message)| async move {
             tokio::time::sleep(delay).await;
@@ -154,9 +152,9 @@ async fn a_silent_peer_ends_the_pump_with_an_idle_timeout() {
 async fn any_inbound_frame_including_pong_resets_the_idle_clock() {
     let half = IDLE / 2 + std::time::Duration::from_secs(1);
     let events = vec![
-        (half, Message::Pong(Bytes::new())),
-        (half, Message::Ping(Bytes::new())),
-        (half, Message::Pong(Bytes::new())),
+        (half, WsMessage::Pong(Bytes::new())),
+        (half, WsMessage::Ping(Bytes::new())),
+        (half, WsMessage::Pong(Bytes::new())),
     ];
     let (pump, _receiver) = ReadPump::new(delayed(events), Some(IDLE));
     let started = tokio::time::Instant::now();
@@ -170,8 +168,8 @@ async fn any_inbound_frame_including_pong_resets_the_idle_clock() {
 #[tokio::test(start_paused = true)]
 async fn an_unread_buffered_frame_does_not_count_as_idle() {
     let events = vec![
-        (std::time::Duration::ZERO, Message::Text("first".into())),
-        (std::time::Duration::ZERO, Message::Text("second".into())),
+        (std::time::Duration::ZERO, WsMessage::Text("first".into())),
+        (std::time::Duration::ZERO, WsMessage::Text("second".into())),
     ];
     let (pump, mut receiver) = ReadPump::new(delayed(events), Some(IDLE));
     let pump = tokio::spawn(pump.run());

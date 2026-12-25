@@ -1,7 +1,7 @@
 //! `Etagged<T>`：GET 与 HEAD 的 `If-None-Match` 命中时 304 不带 body，不命中照常 200，其他方法不做判定。
 
-use kxed::axum::http::header;
 use kxed::http::Etagged;
+use kxed::http::header;
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
 

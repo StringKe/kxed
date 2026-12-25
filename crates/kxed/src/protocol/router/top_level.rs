@@ -1,21 +1,21 @@
 use super::Router;
-use axum::Router as AxumRouter;
-use axum::handler::Handler;
-use kxed_core::command::RouteInfo;
+use kxed_core::command::{RouteInfo, RouteKind};
+use kxed_core::http::Router as CoreRouter;
+use kxed_core::http::handler::Handler;
 
-/// 作用于整张路由表的入口只在顶层：axum graph 不认组的前缀，组内没有这些方法。
+/// 作用于整张路由表的入口只在顶层：组内没有这些方法。
 impl Router {
     pub fn new() -> Self {
         Self::scoped(String::new())
     }
 
-    pub fn from_axum(router: AxumRouter) -> Self {
+    pub fn from_http(router: CoreRouter) -> Self {
         let mut wrapped = Self::new();
-        wrapped.merge_axum(router);
+        wrapped.merge_http(router);
         wrapped
     }
 
-    pub fn into_axum(mut self) -> std::result::Result<AxumRouter, String> {
+    pub fn into_http(mut self) -> std::result::Result<CoreRouter, String> {
         if let Some(error) = self.top_level_layer_error() {
             return Err(error);
         }
@@ -23,12 +23,18 @@ impl Router {
         if let Some(error) = self.startup_errors.first() {
             Err(error.clone())
         } else if !self.ws.is_empty() {
-            Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
+            Err("Router::into_http cannot discard registered WebSocket routes".to_owned())
         } else {
             let formatters = std::mem::take(&mut self.error_formatters);
-            self.into_static_axum()
+            self.into_static_http()
                 .map(|router| Self::apply_error_formatters(router, formatters))
         }
+    }
+
+    pub(crate) fn has_http_routes(&self) -> bool {
+        self.table
+            .iter()
+            .any(|info| !matches!(info.kind, RouteKind::Ws))
     }
 
     /// 与组同一条规则：layer 到不了 WebSocket 路由，带 layer 的路由表不能再登记 WebSocket；没有 HTTP 路由时 layer 无处可套。
@@ -38,7 +44,7 @@ impl Router {
             None
         } else if !self.ws.is_empty() {
             Some("Router::layer is written on the top level and WebSocket routes are registered there with App::ws or Router::ws, and a layer never runs on a WebSocket route; move the HTTP routes and the layer into router.group(\"\", ..) and check access in the WebSocket handler".to_owned())
-        } else if !self.inner.has_routes() {
+        } else if !self.has_http_routes() {
             Some("Router::layer is written on the top level but no HTTP routes are registered; add routes or remove the layer".to_owned())
         } else {
             None
@@ -54,7 +60,7 @@ impl Router {
             self.startup_errors.extend(errors);
         }
         let layers = std::mem::take(&mut self.layers);
-        if layers.is_empty() || !self.inner.has_routes() {
+        if layers.is_empty() || !self.has_http_routes() {
             return;
         }
         // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
@@ -65,24 +71,24 @@ impl Router {
             .fold(routes, |router, layer| layer(router));
     }
 
-    /// 改写整张 axum graph 的出口，闭包拿到的是 `kxed::axum::Router`：`nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
+    /// 改写整张底层路由图的出口：`merge`、`fallback` 以及最终完成 `with_state` 的路由图。
     /// 中间件用 [`Router::layer`]。
     /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
-    pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
+    pub fn map_http(&mut self, configure: impl FnOnce(CoreRouter) -> CoreRouter) -> &mut Self {
         let current = self.inner.clone();
-        self.graft("axum router", [RouteInfo::mount("*")], move || {
+        self.graft("http router", [RouteInfo::mount("*")], move || {
             configure(current)
         })
     }
 
-    pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
-        self.map_axum(|current| current.merge(router))
+    pub fn merge_http(&mut self, router: CoreRouter) -> &mut Self {
+        self.map_http(|current| current.merge(router))
     }
 
     pub(crate) fn apply_error_formatters(
-        router: AxumRouter,
+        router: CoreRouter,
         formatters: Vec<(Option<String>, kxed_core::SharedErrorFormatter)>,
-    ) -> AxumRouter {
+    ) -> CoreRouter {
         formatters
             .into_iter()
             .rev()
@@ -96,7 +102,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.map_axum(|router| router.fallback(handler))
+        self.map_http(|router| router.fallback(handler))
     }
 }
 

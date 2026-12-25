@@ -28,7 +28,7 @@ pub(super) fn check_routes_and_listeners(
     udp: &Listeners<UdpService>,
     public_enabled: bool,
 ) -> PluginResult {
-    // `axum_router` 与 `map_axum` 交来的 graph 不经路径登记，保留路径只能在整张 graph 上判定。
+    // `http_router` 与 `map_http` 交来的 graph 不经路径登记，保留路径只能在整张 graph 上判定。
     if router.is_some_and(|router| kxed_core::claims_reserved_http_path(&router.inner)) {
         return Err("route conflict: /healthz, /readyz, and /metrics are reserved by kxed".into());
     }

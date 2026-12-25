@@ -3,7 +3,7 @@
 use crate::protocol::{Router, get};
 use crate::server::RuntimeConfig;
 use crate::{App, AppCtx, AppErr};
-use axum::extract::Query;
+use kxed_core::http::extract::Query;
 use std::collections::HashMap;
 
 fn names(router: &Router) -> Vec<(&str, Option<&str>)> {

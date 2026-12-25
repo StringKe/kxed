@@ -3,12 +3,11 @@ use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::{
     OAuthBearer, OAuthResourceConfig, OAuthResourceLayer, OAuthResourceVerifier,
 };
-use axum::http::StatusCode;
-use axum::http::header::{LOCATION, WWW_AUTHENTICATE};
-use axum::routing::get;
-use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::{LOCATION, WWW_AUTHENTICATE};
+use kxed_core::http::{Router, StatusCode, get};
 use serde_json::{Value, json};
 use url::Url;
 

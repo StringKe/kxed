@@ -17,13 +17,11 @@ use crate::web_ssr::http_assets::{
 };
 use crate::web_ssr::http_shell::{build_request_url, extract_csrf_token, serve_index};
 use crate::web_ssr::runtime::SsrRuntime;
-use axum::Router;
-use axum::extract::{Path, Request, State};
-use axum::http::header::{ACCEPT, CACHE_CONTROL, LOCATION};
-use axum::http::request::Parts;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use kxed_core::http::extract::{Path, Request, State};
+use kxed_core::http::header::{ACCEPT, CACHE_CONTROL, LOCATION};
+use kxed_core::http::request::Parts;
+use kxed_core::http::response::{Html, IntoResponse, Response};
+use kxed_core::http::{HeaderValue, Router, StatusCode, get};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr};
 use parking_lot::RwLock;

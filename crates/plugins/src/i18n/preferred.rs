@@ -1,9 +1,9 @@
-use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
-use axum::http::request::Parts;
-use axum::http::uri::Scheme;
-use axum::http::{Extensions, HeaderMap, HeaderValue};
-use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::RequestScheme;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
+use kxed_core::http::request::Parts;
+use kxed_core::http::response::{IntoResponseParts, ResponseParts};
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Extensions, HeaderMap, HeaderValue};
 use kxed_core::request::RequestContext;
 use kxed_i18n::Locale;
 use std::convert::Infallible;

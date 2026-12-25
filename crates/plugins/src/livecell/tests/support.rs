@@ -4,15 +4,13 @@ use crate::auth::{
 };
 use crate::livecell::LivecellPlugin;
 use crate::session::{Session, SessionPlugin};
-use axum::{
-    Router,
-    body::Body,
-    extract::Path,
-    http::{Request, StatusCode, header},
-    routing::get,
-};
 use kxed_core::RequestContext;
 use kxed_core::audit::{Actor, current_actor};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::Path;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, RenderCtx, RenderSsr, UploadHandler, UploadedFile,
@@ -21,7 +19,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 pub(super) const PAGES: [&str; 5] = [
     "/desk",
@@ -282,7 +279,7 @@ impl Browser {
 
     async fn send(
         &mut self,
-        mut request: axum::http::request::Builder,
+        mut request: kxed_core::http::request::Builder,
         body: Body,
     ) -> (StatusCode, String) {
         if !self.cookies.is_empty() {
@@ -296,16 +293,15 @@ impl Browser {
         let response = self
             .router
             .clone()
-            .oneshot(request.body(body).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(request.body(body).unwrap())
+            .await;
         for cookie in response.headers().get_all(header::SET_COOKIE) {
             let pair = cookie.to_str().unwrap().split(';').next().unwrap();
             let (name, value) = pair.split_once('=').unwrap();
             self.cookies.insert(name.to_string(), value.to_string());
         }
         let status = response.status();
-        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1024 * 1024)
             .await
             .unwrap();
         (status, String::from_utf8(bytes.to_vec()).unwrap())

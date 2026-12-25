@@ -6,11 +6,11 @@ use crate::app::cli::exit::{CONFIG as EX_CONFIG, CONFIG_CODE};
 use crate::app::config_check_tests::runtime_with;
 use crate::protocol::{Ws, get, post};
 use crate::{App, AppErr};
-use axum::extract::Request;
-use axum::http::Method;
-use axum::middleware::{Next, from_fn};
-use axum::response::Response;
 use kxed_core::command::{Output, ParsedArgs};
+use kxed_core::http::Method;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::middleware::{Next, from_fn};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 
@@ -107,9 +107,10 @@ async fn routes_lists_methods_kinds_and_listeners() {
                     "/b",
                     get(|| async { "b" }).post(|| async { "b" }).name("b.index"),
                 )
-                .nest_axum(
+                .nest_http(
                     "/admin",
-                    axum::Router::new().route("/users", axum::routing::get(|| async { "users" })),
+                    kxed_core::http::Router::new()
+                        .route("/users", kxed_core::http::get(|| async { "users" })),
                 )
                 .ws("/live", |_: Ws| async { Ok::<(), AppErr>(()) });
         });
@@ -245,21 +246,21 @@ fn method_route_records_every_chained_method() {
 }
 
 async fn status_of(router: &crate::http::Router, method: Method, path: &str) -> u16 {
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method(method)
         .uri(path)
-        .body(axum::body::Body::empty())
+        .body(kxed_core::http::Body::empty())
         .expect("request");
-    let mut service = router.inner.clone();
-    let response = tower_service::Service::call(&mut service, request).await;
-    response.expect("infallible").status().as_u16()
+    let service = router.inner.clone();
+    let response = service.call_oneshot(request).await;
+    response.status().as_u16()
 }
 
-/// `any`、`on` 与包进来的 axum `MethodRouter` 都按路径登记：方法表已知时列出方法，否则是 `*`。
+/// `any`、`on` 与包进来的底层 `MethodRoute` 都按路径登记：方法表已知时列出方法，否则是 `*`。
 #[tokio::test]
-async fn any_on_and_wrapped_axum_routes_serve_and_are_listed() {
+async fn any_on_and_wrapped_core_routes_serve_and_are_listed() {
     use crate::protocol::{MethodRoute, any, on};
-    use axum::routing::MethodFilter;
+    use kxed_core::http::MethodFilter;
 
     let search = MethodFilter::GET.or(MethodFilter::POST);
     let chained = on(search, || async {}).delete(|| async {});
@@ -276,7 +277,7 @@ async fn any_on_and_wrapped_axum_routes_serve_and_are_listed() {
         .route("/search", on(search, || async { "found" }))
         .route(
             "/file",
-            MethodRoute::from_axum(axum::routing::get(|| async { "file" })),
+            MethodRoute::from_core(kxed_core::http::get(|| async { "file" })),
         );
     assert!(
         router.startup_errors.is_empty(),

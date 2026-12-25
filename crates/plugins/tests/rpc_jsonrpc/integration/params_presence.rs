@@ -1,9 +1,9 @@
 //! 覆盖 JSON-RPC 2.0 `params` 存在性约束与自定义分发上下文 `params_present` / `raw_params()` 区分语义。
 
 use super::support::{boot, post_json, with_test_context};
-use axum::Json;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use kxed_core::http::extract::Json;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Response, StatusCode};
 use kxed_plugins::rpc::jsonrpc::{
     INVALID_PARAMS, INVALID_REQUEST, JsonRpcCallCtx, JsonRpcDispatchResult, JsonRpcDispatcher,
     JsonRpcFuture, JsonRpcPlugin, JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind,
@@ -31,8 +31,7 @@ impl JsonRpcDispatcher for InspectParamsDispatcher {
     }
 }
 
-fn kind_tagging_formatter() -> Arc<impl Fn(JsonRpcProtocolErrorCtx<'_>) -> axum::response::Response>
-{
+fn kind_tagging_formatter() -> Arc<impl Fn(JsonRpcProtocolErrorCtx<'_>) -> Response> {
     Arc::new(|ctx: JsonRpcProtocolErrorCtx<'_>| {
         let kind = match ctx.kind {
             JsonRpcProtocolErrorKind::InvalidRequest => "InvalidRequest",

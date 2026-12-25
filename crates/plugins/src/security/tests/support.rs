@@ -1,9 +1,6 @@
 use crate::security::SecurityPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-use axum::http::Request;
 use http_body_util::BodyExt;
+use kxed_core::http::{Body, ConnectInfo, Request, Router};
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,

@@ -72,7 +72,7 @@ pub(crate) async fn serve(datagram: Udp, window: Arc<Window>) -> Result<(), AppE
             epoch: None,
         },
         Ok(WireOutput::Stream(_)) => Frame::Error(Box::new(AppErr::new(
-            axum::http::StatusCode::BAD_REQUEST,
+            kxed_core::http::StatusCode::BAD_REQUEST,
             "UDP cannot carry a stream",
         ))),
         Err(error) => Frame::Error(Box::new(error)),

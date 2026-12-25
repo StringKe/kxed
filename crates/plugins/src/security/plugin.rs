@@ -6,7 +6,7 @@ use crate::security::{
     CorsExemptPaths, CspPreset, CsrfExemptPaths, RateLimitBackendKind, SecurityConfig,
     SecurityMetrics, SecurityPipelineHooks, WsOriginExemptPaths,
 };
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,

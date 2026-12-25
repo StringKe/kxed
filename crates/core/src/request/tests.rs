@@ -1,12 +1,11 @@
 use super::*;
+use crate::http::Router;
+use crate::http::extract::Request;
+use crate::http::middleware::Next;
+use crate::http::response::Response;
+use crate::http::router::get;
 use crate::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
-use axum::Router;
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
-use axum::routing::get;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 type Log = Arc<Mutex<Vec<&'static str>>>;
 
@@ -16,7 +15,7 @@ fn record_layer(
     outgoing: &'static str,
     log: Log,
 ) -> PublicHttpGraphs {
-    graphs.layer_all(axum::middleware::from_fn(
+    graphs.layer_all(crate::http::middleware::from_fn(
         move |request: Request, next: Next| {
             let log = log.clone();
             async move {
@@ -154,15 +153,14 @@ async fn stage_and_plugin_graph_order_compile_into_one_router_graph() {
         .into_parts();
     assert!(websocket.is_none());
     let response = router
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/")
-                .body(axum::body::Body::empty())
+                .body(crate::http::body::Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), axum::http::StatusCode::OK);
+        .await;
+    assert_eq!(response.status(), crate::http::StatusCode::OK);
     assert_eq!(
         *log.lock().unwrap(),
         [
@@ -238,10 +236,10 @@ async fn hooks_seen_by_dependent_route(routes_registered_first: bool) -> Vec<&'s
         .into_parts();
     let request = Request::builder()
         .uri("/extra")
-        .body(axum::body::Body::empty())
+        .body(crate::http::body::Body::empty())
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
-    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let response = router.call_oneshot(request).await;
+    assert_eq!(response.status(), crate::http::StatusCode::OK);
     manager.shutdown().await.unwrap();
 
     log.lock().unwrap().clone()
@@ -331,15 +329,14 @@ async fn request_scope_stage_allows_multiple_plugins_between_security_and_sessio
         ))
         .into_parts();
     let response = router
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/")
-                .body(axum::body::Body::empty())
+                .body(crate::http::body::Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), axum::http::StatusCode::OK);
+        .await;
+    assert_eq!(response.status(), crate::http::StatusCode::OK);
     assert_eq!(
         *log.lock().unwrap(),
         [
@@ -364,7 +361,7 @@ impl Plugin for HostOuterSecurityPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let log = self.0.clone();
         ctx.http_host_outer_security(move |graphs| {
-            graphs.layer_all(axum::middleware::from_fn(
+            graphs.layer_all(crate::http::middleware::from_fn(
                 move |request: Request, next: Next| {
                     let log = log.clone();
                     async move {
@@ -404,15 +401,14 @@ async fn host_outer_security_coexists_with_plugin_security_inside_error_pages() 
         ))
         .into_parts();
     let response = router
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/")
-                .body(axum::body::Body::empty())
+                .body(crate::http::body::Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), axum::http::StatusCode::OK);
+        .await;
+    assert_eq!(response.status(), crate::http::StatusCode::OK);
     assert_eq!(
         *log.lock().unwrap(),
         [

@@ -166,6 +166,7 @@ crates/core/src/
   debug_trace/             插件自报 trace 采集 SPI、脱敏管线、会话作用域与面板注册表
   event_bus/               轻量跨插件脱敏事件总线 SPI（EventEmitter、PluginEventBus、PendingEvents 与防循环跳数）
   handler/                 AppCtx、Authenticated 提取器、AppErr、失败分类、分页、Multipart 与库身份核验
+  http/                    原生 HTTP 路由器、请求与响应体、提取器、中间件、Range、SSE 与 WebSocket 契约
   plugin/                  Plugin 六阶段生命周期、依赖拓扑排序、健康状态、回滚与受管任务组
   report/                  ErrorReporter 异常上报契约、有界缓冲队列与后台串行上报线程
   request/                 封存式 HTTP 流水线、RequestContext、多 guard 身份集、可信代理 ClientIp 与多租户提取器

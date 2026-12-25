@@ -1,10 +1,10 @@
 use crate::session::Session;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::COOKIE;
 use http_body_util::BodyExt;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::header::COOKIE;
 use time::OffsetDateTime;
-use tower_sessions::session::{Id, Record};
+use tower_sessions_core::session::{Id, Record};
 
 pub(super) async fn counter(session: Session) -> String {
     let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);

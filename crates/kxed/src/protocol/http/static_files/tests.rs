@@ -1,11 +1,8 @@
 use super::spa;
 use crate::server::StaticSpa;
-use axum::Router as AxumRouter;
-use axum::body::{Body, to_bytes};
-use axum::http::header::{ACCEPT, HOST, LOCATION};
-use axum::http::{HeaderValue, Request, StatusCode};
+use kxed_core::http::header::{ACCEPT, HOST, LOCATION};
+use kxed_core::http::{Body, HeaderValue, Request, Router, StatusCode, to_bytes};
 use std::path::Path;
-use tower_service::Service;
 
 fn spa_config(dir: &Path, host: Option<&str>, route: &str) -> StaticSpa {
     StaticSpa {
@@ -26,11 +23,8 @@ fn spa_config(dir: &Path, host: Option<&str>, route: &str) -> StaticSpa {
     }
 }
 
-async fn send(
-    router: &mut AxumRouter,
-    request: Request<Body>,
-) -> (StatusCode, String, Option<String>) {
-    let response = router.call(request).await.expect("infallible");
+async fn send(router: &mut Router, request: Request<Body>) -> (StatusCode, String, Option<String>) {
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let location = response
         .headers()
@@ -62,7 +56,7 @@ async fn spa_rejects_malformed_host_with_400_instead_of_falling_back_to_default_
     std::fs::write(default_dir.path().join("index.html"), "default-spa").unwrap();
     std::fs::write(admin_dir.path().join("index.html"), "admin-spa").unwrap();
     let mut router = spa::mount(
-        AxumRouter::new(),
+        Router::new(),
         &[
             spa_config(default_dir.path(), None, "/"),
             spa_config(admin_dir.path(), Some("admin.example.com"), "/"),
@@ -101,7 +95,7 @@ async fn spa_accepts_html_matches_exact_media_type_and_rejects_substring_spoofs(
     std::fs::write(root_dir.path().join("index.html"), "root-spa").unwrap();
     std::fs::write(sub_dir.path().join("index.html"), "sub-spa").unwrap();
     let mut router = spa::mount(
-        AxumRouter::new(),
+        Router::new(),
         &[
             spa_config(root_dir.path(), None, "/"),
             spa_config(sub_dir.path(), None, "/app"),
@@ -170,7 +164,7 @@ fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_
 #[tokio::test]
 async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() {
     use super::{SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, SpaHeadInjector, SpaInjection};
-    use axum::http::header::{ETAG, IF_NONE_MATCH};
+    use kxed_core::http::header::{ETAG, IF_NONE_MATCH};
     use kxed_web_site::PageHead;
 
     let dir = tempfile::tempdir().expect("spa dir");
@@ -195,7 +189,7 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
         _ => None,
     });
 
-    let mut router = spa::mount(AxumRouter::new(), &[spa_config(dir.path(), None, "/")])
+    let mut router = spa::mount(Router::new(), &[spa_config(dir.path(), None, "/")])
         .expect("mount spa")
         .layer(injector.layer());
 
@@ -204,7 +198,7 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
         .header(ACCEPT, "text/html")
         .body(Body::empty())
         .unwrap();
-    let res_docs = router.call(req_docs).await.unwrap();
+    let res_docs = router.call_oneshot(req_docs).await;
     assert_eq!(res_docs.status(), StatusCode::OK);
     let etag_docs = res_docs.headers()[ETAG].to_str().unwrap().to_owned();
     let body_docs = to_bytes(res_docs.into_body(), 64 * 1024).await.unwrap();
@@ -217,7 +211,7 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
         .header(ACCEPT, "text/html")
         .body(Body::empty())
         .unwrap();
-    let res_pricing = router.call(req_pricing).await.unwrap();
+    let res_pricing = router.call_oneshot(req_pricing).await;
     assert_eq!(res_pricing.status(), StatusCode::OK);
     let etag_pricing = res_pricing.headers()[ETAG].to_str().unwrap().to_owned();
     assert_ne!(etag_docs, etag_pricing);
@@ -229,7 +223,7 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
         .header(IF_NONE_MATCH, etag_docs.as_str())
         .body(Body::empty())
         .unwrap();
-    let res_304 = router.call(req_304).await.unwrap();
+    let res_304 = router.call_oneshot(req_304).await;
     assert_eq!(res_304.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(res_304.headers()[ETAG], etag_docs.as_str());
 
@@ -245,7 +239,7 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
 
 #[tokio::test]
 async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matching_hash() {
-    use axum::http::header::CACHE_CONTROL;
+    use kxed_core::http::header::CACHE_CONTROL;
     let dir = tempfile::tempdir().expect("static dir");
     std::fs::write(dir.path().join("app.css"), "body{margin:0}").unwrap();
     let mount = crate::server::StaticMount {
@@ -257,12 +251,12 @@ async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matchi
         precompressed_br: false,
         precompressed_zstd: false,
     };
-    let (mut router, manifest) = super::mount(AxumRouter::new(), &[mount], &[]).expect("mount");
+    let (router, manifest) = super::mount(Router::new(), &[mount], &[]).expect("mount");
     let url = manifest.url("/static/app.css");
     assert!(url.starts_with("/static/app.css?h="), "{url}");
 
     let hit = Request::builder().uri(&url).body(Body::empty()).unwrap();
-    let res_hit = router.call(hit).await.unwrap();
+    let res_hit = router.call_oneshot(hit).await;
     assert_eq!(res_hit.status(), StatusCode::OK);
     assert_eq!(
         res_hit.headers()[CACHE_CONTROL],
@@ -271,7 +265,7 @@ async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matchi
 
     for uri in ["/static/app.css", "/static/app.css?h=00000000"] {
         let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
-        let res = router.call(req).await.unwrap();
+        let res = router.call_oneshot(req).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(
             res.headers()[CACHE_CONTROL],
@@ -284,7 +278,7 @@ async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matchi
         .uri("/static/missing.css?h=00000000")
         .body(Body::empty())
         .unwrap();
-    let res_miss = router.call(miss).await.unwrap();
+    let res_miss = router.call_oneshot(miss).await;
     assert_eq!(res_miss.status(), StatusCode::NOT_FOUND);
     assert_ne!(
         res_miss

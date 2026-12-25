@@ -1,13 +1,12 @@
 use super::support::{TestApp, body_text, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, SecurityPlugin, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::HOST;
-use axum::http::{Request, StatusCode, Version};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::HOST;
+use kxed_core::http::{Request, StatusCode, Version};
 use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 async fn hosts_app(hosts: Value) -> TestApp {
     let routes = Router::new().route("/", get(|| async { "ok" }));
@@ -27,7 +26,7 @@ fn with_host(host: &str) -> Request<Body> {
 }
 
 async fn status(app: &TestApp, request: Request<Body>) -> StatusCode {
-    app.http.clone().oneshot(request).await.unwrap().status()
+    app.http.call_oneshot(request).await.status()
 }
 
 fn host_rejects(app: &TestApp) -> u64 {
@@ -38,12 +37,7 @@ fn host_rejects(app: &TestApp) -> u64 {
 #[tokio::test]
 async fn an_unlisted_host_is_denied_with_a_code_and_counted() {
     let mut app = hosts_app(json!(["app.example.com"])).await;
-    let response = app
-        .http
-        .clone()
-        .oneshot(with_host("evil.example"))
-        .await
-        .unwrap();
+    let response = app.http.call_oneshot(with_host("evil.example")).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(
         response.headers().contains_key("x-content-type-options"),

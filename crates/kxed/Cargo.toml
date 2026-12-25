@@ -21,7 +21,6 @@ testing = [
     "reqwest/cookies",
     "reqwest/form",
     "reqwest/query",
-    "dep:tokio-tungstenite",
     "dep:tempfile",
     "dep:libc",
     "kxed-plugins?/testing",
@@ -34,9 +33,9 @@ tls-acme-route53 = ["tls-acme"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:kxed-plugins", "kxed-plugins/grpc"]
-compression = ["tower-http/compression-gzip", "tower-http/compression-br", "tower-http/compression-zstd"]
-static-files = ["tower-http/fs", "tower-http/set-header"]
-multipart = ["axum/multipart"]
+compression = ["dep:async-compression"]
+static-files = ["dep:mime_guess"]
+multipart = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "dep:opentelemetry-appender-tracing", "dep:tracing-opentelemetry", "tracing-subscriber/registry"]
 task-sql = ["dep:sea-orm", "kxed-core/sea-orm", "kxed-runtime/task-sql"]
 task-sqlite = ["task-sql", "kxed-runtime/task-sqlite"]
@@ -91,7 +90,7 @@ inspect = ["dep:kxed-plugins", "kxed-plugins/inspect"]
 ledger = ["dep:kxed-ledger"]
 ledger-sql = ["ledger", "kxed-ledger/storage-sql"]
 cluster-backends = ["redis", "task-redis", "auth-redis", "session-redis", "cache-redis", "security-redis", "state-machine-redis", "reliable-push-redis", "batch-ingest-redis"]
-view = ["dep:kxed-view", "kxed-view/axum"]
+view = ["dep:kxed-view", "kxed-view/http"]
 livecell = ["view", "dep:kxed-plugins", "kxed-plugins/livecell", "i18n"]
 livecell-sdui = ["livecell", "kxed-plugins/livecell-sdui"]
 livecell-fly = ["livecell-sdui", "auth-session", "identity", "session", "dep:kxed-livecell", "kxed-livecell/fly", "kxed-plugins/livecell-fly", "kxed-spreadsheet?/fly"]
@@ -172,7 +171,7 @@ utils-draw = ["kxed-utils/draw"]
 anstream = { workspace = true, features = ["auto"] }
 anstyle = { workspace = true, features = ["std"] }
 arc-swap = { workspace = true, default-features = true }
-axum = { workspace = true, default-features = true, features = ["ws"] }
+async-compression = { version = "0.4", features = ["tokio", "gzip", "brotli", "zstd"], optional = true }
 base64 = { workspace = true, default-features = true }
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
@@ -193,12 +192,16 @@ kxed-spreadsheet = { workspace = true, optional = true }
 kxed-view = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 glob = "0.3.4"
+http = "1"
 http-body = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
 httpdate = "1.0.3"
+mime_guess = { version = "2", optional = true }
+pin-project-lite = "0.2"
 kxed-duration = { workspace = true, default-features = true }
 kxed-utils.workspace = true
 hyper = { version = "1", features = ["http1", "server", "client"] }
-hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
 instant-acme = { workspace = true, features = ["aws-lc-rs", "hyper-rustls", "rcgen"], optional = true }
 ipnet = { workspace = true, default-features = true }
 matchit = { workspace = true, default-features = true }
@@ -221,10 +224,8 @@ socket2 = { workspace = true, features = ["all"] }
 tempfile = { workspace = true, default-features = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "fs", "sync", "time"] }
 tokio-rustls = { workspace = true, features = ["tls12", "logging"], optional = true }
-tokio-tungstenite = { workspace = true, default-features = true, optional = true }
+tokio-tungstenite = { workspace = true, default-features = true }
 tokio-util = { workspace = true, default-features = true, features = ["codec", "rt"] }
-tower-http = { workspace = true, default-features = true, features = ["limit", "timeout", "trace"] }
-tower-layer = "0.3"
 tower-service = "0.3"
 tracing = { workspace = true, default-features = true }
 tracing-appender = "0.2.5"
@@ -248,7 +249,7 @@ rcgen = "0.14"
 reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = { workspace = true, default-features = true }
-tonic = { workspace = true, features = ["channel", "router"] }
+tonic = { workspace = true, features = ["channel"] }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }

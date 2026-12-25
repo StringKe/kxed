@@ -1,16 +1,16 @@
 use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::CookieSessionKeys;
-use axum::http::header::COOKIE;
-use axum::http::{HeaderMap, HeaderValue};
+use cookie::Cookie;
 use kxed_core::crypto::Crypto;
+use kxed_core::http::header::COOKIE;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{self, Write};
 use time::OffsetDateTime;
-use tower_cookies::Cookie;
-use tower_sessions::Expiry;
-use tower_sessions::session::Id;
+use tower_sessions_core::Expiry;
+use tower_sessions_core::session::Id;
 
 const PAYLOAD_VERSION: u8 = 1;
 const COOKIE_SESSION_DOMAIN: &str = "kxed cookie session v1:";
@@ -135,7 +135,7 @@ pub(crate) fn build_set_cookie(
 ) -> Result<HeaderValue, SealError> {
     let mut builder = Cookie::build((spec.name.clone(), value))
         .http_only(spec.http_only)
-        .same_site(spec.same_site.into_tower())
+        .same_site(spec.same_site.into_cookie())
         .secure(spec.secure)
         .path(spec.path.clone());
     if spec.partitioned {
@@ -162,7 +162,7 @@ pub(crate) fn build_set_cookie(
 pub(crate) fn build_clear_cookie(spec: &CookieSpec) -> Option<HeaderValue> {
     let mut builder = Cookie::build((spec.name.clone(), String::new()))
         .http_only(spec.http_only)
-        .same_site(spec.same_site.into_tower())
+        .same_site(spec.same_site.into_cookie())
         .secure(spec.secure)
         .path(spec.path.clone())
         .max_age(time::Duration::ZERO);

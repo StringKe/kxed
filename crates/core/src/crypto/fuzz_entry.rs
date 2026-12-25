@@ -5,7 +5,7 @@ use super::cipher::{MAX_CIPHERTEXT_BYTES, SEALED_OVERHEAD};
 use super::cookies::{opened_value, sealed_value, signed_value, verified_value};
 use super::key::AppKeyRing;
 use super::{AppKey, Crypto, Signer, WEBHOOK_TOLERANCE, Webhook, WebhookScheme};
-use axum::http::{HeaderMap, HeaderValue};
+use crate::http::{HeaderMap, HeaderValue};
 use std::time::Duration;
 
 const FUZZ_KEY: [u8; 64] = [7; 64];

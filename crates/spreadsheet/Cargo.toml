@@ -27,7 +27,6 @@ seaorm = ["dep:kxed-plugins", "kxed-plugins/seaorm"]
 fly = ["dep:kxed-livecell", "kxed-livecell/fly"]
 
 [dependencies]
-axum = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
 calamine = { workspace = true, default-features = true, optional = true }
 futures-util = { workspace = true, default-features = true }
@@ -51,7 +50,6 @@ kxed-plugins = { workspace = true, features = ["seaorm-sqlite", "seaorm-migratio
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
-tower = { workspace = true, default-features = true, features = ["util"] }
 
 [[test]]
 name = "spreadsheet_csv"

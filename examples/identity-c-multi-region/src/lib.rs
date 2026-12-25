@@ -3,11 +3,11 @@
 #[cfg(test)]
 mod tests;
 
-use kxed::axum::http::StatusCode;
-use kxed::axum::response::{IntoResponse, Response};
-use kxed::axum::routing::post;
-use kxed::axum::{Extension, Json, Router};
 use kxed::crypto::{AppKey, AppKeyRing};
+use kxed::http::extract::Extension;
+use kxed::http::middleware::map_request;
+use kxed::http::response::{IntoResponse, Json, Response};
+use kxed::http::{Router, StatusCode};
 use kxed::plugin::{HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::identity::factors::OtpPurpose;
 use kxed::plugins::identity::{
@@ -58,10 +58,18 @@ impl Plugin for MultiRegionRoutesPlugin {
             .realm(REALM_IN)
             .prefix("/in/auth")
             .build();
-        let demo_router = Router::new()
+        let mut demo_router = Router::new();
+        demo_router
             .route("/demo/otp/issue", post(demo_issue_otp))
             .route("/demo/reopen", post(demo_reopen_account))
-            .layer(Extension(handle));
+            .layer(map_request(move |mut req| {
+                let handle = handle.clone();
+                async move {
+                    req.extensions_mut().insert(handle);
+                    req
+                }
+            }));
+        let demo_router = demo_router.into_http().map_err(PluginError::config)?;
 
         ctx.http_transform(HttpStage::ApplicationHooks, move |group| {
             group

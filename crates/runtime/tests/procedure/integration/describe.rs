@@ -1,7 +1,7 @@
 //! `GET /_rpc/_describe` 与 `./app rpc list`：对外描述要求登录、不含授权值，int64 字段有计数。
 
 use crate::support::{as_user, boot, get};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_runtime::procedure::document::{describe, wide_integers};
 use kxed_runtime::procedure::procedures;
 

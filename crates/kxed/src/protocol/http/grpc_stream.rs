@@ -3,11 +3,10 @@
 
 use super::deadline::{BodyFault, BodyFaultCell};
 use crate::server::{ConnectionAdmission, ConnectionReject};
-use axum::body::{Body, HttpBody};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
 use bytes::Bytes;
-use http_body::{Frame, SizeHint};
+use http_body::{Body as HttpBody, Frame, SizeHint};
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{Body, BoxError, HeaderMap, HeaderValue, Response, StatusCode};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -112,10 +111,7 @@ fn status_response(code: &'static str, message: &'static str) -> Response {
     let mut response = Response::new(Body::empty());
     *response.status_mut() = StatusCode::OK;
     let headers = response.headers_mut();
-    headers.insert(
-        axum::http::header::CONTENT_TYPE,
-        HeaderValue::from_static("application/grpc"),
-    );
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
     headers.extend(status_trailers(code, message));
     response
 }
@@ -136,12 +132,12 @@ struct StreamBody {
 
 impl HttpBody for StreamBody {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    ) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
         let this = self.get_mut();
         if this.done {
             return Poll::Ready(None);
@@ -243,12 +239,12 @@ pub(crate) fn admits_chunks<'a>(limit: usize, chunks: impl IntoIterator<Item = &
 
 impl HttpBody for MessageLimit {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    ) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
         let this = self.get_mut();
         let polled = Pin::new(&mut this.inner).poll_frame(context);
         if let Poll::Ready(Some(Ok(frame))) = &polled {
@@ -256,7 +252,7 @@ impl HttpBody for MessageLimit {
             if !admitted {
                 this.fault.record(BodyFault::MessageTooLarge);
                 let error = io::Error::new(io::ErrorKind::InvalidData, MESSAGE_TOO_LARGE);
-                return Poll::Ready(Some(Err(axum::Error::new(error))));
+                return Poll::Ready(Some(Err(Box::new(error))));
             }
         }
         polled

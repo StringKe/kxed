@@ -1,13 +1,12 @@
 use super::support::{body_text, from_peer, repository, secured};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::http::uri::Scheme;
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::uri::Scheme;
 use kxed_core::{ClientIp, PeerAddr, RequestOrigin, RequestScheme};
 use serde_json::{Value, json};
 use std::net::IpAddr;
-use tower::ServiceExt;
 
 fn echo() -> Router {
     Router::new().route(
@@ -46,7 +45,7 @@ async fn serve(config: kxed_core::ConfigRepository, cases: &[(Request<Body>, &st
         let mut clone = Request::get("/").body(Body::empty()).unwrap();
         *clone.headers_mut() = request.headers().clone();
         *clone.extensions_mut() = request.extensions().clone();
-        let response = app.http.clone().oneshot(clone).await.unwrap();
+        let response = app.http.call_oneshot(clone).await;
         assert_eq!(
             body_text(response.into_body()).await,
             *expected,
@@ -180,7 +179,7 @@ async fn request_origin_trusts_security_plugin_scheme_and_ignores_forged_proto()
         ],
         false,
     );
-    let resp = app.http.clone().oneshot(trusted).await.unwrap();
+    let resp = app.http.call_oneshot(trusted).await;
     assert_eq!(
         body_text(resp.into_body()).await,
         "https://shop.example.com/callback"
@@ -191,7 +190,7 @@ async fn request_origin_trusts_security_plugin_scheme_and_ignores_forged_proto()
         &[("host", "shop.example.com"), ("x-forwarded-proto", "https")],
         false,
     );
-    let resp = app.http.clone().oneshot(forged).await.unwrap();
+    let resp = app.http.call_oneshot(forged).await;
     assert_eq!(
         body_text(resp.into_body()).await,
         "http://shop.example.com/callback"

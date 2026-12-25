@@ -1,12 +1,11 @@
 use super::support::{TestApp, from_peer, repository, secured_with};
 use crate::security::SecurityPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::{Request, StatusCode};
 use serde_json::json;
 use std::net::IpAddr;
-use tower::ServiceExt;
 
 const ALICE: [u8; 4] = [198, 51, 100, 1];
 const BOB: [u8; 4] = [198, 51, 100, 2];
@@ -33,7 +32,7 @@ async fn send(app: &TestApp, client: Option<&str>, peer: impl Into<IpAddr>) -> S
         request = request.header("x-authenticated-client", client);
     }
     let request = from_peer(request.body(Body::empty()).unwrap(), peer);
-    app.http.clone().oneshot(request).await.unwrap().status()
+    app.http.call_oneshot(request).await.status()
 }
 
 #[tokio::test]

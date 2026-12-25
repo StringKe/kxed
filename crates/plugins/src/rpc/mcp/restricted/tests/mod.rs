@@ -3,16 +3,13 @@ mod passthrough_and_hooks;
 mod runtime;
 mod validation;
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::middleware::Next;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest, PrincipalUid,
 };
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
@@ -26,7 +23,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
-use tower::ServiceExt;
 
 use crate::rpc::mcp::{
     McpPlugin, RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpIdentity,
@@ -453,23 +449,21 @@ pub(super) async fn boot_restricted(
 }
 
 fn with_request_context(http: Router, app: AppState, inject_cookie_identity: bool) -> Router {
-    http.layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
-            let app = app.clone();
-            async move {
-                let context = RequestContext::new("req-restricted-test", app);
-                if inject_cookie_identity {
-                    let guard = GuardName::new("employee").unwrap();
-                    let identity = Identity::new(guard, "cookie-user", Identity::SESSION_SCHEME)
-                        .unwrap()
-                        .as_cookie_session();
-                    context.set_identity(Arc::new(identity)).unwrap();
-                }
-                request.extensions_mut().insert(context);
-                next.run(request).await
+    http.layer(from_fn(move |mut request: Request, next: Next| {
+        let app = app.clone();
+        async move {
+            let context = RequestContext::new("req-restricted-test", app);
+            if inject_cookie_identity {
+                let guard = GuardName::new("employee").unwrap();
+                let identity = Identity::new(guard, "cookie-user", Identity::SESSION_SCHEME)
+                    .unwrap()
+                    .as_cookie_session();
+                context.set_identity(Arc::new(identity)).unwrap();
             }
-        },
-    ))
+            request.extensions_mut().insert(context);
+            next.run(request).await
+        }
+    }))
 }
 
 pub(super) async fn post_mcp(
@@ -487,7 +481,7 @@ pub(super) async fn post_mcp(
     let request = builder
         .body(Body::from(serde_json::to_vec(body).unwrap()))
         .unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);

@@ -117,7 +117,7 @@ impl ConnectionAdmissionRejects {
 }
 
 impl Runtime {
-    pub(crate) fn record_http_response(&self, status: axum::http::StatusCode) {
+    pub(crate) fn record_http_response(&self, status: kxed_core::http::StatusCode) {
         let class = usize::from(status.as_u16() / 100).clamp(1, 5) - 1;
         self.http_responses.0[class].fetch_add(1, Ordering::Relaxed);
     }

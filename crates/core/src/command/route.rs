@@ -1,4 +1,4 @@
-use axum::http::Method;
+use crate::http::Method;
 use std::collections::HashMap;
 
 /// 路由表里一行的类别。
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 pub enum RouteKind {
     Http,
     Ws,
-    /// 整棵子路由（axum 合入或静态目录），只给出前缀。
+    /// 整棵子路由（合入路由或静态目录），只给出前缀。
     Mount,
     /// 一个 gRPC service 下的全部方法，路径是 `/<package.Service>/*`。
     Grpc,

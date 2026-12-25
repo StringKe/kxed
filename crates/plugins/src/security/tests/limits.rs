@@ -1,12 +1,10 @@
 use super::support::{repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::http::header::CONTENT_LENGTH;
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::header::CONTENT_LENGTH;
+use kxed_core::http::{
+    Body, Bytes, Method, Request, Response, Router, StatusCode, get, post, to_bytes,
+};
 use serde_json::json;
-use tower::ServiceExt;
 
 const MAX_BODY_LIMIT: u64 = 1 << 30;
 const MAX_FORWARDED_BYTES: usize = kxed_core::MAX_FORWARDED_HEADER_BYTES;
@@ -55,15 +53,15 @@ async fn a_body_of_exactly_the_limit_reaches_the_handler() {
         None,
     )
     .await;
-    let exact = app.http.clone().oneshot(post_body(4)).await.unwrap();
+    let exact = app.http.call_oneshot(post_body(4)).await;
     assert_eq!(exact.status(), StatusCode::OK);
-    let over = app.http.clone().oneshot(post_body(5)).await.unwrap();
+    let over = app.http.call_oneshot(post_body(5)).await;
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     app.manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
-async fn extractors_follow_a_body_limit_above_the_axum_default() {
+async fn extractors_follow_a_body_limit_above_the_default() {
     const LIMIT: usize = 3 * 1024 * 1024;
     let mut app = secured(
         repository(&[("security.max_body_bytes", json!(LIMIT))]),
@@ -74,19 +72,9 @@ async fn extractors_follow_a_body_limit_above_the_axum_default() {
         None,
     )
     .await;
-    let large = app
-        .http
-        .clone()
-        .oneshot(post_body(LIMIT * 5 / 6))
-        .await
-        .unwrap();
+    let large = app.http.call_oneshot(post_body(LIMIT * 5 / 6)).await;
     assert_eq!(large.status(), StatusCode::OK);
-    let over = app
-        .http
-        .clone()
-        .oneshot(post_body(LIMIT + 1))
-        .await
-        .unwrap();
+    let over = app.http.call_oneshot(post_body(LIMIT + 1)).await;
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
     assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
@@ -97,8 +85,8 @@ async fn extractors_follow_a_body_limit_above_the_axum_default() {
 fn streaming_routes(failure: StatusCode) -> Router {
     Router::new().route(
         "/",
-        post(move |request: axum::extract::Request| async move {
-            match axum::body::to_bytes(request.into_body(), usize::MAX).await {
+        post(move |request: Request| async move {
+            match to_bytes(request.into_body(), usize::MAX).await {
                 Ok(body) => (StatusCode::OK, body.len().to_string()),
                 Err(_) => (failure, "handler page".to_owned()),
             }
@@ -106,10 +94,8 @@ fn streaming_routes(failure: StatusCode) -> Router {
     )
 }
 
-async fn body_text(response: axum::response::Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
-        .await
-        .unwrap();
+async fn body_text(response: Response) -> String {
+    let bytes = to_bytes(response.into_body(), 1 << 16).await.unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
@@ -121,7 +107,7 @@ async fn a_handler_keeps_its_own_413_page_for_an_oversized_body() {
         None,
     )
     .await;
-    let over = app.http.clone().oneshot(post_body(5)).await.unwrap();
+    let over = app.http.call_oneshot(post_body(5)).await;
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body_text(over).await, "handler page");
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
@@ -137,9 +123,9 @@ async fn any_other_status_after_the_limit_is_replaced_by_413() {
         None,
     )
     .await;
-    let over = app.http.clone().oneshot(post_body(5)).await.unwrap();
+    let over = app.http.call_oneshot(post_body(5)).await;
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(over.headers()[axum::http::header::CONNECTION], "close");
+    assert_eq!(over.headers()[kxed_core::http::header::CONNECTION], "close");
     assert_ne!(body_text(over).await, "handler page");
     app.manager.shutdown().await.unwrap();
 }
@@ -159,7 +145,7 @@ async fn a_streamed_body_without_content_length_is_cut_at_the_limit() {
         .uri("/")
         .body(Body::from_stream(futures_util::stream::iter(chunks)))
         .unwrap();
-    let over = app.http.clone().oneshot(request).await.unwrap();
+    let over = app.http.call_oneshot(request).await;
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let within = Request::builder()
         .method(Method::POST)
@@ -171,7 +157,7 @@ async fn a_streamed_body_without_content_length_is_cut_at_the_limit() {
             Bytes::from_static(b"12345678"),
         )])))
         .unwrap();
-    let within = app.http.clone().oneshot(within).await.unwrap();
+    let within = app.http.call_oneshot(within).await;
     assert_eq!(within.status(), StatusCode::OK);
     assert_eq!(body_text(within).await, "8");
     app.manager.shutdown().await.unwrap();
@@ -186,7 +172,7 @@ async fn a_declared_length_alone_does_not_answer_before_the_handler() {
         None,
     )
     .await;
-    let response = app.http.clone().oneshot(post_body(5)).await.unwrap();
+    let response = app.http.call_oneshot(post_body(5)).await;
     assert_eq!(response.status(), StatusCode::OK);
     app.manager.shutdown().await.unwrap();
 }
@@ -217,24 +203,18 @@ async fn forwarded_keys_use_the_rightmost_x_forwarded_for_entry() {
     };
     let first = app
         .http
-        .clone()
-        .oneshot(forwarded("192.0.2.1, 203.0.113.10"))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded("192.0.2.1, 203.0.113.10"))
+        .await;
     assert_eq!(first.status(), StatusCode::OK);
     let spoofed = app
         .http
-        .clone()
-        .oneshot(forwarded("192.0.2.99, 203.0.113.10"))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded("192.0.2.99, 203.0.113.10"))
+        .await;
     assert_eq!(spoofed.status(), StatusCode::TOO_MANY_REQUESTS);
     let other = app
         .http
-        .clone()
-        .oneshot(forwarded("203.0.113.10, 198.51.100.20"))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded("203.0.113.10, 198.51.100.20"))
+        .await;
     assert_eq!(other.status(), StatusCode::OK);
     app.manager.shutdown().await.unwrap();
 }
@@ -268,17 +248,13 @@ async fn forwarded_headers_of_exactly_the_byte_budget_are_keyed_with_the_largest
     .await;
     let exact = app
         .http
-        .clone()
-        .oneshot(forwarded_total(MAX_FORWARDED_BYTES))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded_total(MAX_FORWARDED_BYTES))
+        .await;
     assert_eq!(exact.status(), StatusCode::OK);
     let over = app
         .http
-        .clone()
-        .oneshot(forwarded_total(MAX_FORWARDED_BYTES + 1))
-        .await
-        .unwrap();
+        .call_oneshot(forwarded_total(MAX_FORWARDED_BYTES + 1))
+        .await;
     assert_eq!(over.status(), StatusCode::SERVICE_UNAVAILABLE);
     app.manager.shutdown().await.unwrap();
 }

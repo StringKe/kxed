@@ -1,7 +1,7 @@
 //! HTTP/JSON handler 的 Fluent 文案与请求语言协商：`I18nPlugin` 从 `i18n.dir` 加载目录，handler 参数 [`RequestLanguage`] 按 `kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商语言并取文案；Livecell 读同一份 `i18n.*`，页面与 API 对同一个请求选出同一种语言。
 //!
 //! ```
-//! use axum::http::StatusCode;
+//! use kxed_core::http::StatusCode;
 //! use kxed_core::AppErr;
 //! use kxed_plugins::i18n::{MessageArg, RequestLanguage};
 //!
@@ -80,11 +80,11 @@ pub use sites::SiteI18n;
 mod readme_examples {}
 
 pub(crate) fn configured_cookie<'a>(
-    headers: &'a axum::http::HeaderMap,
+    headers: &'a kxed_core::http::HeaderMap,
     cookie_name: &str,
 ) -> Option<&'a str> {
     headers
-        .get_all(axum::http::header::COOKIE)
+        .get_all(kxed_core::http::header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .find_map(|raw| cookie_locale_named(raw, cookie_name))

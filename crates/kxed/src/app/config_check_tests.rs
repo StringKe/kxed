@@ -45,8 +45,8 @@ async fn the_config_check_rejects_the_registration_errors_start_rejects() {
     type Build = fn() -> App;
     let cases: [(&str, Build); 7] = [
         ("/metrics are reserved by kxed", || {
-            let metrics = axum::routing::get(|| async { "user metrics" });
-            App::new().axum_router(axum::Router::new().route("/metrics", metrics))
+            let metrics = kxed_core::http::get(|| async { "user metrics" });
+            App::new().http_router(kxed_core::http::Router::new().route("/metrics", metrics))
         }),
         ("concurrency must be in 1..=", || {
             App::new().task_concurrency(0)

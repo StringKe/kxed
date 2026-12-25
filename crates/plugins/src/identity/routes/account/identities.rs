@@ -10,9 +10,9 @@ use crate::identity::routes::dto::{
     BindIdentityDto, SetPrimaryIdentityDto, UnbindIdentityDto, no_store_json,
 };
 use crate::identity::types::BindIdentityRequest;
-use axum::http::StatusCode;
-use axum::response::Response;
-use axum::{Extension, Json};
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::{Extension, Json};
+use kxed_core::http::response::Response;
 use serde_json::json;
 
 pub(in crate::identity::routes) async fn verify_bind_otp(

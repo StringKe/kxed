@@ -1,6 +1,5 @@
 //! 进程内 OTLP/HTTP JSON 接收端：只记录 `/v1/traces` 与 `/v1/logs` 的请求体。
 
-use kxed::axum;
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -23,17 +22,17 @@ impl Collector {
     pub(super) async fn serve(&self) -> SocketAddr {
         let traces = self.traces.clone();
         let logs = self.logs.clone();
-        let router = axum::Router::new()
+        let router = kxed::http::CoreRouter::new()
             .route(
                 "/v1/traces",
-                axum::routing::post(move |body: axum::body::Bytes| async move {
+                kxed::http::router::post(move |body: kxed::http::Bytes| async move {
                     traces.lock().unwrap().push(parse(&body));
                     "{}"
                 }),
             )
             .route(
                 "/v1/logs",
-                axum::routing::post(move |body: axum::body::Bytes| async move {
+                kxed::http::router::post(move |body: kxed::http::Bytes| async move {
                     logs.lock().unwrap().push(parse(&body));
                     "{}"
                 }),
@@ -42,7 +41,7 @@ impl Collector {
             .await
             .expect("collector bind");
         let addr = listener.local_addr().expect("collector addr");
-        tokio::spawn(async move { axum::serve(listener, router).await });
+        tokio::spawn(async move { kxed::http::serve(listener, router).await });
         addr
     }
 

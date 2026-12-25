@@ -2,7 +2,7 @@
 
 use crate::protocol::{TcpService, UdpService};
 use crate::server::ListenerBinds;
-use axum::Router as AxumRouter;
+use kxed_core::http::Router as CoreRouter;
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, UdpSocket};
 
@@ -21,7 +21,7 @@ pub(super) struct BoundHttpListener {
     pub(super) name: String,
     pub(super) addr: SocketAddr,
     pub(super) listener: TcpListener,
-    pub(super) router: AxumRouter,
+    pub(super) router: CoreRouter,
     pub(super) max_body_bytes: Option<usize>,
 }
 

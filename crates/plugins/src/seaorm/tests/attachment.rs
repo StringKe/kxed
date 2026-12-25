@@ -3,9 +3,9 @@
 
 use crate::object_store::{AppCtxObjectStore, ObjectPath, ObjectStoreClient, ObjectStorePlugin};
 use crate::seaorm::Attachment;
-use axum::body::Body;
-use axum::extract::FromRequest;
-use axum::http::{Request, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::FromRequest;
+use kxed_core::http::{Request, header};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
 use sea_orm::{ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, EntityTrait};

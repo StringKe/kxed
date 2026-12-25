@@ -105,12 +105,12 @@ fn slow_router() -> AxumRouter {
     AxumRouter::new()
         .route(
             "/slow/{id}",
-            axum::routing::get(|| async {
+            kxed_core::http::get(|| async {
                 tokio::time::sleep(SLOW_HANDLER).await;
                 "slow"
             }),
         )
-        .route("/fast", axum::routing::get(|| async { "fast" }))
+        .route("/fast", kxed_core::http::get(|| async { "fast" }))
 }
 
 /// 超过阈值的业务请求写一条 warn，同一路由模板在窗口内只写一条；没超过的与运维端口的请求不写。

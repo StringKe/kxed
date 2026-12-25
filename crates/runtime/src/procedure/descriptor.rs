@@ -1,5 +1,5 @@
 use super::governance::ProcedureGovernance;
-use axum::http::Method;
+use kxed_core::http::Method;
 use kxed_core::{AppCtx, AppErr};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -57,7 +57,7 @@ impl HttpMethod {
         }
     }
 
-    pub const fn into_axum(self) -> Method {
+    pub const fn into_http(self) -> Method {
         match self {
             Self::Get => Method::GET,
             Self::Post => Method::POST,
@@ -67,7 +67,7 @@ impl HttpMethod {
         }
     }
 
-    pub fn from_axum(method: &Method) -> Option<Self> {
+    pub fn from_http(method: &Method) -> Option<Self> {
         match *method {
             Method::GET | Method::HEAD => Some(Self::Get),
             Method::POST => Some(Self::Post),

@@ -53,7 +53,7 @@ mod tests {
     use super::HttpWebhookTransport;
     use crate::http_client::{HttpClient, HttpClientPlugin};
     use crate::webhook::{WebhookDeliveryRequest, WebhookTransport};
-    use axum::http::HeaderMap;
+    use kxed_core::http::HeaderMap;
     use kxed_core::testing::PluginHarness;
 
     #[tokio::test]

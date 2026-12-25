@@ -195,7 +195,7 @@ impl AuthGuards {
     pub(crate) fn login_page_at(
         &self,
         guard: impl AsRef<str>,
-        request: &axum::extract::Request,
+        request: &kxed_core::http::Request,
     ) -> Option<&str> {
         self.login_pages
             .get(guard.as_ref())
@@ -221,7 +221,7 @@ impl AuthGuards {
         canonical_path(raw_path).map(|canonical| {
             let wire = kxed_core::decode_non_ascii_path(raw_path);
             self.policy.requires_identity_for_request(
-                &axum::http::Method::GET,
+                &kxed_core::http::Method::GET,
                 raw_path,
                 &canonical,
             ) && !(wire.as_deref() == Some(canonical.as_ref())
@@ -232,7 +232,7 @@ impl AuthGuards {
     #[cfg(test)]
     pub(crate) fn requires_identity_for_request(
         &self,
-        method: &axum::http::Method,
+        method: &kxed_core::http::Method,
         raw_path: &str,
         canonical_path: &str,
     ) -> bool {
@@ -243,7 +243,7 @@ impl AuthGuards {
     pub(crate) fn path_mode_for_request(
         &self,
         site_auth: kxed_web_site::SiteAuthPolicy,
-        method: &axum::http::Method,
+        method: &kxed_core::http::Method,
         raw_path: &str,
         canonical_path: &str,
     ) -> PathAuthMode {

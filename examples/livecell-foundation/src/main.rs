@@ -8,9 +8,9 @@ mod pages;
 mod shipments;
 mod upload;
 
-use kxed::axum::body::Bytes;
-use kxed::axum::extract::Path as RoutePath;
-use kxed::axum::http::{HeaderMap, header};
+use kxed::bytes::Bytes;
+use kxed::http::extract::Path as RoutePath;
+use kxed::http::{HeaderMap, header};
 use kxed::plugins::http_client::{HttpClient, HttpClientConfig};
 use kxed::plugins::livecell::{AssetSource, Layout, LivecellPlugin, Style};
 use kxed::plugins::security::SecurityPlugin;

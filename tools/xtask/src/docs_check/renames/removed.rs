@@ -44,7 +44,7 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("kxed.toml", "config/**/*.toml"),
     ("config/<env>.toml", "config/environments/<env>/"),
     ("kxed::task_storage", "kxed::task::storage"),
-    ("AxumRouter", "kxed::axum::Router"),
+    ("AxumRouter", "kxed::http::Router"),
     ("HandlesRegistered", "HandlesAttribute"),
     ("DbResultExt", "`?` on sea_orm::DbErr"),
     ("ResourceFuture", "async fn"),

@@ -2,8 +2,8 @@
 
 use super::StatelessSsoRuntime;
 use super::claims::extract_cookie;
-use axum::http::HeaderMap;
 use kxed_core::auth::BoxFuture;
+use kxed_core::http::HeaderMap;
 use std::sync::Arc;
 // 非 mesh 构建里只有 `tests/sso_hub_logout.rs` 调用下面两个方法，cfg 必须与该测试模块一致。
 #[cfg(any(

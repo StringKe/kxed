@@ -84,7 +84,7 @@ const UNCODED: &str = "app_error";
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
     use kxed_livecell::LiveError;
 
     fn app(error: RuntimeError) -> Result<(), AppErr> {

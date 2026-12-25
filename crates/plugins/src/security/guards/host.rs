@@ -2,11 +2,10 @@
 
 use super::Guard;
 use crate::security::{SecurityMetrics, SecurityRejectReason, trace};
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::HOST;
-use axum::response::{IntoResponse, Response};
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::header::HOST;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Request, Response, StatusCode};
 use kxed_core::{AppErr, TrustedForwardedHost, parse_authority};
 use std::net::Ipv6Addr;
 use std::sync::Arc;
@@ -58,7 +57,7 @@ pub(crate) fn pattern(entry: &str) -> Option<HostPattern> {
 }
 
 /// 解析并规范化请求主机名：优先读取已授信转发主机，否则读取唯一 `Host` 头或 URI authority；两者并存时要求主机与端口一致。
-pub(crate) fn request_host<B>(request: &axum::http::Request<B>) -> Option<String> {
+pub(crate) fn request_host<B>(request: &Request<B>) -> Option<String> {
     if let Some(forwarded) = TrustedForwardedHost::from_extensions(request.extensions()) {
         return Some(forwarded.host_without_port().to_owned());
     }

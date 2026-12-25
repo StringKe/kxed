@@ -9,8 +9,8 @@ use super::systemd::{self, Scope, file_identity, io_failure};
 use super::{config_error, display};
 use crate::app::cli::builtin::BuiltinOutcome;
 use crate::{App, AppErr};
-use axum::http::StatusCode;
 use kxed_core::command::{Output, ParsedArgs, Record, Table, usage_error};
+use kxed_core::http::StatusCode;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 

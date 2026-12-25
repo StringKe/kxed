@@ -3,8 +3,8 @@ use super::{
     post_mcp,
 };
 use crate::rpc::mcp::McpPlugin;
-use axum::http::StatusCode;
 use kxed_core::auth::Authorizer;
+use kxed_core::http::StatusCode;
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::sync::Arc;

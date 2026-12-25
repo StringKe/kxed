@@ -6,7 +6,7 @@ use crate::livecell::fly::sso_stateless::mesh_revocation::{
     RevocationVerdict::{Active, Unavailable},
 };
 use crate::proptest_support::Rng;
-use axum::http::{StatusCode, header};
+use kxed_core::http::{StatusCode, header};
 use std::sync::Arc;
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 use crate::site_mount::SiteMountError;
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, Uri};
+use kxed_core::http::header::HOST;
+use kxed_core::http::{HeaderMap, Uri};
 use std::net::Ipv6Addr;
 
 /// 登记用的主机名：裸域名或 `[IPv6]`，不接受端口、协议、路径与通配符；统一转小写。

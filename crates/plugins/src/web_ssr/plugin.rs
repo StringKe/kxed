@@ -13,9 +13,9 @@ use crate::web_ssr::public_paths::{
 use crate::web_ssr::runtime::SsrRuntime;
 use crate::web_ssr::startup::{StartupInputs, build_runtime_and_state};
 use crate::web_ssr::watcher::{DevWatcherHandle, start_hot_reload_watcher};
-use axum::http::Method;
 use kxed_core::ConfigRepository;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,

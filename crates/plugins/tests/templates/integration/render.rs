@@ -1,6 +1,6 @@
 use crate::support::Fixture;
-use axum::http::header::CONTENT_TYPE;
-use axum::response::IntoResponse;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugins::templates::minijinja::{AutoEscape, Environment};
 use kxed_plugins::templates::{AppCtxTemplates, Templates, TemplatesPlugin};

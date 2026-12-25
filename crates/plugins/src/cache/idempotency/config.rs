@@ -1,7 +1,6 @@
-use axum::http::request::Parts;
-use axum::http::{Method, Request};
-use axum::response::Response;
 use bytes::Bytes;
+use kxed_core::http::request::Parts;
+use kxed_core::http::{Method, Request, Response};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;

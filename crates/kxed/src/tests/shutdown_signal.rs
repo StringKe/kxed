@@ -19,7 +19,9 @@ async fn signal_entry() {
         .expect("override");
     let supervised = crate::App::new()
         .config(config)
-        .axum_router(axum::Router::new().route("/work", axum::routing::get(|| async { "ok" })))
+        .http_router(
+            kxed_core::http::Router::new().route("/work", kxed_core::http::get(|| async { "ok" })),
+        )
         .supervise()
         .await
         .expect("start")

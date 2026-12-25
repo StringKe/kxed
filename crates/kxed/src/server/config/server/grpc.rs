@@ -56,9 +56,9 @@ impl GrpcSection {
 }
 
 /// 按 `content-type` 认出 gRPC 请求：`application/grpc`、`application/grpc+proto` 等。
-pub(crate) fn is_grpc(headers: &axum::http::HeaderMap) -> bool {
+pub(crate) fn is_grpc(headers: &kxed_core::http::HeaderMap) -> bool {
     headers
-        .get(axum::http::header::CONTENT_TYPE)
+        .get(kxed_core::http::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| {
             value
@@ -70,7 +70,7 @@ pub(crate) fn is_grpc(headers: &axum::http::HeaderMap) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use kxed_core::http::{HeaderMap, HeaderValue, header};
 
     #[test]
     fn grpc_requests_are_recognised_by_content_type() {

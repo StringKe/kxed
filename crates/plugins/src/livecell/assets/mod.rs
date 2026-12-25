@@ -1,8 +1,8 @@
 use super::config::AssetConfig;
 use super::{Layout, LivecellRuntime, STYLE_CSS};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::IntoResponse;
 use kxed_core::AppErr;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::plugin::{PluginBuild, PluginResult};
 use std::sync::OnceLock;
 
@@ -70,7 +70,7 @@ pub(super) async fn layout(
     layout: Layout,
     runtime: std::sync::Arc<LivecellRuntime>,
     asset: String,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let Some(content) = layout.file(&asset).or_else(|| runtime.asset(&asset)) else {
         return AppErr::not_found()
             .with_code("livecell_asset_not_found")
@@ -89,7 +89,7 @@ pub(super) async fn layout(
 }
 
 /// URL 不带内容 hash，发布新构建后内容可能变化：带 ETag 并要求每次重新验证，命中 `If-None-Match` 返回 304。
-pub(super) async fn runtime(headers: HeaderMap) -> axum::response::Response {
+pub(super) async fn runtime(headers: HeaderMap) -> kxed_core::http::response::Response {
     static ETAG: OnceLock<HeaderValue> = OnceLock::new();
     let etag = ETAG.get_or_init(|| static_etag(kxed_livecell::RUNTIME_JS));
     revalidated(
@@ -100,13 +100,13 @@ pub(super) async fn runtime(headers: HeaderMap) -> axum::response::Response {
     )
 }
 
-pub(super) async fn style(headers: HeaderMap) -> axum::response::Response {
+pub(super) async fn style(headers: HeaderMap) -> kxed_core::http::response::Response {
     static ETAG: OnceLock<HeaderValue> = OnceLock::new();
     let etag = ETAG.get_or_init(|| static_etag(STYLE_CSS));
     revalidated(&headers, STYLE_CSS, "text/css; charset=utf-8", etag)
 }
 
-pub(super) async fn favicon(headers: HeaderMap) -> axum::response::Response {
+pub(super) async fn favicon(headers: HeaderMap) -> kxed_core::http::response::Response {
     static ETAG: OnceLock<HeaderValue> = OnceLock::new();
     let etag = ETAG.get_or_init(|| static_etag(kxed_livecell::FAVICON_SVG));
     revalidated(
@@ -144,7 +144,7 @@ fn revalidated(
     body: &'static str,
     content_type: &'static str,
     etag: &HeaderValue,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     if if_none_match_hit(headers, etag) {
         let mut response = StatusCode::NOT_MODIFIED.into_response();
         response
@@ -158,7 +158,10 @@ fn revalidated(
     response
 }
 
-fn immutable(body: impl IntoResponse, content_type: &'static str) -> axum::response::Response {
+fn immutable(
+    body: impl IntoResponse,
+    content_type: &'static str,
+) -> kxed_core::http::response::Response {
     cached(body, content_type, "public, max-age=31536000, immutable")
 }
 
@@ -166,7 +169,7 @@ fn cached(
     body: impl IntoResponse,
     content_type: &'static str,
     cache_control: &'static str,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let mut response = body.into_response();
     response
         .headers_mut()

@@ -55,7 +55,7 @@ async fn business_requests_are_recorded_without_query_credentials_or_body() {
         .unwrap();
     let requests = inspect.state::<InspectedRequests>().expect("recording");
     let runtime = logging_runtime(TransportLimits::default()).await;
-    let orders = || AxumRouter::new().route("/orders/{id}", axum::routing::post(order));
+    let orders = || AxumRouter::new().route("/orders/{id}", kxed_core::http::post(order));
     let business = serve_http_as(&runtime, orders(), HttpListener::Business).await;
     let operations = serve_http_as(&runtime, orders(), HttpListener::Operations).await;
     assert!(

@@ -85,7 +85,7 @@ pub(in crate::livecell::fly::http) fn url_path(raw: &str) -> Option<&str> {
 pub(in crate::livecell::fly::http) fn resolve_sso_next(
     accounts: &FlyAccounts,
     raw: &str,
-    headers: &axum::http::HeaderMap,
+    headers: &kxed_core::http::HeaderMap,
 ) -> Option<String> {
     let sso = accounts.effective_sso();
     if !sso.enabled {

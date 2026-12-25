@@ -296,7 +296,7 @@ async fn websocket_text_reaches_the_writer_as_the_same_allocation_and_keeps_the_
         .expect("runtime");
     let (ws, mut receiver) = new_ws_connection(&runtime);
     let limit = crate::protocol::MAX_WEBSOCKET_PAYLOAD;
-    let text = axum::extract::ws::Utf8Bytes::from("t".repeat(limit));
+    let text = kxed_core::http::ws::Utf8Bytes::from("t".repeat(limit));
     let sent = text.as_str().as_ptr();
     ws.inner
         .send_text(text)

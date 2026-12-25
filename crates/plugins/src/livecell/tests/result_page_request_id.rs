@@ -1,14 +1,13 @@
 //! 根错误页（站点里没有路由接住的地址、首屏拒权）显示请求上下文里的请求编号。
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use kxed_core::RequestContext;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr};
 use serde_json::json;
-use tower::ServiceExt;
 
 struct Denied;
 
@@ -52,9 +51,9 @@ async fn root_404_and_403_pages_show_the_request_id() {
                 .header(header::ACCEPT, "text/html")
                 .body(Body::empty())
                 .unwrap();
-            let response = router.clone().oneshot(request).await.unwrap();
+            let response = router.clone().call_oneshot(request).await;
             assert_eq!(response.status(), expected, "{path}");
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let bytes = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             let html = std::str::from_utf8(&bytes).unwrap();
@@ -68,12 +67,12 @@ async fn root_404_and_403_pages_show_the_request_id() {
 
     let response = crate::livecell::not_found_page(
         running.app().clone(),
-        axum::extract::OriginalUri("/nope".parse().unwrap()),
-        axum::http::HeaderMap::from_iter([(header::ACCEPT, "text/html".parse().unwrap())]),
+        kxed_core::http::extract::OriginalUri("/nope".parse().unwrap()),
+        kxed_core::http::HeaderMap::from_iter([(header::ACCEPT, "text/html".parse().unwrap())]),
     )
     .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let html = std::str::from_utf8(&bytes).unwrap();

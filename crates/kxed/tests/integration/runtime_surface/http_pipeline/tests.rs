@@ -39,7 +39,7 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
                 });
                 // 流式响应体在 handler 返回之后才被 poll。
                 router.get("/stream", || async {
-                    kxed::axum::body::Body::from_stream(futures_util::stream::once(async {
+                    kxed::http::Body::from_stream(futures_util::stream::once(async {
                         let actor = kxed::audit::current_actor();
                         let id = actor.id().unwrap_or("").to_owned();
                         Ok::<_, std::io::Error>(format!("stream:{}:{id}", actor.actor_type()))
@@ -93,7 +93,7 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     assert!(matches!(
         rejected,
         tokio_tungstenite::tungstenite::Error::Http(response)
-            if response.status() == kxed::axum::http::StatusCode::UNAUTHORIZED
+            if response.status() == kxed::http::StatusCode::UNAUTHORIZED
     ));
     let mut websocket_request = format!("ws://{}/socket", running.http)
         .into_client_request()
@@ -273,7 +273,7 @@ async fn separate_websocket_graph_is_secured_without_main_route_leakage() {
     assert!(matches!(
         rejected,
         tokio_tungstenite::tungstenite::Error::Http(response)
-            if response.status() == kxed::axum::http::StatusCode::UNAUTHORIZED
+            if response.status() == kxed::http::StatusCode::UNAUTHORIZED
     ));
     log.lock().unwrap().clear();
     let mut request = format!("ws://{websocket}/socket")

@@ -12,8 +12,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::collections::HashMap;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_sessions::session::{Id, Record};
+use tower_sessions_core::session::{Id, Record};
 
 async fn boot_store_mode(
     store: &MemorySessionStore,
@@ -48,7 +47,7 @@ async fn legacy_session_plugin_to_native_cookie_signed_and_private() {
         let mut running = boot_store_mode(&store, mode, 11, &[]).await;
         let router = running.http().unwrap();
 
-        let res = router.oneshot(request_to("/set", None)).await.unwrap();
+        let res = router.call_oneshot(request_to("/set", None)).await;
         let raw_set_cookie = set_cookie_header(&res);
         let pair = cookie_pair(&raw_set_cookie);
         let text = read_body(res).await;
@@ -99,9 +98,8 @@ async fn legacy_session_plugin_to_native_cookie_stateless_backend() {
     let res = running
         .http()
         .unwrap()
-        .oneshot(request_to("/set", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/set", None))
+        .await;
     let raw_set_cookie = set_cookie_header(&res);
     let text = read_body(res).await;
     let (count, real_id_str) = text.split_once('|').unwrap();
@@ -157,9 +155,8 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
         let first = before
             .http()
             .unwrap()
-            .oneshot(request_to("/set", None))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/set", None))
+            .await;
         let old_pair = cookie_pair(&set_cookie_header(&first));
         let real_id = read_body(first).await.split_once('|').unwrap().1.to_owned();
         before.shutdown().await.unwrap();
@@ -167,10 +164,8 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
         let mut rotated = boot_store_mode(&store, mode, 32, &[31]).await;
         let router = rotated.http().unwrap();
         let res = router
-            .clone()
-            .oneshot(request_to("/get", Some(&old_pair)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&old_pair)))
+            .await;
         let fresh_pair = cookie_pair(&set_cookie_header(&res));
         assert_ne!(fresh_pair, old_pair, "{mode}");
         assert_eq!(read_body(res).await, format!("1|alice|{real_id}"), "{mode}");
@@ -194,9 +189,8 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
             &real_id,
         ));
         let res = router
-            .oneshot(request_to("/get", Some(&native_old)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&native_old)))
+            .await;
         let reissued_pair = cookie_pair(&set_cookie_header(&res));
         assert_eq!(read_body(res).await, format!("1|alice|{real_id}"), "{mode}");
         assert_eq!(
@@ -212,9 +206,8 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
     let first = before
         .http()
         .unwrap()
-        .oneshot(request_to("/set", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/set", None))
+        .await;
     let old_pair = cookie_pair(&set_cookie_header(&first));
     let real_id: Id = read_body(first)
         .await
@@ -229,9 +222,8 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
     let res = rotated
         .http()
         .unwrap()
-        .oneshot(request_to("/get", Some(&old_pair)))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/get", Some(&old_pair)))
+        .await;
     let fresh_header = set_cookie_header(&res);
     assert_eq!(read_body(res).await, format!("1|alice|{real_id}"));
 
@@ -286,9 +278,8 @@ async fn native_cookie_issued_to_legacy_session_plugin_round_trip() {
         let res = running
             .http()
             .unwrap()
-            .oneshot(request_to("/get", Some(&native_pair)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&native_pair)))
+            .await;
         assert_eq!(read_body(res).await, format!("7|bob|{id}"), "{mode}");
         running.shutdown().await.unwrap();
     }
@@ -311,9 +302,8 @@ async fn native_cookie_issued_to_legacy_session_plugin_round_trip() {
     let res = running
         .http()
         .unwrap()
-        .oneshot(request_to("/get", Some(&req_cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/get", Some(&req_cookie)))
+        .await;
     assert_eq!(read_body(res).await, format!("9|carol|{id}"));
     running.shutdown().await.unwrap();
 }

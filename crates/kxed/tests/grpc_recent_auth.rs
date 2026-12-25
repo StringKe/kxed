@@ -1,8 +1,8 @@
 //! 独立顶层测试二进制：验证带 `recent_auth` 的 gRPC procedure 在 protobuf 解码失败时走完整准入（不污染 `integration` 全局注册表）。
 #![cfg(all(feature = "http2", feature = "rpc-grpc"))]
 
-use axum::http::uri::PathAndQuery;
 use bytes::{Buf, BufMut, Bytes};
+use kxed::http::uri::PathAndQuery;
 use kxed::identity::{GuardName, Identity};
 use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;

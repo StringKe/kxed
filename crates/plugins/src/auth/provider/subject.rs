@@ -1,5 +1,5 @@
 use super::OAuthProviderError;
-use axum::http::{Extensions, HeaderMap, HeaderValue};
+use kxed_core::http::{Extensions, HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -199,7 +199,7 @@ pub struct SubjectRevocationStatus {
 /// 宿主本地登出结果（可返回 `Set-Cookie` 等响应头以清理浏览器会话）。
 #[derive(Clone, Debug, Default)]
 pub struct LogoutOutcome {
-    pub response_headers: Vec<(axum::http::HeaderName, HeaderValue)>,
+    pub response_headers: Vec<(HeaderName, HeaderValue)>,
 }
 
 /// 可插拔宿主用户与会话来源接口：解耦 OAuth/OIDC 协议层与应用自身的账号表及会话体系。

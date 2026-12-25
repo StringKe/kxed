@@ -1,18 +1,14 @@
 use super::support::*;
 use crate::auth::AuthPolicy;
-use axum::http::header::WWW_AUTHENTICATE;
-use axum::http::{HeaderValue, StatusCode};
 use jsonwebtoken::Algorithm;
-use tower::ServiceExt;
+use kxed_core::http::header::WWW_AUTHENTICATE;
+use kxed_core::http::{HeaderValue, StatusCode};
 
 #[tokio::test]
 async fn valid_bearer_sets_the_bounded_framework_identity() {
     let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
     let token = token(Algorithm::HS256, KEY, Some("main"));
-    let response = router
-        .oneshot(request("/private", Some(&token)))
-        .await
-        .unwrap();
+    let response = router.call_oneshot(request("/private", Some(&token))).await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "alice|tenant-a|admin");
@@ -23,11 +19,7 @@ async fn valid_bearer_sets_the_bounded_framework_identity() {
 async fn missing_invalid_and_wrong_algorithm_credentials_fail_closed() {
     let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
 
-    let missing = router
-        .clone()
-        .oneshot(request("/private", None))
-        .await
-        .unwrap();
+    let missing = router.call_oneshot(request("/private", None)).await;
     assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         missing.headers().get(WWW_AUTHENTICATE),
@@ -45,28 +37,22 @@ async fn missing_invalid_and_wrong_algorithm_credentials_fail_closed() {
         Some("main"),
     );
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&invalid)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&invalid)))
+        .await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(!body.contains(&invalid));
 
     let wrong_algorithm = token(Algorithm::HS512, KEY, Some("main"));
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&wrong_algorithm)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&wrong_algorithm)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
     let unknown_kid = token(Algorithm::HS256, KEY, Some("unknown"));
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&unknown_kid)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&unknown_kid)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
     let wrong_issuer = token_for(
@@ -77,9 +63,8 @@ async fn missing_invalid_and_wrong_algorithm_credentials_fail_closed() {
         "kxed-api",
     );
     let response = router
-        .oneshot(request("/private", Some(&wrong_issuer)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&wrong_issuer)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }
@@ -91,14 +76,14 @@ async fn multiple_or_existing_credentials_are_rejected_as_conflicts() {
     let mut duplicated = request("/private", None);
     add_bearer(&mut duplicated, &format!("Bearer {token}"));
     add_bearer(&mut duplicated, &format!("Bearer {token}"));
-    let response = router.clone().oneshot(duplicated).await.unwrap();
+    let response = router.call_oneshot(duplicated).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
     let mut existing = request("/private", Some(&token));
     existing
         .headers_mut()
         .insert("x-existing-identity", HeaderValue::from_static("1"));
-    let response = router.oneshot(existing).await.unwrap();
+    let response = router.call_oneshot(existing).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     manager.shutdown().await.unwrap();
 }
@@ -107,20 +92,15 @@ async fn multiple_or_existing_credentials_are_rejected_as_conflicts() {
 async fn token_size_and_longest_path_policy_are_enforced() {
     let (router, mut manager) =
         boot(repository(AuthPolicy::Required, &["/private/login"], 128)).await;
-    let anonymous = router
-        .clone()
-        .oneshot(request("/private/login", None))
-        .await
-        .unwrap();
+    let anonymous = router.call_oneshot(request("/private/login", None)).await;
     let (status, body) = response_body(anonymous).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "anonymous");
 
     let oversized = "a".repeat(129);
     let response = router
-        .oneshot(request("/private", Some(&oversized)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&oversized)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }
@@ -135,27 +115,22 @@ async fn path_policy_matches_the_decoded_path_the_handler_receives() {
         .unwrap();
     let (router, mut manager) = boot(repository).await;
     for path in ["/files/secret", "/files/%73ecret"] {
-        let response = router.clone().oneshot(request(path, None)).await.unwrap();
+        let response = router.call_oneshot(request(path, None)).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
     }
     let token = token(Algorithm::HS256, KEY, Some("main"));
     let response = router
-        .clone()
-        .oneshot(request("/files/%73ecret", Some(&token)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/files/%73ecret", Some(&token)))
+        .await;
     assert_eq!(
         response_body(response).await,
         (StatusCode::OK, "secret|alice|tenant-a|admin".to_owned())
     );
     for path in ["/files/a%2Fb", "/files/%2e%2e", "/files/%zz"] {
-        let response = router.clone().oneshot(request(path, None)).await.unwrap();
+        let response = router.call_oneshot(request(path, None)).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
     }
-    let response = router
-        .oneshot(request("/files/public", None))
-        .await
-        .unwrap();
+    let response = router.call_oneshot(request("/files/public", None)).await;
     assert_eq!(
         response_body(response).await,
         (StatusCode::OK, "public|anonymous".to_owned())
@@ -205,11 +180,7 @@ async fn expired_future_and_wrong_audience_tokens_fail_closed() {
             None,
         ),
     ] {
-        let response = router
-            .clone()
-            .oneshot(request("/private", Some(&token)))
-            .await
-            .unwrap();
+        let response = router.call_oneshot(request("/private", Some(&token))).await;
         let (status, body) = response_body(response).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert!(!body.contains(&token), "{body}");
@@ -224,9 +195,8 @@ async fn a_bearer_identity_expires_when_the_jwt_leaves_its_accepted_window() {
     let issued = jsonwebtoken::get_current_timestamp();
     let token = token(Algorithm::HS256, KEY, Some("main"));
     let response = router
-        .oneshot(request("/private/expiry", Some(&token)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private/expiry", Some(&token)))
+        .await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::OK);
     let expires_at: u64 = body.parse().unwrap();
@@ -249,9 +219,8 @@ async fn bearer_identity_expiry_subtracts_the_reject_expiring_window() {
     let issued = jsonwebtoken::get_current_timestamp();
     let token = token(Algorithm::HS256, KEY, Some("main"));
     let response = router
-        .oneshot(request("/private/expiry", Some(&token)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private/expiry", Some(&token)))
+        .await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::OK);
     let expires_at: u64 = body.parse().unwrap();
@@ -270,7 +239,7 @@ async fn non_bearer_authorization_is_left_to_the_path_policy() {
     for value in ["Basic dXNlcjpwYXNz", "Negotiate"] {
         let mut public = request("/private/login", None);
         add_bearer(&mut public, value);
-        let response = router.clone().oneshot(public).await.unwrap();
+        let response = router.call_oneshot(public).await;
         assert_eq!(
             response_body(response).await,
             (StatusCode::OK, "anonymous".to_owned()),
@@ -278,12 +247,12 @@ async fn non_bearer_authorization_is_left_to_the_path_policy() {
         );
         let mut private = request("/private", None);
         add_bearer(&mut private, value);
-        let response = router.clone().oneshot(private).await.unwrap();
+        let response = router.call_oneshot(private).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{value}");
     }
     let mut malformed = request("/private/login", None);
     add_bearer(&mut malformed, "Bearer");
-    let response = router.oneshot(malformed).await.unwrap();
+    let response = router.call_oneshot(malformed).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }
@@ -310,19 +279,16 @@ async fn float_and_unrepresentable_exp_keep_the_identity_expiry_contract() {
 
     let float = signed(serde_json::json!(issued as f64 + 600.4));
     let response = router
-        .clone()
-        .oneshot(request("/private/expiry", Some(&float)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private/expiry", Some(&float)))
+        .await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body.parse::<u64>().unwrap(), issued + 600 + 30);
 
     let huge = signed(serde_json::json!(9_300_000_000_000_000_000_u64));
     let response = router
-        .oneshot(request("/private/expiry", Some(&huge)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private/expiry", Some(&huge)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }

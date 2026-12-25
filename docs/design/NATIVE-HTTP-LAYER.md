@@ -41,7 +41,7 @@
 | **`tokio-tungstenite 0.30` / `tungstenite 0.30`** | Plain WebSocket 帧编解码 | **否**（对外只暴露 `kxed_core::ws::{WsMessage, WsError}`） | 仅改 `crates/kxed/src/protocol/ws/` 适配层，或扩展已有自研 `crates/kxed/src/protocol/ws/deflate/codec.rs` 覆盖 Plain 路径 |
 | **`multer 3`** | Multipart 流式解析 | **否**（封装在 `kxed_core::handler::multipart`） | 仅改 `crates/core/src/handler/multipart/mod.rs` 单文件 |
 | **`tower`（`tower-service` / `tower-layer` 0.3）** | 仅 `tonic` gRPC 内部使用 | **否**（`kxed` 原生中间件改用 `&self HttpService` + `Next` + `Guard`，不保留 `tower-http` 过渡适配层） | `tonic` 内部实现细节，与 `kxed` HTTP 层零耦合 |
-| **`tower-http`（本轮彻底移除）** | 全部替换为 `kxed` 自研（`ServeDir` / `Cors` / `Compression`），移除 `crates/kxed/src/lib.rs:50` 的 `pub use tower_http;`（注：客户端 `reqwest 0.13` 传递依赖的 `tower-http 0.6` 与服务端无关） | **否** | 已彻底退出服务端依赖树 |
+| **`tower-http`（本轮彻底移除）** | 全部替换为 `kxed` 自研（`ServeDir` / `Cors` / `Compression`），移除 `crates/kxed/src/lib.rs` 的 `pub use tower_http;`（注：客户端 `reqwest 0.13` 传递依赖的 `tower-http 0.6` 与服务端无关） | **否** | 已彻底退出服务端依赖树 |
 | **`tower-sessions-core 0.15` + `cookie 0.18`** | Session 模型与 Cookie 签名/加密 | 仅 `Expiry` / `SessionStore` trait | 纯数据结构与 trait，关 `axum-core` 后零框架耦合 |
 | **`tonic 0.14`（无 `router`）** | gRPC 编解码与服务端 trait | 仅 gRPC 插件内部 | 关 `router` 后零 `axum` 依赖 |
 
@@ -67,7 +67,7 @@ rg -o --no-filename '\baxum::[a-zA-Z0-9_]+' -t rust \
 - **结构分布**：非测试代码中 `axum::http` 占 **45.4%**（628 处，本质只是转出 `http 1.x` 类型）；`axum::response` 16.7%（231）、`axum::extract` 14.7%（203）、`axum::body` 5.6%（77）、`axum::Router` 5.4%（74）、`axum::routing` 3.7%（51）。生产 HTTP/1、HTTP/2、h2c 嗅探、Rapid Reset 防护、连接准入与优雅停机已全部由 `crates/kxed/src/protocol/http/{server,drive,negotiate}.rs` 直接驱动 `hyper 1.x` 实现。
 - **公开出口清单**：
   - `crates/kxed/src/lib.rs:45`（`pub use axum;`）、`:50`（`pub use tower_http;`）、`:128-129,145`（`StatusCode`/`MethodFilter`/`MultipartError`）
-  - `crates/kxed/src/protocol/http/sse.rs:9`（`Event`/`KeepAlive`）
+  - `crates/kxed/src/protocol/http/sse.rs`（`Event`/`KeepAlive`）
   - `crates/plugins/src/openapi/mod.rs:33,37`（`Routes = UtoipaMethodRouter`、`__private`）
   - `crates/plugins/src/session/mod.rs:64,88`（`pub use tower_sessions`）
   - `crates/kxed/src/protocol/router/{mod,top_level,group,mount}.rs` 与 `crates/core/src/request/pipeline.rs`（`Router`、`MethodRoute`、`PublicHttpGraphs`、`HttpListenerService`）

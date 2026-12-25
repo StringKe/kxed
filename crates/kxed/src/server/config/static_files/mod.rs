@@ -6,7 +6,7 @@ pub(crate) use immutable::IMMUTABLE_MATCH;
 pub(crate) use spa::StaticSpa;
 
 use super::{ConfigError, ConfigSection, config_error};
-use axum::http::HeaderValue;
+use kxed_core::http::HeaderValue;
 use spa::{SpaEntrySection, SpaSection};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -184,7 +184,7 @@ pub(super) fn is_literal_prefix(value: &str) -> bool {
     literal && well_formed
 }
 
-/// 路由前缀只收字面路径：axum 的 `{param}` 与 `*` 通配会让挂载点与业务路由的冲突无法在配置期判断。
+/// 路由前缀只收字面路径：`{param}` 与 `*` 通配会让挂载点与业务路由的冲突无法在配置期判断。
 /// 根前缀 `/` 不收，它只能落在 fallback 上，会静默顶替应用自己的 fallback。
 fn route(index: usize, value: &str) -> Result<String, ConfigError> {
     let value = value.trim();

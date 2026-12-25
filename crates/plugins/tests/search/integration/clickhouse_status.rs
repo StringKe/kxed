@@ -1,9 +1,8 @@
 //! ClickHouse 的请求设置、URL 参数个数与过载分类，用本地 stub 回包与记录请求，不需要真实服务器。
 
-use axum::Router;
-use axum::extract::State;
-use axum::http::{StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Router, StatusCode, Uri};
 use kxed_plugins::analytics::{AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, RawQuery};
 use kxed_plugins::search::{
     FieldType, Filter, IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError,
@@ -56,7 +55,7 @@ async fn engine_with(insert: (StatusCode, &'static str)) -> (ClickHouseEngine, S
         insert,
     };
     let app = Router::new().fallback(reply).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     (
         ClickHouseEngine::new(ClickHouseOptions::new(url)).unwrap(),
         stub,
@@ -132,7 +131,7 @@ async fn quota_and_credential_rejections_of_the_version_lookup_are_unavailable()
                 None => (status, "rejected").into_response(),
             }
         });
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        tokio::spawn(async move { crate::serve_router(listener, app).await });
         let engine = ClickHouseEngine::new(ClickHouseOptions::new(url)).unwrap();
         let written = engine.upsert_batch("docs", ops()).await;
         assert_eq!(written, Err(SearchError::Unavailable), "{status} {code:?}");
@@ -152,7 +151,7 @@ async fn a_readonly_rejection_of_raw_sql_is_an_invalid_request() {
         )
             .into_response()
     });
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ClickHouseEngine::new(ClickHouseOptions::new(url)).unwrap();
     let error = engine
         .raw(&RawQuery::new("INSERT INTO t VALUES (1)"))
@@ -200,7 +199,7 @@ async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
     let mut options = ClickHouseOptions::new(url);
     options.timeout = Duration::from_millis(500);
     let app = Router::new().fallback(slow);
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ClickHouseEngine::new(options).unwrap();
     assert_eq!(
         engine.upsert_batch("docs", ops()).await,

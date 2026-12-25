@@ -1,7 +1,7 @@
-use axum::{Router, body::Body, extract::Request, http::StatusCode, middleware::Next};
 use http_body_util::BodyExt;
 use kxed_core::audit::Actor;
 use kxed_core::auth::*;
+use kxed_core::http::{Body, Request, Router, StatusCode, middleware::Next};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext, SecretString};
 use kxed_plugins::auth::*;
@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use tower::ServiceExt;
 
 struct Rng(u64);
 
@@ -407,7 +406,7 @@ async fn post_mcp(router: &Router, payload: &Value) -> (StatusCode, Value) {
         .header("authorization", "Bearer pat-prop")
         .body(Body::from(serde_json::to_vec(payload).unwrap()))
         .unwrap();
-    let resp = router.clone().oneshot(req).await.unwrap();
+    let resp = router.call_oneshot(req).await;
     let st = resp.status();
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
     (st, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
@@ -425,16 +424,19 @@ async fn boot_mcp(
     }
     let running = h.boot_http(Router::new(), None).await.unwrap();
     let app = running.app_state();
-    let router = running.http().unwrap().layer(axum::middleware::from_fn(
-        move |mut req: Request, next: Next| {
-            let app = app.clone();
-            async move {
-                req.extensions_mut()
-                    .insert(RequestContext::new("req-mcp", app));
-                next.run(req).await
-            }
-        },
-    ));
+    let router = running
+        .http()
+        .unwrap()
+        .layer(kxed_core::http::middleware::from_fn(
+            move |mut req: Request, next: Next| {
+                let app = app.clone();
+                async move {
+                    req.extensions_mut()
+                        .insert(RequestContext::new("req-mcp", app));
+                    next.run(req).await
+                }
+            },
+        ));
     (running, router)
 }
 

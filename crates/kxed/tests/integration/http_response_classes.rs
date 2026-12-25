@@ -37,7 +37,7 @@ async fn handler_errors_are_counted_by_status_class() {
                 Err::<&'static str, _>(AppErr::internal("database connection reset"))
             });
             router.get("/missing", || async {
-                let status = kxed::axum::http::StatusCode::NOT_FOUND;
+                let status = kxed::http::StatusCode::NOT_FOUND;
                 Err::<&'static str, _>(AppErr::new(status, "missing"))
             });
             router.get("/alive", || async { "alive" });

@@ -248,7 +248,7 @@ impl crate::rpc::jsonrpc::JsonRpcAuthenticator for IdentityJsonRpcAuthenticator 
     fn authenticate<'a>(
         &'a self,
         ctx: &'a kxed_core::AppCtx,
-        headers: &'a axum::http::HeaderMap,
+        headers: &'a kxed_core::http::HeaderMap,
     ) -> crate::rpc::jsonrpc::JsonRpcFuture<
         'a,
         Result<crate::rpc::jsonrpc::JsonRpcCaller, crate::rpc::jsonrpc::JsonRpcAuthFailure>,

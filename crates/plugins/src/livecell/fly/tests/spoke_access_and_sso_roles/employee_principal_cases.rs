@@ -9,10 +9,10 @@ use crate::livecell::fly::tests::principal_fixture::{
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy, fly_access_schema_fragment};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::GuardName;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{ActionSchema, EntityTypeSchema, EntityUid, SchemaFragment};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::PanelAccess;
 use std::sync::Arc;
@@ -330,7 +330,7 @@ async fn check_command(principal_type: &str, from_cookie: bool) {
         .config_override("session.cookie.secure", false)
         .plugin(livecell)
         .plugin(fly)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let mut browser = Browser {

@@ -202,7 +202,7 @@ async fn run_call(
 
 fn refuse(sink: &Arc<dyn kxed_core::ConnectionSink>, corr: u64, message: &str) {
     let frame = Frame::Error(Box::new(AppErr::new(
-        axum::http::StatusCode::TOO_MANY_REQUESTS,
+        kxed_core::http::StatusCode::TOO_MANY_REQUESTS,
         message,
     )));
     if let Ok(bytes) = encode(corr, &frame) {
@@ -212,7 +212,7 @@ fn refuse(sink: &Arc<dyn kxed_core::ConnectionSink>, corr: u64, message: &str) {
 
 fn disconnected() -> AppErr {
     AppErr::new(
-        axum::http::StatusCode::BAD_REQUEST,
+        kxed_core::http::StatusCode::BAD_REQUEST,
         "the TCP connection ended",
     )
 }

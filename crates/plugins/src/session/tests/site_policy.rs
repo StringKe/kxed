@@ -5,18 +5,17 @@ use crate::session::{
     CSRF_HEADER, LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey,
     SessionPlugin, StoredRecord, csrf_token,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::{Request, State};
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::http::{Method, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::{Method, StatusCode};
+use kxed_core::http::{get, post};
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use tower::ServiceExt;
-use tower_sessions::session_store;
+use tower_sessions_core::session_store;
 
 #[derive(Clone, Debug)]
 struct CountingBackend {
@@ -62,7 +61,7 @@ impl SessionBackend for CountingBackend {
 async fn inspect_extensions(request: Request) -> String {
     let has_tower_session = request
         .extensions()
-        .get::<tower_sessions::Session>()
+        .get::<tower_sessions_core::Session>()
         .is_some();
     let has_kxed_session = Session::from_extensions(request.extensions()).is_ok();
     format!("{has_tower_session}:{has_kxed_session}")
@@ -97,10 +96,8 @@ async fn stateless_site_policy_skips_session_and_emits_no_cookie() {
     let router = running.http().unwrap();
 
     let seeded = router
-        .clone()
-        .oneshot(Request::get("/count").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/count").body(Body::empty()).unwrap())
+        .await;
     let cookie = seeded.headers()[SET_COOKIE]
         .to_str()
         .unwrap()
@@ -118,7 +115,7 @@ async fn stateless_site_policy_skips_session_and_emits_no_cookie() {
             .unwrap(),
         SitePolicy::new().with_stateless_session(),
     );
-    let response = router.clone().oneshot(inspect).await.unwrap();
+    let response = router.call_oneshot(inspect).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert!(response.headers().get(SET_COOKIE).is_none());
     assert_eq!(body(response.into_body()).await, "false:false");
@@ -131,7 +128,7 @@ async fn stateless_site_policy_skips_session_and_emits_no_cookie() {
             .unwrap(),
         SitePolicy::new().with_stateless_session(),
     );
-    let response = router.oneshot(touch).await.unwrap();
+    let response = router.call_oneshot(touch).await;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(response.headers().get(SET_COOKIE).is_none());
     assert_eq!(backend.count(), ops_before);
@@ -154,13 +151,11 @@ async fn synchronizer_token_policy_enforces_csrf_on_unsafe_methods() {
     let policy = SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken);
 
     let issued = router
-        .clone()
-        .oneshot(with_policy(
+        .call_oneshot(with_policy(
             Request::get("/token").body(Body::empty()).unwrap(),
             policy.clone(),
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(issued.status(), StatusCode::OK);
     let cookie = issued.headers()[SET_COOKIE]
         .to_str()
@@ -189,13 +184,11 @@ async fn synchronizer_token_policy_enforces_csrf_on_unsafe_methods() {
             builder = builder.header(CSRF_HEADER, value);
         }
         let response = router
-            .clone()
-            .oneshot(with_policy(
+            .call_oneshot(with_policy(
                 builder.body(Body::empty()).unwrap(),
                 policy.clone(),
             ))
-            .await
-            .unwrap();
+            .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let payload: serde_json::Value =
             serde_json::from_str(&body(response.into_body()).await).unwrap();
@@ -204,7 +197,7 @@ async fn synchronizer_token_policy_enforces_csrf_on_unsafe_methods() {
     }
 
     let accepted = router
-        .oneshot(with_policy(
+        .call_oneshot(with_policy(
             Request::post("/mutate")
                 .header(COOKIE, &cookie)
                 .header(CSRF_HEADER, &token)
@@ -212,8 +205,7 @@ async fn synchronizer_token_policy_enforces_csrf_on_unsafe_methods() {
                 .unwrap(),
             policy,
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(accepted.status(), StatusCode::OK);
     assert_eq!(body(accepted.into_body()).await, "mutated");
     assert!(hit.load(Ordering::SeqCst));

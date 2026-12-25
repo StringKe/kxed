@@ -2,7 +2,7 @@ use super::{SPOKE_BIZ_POLICY, biz_router, seal_sso_cookie, spoke_biz_schema, tes
 use crate::auth::{AuthSyncSpoke, AuthzDeltaSnapshot};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, Tenancy, fly_access_schema_fragment};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 
 /// Spoke 重启后先用旧 Cookie 访问、Hub 全量快照随后才落地：快照整表替换会删掉 SSO 写的角色边，

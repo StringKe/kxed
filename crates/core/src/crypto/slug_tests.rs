@@ -1,15 +1,14 @@
 use super::*;
+use crate::http::Request;
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::header::{COOKIE, SET_COOKIE};
+use crate::http::response::Response;
+use crate::http::router::get;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigLoader, RequestContext, StatusCode};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use tower::ServiceExt;
 
 #[test]
 fn slugify_handles_ascii_mixed_and_non_ascii_names_deterministically() {
@@ -204,7 +203,7 @@ async fn run_scoped(state: &AppState, path: &str, cookie: Option<&str>) -> Respo
     let mut req = req.body(Body::empty()).unwrap();
     req.extensions_mut()
         .insert(RequestContext::new("req", state.clone()));
-    router.oneshot(req).await.unwrap()
+    router.call_oneshot(req).await
 }
 
 #[tokio::test]
@@ -238,7 +237,7 @@ async fn scoped_cookies_prefix_names_and_keep_raw_cookies_unchanged() {
         .join("; ");
     let read = run_scoped(&state, "/read", Some(&echoed)).await;
     let body = String::from_utf8(
-        axum::body::to_bytes(read.into_body(), 4_096)
+        crate::http::body::to_bytes(read.into_body(), 4_096)
             .await
             .unwrap()
             .to_vec(),
@@ -249,7 +248,7 @@ async fn scoped_cookies_prefix_names_and_keep_raw_cookies_unchanged() {
     let other_app = app_state(1, None, Some("other_app"));
     let cross = run_scoped(&other_app, "/read", Some(&echoed)).await;
     let cross_body = String::from_utf8(
-        axum::body::to_bytes(cross.into_body(), 4_096)
+        crate::http::body::to_bytes(cross.into_body(), 4_096)
             .await
             .unwrap()
             .to_vec(),

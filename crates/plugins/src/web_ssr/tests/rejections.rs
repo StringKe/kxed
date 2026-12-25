@@ -1,7 +1,6 @@
 use super::*;
 use crate::web_ssr::WebSsrPlugin;
-use axum::body::Body;
-use axum::http::StatusCode;
+use kxed_core::http::{Body, StatusCode};
 use parking_lot::Mutex;
 use std::fmt::Debug;
 use std::sync::Arc;

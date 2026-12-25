@@ -6,10 +6,10 @@ use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{Failure, authenticated, status};
 use crate::livecell::fly::{AccountPageKind, FlyAccounts};
 use crate::session::Session;
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
 use kxed_core::RequestScheme;
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_livecell::fly::account::{
     AccountError, AccountForm, AccountInput, AccountLifecycleEvent, AccountPage, account_id,
 };
@@ -20,7 +20,7 @@ pub(in crate::livecell::fly::http) async fn page(
     words: Words,
     session: Session,
     headers: HeaderMap,
-    request_scheme: Option<axum::extract::Extension<RequestScheme>>,
+    request_scheme: Option<kxed_core::http::extract::Extension<RequestScheme>>,
     Query(query): Query<SetupQuery>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
@@ -62,7 +62,7 @@ pub(in crate::livecell::fly::http) async fn submit(
     words: Words,
     session: Session,
     headers: HeaderMap,
-    request_scheme: Option<axum::extract::Extension<RequestScheme>>,
+    request_scheme: Option<kxed_core::http::extract::Extension<RequestScheme>>,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;

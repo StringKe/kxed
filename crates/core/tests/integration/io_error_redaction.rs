@@ -1,6 +1,6 @@
-use axum::body::to_bytes;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use kxed_core::http::StatusCode;
+use kxed_core::http::body::to_bytes;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{AppErr, ConfigError};
 
 async fn assert_redacted(err: AppErr, secret: &str) {

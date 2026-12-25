@@ -1,22 +1,19 @@
-use super::drive::{Connection, drive};
+use super::drive::{Connection, HyperService, drive};
 use super::linger::LingeringClose;
 use super::negotiate::{Protocol, sniff_h2c};
 use super::trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy};
 use crate::protocol::tls::TlsHandshake;
 use crate::server::{H2Settings, HttpConnectionLimit, HttpConnectionPermit, wait_for_watch};
-use axum::Extension;
-use axum::Router as AxumRouter;
-use axum::extract::ConnectInfo;
-use axum::http::uri::Scheme;
-use axum::response::IntoResponse;
-use hyper_util::service::TowerToHyperService;
+use kxed_core::http::middleware::{BoxHttpService, Middleware, Next, from_fn};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Request, Router, StatusCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tower_layer::Layer;
 
 /// listener 级的协议选项：TLS 握手入口与 HTTP/2 设置；management 与独立 WebSocket 端口不开 HTTP/2。
 #[derive(Clone, Default)]
@@ -37,11 +34,29 @@ pub(crate) struct ConnectionScope {
     pub(crate) cancel: CancellationToken,
 }
 
+/// 零配置直接启动 HTTP/1 服务（供测试 mock server 与轻量场景使用）。
+pub async fn serve_router(listener: TcpListener, router: Router) -> std::io::Result<()> {
+    let service = router.into_service();
+    loop {
+        let (stream, peer) = listener.accept().await?;
+        let hyper_svc = HyperService::new(service.clone(), peer);
+        tokio::spawn(async move {
+            let io = hyper_util::rt::TokioIo::new(stream);
+            let _ = hyper::server::conn::http1::Builder::new()
+                .timer(hyper_util::rt::TokioTimer::new())
+                .max_headers(100)
+                .serve_connection(io, hyper_svc)
+                .with_upgrades()
+                .await;
+        });
+    }
+}
+
 /// 返回的 JoinHandle 只拥有 accept 循环与 listener；每条连接由 `connections` tracker 拥有，因此停掉这个 task 不等于请求已经退出，停机必须另外 drain tracker。
 /// 响应结束后的 lingering close 归 `lingers`：drain 等它但不把它计为被取消的连接。
 pub(crate) fn serve(
     listener: TcpListener,
-    router: AxumRouter,
+    router: Router,
     shutdown: watch::Receiver<bool>,
     scope: ConnectionScope,
     limit: HttpConnectionLimit,
@@ -59,21 +74,28 @@ pub(crate) fn serve(
 
 async fn accept_loop(
     listener: TcpListener,
-    router: AxumRouter,
+    router: Router,
     mut shutdown: watch::Receiver<bool>,
     scope: ConnectionScope,
     limit: HttpConnectionLimit,
     options: Arc<ServeOptions>,
 ) -> std::io::Result<()> {
-    // 未经 with_state 的 handler 在每个请求里重新转换成 Route，并重放全部 layer 闭包。
-    let router = router.with_state(());
+    let mut base_service = router.into_service();
     // 进程内终止 TLS 的 listener 给每个请求写 `Scheme::HTTPS`，SecurityPlugin 的 HTTPS 跳转据此放行。
-    let router = if options.tls.is_some() {
-        router.layer(Extension(Scheme::HTTPS))
-    } else {
-        router
-    };
-    let probe_router = probe_only(router.clone(), limit.busy_counter());
+    if options.tls.is_some() {
+        let inner = base_service;
+        base_service = BoxHttpService::from_fn(move |mut req: Request| {
+            let inner = inner.clone();
+            async move {
+                req.extensions_mut().insert(Scheme::HTTPS);
+                inner.call(req).await
+            }
+        });
+    }
+    let trailing = TrailingSlashLayer::new(options.trailing_slash);
+    let normal_service = trailing.wrap(base_service.clone());
+    let probe_service = trailing.wrap(probe_only(base_service, limit.busy_counter()));
+
     // 连接只等这一个收口 token：drain 的 goaway 是它的父 token；本循环只在停机时退出，退出或被 abort 时 guard 取消它。
     let closing = options
         .goaway
@@ -94,16 +116,13 @@ async fn accept_loop(
                     continue;
                 };
                 crate::protocol::accept::enable_liveness_bounds(&stream, "http");
-                let router = if permit.probe_only() {
-                    probe_router.clone()
+                let svc = if permit.probe_only() {
+                    probe_service.clone()
                 } else {
-                    router.clone()
+                    normal_service.clone()
                 };
                 let connection = Connection {
-                    service: TowerToHyperService::new(
-                        TrailingSlashLayer::new(options.trailing_slash)
-                            .layer(Extension(ConnectInfo(peer)).layer(router)),
-                    ),
+                    service: HyperService::new(svc, peer),
                     closing: closing.clone(),
                     scope: scope.clone(),
                     timeouts: (limit.header_read_timeout(), limit.write_idle_timeout()),
@@ -128,19 +147,18 @@ async fn accept_loop(
 }
 
 /// 探针预留名额上的连接不能被业务请求借用来绕过连接上限，`/metrics` 的慢读 body 也不能占住它。
-fn probe_only(router: AxumRouter, busy: Arc<AtomicU64>) -> AxumRouter {
-    router.layer(axum::middleware::from_fn(
-        move |request: axum::extract::Request, next: axum::middleware::Next| {
-            let busy = busy.clone();
-            async move {
-                if matches!(request.uri().path(), "/healthz" | "/readyz") {
-                    return next.run(request).await;
-                }
-                busy.fetch_add(1, Ordering::Relaxed);
-                crate::AppErr::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "").into_response()
+fn probe_only(inner: BoxHttpService, busy: Arc<AtomicU64>) -> BoxHttpService {
+    from_fn(move |request: Request, next: Next| {
+        let busy = busy.clone();
+        async move {
+            if matches!(request.uri().path(), "/healthz" | "/readyz") {
+                return next.run(request).await;
             }
-        },
-    ))
+            busy.fetch_add(1, Ordering::Relaxed);
+            crate::AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "").into_response()
+        }
+    })
+    .wrap(inner)
 }
 
 /// 连接 permit 由这个 future 持有，握手、协议探测与服务结束时随之交回。

@@ -1,17 +1,16 @@
 use super::cookies::{sealed_value, signed_value};
 use super::key::AppKeyRing;
 use super::*;
+use crate::http::Request;
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::header::{COOKIE, SET_COOKIE};
+use crate::http::response::Response;
+use crate::http::router::get;
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use tower::ServiceExt;
 
 fn state(key: Option<u8>) -> AppState {
     state_at(key, None)
@@ -93,7 +92,7 @@ async fn call(state: &AppState, path: &str, cookie: Option<&str>) -> Response {
     request
         .extensions_mut()
         .insert(RequestContext::new("request", state.clone()));
-    routes().oneshot(request).await.unwrap()
+    routes().call_oneshot(request).await
 }
 
 fn set_cookies(response: &Response) -> Vec<String> {
@@ -115,7 +114,7 @@ fn echo(set_cookies: &[String]) -> String {
 }
 
 async fn body(response: Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), 4_096)
+    let bytes = crate::http::body::to_bytes(response.into_body(), 4_096)
         .await
         .unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
@@ -280,9 +279,8 @@ async fn cookies_without_app_key_or_layer_fail_closed() {
 
     let bare = Router::new().route("/read", get(read));
     let response = bare
-        .oneshot(Request::get("/read").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/read").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         response
@@ -292,8 +290,11 @@ async fn cookies_without_app_key_or_layer_fail_closed() {
         Some("cookies_unavailable")
     );
     let (mut parts, ()) = Request::get("/read").body(()).unwrap().into_parts();
-    let Err(missing) =
-        <Cookies as axum::extract::FromRequestParts<()>>::from_request_parts(&mut parts, &()).await
+    let Err(missing) = <Cookies as crate::http::extract::FromRequestParts<()>>::from_request_parts(
+        &mut parts,
+        &(),
+    )
+    .await
     else {
         panic!("Cookies without CookieLayer must be rejected");
     };

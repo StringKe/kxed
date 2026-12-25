@@ -2,15 +2,14 @@ use super::support::{body, counter};
 use crate::session::{
     FlashedInput, Session, SessionKey, SessionMetrics, SessionPlugin, SessionReader,
 };
-use axum::Router;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
 use kxed_core::AppErr;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 async fn flash(session: Session) -> &'static str {
     session.flash("notice", "saved").await.unwrap();
@@ -74,9 +73,8 @@ async fn visit(
     let response = running
         .http()
         .unwrap()
-        .oneshot(request.body(axum::body::Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(kxed_core::http::Body::empty()).unwrap())
+        .await;
     let status = response.status();
     let issued = response.headers().get(SET_COOKIE).map(|value| {
         value
@@ -192,7 +190,7 @@ async fn flashed_input_never_stores_passwords_or_excluded_fields() {
         .await
         .unwrap();
     let cookie = flashed_cookie(&running, "/rejected").await;
-    let id: tower_sessions::session::Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    let id: tower_sessions_core::session::Id = cookie.split_once('=').unwrap().1.parse().unwrap();
     let reader = running.require_state::<SessionReader>().unwrap();
     let stored = reader
         .read(SessionKey::of(&id), "kxed.session.flash_aged")

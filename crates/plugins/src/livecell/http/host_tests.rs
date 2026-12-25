@@ -2,15 +2,14 @@
 
 use super::normalize_host;
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, CONTENT_SECURITY_POLICY, HOST, LOCATION};
-use axum::http::{Request, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{ACCEPT, CONTENT_SECURITY_POLICY, HOST, LOCATION};
+use kxed_core::http::router::{get, post};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
 use serde_json::json;
-use tower::ServiceExt;
 
 struct AdminHome;
 
@@ -28,19 +27,18 @@ async fn send_get(
     router: &Router,
     path: &str,
     host: Option<&str>,
-) -> (StatusCode, axum::http::HeaderMap, String) {
+) -> (StatusCode, kxed_core::http::HeaderMap, String) {
     let mut req = Request::get(path).header(ACCEPT, "text/html");
     if let Some(host) = host {
         req = req.header(HOST, host);
     }
     let response = router
         .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::empty()).unwrap())
+        .await;
     let status = response.status();
     let headers = response.headers().clone();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     (status, headers, String::from_utf8_lossy(&body).into_owned())
@@ -154,9 +152,9 @@ async fn with_hosts_isolates_livecell_from_public_host_and_falls_back_to_main_ro
             .header(HOST, host)
             .body(Body::from("hello"))
             .unwrap();
-        let post_resp = router.clone().oneshot(post_req).await.unwrap();
+        let post_resp = router.clone().call_oneshot(post_req).await;
         assert_eq!(post_resp.status(), StatusCode::OK, "host={host}");
-        let post_body = axum::body::to_bytes(post_resp.into_body(), usize::MAX)
+        let post_body = kxed_core::http::body::to_bytes(post_resp.into_body(), usize::MAX)
             .await
             .unwrap();
         assert_eq!(
@@ -174,27 +172,25 @@ async fn with_hosts_isolates_livecell_from_public_host_and_falls_back_to_main_ro
     // 畸形与重复 Host 头统一返回 400。
     let malformed = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/")
                 .header(HOST, "bad host")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
 
     let duplicate = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/")
                 .header(HOST, "admin.example.com")
                 .header(HOST, "www.example.com")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(duplicate.status(), StatusCode::BAD_REQUEST);
 
     running.shutdown().await.unwrap();
@@ -263,16 +259,16 @@ async fn pages_behind_hosts_report_their_route_template_to_admission() {
         ("www.example.com", "/missing", None),
     ] {
         let slot = kxed_core::MatchedRouteSlot::default();
-        let request = axum::http::Request::builder()
+        let request = kxed_core::http::Request::builder()
             .uri(path)
-            .header(axum::http::header::HOST, host)
+            .header(kxed_core::http::header::HOST, host)
             .extension(slot.clone())
-            .body(axum::body::Body::empty())
+            .body(kxed_core::http::body::Body::empty())
             .unwrap();
-        tower::ServiceExt::oneshot(router.clone(), request)
-            .await
-            .unwrap();
-        let route = slot.get().map(axum::extract::MatchedPath::as_str);
+        router.call_oneshot(request).await;
+        let route = slot
+            .get()
+            .map(kxed_core::http::extract::MatchedPath::as_str);
         assert_eq!(route, expected, "{host}{path}");
     }
     running.shutdown().await.unwrap();

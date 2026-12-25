@@ -1,12 +1,11 @@
 mod recording;
 
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{Request, StatusCode, header};
-use axum::routing::post;
 use futures_util::stream::{self, StreamExt};
 use http_body_util::BodyExt;
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::State;
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Body, BodyLimit, Request, Router, StatusCode, header, post};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
 use kxed_plugins::object_store::object_store::path::Path;
@@ -15,7 +14,6 @@ use kxed_plugins::object_store::{AppCtxObjectStore, FilePartStore, ObjectStoreCl
 use recording::{Counts, Recording, Seen};
 use std::sync::Arc;
 use std::time::Duration;
-use tower::ServiceExt;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 const KEY: &str = "uploads/report";
@@ -41,12 +39,15 @@ async fn receive(State(upload): State<Upload>, mut form: Multipart) -> Result<St
     Err(AppErr::bad_request("file is required"))
 }
 
-/// 测试的文件大于 axum 缺省的 2 MiB 请求体上限，这里关掉它；正式进程由 `server.http.max_body_bytes` 设置。
+/// 测试的文件大于缺省的 2 MiB 请求体上限，这里关掉它；正式进程由 `server.http.max_body_bytes` 设置。
 fn app(stores: &ObjectStoreClient, rule: FileRule) -> Router {
     let stores = stores.clone();
     Router::new()
         .route("/files", post(receive))
-        .layer(DefaultBodyLimit::disable())
+        .layer(map_request(|mut req| async move {
+            req.extensions_mut().insert(BodyLimit(usize::MAX));
+            req
+        }))
         .with_state(Upload { stores, rule })
 }
 
@@ -100,7 +101,7 @@ fn request(body: Body) -> Request<Body> {
 }
 
 async fn send(app: Router, body: Body) -> (StatusCode, String) {
-    let response = app.oneshot(request(body)).await.unwrap();
+    let response = app.call_oneshot(request(body)).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&bytes).into_owned())
@@ -211,8 +212,9 @@ async fn a_dropped_request_aborts_the_upload_in_the_background() {
     let (stores, counts) = recorded();
     let whole = form(&png(10 * MIB));
     let body = stream::iter(streamed(&whole[..9 * MIB])).chain(stream::pending());
-    let request = app(&stores, FileRule::new()).oneshot(request(Body::from_stream(body)));
-    let handler = tokio::spawn(request);
+    let router = app(&stores, FileRule::new());
+    let req = request(Body::from_stream(body));
+    let handler = tokio::spawn(async move { router.call_oneshot(req).await });
     until("the first part to be uploaded", || counts.seen().parts >= 1).await;
     handler.abort();
     assert!(handler.await.unwrap_err().is_cancelled());

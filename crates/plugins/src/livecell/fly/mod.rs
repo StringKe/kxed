@@ -108,7 +108,7 @@ pub struct FlyAccountPlugin {
     shared_session_store: bool,
     cookie_fallback: Option<Arc<crate::auth::StatelessCookieFallback>>,
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
-    transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
+    transfers: Arc<std::sync::Mutex<Option<kxed_core::http::Router>>>,
     panels_ctx: Option<panels::PanelsCtx>,
     pub(super) identity_realm: Option<String>,
     #[cfg(feature = "livecell-fly-seaorm")]
@@ -153,7 +153,7 @@ impl FlyAccountPlugin {
     }
 
     #[cfg(feature = "livecell-fly-seaorm")]
-    pub(super) fn transfer_slot(&self) -> Arc<std::sync::Mutex<Option<axum::Router>>> {
+    pub(super) fn transfer_slot(&self) -> Arc<std::sync::Mutex<Option<kxed_core::http::Router>>> {
         self.transfers.clone()
     }
 

@@ -1,7 +1,7 @@
 //! 请求期 Host/Locale 作用域透传与安全的 `/{locale}` 路径前缀剥离（同步核验线缆路径防编码绕过）。
 
-use axum::extract::Request;
-use axum::http::header::HOST;
+use kxed_core::http::Request;
+use kxed_core::http::header::HOST;
 use kxed_core::{RequestContext, TrustedForwardedHost, parse_authority};
 use kxed_web_site::SitePolicy;
 use std::cell::RefCell;

@@ -1,8 +1,8 @@
 use super::filter::FilterFn;
 use super::{ConnInner, ConnectionWire};
-use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
+use kxed_core::http::ws::Utf8Bytes;
 use kxed_core::{ConnectionSink, RequestContext};
 use kxed_runtime::fabric::{Reject, Uid};
 use kxed_runtime::presence::ClientFrame;

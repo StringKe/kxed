@@ -1,15 +1,10 @@
 //! `TestClock` 是进程级的：前移时钟的用例单独成一个测试二进制，`cargo test` 下不改动同进程其他用例读到的时间。
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::AUTHORIZATION;
-use axum::middleware::Next;
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Response, Router, StatusCode, get};
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
@@ -24,7 +19,6 @@ use serde::Serialize;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tower::ServiceExt;
 
 const KEY: &[u8; 64] = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -91,7 +85,7 @@ async fn boot() -> (Router, PluginManager) {
     let (router, _) = sealed
         .apply(PublicHttpGraphs::new(routes, None))
         .into_parts();
-    (router.layer(axum::middleware::from_fn(context)), manager)
+    (router.layer(from_fn(context)), manager)
 }
 
 async fn context(mut request: Request, next: Next) -> Response {
@@ -131,7 +125,7 @@ async fn a_jwt_expires_when_the_app_clock_travels_past_its_accepted_window() {
             .header(AUTHORIZATION, format!("Bearer {token}"))
             .body(Body::empty())
             .unwrap();
-        statuses.push(router.clone().oneshot(request).await.unwrap().status());
+        statuses.push(router.call_oneshot(request).await.status());
     }
     manager.shutdown().await.unwrap();
     assert_eq!(

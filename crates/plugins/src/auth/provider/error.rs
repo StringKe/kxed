@@ -1,6 +1,7 @@
-use axum::http::header::{CACHE_CONTROL, PRAGMA, WWW_AUTHENTICATE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::{CACHE_CONTROL, PRAGMA, WWW_AUTHENTICATE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, StatusCode};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -150,7 +151,7 @@ impl OAuthProviderError {
             error: code.as_str(),
             error_description: description,
         };
-        let mut response = (status, axum::Json(body)).into_response();
+        let mut response = (status, Json(body)).into_response();
         response
             .headers_mut()
             .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -176,7 +177,7 @@ impl OAuthProviderError {
             error: code.as_str(),
             error_description: description,
         };
-        let mut response = (status, axum::Json(body)).into_response();
+        let mut response = (status, Json(body)).into_response();
         response
             .headers_mut()
             .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));

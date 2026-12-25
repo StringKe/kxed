@@ -1,7 +1,7 @@
 use super::support::{basic_auth, build_harness, extract_hidden_input, send_form, send_get};
 use crate::auth::provider::GRANT_DEVICE_CODE;
-use axum::http::StatusCode;
-use axum::http::header::{CONTENT_SECURITY_POLICY, X_FRAME_OPTIONS};
+use kxed_core::http::StatusCode;
+use kxed_core::http::header::{CONTENT_SECURITY_POLICY, X_FRAME_OPTIONS};
 use serde_json::Value;
 
 #[tokio::test]

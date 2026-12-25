@@ -31,7 +31,7 @@ impl Command for DropTarget {
             Ok(())
         } else {
             Err(AppErr::new(
-                axum::http::StatusCode::NOT_FOUND,
+                kxed_core::http::StatusCode::NOT_FOUND,
                 "the target does not exist",
             ))
         }
@@ -129,7 +129,11 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
         for force in [false, true] {
             let missing = dropped(registration, Console::on_terminal("y\n"), force).await;
             let error = missing.outcome.expect_err("the target does not exist");
-            assert_eq!(error.status(), axum::http::StatusCode::NOT_FOUND, "{error}");
+            assert_eq!(
+                error.status(),
+                kxed_core::http::StatusCode::NOT_FOUND,
+                "{error}"
+            );
             assert_eq!(
                 missing.prompt, "",
                 "{name}, force {force}: nothing was asked"

@@ -1,6 +1,6 @@
 use super::support::*;
-use axum::http::{Method, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::extract::Path;
+use kxed_core::http::{Method, Router, StatusCode, get, post};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::site_mount::{AppCtxSiteMount, SiteMountArtifact, SiteMountRegistry};
 
@@ -33,7 +33,7 @@ async fn host_routes_index_assets_and_not_found_page() {
         .set("demo.test", artifact("sites/demo", "v1"))
         .unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, headers, body) = send(&http, Method::GET, "/", Some("demo.test"), &[]).await;
@@ -132,7 +132,7 @@ async fn unknown_host_and_isolated_hosts_switch_versions_immediately() {
     registry.set("a.test", artifact("sites/a", "v1")).unwrap();
     registry.set("b.test", artifact("sites/b", "v1")).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, _, body) = send(&http, Method::GET, "/", Some("a.test"), &[]).await;
@@ -174,7 +174,7 @@ async fn fallback_host_serves_unknown_hosts() {
         stores,
         site_plugin(&registry, &cache),
         &[("site_mount.fallback_host", "fallback.test")],
-        axum::Router::new(),
+        Router::new(),
     )
     .await
     .unwrap();
@@ -197,7 +197,7 @@ async fn assets_load_lazily_into_the_disk_cache_and_tampered_cache_is_repaired()
     let mut running = boot(
         stores.clone(),
         site_plugin(&registry, &cache),
-        axum::Router::new(),
+        Router::new(),
     )
     .await;
     let http = running.http().unwrap();
@@ -274,7 +274,7 @@ async fn checksum_mismatch_and_broken_manifests_are_rejected() {
         .unwrap();
     registry.set("ok.test", artifact("sites/ok", "v1")).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     let (status, _, body) = send(&http, Method::GET, "/", Some("bad.test"), &[]).await;
@@ -310,10 +310,7 @@ async fn checksum_mismatch_and_broken_manifests_are_rejected() {
     running.shutdown().await.unwrap();
 }
 
-async fn switch_version(
-    ctx: AppCtx,
-    axum::extract::Path(version): axum::extract::Path<String>,
-) -> Result<StatusCode, AppErr> {
+async fn switch_version(ctx: AppCtx, Path(version): Path<String>) -> Result<StatusCode, AppErr> {
     let artifact = SiteMountArtifact::new("sites/a", version)
         .map_err(|error| AppErr::bad_request(error.to_string()))?;
     ctx.site_mount()?
@@ -329,7 +326,7 @@ async fn ctx_switches_version_and_app_routes_take_precedence() {
     put_site(&stores, "sites/a", "v2", &[("index.html", b"a-v2")]).await;
     let registry = SiteMountRegistry::new();
     registry.set("a.test", artifact("sites/a", "v1")).unwrap();
-    let app = axum::Router::new()
+    let app = Router::new()
         .route("/switch/{version}", post(switch_version))
         .route("/health", get(|| async { "healthy" }));
     let cache = tempfile::tempdir().unwrap();
@@ -366,7 +363,7 @@ async fn gone_host_answers_410_without_fallback_and_set_brings_it_back() {
         .unwrap();
     registry.set_fallback_host(Some("fallback.test")).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     registry.set_gone("Demo.Test").unwrap();

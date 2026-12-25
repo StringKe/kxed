@@ -239,7 +239,7 @@ impl Decoder for BigEndianCodec {
         let payload_len = u32::from_be_bytes(source[..4].try_into().unwrap()) as usize;
         if payload_len > MAX_TCP_PAYLOAD {
             return Err(AppErr::new(
-                kxed::axum::http::StatusCode::BAD_REQUEST,
+                kxed::http::StatusCode::BAD_REQUEST,
                 "custom frame is too large",
             ));
         }
@@ -257,7 +257,7 @@ impl Encoder<Bytes> for BigEndianCodec {
     fn encode(&mut self, payload: Bytes, destination: &mut BytesMut) -> Result<(), AppErr> {
         if payload.as_ref() == [0xee] {
             return Err(AppErr::new(
-                kxed::axum::http::StatusCode::BAD_REQUEST,
+                kxed::http::StatusCode::BAD_REQUEST,
                 "intentional custom encoder rejection",
             ));
         }

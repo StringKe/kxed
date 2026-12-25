@@ -86,7 +86,7 @@ impl Decoder for SentinelCodec {
             Ok(None)
         } else {
             Err(AppErr::new(
-                kxed::axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                kxed::http::StatusCode::UNPROCESSABLE_ENTITY,
                 APP_SENTINEL,
             ))
         }
@@ -98,7 +98,7 @@ impl Encoder<Bytes> for SentinelCodec {
 
     fn encode(&mut self, _payload: Bytes, _destination: &mut BytesMut) -> Result<(), AppErr> {
         Err(AppErr::new(
-            kxed::axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            kxed::http::StatusCode::UNPROCESSABLE_ENTITY,
             APP_SENTINEL,
         ))
     }
@@ -146,7 +146,7 @@ async fn protocol_logs_redact_application_errors_and_panics() {
         .ws("/socket", |socket: Ws| async move {
             socket.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
             Err(AppErr::new(
-                kxed::axum::http::StatusCode::IM_A_TEAPOT,
+                kxed::http::StatusCode::IM_A_TEAPOT,
                 APP_SENTINEL,
             ))
         })
@@ -159,7 +159,7 @@ async fn protocol_logs_redact_application_errors_and_panics() {
                     async move {
                         match case {
                             0 => Err(AppErr::new(
-                                kxed::axum::http::StatusCode::IM_A_TEAPOT,
+                                kxed::http::StatusCode::IM_A_TEAPOT,
                                 APP_SENTINEL,
                             )),
                             1 => {
@@ -186,7 +186,7 @@ async fn protocol_logs_redact_application_errors_and_panics() {
             UdpService::new(|packet: Udp| async move {
                 packet.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
                 Err(AppErr::new(
-                    kxed::axum::http::StatusCode::IM_A_TEAPOT,
+                    kxed::http::StatusCode::IM_A_TEAPOT,
                     APP_SENTINEL,
                 ))
             }),

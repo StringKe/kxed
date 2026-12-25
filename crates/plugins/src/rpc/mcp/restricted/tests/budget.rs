@@ -3,12 +3,12 @@ use crate::rpc::mcp::{
     McpPlugin, RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpIdentity,
     RestrictedMcpRequest,
 };
-use axum::http::StatusCode;
 use kxed_core::AppCtx;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
     PrincipalUid,
 };
+use kxed_core::http::StatusCode;
 use kxed_core::testing::geometric_midpoint;
 use serde_json::json;
 use std::collections::BTreeSet;

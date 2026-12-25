@@ -1,6 +1,5 @@
-use axum::http::HeaderValue;
-use axum::http::header::SET_COOKIE;
-use axum::response::Response;
+use kxed_core::http::header::SET_COOKIE;
+use kxed_core::http::{HeaderValue, Response};
 
 /// `tower-sessions 0.15` 未暴露 CHIPS `Partitioned` 选项，出站统一为匹配的会话 `Set-Cookie` 补齐 `; Partitioned`（以及清除 Cookie 缺失的 `; Secure`）。
 pub(crate) fn ensure_partitioned(response: &mut Response, cookie_name: &str) {

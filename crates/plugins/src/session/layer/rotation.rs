@@ -1,25 +1,13 @@
 use crate::session::config::cookie::CookieSpec;
-use crate::session::cookie_keys::Reissued;
-use crate::session::lock::Leases;
-use crate::session::{CSRF_HEADER, CsrfError, Session, SessionError, verify_csrf};
-use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
-use kxed_core::{AppErr, RequestContext, is_safe};
-use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
+use crate::session::cookie_keys::CookieKeys;
+use crate::session::{CSRF_HEADER, Session, SessionError};
+use cookie::{Cookie, CookieJar, Key, SameSite};
+use kxed_core::http::header::COOKIE;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use std::cell::Cell;
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::Arc;
-use std::task::{Context, Poll};
 use time::OffsetDateTime;
-use tower::Service;
-use tower_cookies::cookie::CookieJar;
-use tower_cookies::{Cookie, Cookies, Key};
-use tower_sessions::Expiry;
-use tower_sessions::cookie::SameSite;
-use tower_sessions::session::Id;
+use tower_sessions_core::Expiry;
+use tower_sessions_core::session::Id;
 
 tokio::task_local! {
     /// [`cycle_id_keep_old`] 作用域内暂缓删除的轮换前会话 ID。
@@ -46,11 +34,16 @@ pub async fn cycle_id_keep_old(session: &Session) -> Result<Option<Id>, SessionE
     Ok(deferred.filter(|old| Some(*old) == previous))
 }
 
-/// 会话 ID 已轮换落库后若下游返回 5xx，先暂存原始状态码使会话层照常下发新 Cookie，再由外层恢复。
-#[derive(Clone, Copy)]
-struct DeferredStatus(StatusCode);
+#[derive(Clone, Copy, Default)]
+pub(crate) struct IncomingCookie {
+    pub(crate) session_id: Option<Id>,
+    pub(crate) had_valid_cookie: bool,
+    pub(crate) reissued: bool,
+}
 
-pub(crate) struct RotatedCookie {
+/// 存库模式的 Cookie 编解码器：直接基于 `cookie 0.18` `CookieJar::signed/private` 保持 100% 字节线格式兼容，
+/// 并支持多密钥平滑轮换、CHIPS `Partitioned` 与补齐完整属性的删除 Cookie。
+pub(crate) struct CookieCodec {
     name: String,
     path: String,
     domain: Option<String>,
@@ -58,21 +51,15 @@ pub(crate) struct RotatedCookie {
     secure: bool,
     http_only: bool,
     partitioned: bool,
-    protection: Protection,
+    keys: Option<CookieKeys>,
     always_save: bool,
     default_expiry: Expiry,
 }
 
-pub(crate) enum Protection {
-    Plaintext,
-    Signed(Key),
-    Private(Key),
-}
-
-impl RotatedCookie {
+impl CookieCodec {
     pub(crate) fn from_spec(
         spec: &CookieSpec,
-        protection: Protection,
+        keys: Option<CookieKeys>,
         always_save: bool,
         default_expiry: Expiry,
     ) -> Self {
@@ -80,17 +67,72 @@ impl RotatedCookie {
             name: spec.name.clone(),
             path: spec.path.clone(),
             domain: spec.domain.clone(),
-            same_site: spec.same_site.into_tower(),
+            same_site: spec.same_site.into_cookie(),
             secure: spec.secure,
             http_only: spec.http_only,
             partitioned: spec.partitioned,
-            protection,
+            keys,
             always_save,
             default_expiry,
         }
     }
 
-    fn build(&self, id: Id, expiry: Option<Expiry>) -> Cookie<'static> {
+    pub(crate) fn always_save(&self) -> bool {
+        self.always_save
+    }
+
+    pub(crate) fn default_expiry(&self) -> Expiry {
+        self.default_expiry
+    }
+
+    pub(crate) fn read_cookie(&self, headers: &HeaderMap) -> IncomingCookie {
+        for header in headers.get_all(COOKIE) {
+            let Ok(text) = header.to_str() else {
+                continue;
+            };
+            for pair in text.split(';') {
+                let Ok(parsed) = Cookie::parse_encoded(pair.trim().to_owned()) else {
+                    continue;
+                };
+                if parsed.name() != self.name {
+                    continue;
+                }
+                let Some((plain, reissued)) = self.unprotect(parsed.value()) else {
+                    continue;
+                };
+                let session_id = plain
+                    .parse::<Id>()
+                    .map_err(|err| {
+                        tracing::warn!(
+                            error = %err,
+                            "possibly suspicious activity: malformed session id"
+                        );
+                    })
+                    .ok();
+                return IncomingCookie {
+                    session_id,
+                    had_valid_cookie: true,
+                    reissued,
+                };
+            }
+        }
+        IncomingCookie::default()
+    }
+
+    fn unprotect(&self, raw_value: &str) -> Option<(String, bool)> {
+        let Some(keys) = &self.keys else {
+            return Some((raw_value.to_owned(), false));
+        };
+        if let Some(plain) = open_cookie(&self.name, keys.private, &keys.current, raw_value) {
+            return Some((plain, false));
+        }
+        keys.previous
+            .iter()
+            .find_map(|key| open_cookie(&self.name, keys.private, key, raw_value))
+            .map(|plain| (plain, true))
+    }
+
+    pub(crate) fn encode_set_cookie(&self, id: Id, expiry: Option<Expiry>) -> Option<HeaderValue> {
         let mut builder = Cookie::build((self.name.clone(), id.to_string()))
             .http_only(self.http_only)
             .same_site(self.same_site)
@@ -107,206 +149,45 @@ impl RotatedCookie {
         if let Some(domain) = &self.domain {
             builder = builder.domain(domain.clone());
         }
-        builder.build()
-    }
-
-    fn add(&self, cookies: &Cookies, id: Id, expiry: Option<Expiry>) {
-        let cookie = self.build(id, expiry);
-        match &self.protection {
-            Protection::Plaintext => cookies.add(cookie),
-            Protection::Signed(key) => cookies.signed(key).add(cookie),
-            Protection::Private(key) => cookies.private(key).add(cookie),
-        }
-    }
-
-    fn header_value(&self, id: Id, expiry: Option<Expiry>) -> Option<HeaderValue> {
-        let cookie = self.build(id, expiry);
+        let cookie = builder.build();
         let mut jar = CookieJar::new();
-        match &self.protection {
-            Protection::Plaintext => jar.add(cookie),
-            Protection::Signed(key) => jar.signed_mut(key).add(cookie),
-            Protection::Private(key) => jar.private_mut(key).add(cookie),
+        match &self.keys {
+            None => jar.add(cookie),
+            Some(keys) if keys.private => jar.private_mut(&keys.current).add(cookie),
+            Some(keys) => jar.signed_mut(&keys.current).add(cookie),
         }
         let encoded = jar.delta().next()?.to_string();
         HeaderValue::from_str(&encoded).ok()
     }
-}
 
-pub(crate) type ResponseFuture = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-/// 在响应写回前推进闪存生命周期、恢复持久期限，并将已轮换的新会话 ID 或重签后的 Cookie 写入外层 `Cookies`。
-/// 若站点策略声明 `SiteCsrfPolicy::SynchronizerToken`，同步对非安全方法强校验 `X-CSRF-Token`。
-#[derive(Clone)]
-pub(crate) struct Delivery<S> {
-    inner: S,
-    cookie: Arc<RotatedCookie>,
-    leases: Leases,
-}
-
-impl<S> Delivery<S> {
-    pub(crate) fn new(inner: S, cookie: Arc<RotatedCookie>, leases: Leases) -> Self {
-        Self {
-            inner,
-            cookie,
-            leases,
+    /// 构造删除 Cookie：补齐与写入一致的 `SameSite`/`Secure`/`HttpOnly`/`Path`/`Domain`/`Partitioned` 属性，并设置 `Max-Age=0` 与过去时间 `Expires`。
+    pub(crate) fn encode_clear_cookie(&self) -> Option<HeaderValue> {
+        let mut builder = Cookie::build((self.name.clone(), String::new()))
+            .http_only(self.http_only)
+            .same_site(self.same_site)
+            .secure(self.secure)
+            .path(self.path.clone())
+            .max_age(time::Duration::ZERO)
+            .expires(OffsetDateTime::UNIX_EPOCH);
+        if self.partitioned {
+            builder = builder.partitioned(true);
         }
-    }
-}
-
-impl<S> Service<Request> for Delivery<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = ResponseFuture;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
-        request.extensions_mut().insert(self.leases.clone());
-        let Some(session) = request
-            .extensions()
-            .get::<tower_sessions::Session>()
-            .cloned()
-        else {
-            return Box::pin(self.inner.call(request));
-        };
-        let enforce_csrf = !is_safe(request.method())
-            && SitePolicy::from_extensions(request.extensions())
-                .is_some_and(|policy| policy.security.csrf == SiteCsrfPolicy::SynchronizerToken);
-        if enforce_csrf {
-            let Some(submitted) = single_csrf_header(request.headers()) else {
-                return Box::pin(async { Ok(AppErr::from(CsrfError::Rejected).into_response()) });
-            };
-            return self.call_with_csrf(request, session, submitted);
+        if let Some(domain) = &self.domain {
+            builder = builder.domain(domain.clone());
         }
-        self.call_inner(request, session)
+        HeaderValue::from_str(&builder.build().to_string()).ok()
     }
 }
 
-impl<S> Delivery<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    fn call_inner(&mut self, request: Request, session: tower_sessions::Session) -> ResponseFuture {
-        let context = prepare_delivery(&request, session, &self.cookie);
-        let response = self.inner.call(request);
-        let response = crate::session::store::track_loads(async move {
-            let response = response.await;
-            (response, crate::session::store::loaded_session())
-        });
-        Box::pin(async move {
-            let (Ok(response), loaded) = response.await;
-            finalize_delivery(response, loaded, context).await
-        })
-    }
-
-    fn call_with_csrf(
-        &mut self,
-        request: Request,
-        session: tower_sessions::Session,
-        submitted: String,
-    ) -> ResponseFuture {
-        let context = prepare_delivery(&request, session, &self.cookie);
-        let clone = self.inner.clone();
-        let mut ready = std::mem::replace(&mut self.inner, clone);
-        Box::pin(crate::session::store::track_loads(async move {
-            let handle = Session::from(context.session.clone());
-            if let Err(error) = verify_csrf(&handle, &submitted).await {
-                return Ok(AppErr::from(error).into_response());
-            }
-            let Ok(response) = ready.call(request).await;
-            let loaded = crate::session::store::loaded_session();
-            finalize_delivery(response, loaded, context).await
-        }))
-    }
-}
-
-struct DeliveryContext {
-    session: tower_sessions::Session,
-    cookies: Option<Cookies>,
-    reissued: bool,
-    before: Option<Id>,
-    cookie: Arc<RotatedCookie>,
-}
-
-fn prepare_delivery(
-    request: &Request,
-    session: tower_sessions::Session,
-    cookie: &Arc<RotatedCookie>,
-) -> DeliveryContext {
-    let cookies = request.extensions().get::<Cookies>().cloned();
-    let reissued = request.extensions().get::<Reissued>().is_some();
-    let before = session.id();
-    if let Some(context) = request.extensions().get::<RequestContext>() {
-        let session = session.clone();
-        let cookie = Arc::clone(cookie);
-        context.register_deadline_set_cookie(move || {
-            let after = session.id().filter(|after| Some(*after) != before)?;
-            cookie.header_value(after, session.expiry())
-        });
-    }
-    DeliveryContext {
-        session,
-        cookies,
-        reissued,
-        before,
-        cookie: Arc::clone(cookie),
-    }
-}
-
-async fn finalize_delivery(
-    mut response: Response,
-    loaded: crate::session::store::LoadedSession,
-    context: DeliveryContext,
-) -> Result<Response, Infallible> {
-    if loaded.loaded || context.session.is_modified() {
-        crate::session::flash::age(&context.session).await;
-    }
-    let sliding_renewed = super::class::maybe_renew_inactivity(
-        &context.session,
-        loaded,
-        context.cookie.default_expiry,
-        context.cookie.always_save,
-    )
-    .await;
-    super::class::restore_persistence(
-        &context.session,
-        context.reissued || context.cookie.always_save,
-    )
-    .await;
-    let Some(after) = context
-        .session
-        .id()
-        .filter(|after| Some(*after) != context.before)
-    else {
-        if let (true, Some(id), Some(cookies)) = (
-            context.reissued || sliding_renewed,
-            context.session.id(),
-            &context.cookies,
-        ) {
-            let effective = context
-                .session
-                .expiry()
-                .or(Some(context.cookie.default_expiry));
-            context.cookie.add(cookies, id, effective);
-        }
-        return Ok(response);
+fn open_cookie(name: &str, private: bool, key: &Key, value: &str) -> Option<String> {
+    let mut jar = CookieJar::new();
+    jar.add_original(Cookie::new(name.to_owned(), value.to_owned()));
+    let opened = if private {
+        jar.private(key).get(name)
+    } else {
+        jar.signed(key).get(name)
     };
-    if let Some(cookies) = &context.cookies {
-        context.cookie.add(cookies, after, context.session.expiry());
-    }
-    let status = response.status();
-    if status.is_server_error() {
-        response.extensions_mut().insert(DeferredStatus(status));
-        *response.status_mut() = StatusCode::OK;
-    }
-    Ok(response)
+    opened.map(|cookie| cookie.value().to_owned())
 }
 
 pub(crate) fn single_csrf_header(headers: &HeaderMap) -> Option<String> {
@@ -316,10 +197,4 @@ pub(crate) fn single_csrf_header(headers: &HeaderMap) -> Option<String> {
         return None;
     }
     first.to_str().ok().map(str::to_owned)
-}
-
-pub(crate) fn restore_status(response: &mut Response) {
-    if let Some(DeferredStatus(status)) = response.extensions_mut().remove::<DeferredStatus>() {
-        *response.status_mut() = status;
-    }
 }

@@ -2,7 +2,7 @@
 
 use super::support::{Fixture, Reply};
 use crate::livecell::LivecellPlugin;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr};
 
 pub(super) async fn login_from(fixture: &mut Fixture, login_page: &str) -> Reply {
@@ -273,7 +273,7 @@ async fn custom_login_field_and_profile_identifiers_render_in_html() {
                 .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let mut browser = super::support::Browser {

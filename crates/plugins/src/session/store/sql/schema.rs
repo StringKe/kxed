@@ -8,7 +8,7 @@ use crate::seaorm::sql::comments::{
 use crate::seaorm::sql::indexes::{self, Index};
 use crate::session::SessionTables;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
-use tower_sessions::session_store::{self, Error};
+use tower_sessions_core::session_store::{self, Error};
 
 const RECORDS_TABLE_COMMENT: &str = "会话记录：每行保存一个浏览器会话的序列化数据与过期时间";
 const LEASES_TABLE_COMMENT: &str = "会话并发租约：同会话多请求互斥的短期租约";

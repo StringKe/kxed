@@ -10,17 +10,15 @@ use crate::identity::middleware::{
 use crate::identity::model::{IdentityType, SessionKind, UserKind};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::types::{IssueSessionOptions, RegisterRequest};
-use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, COOKIE, RETRY_AFTER, SET_COOKIE};
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
-use axum::{Extension, Json, Router};
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::extract::{Extension, Json};
+use kxed_core::http::header::{AUTHORIZATION, COOKIE, RETRY_AFTER, SET_COOKIE};
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Body, Request, Router, StatusCode, get, to_bytes};
 use kxed_core::{ExposeSecret, Identity, SecretString};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tower::ServiceExt;
 
 fn setup_multi_realm(outage: Arc<AtomicBool>) -> IdentityHandle {
     let mut cfg = IdentityConfig::default();
@@ -125,8 +123,7 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
 
     // 仅带 store Realm Cookie 访问 corp 端点必须 401（多 Realm Cookie 物理隔离）。
     let resp = corp_app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/whoami")
                 .header(
@@ -136,14 +133,12 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
     // 携带正确 corp Cookie 但错误 X-Device-Id 必须 401。
     let resp = corp_app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/whoami")
                 .header(
@@ -154,14 +149,12 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
     // 携带正确 corp Cookie + 匹配 device_id -> 200 且扩展完整注入。
     let resp = corp_app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/whoami")
                 .header(
@@ -172,12 +165,10 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body: Value =
-        serde_json::from_slice(&axum::body::to_bytes(resp.into_body(), 65536).await.unwrap())
-            .unwrap();
+        serde_json::from_slice(&to_bytes(resp.into_body(), 65536).await.unwrap()).unwrap();
     assert_eq!(body["subject"], json!(corp_user.id.to_string()));
     assert_eq!(body["realm"], json!("corp"));
     assert_eq!(body["locale"], json!("zh-CN"));
@@ -192,7 +183,7 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
         .layer(IdentitySessionMiddleware::optional(handle.clone(), "corp"));
     for (app_ref, uri) in [(corp_app, "/whoami"), (optional_app, "/pub")] {
         let resp = app_ref
-            .oneshot(
+            .call_oneshot(
                 Request::builder()
                     .uri(uri)
                     .header(
@@ -203,8 +194,7 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
             resp.headers()
@@ -217,8 +207,7 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
             "503 outage must never clear cookie"
         );
         let err_json: Value =
-            serde_json::from_slice(&axum::body::to_bytes(resp.into_body(), 65536).await.unwrap())
-                .unwrap();
+            serde_json::from_slice(&to_bytes(resp.into_body(), 65536).await.unwrap()).unwrap();
         assert_eq!(
             err_json["error"]["code"],
             json!("authentication_unavailable")
@@ -241,9 +230,15 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                 },
             ),
         )
-        .layer(Extension(handle));
+        .layer(map_request(move |mut req: Request| {
+            let handle = handle.clone();
+            async move {
+                req.extensions_mut().insert(handle);
+                req
+            }
+        }));
     let resp = extractor_app
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/extract")
                 .header(
@@ -253,12 +248,10 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let v: Value =
-        serde_json::from_slice(&axum::body::to_bytes(resp.into_body(), 65536).await.unwrap())
-            .unwrap();
+        serde_json::from_slice(&to_bytes(resp.into_body(), 65536).await.unwrap()).unwrap();
     assert_eq!(v["uid"], json!(default_user.id.to_string()));
     assert_eq!(v["cookie"], json!(false));
 }

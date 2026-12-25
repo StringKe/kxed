@@ -1,9 +1,9 @@
 //! 维护放行：`/_kxed/maintenance/<secret>` 签发 cookie，带 cookie 的请求照常进入应用。
 //! cookie 值是由 secret 派生的 token，控制行只存 token 的 hash；换 secret 后先前签发的 cookie 自然失效。
 
-use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{COOKIE, LOCATION, SET_COOKIE};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use kxed_runtime::task::Maintenance;
 use std::collections::HashMap;
 use std::net::IpAddr;

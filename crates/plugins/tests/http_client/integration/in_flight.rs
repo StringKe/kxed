@@ -1,8 +1,7 @@
 //! `http_client.max_in_flight` 限制本进程同时在途的出站请求：名额占满时后来的请求在本次尝试的期限内等，等不到返回没有发出的 `Busy`（503 `http_client_busy`），名额在回包读完后归还。
 
 use crate::serve;
-use axum::Router;
-use axum::routing::get;
+use kxed_core::http::{Router, get};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::http_client::{

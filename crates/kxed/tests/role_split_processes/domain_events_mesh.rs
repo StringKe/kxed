@@ -119,7 +119,7 @@ async fn mesh_peer_ready(ctx: AppCtx, Path(slug): Path<String>) -> Result<&'stat
         Ok("ready")
     } else {
         Err(AppErr::new(
-            kxed::axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            kxed::http::StatusCode::SERVICE_UNAVAILABLE,
             "peer offline",
         ))
     }

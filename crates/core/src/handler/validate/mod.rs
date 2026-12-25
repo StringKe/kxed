@@ -7,11 +7,11 @@ mod tests;
 use crate::AppCtx;
 use crate::handler::violation::{Localizer, validation_failed};
 use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessages};
-use axum::extract::{FromRequest, FromRequestParts, Request};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING, VARY};
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use crate::http::extract::{FromRequest, FromRequestParts, Request};
+use crate::http::header::{CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING, VARY};
+use crate::http::request::Parts;
+use crate::http::response::{IntoResponse, Response};
+use crate::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use serde::de::DeserializeOwned;
 
 const PRECOGNITION: HeaderName = HeaderName::from_static("precognition");
@@ -45,7 +45,7 @@ fn has_body(headers: &HeaderMap) -> bool {
 /// async fn signup(Valid(Json(body)): Valid<Json<Signup>>) -> String {
 ///     body.username
 /// }
-/// # let _ = axum::Router::<()>::new().route("/", axum::routing::post(signup));
+/// # let _ = kxed_core::http::Router::<()>::new().route("/", kxed_core::http::post(signup));
 /// ```
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Valid<E>(pub E);

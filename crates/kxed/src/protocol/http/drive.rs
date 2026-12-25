@@ -1,12 +1,12 @@
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
-use super::trailing_slash::TrailingSlashService;
 use super::write_deadline::WriteDeadline;
 use crate::server::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
-use axum::Router as AxumRouter;
-use axum::extract::ConnectInfo;
+use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use hyper_util::service::TowerToHyperService;
+use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::{Body, ConnectInfo, Response};
+use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -15,13 +15,37 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
-pub(super) type Service = TowerToHyperService<
-    TrailingSlashService<axum::middleware::AddExtension<AxumRouter, ConnectInfo<SocketAddr>>>,
->;
+const MAX_HTTP1_HEADERS: usize = 100;
+
+/// 直接向 `hyper` 适配原生 [`BoxHttpService`] 并在每条连接上注入 [`ConnectInfo<SocketAddr>`]。
+#[derive(Clone)]
+pub(super) struct HyperService {
+    service: BoxHttpService,
+    peer: SocketAddr,
+}
+
+impl HyperService {
+    pub(super) fn new(service: BoxHttpService, peer: SocketAddr) -> Self {
+        Self { service, peer }
+    }
+}
+
+impl hyper::service::Service<http::Request<Incoming>> for HyperService {
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn call(&self, req: http::Request<Incoming>) -> Self::Future {
+        let mut req = req.map(Body::new);
+        req.extensions_mut().insert(ConnectInfo(self.peer));
+        let service = self.service.clone();
+        Box::pin(async move { Ok(service.call(req).await) })
+    }
+}
 
 /// ConnectInfo 每连接注入，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
 pub(super) struct Connection {
-    pub(super) service: Service,
+    pub(super) service: HyperService,
     /// 整体停机或 drain 开始（goaway）时由 listener 取消，连接据此收口。
     pub(super) closing: CancellationToken,
     pub(super) scope: ConnectionScope,
@@ -55,6 +79,7 @@ pub(super) async fn drive<IO>(
         .timer(TokioTimer::new())
         .header_read_timeout(header_read_timeout)
         .max_buf_size(HTTP_CONNECTION_BUFFER_BYTES)
+        .max_headers(MAX_HTTP1_HEADERS)
         .keep_alive(keep_alive)
         .serve_connection(TokioIo::new(io), service)
         .with_upgrades();
@@ -73,7 +98,7 @@ pub(super) async fn drive<IO>(
 #[cfg(feature = "http2")]
 async fn drive_h2<IO>(
     io: TokioIo<WriteDeadline<IO>>,
-    service: Service,
+    service: HyperService,
     settings: &H2Settings,
     closing: &CancellationToken,
     scope: ConnectionScope,
@@ -101,7 +126,7 @@ async fn drive_h2<IO>(
 #[cfg(not(feature = "http2"))]
 async fn drive_h2<IO>(
     _io: TokioIo<WriteDeadline<IO>>,
-    _service: Service,
+    _service: HyperService,
     _settings: &H2Settings,
     _closing: &CancellationToken,
     _scope: ConnectionScope,

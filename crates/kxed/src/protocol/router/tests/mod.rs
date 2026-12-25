@@ -11,11 +11,12 @@ mod site_policy;
 
 use super::Router;
 use crate::protocol::get;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::middleware::{Next, from_fn};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 
 async fn deny(_request: Request, _next: Next) -> Response {
     StatusCode::IM_A_TEAPOT.into_response()
@@ -54,19 +55,19 @@ async fn seen(headers: HeaderMap) -> String {
 }
 
 async fn send(router: Router, path: &str) -> (StatusCode, String) {
-    let mut service = router.into_axum().expect("router has no startup errors");
-    let request = axum::http::Request::get(path).body(Body::empty()).unwrap();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let mut service = router.into_http().expect("router has no startup errors");
+    let request = kxed_core::http::Request::get(path)
+        .body(Body::empty())
+        .unwrap();
+    let response = service.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, String::from_utf8_lossy(&body).into_owned())
 }
 
-/// 写在全部登记之前的顶层 layer 也包住之后的路由、组与 `merge_axum` 合入的路由；未匹配的路径不经过它。
+/// 写在全部登记之前的顶层 layer 也包住之后的路由、组与 `merge_http` 合入的路由；未匹配的路径不经过它。
 fn guarded() -> Router {
     let mut router = Router::new();
     router
@@ -75,8 +76,9 @@ fn guarded() -> Router {
         .group("/admin", |admin| {
             admin.get("/users", || async { "users" });
         })
-        .merge_axum(
-            axum::Router::new().route("/merged", axum::routing::get(|| async { "merged" })),
+        .merge_http(
+            kxed_core::http::Router::new()
+                .route("/merged", kxed_core::http::get(|| async { "merged" })),
         );
     router
 }
@@ -118,7 +120,7 @@ fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {
     router.layer(from_fn(deny));
     let error = router.top_level_layer_error().expect("no HTTP routes");
     assert!(error.contains("no HTTP routes"), "{error}");
-    assert!(router.into_axum().is_err());
+    assert!(router.into_http().is_err());
 
     let mut router = Router::new();
     router
@@ -160,7 +162,7 @@ fn route_auth_decl_strict_validation_rejects_undeclared_and_empty_routes() {
         .expect_err("undeclared DELETE route must fail strict validation");
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains("/records/{id}"), "{errors:?}");
-    assert!(strict_router.into_axum().is_err());
+    assert!(strict_router.into_http().is_err());
 
     let mut valid_router = Router::new();
     valid_router
@@ -169,5 +171,5 @@ fn route_auth_decl_strict_validation_rejects_undeclared_and_empty_routes() {
         .action_id("Record::Action::List")
         .route("/status", get(|| async { "ok" }).public("health_probe"));
     assert!(valid_router.validate_route_auth_decls().is_ok());
-    assert!(valid_router.into_axum().is_ok());
+    assert!(valid_router.into_http().is_ok());
 }

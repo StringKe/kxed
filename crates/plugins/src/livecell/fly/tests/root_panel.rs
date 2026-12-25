@@ -3,20 +3,19 @@ use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
 };
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct AllowAll;
 
@@ -99,22 +98,20 @@ async fn root_mounted_panel_coexists_with_api_account_and_sub_panels() {
     // 1) 同级 /api/ping 正常响应，不被根路径 Panel 吞掉
     let ping = router
         .clone()
-        .oneshot(Request::get("/api/ping").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/api/ping").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(ping.status(), StatusCode::OK);
 
     // 2) 未登录 GET / 跳转到 /account/login?return_to=%2F
     let anon = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/")
                 .header(header::ACCEPT, "text/html")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(anon.status(), StatusCode::FOUND);
     assert_eq!(
         anon.headers()

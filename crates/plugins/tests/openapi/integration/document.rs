@@ -1,7 +1,7 @@
 use crate::support::{documented, fetch};
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
-use axum::http::{Method, StatusCode};
 use kxed_core::ConfigLoader;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::openapi::utoipa::openapi::path::{HttpMethod, Operation, PathItem, Paths};
@@ -40,7 +40,7 @@ async fn document_of(plugin: OpenApiPlugin, docs: Option<RouteDocs>) -> Value {
     };
     let mut running = harness
         .plugin(plugin)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = running.http().unwrap();
@@ -173,7 +173,7 @@ async fn the_reference_page_and_its_scripts_carry_their_own_cache_and_frame_poli
     let mut running = PluginHarness::new()
         .config_override("openapi.docs_path", "/docs")
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = running.http().unwrap();
@@ -218,7 +218,7 @@ async fn only_the_configured_addresses_are_served() {
         .config_override("openapi.path", "/api/openapi.json")
         .config_override("openapi.docs_path", "/api/docs")
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = running.http().unwrap();

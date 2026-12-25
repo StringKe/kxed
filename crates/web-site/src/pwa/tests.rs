@@ -2,10 +2,9 @@ use super::{
     ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut, WebManifest,
     service_worker_response,
 };
-use axum::body::to_bytes;
-use axum::http::StatusCode;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
-use axum::response::IntoResponse;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{StatusCode, to_bytes};
 
 #[tokio::test]
 async fn web_manifest_serializes_fields_with_manifest_content_type_no_cache_and_etag() {

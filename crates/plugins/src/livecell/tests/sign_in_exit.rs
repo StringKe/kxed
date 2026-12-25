@@ -4,15 +4,14 @@ use crate::auth::{
     AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
 };
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use serde_json::json;
-use tower::ServiceExt;
 
 struct Anyone;
 
@@ -72,9 +71,9 @@ async fn the_sign_in_exit_follows_the_login_page_of_the_denied_pages_guard() {
                 .header(header::ACCEPT, "text/html,application/xhtml+xml")
                 .body(Body::empty())
                 .unwrap();
-            let response = router.oneshot(request).await.unwrap();
+            let response = router.call_oneshot(request).await;
             let status = response.status();
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             (status, String::from_utf8(body.to_vec()).unwrap())

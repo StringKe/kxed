@@ -1,16 +1,15 @@
 use super::support::{body_text, repository, secured};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::http::header::{
+use kxed_core::http::Router;
+use kxed_core::http::header::{
     ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_LENGTH, ORIGIN, RETRY_AFTER, SET_COOKIE,
     VARY,
 };
-use axum::http::uri::Scheme;
-use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Body, Bytes};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
+use kxed_core::http::{get, post};
 use serde_json::json;
-use tower::ServiceExt;
 
 const HSTS: &str = "strict-transport-security";
 const CSP: &str = "content-security-policy";
@@ -45,7 +44,7 @@ async fn response_policy_overrides_handlers_and_marks_secrets() {
         .body(Body::empty())
         .unwrap();
     request.extensions_mut().insert(Scheme::HTTPS);
-    let response = app.http.oneshot(request).await.unwrap();
+    let response = app.http.call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers()[HSTS],
@@ -77,9 +76,9 @@ async fn route_referrer_policy_takes_precedence_over_the_global_default() {
         None,
     )
     .await;
-    let account = app.http.clone().oneshot(request("/account")).await.unwrap();
+    let account = app.http.call_oneshot(request("/account")).await;
     assert_eq!(account.headers()[REFERRER], "no-referrer");
-    let plain = app.http.oneshot(request("/")).await.unwrap();
+    let plain = app.http.call_oneshot(request("/")).await;
     assert_eq!(plain.headers()[REFERRER], "strict-origin-when-cross-origin");
     app.manager.shutdown().await.unwrap();
 }
@@ -98,7 +97,7 @@ async fn body_limit_returns_a_framework_response() {
         .header(CONTENT_LENGTH, "5")
         .body(Body::from("12345"))
         .unwrap();
-    let response = body_app.http.oneshot(oversized).await.unwrap();
+    let response = body_app.http.call_oneshot(oversized).await;
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert!(response.headers().contains_key(XCTO));
     body_app.manager.shutdown().await.unwrap();
@@ -122,10 +121,8 @@ async fn cors_allows_only_the_configured_origin() {
 
     let allowed = app
         .http
-        .clone()
-        .oneshot(origin_request(Method::GET, "https://client.example"))
-        .await
-        .unwrap();
+        .call_oneshot(origin_request(Method::GET, "https://client.example"))
+        .await;
     assert_eq!(
         allowed.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
         "https://client.example"
@@ -135,10 +132,8 @@ async fn cors_allows_only_the_configured_origin() {
 
     let denied = app
         .http
-        .clone()
-        .oneshot(origin_request(Method::GET, "https://attacker.example"))
-        .await
-        .unwrap();
+        .call_oneshot(origin_request(Method::GET, "https://attacker.example"))
+        .await;
     assert!(!denied.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN));
 
     let preflight = Request::builder()
@@ -148,7 +143,7 @@ async fn cors_allows_only_the_configured_origin() {
         .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
         .body(Body::empty())
         .unwrap();
-    let preflight = app.http.oneshot(preflight).await.unwrap();
+    let preflight = app.http.call_oneshot(preflight).await;
     assert!(preflight.status().is_success());
     assert_eq!(
         preflight.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
@@ -179,13 +174,13 @@ async fn rate_limit_is_bounded_and_operations_bypass_the_public_graph() {
         .http
         .merge(Router::new().route("/healthz", get(|| async { "ok" })));
     for _ in 0..2 {
-        let response = router.clone().oneshot(request("/healthz")).await.unwrap();
+        let response = router.call_oneshot(request("/healthz")).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(!response.headers().contains_key(XCTO));
     }
-    let first = router.clone().oneshot(request("/business")).await.unwrap();
+    let first = router.call_oneshot(request("/business")).await;
     assert_eq!(first.status(), StatusCode::OK);
-    let limited = router.oneshot(request("/business")).await.unwrap();
+    let limited = router.call_oneshot(request("/business")).await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited.headers()[RETRY_AFTER], "1");
     assert!(limited.headers().contains_key(XCTO));
@@ -204,9 +199,9 @@ async fn a_sub_second_rate_limit_wait_is_rounded_up_to_one_second() {
         None,
     )
     .await;
-    let first = app.http.clone().oneshot(request("/")).await.unwrap();
+    let first = app.http.call_oneshot(request("/")).await;
     assert_eq!(first.status(), StatusCode::OK);
-    let limited = app.http.clone().oneshot(request("/")).await.unwrap();
+    let limited = app.http.call_oneshot(request("/")).await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited.headers()[RETRY_AFTER], "1");
     assert_eq!(limited.headers()["x-ratelimit-after"], "1");
@@ -231,23 +226,20 @@ async fn forwarded_rate_keys_fail_closed_and_have_a_fixed_bucket_bound() {
         None,
     )
     .await;
-    let unavailable = app.http.clone().oneshot(request("/")).await.unwrap();
+    let unavailable = app.http.call_oneshot(request("/")).await;
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
 
     let oversized = forwarded_request(&"1".repeat(2_049));
     assert_eq!(
-        app.http.clone().oneshot(oversized).await.unwrap().status(),
+        app.http.call_oneshot(oversized).await.status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
 
     let first = forwarded_request("203.0.113.10");
-    assert_eq!(
-        app.http.clone().oneshot(first).await.unwrap().status(),
-        StatusCode::OK
-    );
+    assert_eq!(app.http.call_oneshot(first).await.status(), StatusCode::OK);
     let second = forwarded_request("198.51.100.20");
     assert_eq!(
-        app.http.clone().oneshot(second).await.unwrap().status(),
+        app.http.call_oneshot(second).await.status(),
         StatusCode::TOO_MANY_REQUESTS
     );
     app.manager.shutdown().await.unwrap();

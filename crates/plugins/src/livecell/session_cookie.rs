@@ -2,11 +2,11 @@ use super::forward::{LcOp, LcReply, LivecellForward, RemountOutcome};
 use super::http::{json_bytes, protocol_error_response};
 use super::placement::Locality;
 use super::{CommandTasks, as_viewer, remount_detached, runtime_error_response};
-use axum::Router;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppCtx;
+use kxed_core::http::Router;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use kxed_livecell::{LivecellRuntime, MountError, MountedPage, RuntimeError, Viewer};
 use std::sync::Arc;
 
@@ -86,7 +86,7 @@ pub(super) fn apply(response: &mut Response, session: &str) {
 }
 
 pub(super) fn finalize(router: Router, secure: bool) -> Router {
-    router.layer(axum::middleware::map_response(
+    router.layer(kxed_core::http::middleware::map_response(
         move |mut response: Response| async move {
             if let Some(IssuedSession(session)) =
                 response.extensions_mut().remove::<IssuedSession>()
@@ -124,7 +124,7 @@ pub(super) async fn remount_command(
     forward: Arc<LivecellForward>,
     ctx: AppCtx,
     body: Vec<u8>,
-    (headers, extensions): (&HeaderMap, &axum::http::Extensions),
+    (headers, extensions): (&HeaderMap, &kxed_core::http::Extensions),
     request_viewer: &Viewer,
 ) -> Response {
     let cookie = requested_session(headers);
@@ -210,7 +210,7 @@ struct RemountRequest<'a> {
     body: Vec<u8>,
     session: Option<&'a str>,
     headers: &'a HeaderMap,
-    extensions: &'a axum::http::Extensions,
+    extensions: &'a kxed_core::http::Extensions,
 }
 
 /// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，已失效 page 的 Remount POST 会再次被转成 Remount 信号，浏览器原地循环直到 fatal。
@@ -220,7 +220,7 @@ pub(super) async fn local_remount_command(
     ctx: AppCtx,
     body: Vec<u8>,
     headers: &HeaderMap,
-    extensions: &axum::http::Extensions,
+    extensions: &kxed_core::http::Extensions,
 ) -> Response {
     // 跨节点切换携带的原 session 在本机不存在：先过滤避免 mount 执行两次再按 SessionUnavailable 回退，并触发 Set-Cookie 刷新会话。
     let session = requested_session(headers).filter(|session| runtime.has_session(session));

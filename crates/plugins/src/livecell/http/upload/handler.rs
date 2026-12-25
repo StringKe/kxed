@@ -3,9 +3,9 @@
 use super::cleanup::WrittenSlot;
 use crate::livecell::forward::Admission;
 use crate::livecell::{as_viewer, runtime_error_response};
-use axum::extract::Request;
-use axum::response::Response;
 use futures_util::FutureExt;
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::Response;
 use kxed_core::plugin::{PluginResult, PluginTasks};
 use kxed_livecell::{
     LivecellRuntime, RuntimeError, UploadCredentials, UploadReservation, UploadedFile, Viewer,
@@ -41,7 +41,7 @@ pub(super) async fn receive(
         .upload_reserve(declared)
         .map_err(|error| Box::new(runtime_error_response(error)))?;
     drop(admission);
-    let bytes = axum::body::to_bytes(request.into_body(), declared)
+    let bytes = kxed_core::http::body::to_bytes(request.into_body(), declared)
         .await
         .map_err(|_| {
             Box::new(runtime_error_response(RuntimeError::ResourceLimit {

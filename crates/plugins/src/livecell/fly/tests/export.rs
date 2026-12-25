@@ -3,9 +3,9 @@
 use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::Browser;
 use crate::livecell::LivecellPlugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use bytes::Bytes;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::resource::transfer::sheet::MAX_IMPORT_BYTES;
@@ -18,7 +18,6 @@ use kxed_livecell::sdui::{
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 #[derive(Clone, Default)]
 struct Notes(Arc<Mutex<Vec<String>>>);
@@ -103,9 +102,9 @@ async fn upload(browser: &Browser, csrf: &str, csv: &str) -> (StatusCode, String
         .header(header::COOKIE, browser.cookie.clone().unwrap_or_default())
         .body(Body::from_stream(futures_util::stream::iter(frames)))
         .unwrap();
-    let response = browser.router.clone().oneshot(request).await.unwrap();
+    let response = browser.router.clone().call_oneshot(request).await;
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();
     (status, String::from_utf8(bytes.to_vec()).unwrap())
@@ -135,7 +134,7 @@ async fn signed_in_on(
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(livecell)
         .bundle(accounts)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let accounts = running

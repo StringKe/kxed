@@ -2,8 +2,8 @@
 
 use crate::livecell::page_guard;
 use crate::livecell::viewer_grants::ctx_viewer_async;
-use axum::extract::{FromRequestParts, OriginalUri};
-use axum::http::request::Parts;
+use kxed_core::http::extract::{FromRequestParts, OriginalUri};
+use kxed_core::http::request::Parts;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::Viewer;
 use std::ops::Deref;
@@ -49,7 +49,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{Request, StatusCode};
+    use kxed_core::http::{Request, StatusCode};
     use kxed_core::plugin::AppState;
     use kxed_core::{GuardName, Identity, IdentitySet, RequestContext};
     use std::sync::Arc;

@@ -119,8 +119,8 @@ impl TelemetryConfig {
             .headers
             .iter()
             .map(|(name, value)| {
-                let valid = axum::http::HeaderName::from_bytes(name.as_bytes()).is_ok()
-                    && axum::http::HeaderValue::from_str(value.expose_secret()).is_ok();
+                let valid = kxed_core::http::HeaderName::from_bytes(name.as_bytes()).is_ok()
+                    && kxed_core::http::HeaderValue::from_str(value.expose_secret()).is_ok();
                 if valid {
                     Ok((name.clone(), value.clone()))
                 } else {
@@ -162,7 +162,7 @@ fn endpoint(value: &str) -> Result<String, ConfigError> {
     let invalid = || error("otlp.endpoint must be an http:// or https:// URL");
     let uri = value
         .trim()
-        .parse::<axum::http::Uri>()
+        .parse::<kxed_core::http::Uri>()
         .map_err(|_| invalid())?;
     let scheme_ok = matches!(uri.scheme_str(), Some("http" | "https"));
     if !scheme_ok || uri.authority().is_none() || uri.query().is_some() {

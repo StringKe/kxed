@@ -1,12 +1,13 @@
 //! Server-Sent Events 响应。HTTP transport 进入 drain 时先发一帧带 `retry` 的 `event: kxed.drain`，再正常结束响应，客户端据此重连到其他实例，停机不必等 drain 切片到期后强制取消连接。
 
 use crate::AppCtx;
-use axum::response::{IntoResponse, Response};
 use futures_util::{Stream, StreamExt};
+use kxed_core::http::Response;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::stream_guard::{Guarded, GuardedStream, StreamEnd};
 use std::time::Duration;
 
-pub use axum::response::sse::{Event, KeepAlive};
+pub use kxed_core::http::sse::{Event, KeepAlive};
 
 /// 没有业务事件时发注释帧的间隔，短于常见代理的空闲断开时间。
 pub const DEFAULT_KEEP_ALIVE: Duration = Duration::from_secs(15);
@@ -64,7 +65,7 @@ where
         let stream = events
             .take_while(|event| std::future::ready(event.is_some()))
             .filter_map(std::future::ready);
-        axum::response::sse::Sse::new(stream)
+        kxed_core::http::sse::Sse::new(stream)
             .keep_alive(self.keep_alive)
             .into_response()
     }

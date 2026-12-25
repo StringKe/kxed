@@ -5,14 +5,13 @@ use crate::security::{
     RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason, TrustedProxyConfig,
     TrustedProxyPolicy,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderMap, Request, Response, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::{HeaderMap, Request, Response, StatusCode};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const ALICE: [u8; 4] = [198, 51, 100, 1];
 const BOB: [u8; 4] = [198, 51, 100, 2];
@@ -34,11 +33,7 @@ fn get_path(path: &str) -> Request<Body> {
 }
 
 async fn send(app: &TestApp, path: &str, peer: [u8; 4]) -> Response<Body> {
-    app.http
-        .clone()
-        .oneshot(from_peer(get_path(path), peer))
-        .await
-        .unwrap()
+    app.http.call_oneshot(from_peer(get_path(path), peer)).await
 }
 
 fn rate_rejects(app: &TestApp) -> u64 {
@@ -69,9 +64,9 @@ async fn requests_without_connect_info_share_one_key() {
         ("security.rate_limit.burst", json!(1)),
     ])
     .await;
-    let first = app.http.clone().oneshot(get_path("/other")).await.unwrap();
+    let first = app.http.call_oneshot(get_path("/other")).await;
     assert_eq!(first.status(), StatusCode::OK);
-    let second = app.http.clone().oneshot(get_path("/login")).await.unwrap();
+    let second = app.http.call_oneshot(get_path("/login")).await;
     assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
     app.manager.shutdown().await.unwrap();
 }
@@ -183,24 +178,28 @@ async fn a_full_route_tier_counts_new_ipv6_sources_by_their_48() {
     const OTHER_48: [u16; 8] = [0x2001, 0xdb8, 1, 1, 0, 0, 0, 1];
     let metrics = SecurityMetrics::default();
     let router = single_key_tier(&metrics, None);
-    let send = |peer: [u16; 8]| router.clone().oneshot(from_peer(get_path("/login"), peer));
-    assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
-    assert_eq!(send(NEIGHBOUR).await.unwrap().status(), StatusCode::OK);
-    assert_eq!(send(SAME_48).await.unwrap().status(), StatusCode::OK);
+    let send = |peer: [u16; 8]| {
+        let router = router.clone();
+        async move {
+            router
+                .call_oneshot(from_peer(get_path("/login"), peer))
+                .await
+        }
+    };
+    assert_eq!(send(FIRST).await.status(), StatusCode::OK);
+    assert_eq!(send(NEIGHBOUR).await.status(), StatusCode::OK);
+    assert_eq!(send(SAME_48).await.status(), StatusCode::OK);
     assert_eq!(
-        send(NEIGHBOUR).await.unwrap().status(),
+        send(NEIGHBOUR).await.status(),
         StatusCode::TOO_MANY_REQUESTS,
         "one /48 shares the overflow quota"
     );
-    let full = send(OTHER_48).await.unwrap();
+    let full = send(OTHER_48).await;
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(full.headers()[RETRY_AFTER], "1");
     assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 1);
-    assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
-    assert_eq!(
-        send(FIRST).await.unwrap().status(),
-        StatusCode::TOO_MANY_REQUESTS
-    );
+    assert_eq!(send(FIRST).await.status(), StatusCode::OK);
+    assert_eq!(send(FIRST).await.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 
 /// IPv4 的溢出口径是 /24：同一 /24 的新来源共用一份溢出额度，按 /32 聚合时第三个地址会因溢出表满回 503。
@@ -210,17 +209,24 @@ async fn a_full_route_tier_counts_new_ipv4_sources_by_their_24() {
     const ANOTHER_SAME_24: [u8; 4] = [198, 51, 100, 4];
     let metrics = SecurityMetrics::default();
     let router = single_key_tier(&metrics, None);
-    let send = |peer: [u8; 4]| router.clone().oneshot(from_peer(get_path("/login"), peer));
-    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
-    assert_eq!(send(BOB).await.unwrap().status(), StatusCode::OK);
-    assert_eq!(send(SAME_24).await.unwrap().status(), StatusCode::OK);
+    let send = |peer: [u8; 4]| {
+        let router = router.clone();
+        async move {
+            router
+                .call_oneshot(from_peer(get_path("/login"), peer))
+                .await
+        }
+    };
+    assert_eq!(send(ALICE).await.status(), StatusCode::OK);
+    assert_eq!(send(BOB).await.status(), StatusCode::OK);
+    assert_eq!(send(SAME_24).await.status(), StatusCode::OK);
     assert_eq!(
-        send(ANOTHER_SAME_24).await.unwrap().status(),
+        send(ANOTHER_SAME_24).await.status(),
         StatusCode::TOO_MANY_REQUESTS,
         "one /24 shares the overflow quota"
     );
     assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 0);
-    let full = send([203, 0, 113, 1]).await.unwrap();
+    let full = send([203, 0, 113, 1]).await;
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 1);
 }
@@ -237,23 +243,23 @@ async fn a_full_route_tier_rejects_new_custom_keys_with_503() {
     let metrics = SecurityMetrics::default();
     let router = single_key_tier(&metrics, Some(user));
     let send = |user: &'static str| {
-        let request = Request::builder()
-            .uri("/login")
-            .header("x-user", user)
-            .body(Body::empty())
-            .unwrap();
-        router.clone().oneshot(request)
+        let router = router.clone();
+        async move {
+            let request = Request::builder()
+                .uri("/login")
+                .header("x-user", user)
+                .body(Body::empty())
+                .unwrap();
+            router.call_oneshot(request).await
+        }
     };
-    assert_eq!(send("alice").await.unwrap().status(), StatusCode::OK);
-    let full = send("bob").await.unwrap();
+    assert_eq!(send("alice").await.status(), StatusCode::OK);
+    let full = send("bob").await;
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(full.headers()[RETRY_AFTER], "1");
     assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 1);
-    assert_eq!(send("alice").await.unwrap().status(), StatusCode::OK);
-    assert_eq!(
-        send("alice").await.unwrap().status(),
-        StatusCode::TOO_MANY_REQUESTS
-    );
+    assert_eq!(send("alice").await.status(), StatusCode::OK);
+    assert_eq!(send("alice").await.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

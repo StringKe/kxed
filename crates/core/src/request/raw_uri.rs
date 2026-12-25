@@ -2,9 +2,9 @@
 
 use super::canonical_path;
 use crate::AppErr;
-use axum::extract::{FromRequestParts, OriginalUri};
-use axum::http::request::Parts;
-use axum::http::{Request, Uri};
+use crate::http::extract::{FromRequestParts, OriginalUri};
+use crate::http::request::Parts;
+use crate::http::{Request, Uri};
 use std::borrow::Cow;
 use std::convert::Infallible;
 
@@ -84,7 +84,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RawRequestUri {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::Body;
+    use crate::http::body::Body;
 
     #[test]
     fn prefers_original_uri_and_preserves_encoded_path_and_query() {

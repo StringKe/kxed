@@ -1,11 +1,9 @@
 //! harness 按 facade 的方式把 WebSocket 路径挂进 graph：非升级 GET 走 `get` 降级或 426，与 HTTP 路由同路径时 graph 构造失败。
 //! 升级需要 facade runtime 的连接写入面，harness 对升级请求回 501。
 
+use crate::http::response::{IntoResponse, Response};
+use crate::http::{HeaderMap, Router, StatusCode, get, header};
 use crate::{RequestContext, WsGetFn, WsRoute};
-use axum::Router;
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 
 pub(super) fn mount_ws_routes(mut router: Router, routes: &[WsRoute]) -> Router {
     for route in routes {

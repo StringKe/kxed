@@ -7,9 +7,9 @@ use super::{
 const MCP_BATCH_DOMAIN: &[u8] = b"kxed.mcp.batch.v1\0";
 const MCP_BATCH_PREFIX: &str = "mcp-batch:";
 use crate::rpc::mcp::McpGovernanceConfig;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::IdempotencyKeyHeader;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, Response, StatusCode};
 use kxed_runtime::procedure::{
     CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, ProcedureDescriptor, ProcedureKind,
     ProcedureRisk, Session, TRANSPORT_UNSUPPORTED, WireOutput, find,

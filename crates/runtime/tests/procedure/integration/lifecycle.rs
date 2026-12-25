@@ -1,7 +1,7 @@
 //! 生命周期与配置：`ProcedurePlugin` 的启动校验、路由表与配置 section 的缺省值。
 
-use axum::http::Method;
 use kxed_core::ConfigSection;
+use kxed_core::http::{Method, Router};
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
 use kxed_runtime::procedure::{ProcedurePlugin, RpcConfig};
@@ -40,7 +40,7 @@ async fn generation_zero_refuses_to_start_and_the_default_is_one() {
     assert_eq!(ProcedurePlugin::new().version(), 1);
     let outcome = PluginHarness::new()
         .plugin(ProcedurePlugin::new().with_api_version(0))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await;
     let error = match outcome {
         Ok(mut running) => {

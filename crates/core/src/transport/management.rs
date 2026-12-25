@@ -1,7 +1,7 @@
 use super::catch_route_conflict;
 use super::reserved::reserved_methods;
+use crate::http::Router;
 use crate::plugin::{PluginError, PluginResult};
-use axum::Router;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
@@ -70,8 +70,7 @@ fn framework_paths() -> Router {
 #[cfg(test)]
 mod tests {
     use super::ManagementRoutes;
-    use axum::Router;
-    use axum::routing::{get, post};
+    use crate::http::{Router, get, post};
 
     #[test]
     fn routes_merge_until_sealed_and_never_take_framework_paths() {

@@ -1,12 +1,11 @@
 //! forward 开启时本机首屏的来源准入：不带 cookie 或 cookie 落入 Gone/Unsettled 的首屏在本机建 page，同样要在 mount 之前经接入节点的准入闸。
 
 use crate::scripted::{ScriptedMesh, plugin};
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::LivecellForward;
 use serde_json::json;
-use tower::ServiceExt;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
@@ -16,7 +15,7 @@ async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
         .state(ScriptedMesh::clustered().installed())
         .config_override("livecell.forward.source_requests_per_second", json!(1))
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     running
@@ -37,9 +36,8 @@ async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
         }
         let response = router
             .clone()
-            .oneshot(request.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(request.body(Body::empty()).unwrap())
+            .await;
         statuses.push(response.status());
         retry_after = response.headers().get(header::RETRY_AFTER).cloned();
     }

@@ -1,10 +1,10 @@
 //! 统一 `ErrorFormatter` 跨出口端到端集成测试：
 //! 覆盖 HTTP REST（含 404/405、422、Retry-After、OperationId 与组外隔离）及 OpenAPI `with_error_schema`。
 
-use kxed::axum::body::Body;
-use kxed::axum::http::{Request, StatusCode, header};
-use kxed::axum::response::Html;
 use kxed::error::{ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId};
+use kxed::http::Body;
+use kxed::http::response::Html;
+use kxed::http::{Request, StatusCode, header};
 use kxed::prelude::*;
 use serde_json::{Value, json};
 
@@ -81,9 +81,8 @@ impl ErrorFormatter for NestedEnvelopeFormatter {
     }
 }
 
-async fn send(router: &kxed::axum::Router, req: Request<Body>) -> kxed::axum::response::Response {
-    let mut svc = router.clone();
-    tower_service::Service::call(&mut svc, req).await.unwrap()
+async fn send(router: &kxed::http::CoreRouter, req: Request<Body>) -> kxed::http::Response {
+    router.call_oneshot(req).await
 }
 
 #[tokio::test]
@@ -121,7 +120,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
         )
     });
 
-    let axum_router = router.into_axum().unwrap();
+    let http_router = router.into_http().unwrap();
 
     // 1. /api/guardrail -> 403 嵌套信封 + operation_id 从请求扩展透传 + AppErrCode 保留
     let mut req = Request::builder()
@@ -129,7 +128,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
         .body(Body::empty())
         .unwrap();
     req.extensions_mut().insert(OperationId::new("900123456"));
-    let resp = send(&axum_router, req).await;
+    let resp = send(&http_router, req).await;
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     assert_eq!(
         resp.extensions()
@@ -138,7 +137,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
         Some("admin_employee_last_super_admin")
     );
     let body: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -153,7 +152,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     // 2. /api/rate-limited -> 429 + retry_after_seconds 与 Retry-After 头一致
     let resp = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .uri("/api/rate-limited")
             .body(Body::empty())
@@ -168,7 +167,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
         Some("30")
     );
     let body: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -179,7 +178,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     // 3. /api/validated -> 422 fields 映射为 details
     let resp = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .method("POST")
             .uri("/api/validated")
@@ -189,7 +188,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     .await;
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let body: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -199,7 +198,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     // 4. /api 作用域内 404 与 405 同样按嵌套信封渲染
     let resp_404 = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .uri("/api/does-not-exist")
             .body(Body::empty())
@@ -208,7 +207,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     .await;
     assert_eq!(resp_404.status(), StatusCode::NOT_FOUND);
     let body_404: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp_404.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp_404.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -217,7 +216,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     assert_eq!(body_404["error"]["reason"], "http_not_found");
 
     let resp_405 = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .method("DELETE")
             .uri("/api/guardrail")
@@ -227,7 +226,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     .await;
     assert_eq!(resp_405.status(), StatusCode::METHOD_NOT_ALLOWED);
     let body_405: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp_405.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp_405.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -236,7 +235,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     // 5. HTML 响应不被 JSON 格式化器覆盖
     let html_resp = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .uri("/api/html-err")
             .body(Body::empty())
@@ -254,7 +253,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     // 6. /outside 保持 kxed 默认扁平 ErrorBody
     let outside = send(
-        &axum_router,
+        &http_router,
         Request::builder()
             .uri("/outside")
             .body(Body::empty())
@@ -263,7 +262,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     .await;
     assert_eq!(outside.status(), StatusCode::FORBIDDEN);
     let body: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(outside.into_body(), usize::MAX)
+        &kxed::http::to_bytes(outside.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
@@ -288,7 +287,7 @@ async fn openapi_plugin_with_error_schema_replaces_app_err_component() {
 
     let mut running = PluginHarness::new()
         .plugin(OpenApiPlugin::new().with_error_schema::<CustomNestedError>())
-        .boot_http(kxed::axum::Router::new(), None)
+        .boot_http(kxed::http::CoreRouter::new(), None)
         .await
         .unwrap();
 
@@ -302,7 +301,7 @@ async fn openapi_plugin_with_error_schema_replaces_app_err_component() {
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let doc: Value = serde_json::from_slice(
-        &kxed::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        &kxed::http::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap(),
     )

@@ -1,9 +1,8 @@
 //! Elasticsearch `_sql` 的 cursor 释放与翻页上限：翻页出错时补发关闭，关闭失败仍返回已取到的行，cursor 不推进或页数越限时按引擎错误返回。用本地 stub 回包。
 
-use axum::Router;
-use axum::extract::State;
-use axum::http::{StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Router, StatusCode, Uri};
 use kxed_plugins::analytics::{AnalyticsEngine, RawQuery};
 use kxed_plugins::search::{ElasticsearchEngine, ElasticsearchOptions, SearchError};
 use serde_json::json;
@@ -49,7 +48,7 @@ async fn engine(rows: usize, close: StatusCode, stall: Duration) -> (Elasticsear
         closed: Arc::default(),
     };
     let app = Router::new().fallback(reply).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
     (engine, stub)
 }
@@ -121,7 +120,7 @@ async fn empty_engine(advance: bool) -> (ElasticsearchEngine, Arc<AtomicUsize>) 
     };
     let pages = stub.pages.clone();
     let app = Router::new().fallback(empty_page).with_state(stub);
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
     (engine, pages)
 }

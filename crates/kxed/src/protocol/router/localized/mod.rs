@@ -4,13 +4,10 @@
 mod fallback;
 
 use super::{RouteGroup, Router};
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
-use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
 use kxed_core::AppCtx;
 use kxed_core::crypto::{AppConfig, format_cookie_name};
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
+use kxed_core::http::{Body, Extensions, HeaderMap, HeaderValue, Request, Response, StatusCode};
 use kxed_web_site::SitePolicy;
 use std::collections::HashSet;
 use std::sync::Arc;

@@ -1,8 +1,8 @@
 use super::super::spoke_access_and_sso_roles::{seal_sso_cookie, test_spoke_sso};
 use crate::livecell::{FlyAccounts, assembly::as_viewer};
 use crate::proptest_support::Rng;
-use axum::http::{HeaderMap, header};
 use kxed_core::audit::{Actor, current_actor};
+use kxed_core::http::{HeaderMap, header};
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{LiveErrorKind, LivecellRuntime};
 use kxed_runtime::procedure::{IdentityResolution, query};

@@ -2,11 +2,12 @@
 //! 匿名 viewer 拿不到要求登录的页面内容。
 
 use super::support::{Browser, Probe, config, login, next, send};
-use axum::{Router, routing::get};
 use kxed::App;
+use kxed::http::CoreRouter as Router;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
+use kxed_core::http::get;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
@@ -28,7 +29,7 @@ async fn start(recovery: bool) -> kxed::app::Running {
             ("livecell.recovery", json!(recovery)),
         ]))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
+        .http_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()

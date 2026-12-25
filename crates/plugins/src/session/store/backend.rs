@@ -4,7 +4,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 use time::OffsetDateTime;
-use tower_sessions::session_store;
+use tower_sessions_core::session_store;
 
 /// 会话记录的归属分池，隔离匿名访客流量与已登录用户的容量和存活上限。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,12 +1,11 @@
 use super::*;
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::uri::Scheme;
-use axum::http::{HeaderValue, Request, StatusCode};
-use axum::routing::get;
-use tower::ServiceExt;
+use crate::http::Router;
+use crate::http::body::{Body, to_bytes};
+use crate::http::router::get;
+use crate::http::uri::Scheme;
+use crate::http::{HeaderValue, Request, StatusCode};
 
-async fn read_text(resp: axum::response::Response) -> String {
+async fn read_text(resp: crate::http::response::Response) -> String {
     let bytes = to_bytes(resp.into_body(), 4_096).await.unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
 }
@@ -53,7 +52,7 @@ async fn extracts_https_proxy_direct_http_and_ipv6_origins() {
             "https|[2001:db8::1]:8443|[2001:db8::1]|Some(8443)|https://[2001:db8::1]:8443|https://[2001:db8::1]:8443/auth/callback",
         ),
     ] {
-        let resp = router.clone().oneshot(req).await.unwrap();
+        let resp = router.clone().call_oneshot(req).await;
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(read_text(resp).await, expected);
     }
@@ -77,7 +76,7 @@ async fn ignores_untrusted_forwarded_proto_and_builds_url() {
         .header("x-forwarded-proto", "https")
         .body(Body::empty())
         .unwrap();
-    let resp = router.oneshot(req).await.unwrap();
+    let resp = router.call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(
         read_text(resp).await,
@@ -109,7 +108,7 @@ async fn rejects_invalid_missing_and_duplicate_host_headers_with_400() {
         if let Ok(value) = HeaderValue::from_str(bad) {
             req.headers_mut().insert(HOST, value);
         }
-        let resp = router.clone().oneshot(req).await.unwrap();
+        let resp = router.clone().call_oneshot(req).await;
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "host={bad:?}");
     }
 
@@ -120,11 +119,11 @@ async fn rejects_invalid_missing_and_duplicate_host_headers_with_400() {
         .append(HOST, HeaderValue::from_static("a.example.com"));
     dup.headers_mut()
         .append(HOST, HeaderValue::from_static("b.example.com"));
-    let resp = router.clone().oneshot(dup).await.unwrap();
+    let resp = router.clone().call_oneshot(dup).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
     let missing = Request::builder().uri("/").body(Body::empty()).unwrap();
-    let resp = router.oneshot(missing).await.unwrap();
+    let resp = router.call_oneshot(missing).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
@@ -273,7 +272,7 @@ mod property {
 #[test]
 fn trusted_forwarded_host_parses_single_valid_value_and_rejects_duplicate_or_malformed() {
     use super::TrustedForwardedHost;
-    use axum::http::{HeaderMap, HeaderValue};
+    use crate::http::{HeaderMap, HeaderValue};
 
     let empty = HeaderMap::new();
     assert_eq!(TrustedForwardedHost::from_headers(&empty).unwrap(), None);

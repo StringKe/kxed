@@ -77,7 +77,7 @@ async fn a_payload_over_the_durable_limit_is_rejected_for_every_subscriber() {
     );
     assert_eq!(
         AppErr::from(error).status(),
-        kxed::axum::http::StatusCode::PAYLOAD_TOO_LARGE
+        kxed::http::StatusCode::PAYLOAD_TOO_LARGE
     );
 
     let fits = body_filling(LONG);

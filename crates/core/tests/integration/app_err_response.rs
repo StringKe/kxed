@@ -1,6 +1,6 @@
-use axum::body::to_bytes;
-use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::body::to_bytes;
+use kxed_core::http::header::{CONTENT_TYPE, RETRY_AFTER};
+use kxed_core::http::response::{IntoResponse, Response};
 use kxed_core::{AppErr, FieldViolation, StatusCode};
 use proptest::prelude::*;
 use std::time::Duration;

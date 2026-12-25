@@ -4,13 +4,16 @@ use super::service::Directory;
 use crate::auth::{AuthGuards, AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
-use axum::{Router, body::Body, http::Request, http::StatusCode, routing::get};
 use kxed_core::ConfigLoader;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::body::Body;
+use kxed_core::http::router::get;
 use kxed_core::plugin::{PluginId, PluginRegistry, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 fn accounts() -> Arc<FlyAccounts> {
     Arc::new(FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap())
@@ -60,7 +63,7 @@ fn preflight(overrides: &[(&str, Value)], registered: Vec<PluginId>) -> Result<(
 
 async fn status(router: &Router, path: &str) -> StatusCode {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    router.clone().oneshot(request).await.unwrap().status()
+    router.clone().call_oneshot(request).await.status()
 }
 
 fn application_routes() -> Router {
@@ -93,7 +96,7 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
         .header("accept", "text/html")
         .body(Body::empty())
         .unwrap();
-    let response = router.clone().oneshot(navigation).await.unwrap();
+    let response = router.clone().call_oneshot(navigation).await;
     assert_eq!(response.status(), StatusCode::FOUND);
     assert_eq!(
         response.headers()["location"],
@@ -195,19 +198,18 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
     }
     let sse_probe = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_livecell/stream")
                 .header("accept", "text/event-stream")
                 .header("x-livecell-probe", "1")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(sse_probe.status(), StatusCode::OK);
     let content_type = sse_probe
         .headers()
-        .get(axum::http::header::CONTENT_TYPE)
+        .get(kxed_core::http::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     assert!(
@@ -222,14 +224,13 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
     );
     let locale_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::post("/_livecell/locale")
-                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .header(kxed_core::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(r#"{"locale":"zh-CN"}"#))
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(locale_resp.status(), StatusCode::OK);
 
     // Livecell POST 命令、流热重绑与上传端点仍要求认证。
@@ -243,7 +244,7 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
             .uri(path)
             .body(Body::empty())
             .unwrap();
-        let resp = router.clone().oneshot(req).await.unwrap();
+        let resp = router.clone().call_oneshot(req).await;
         assert_eq!(
             resp.status(),
             StatusCode::UNAUTHORIZED,

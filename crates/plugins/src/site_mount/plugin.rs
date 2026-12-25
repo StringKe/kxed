@@ -166,8 +166,8 @@ impl Plugin for SiteMountPlugin {
                     registry.register(prefix)?;
                 }
                 if root_get {
-                    registry.register_method_exact(axum::http::Method::GET, "/")?;
-                    registry.register_method_exact(axum::http::Method::HEAD, "/")?;
+                    registry.register_method_exact(kxed_core::http::Method::GET, "/")?;
+                    registry.register_method_exact(kxed_core::http::Method::HEAD, "/")?;
                 }
             }
         }
@@ -253,14 +253,11 @@ mod tests {
     async fn site_mount_registers_anonymous_paths_without_punching_through_api() {
         use crate::auth::AuthPlugin;
         use crate::object_store::ObjectStorePlugin;
-        use axum::body::Body;
-        use axum::http::{Request, StatusCode};
-        use axum::routing::get;
+        use kxed_core::http::{Body, Request, Router, StatusCode, get};
         use kxed_core::testing::PluginHarness;
-        use tower::ServiceExt as _;
 
         let tmp = tempfile::tempdir().unwrap();
-        let api = axum::Router::new().route("/api/secret", get(|| async { "secret" }));
+        let api = Router::new().route("/api/secret", get(|| async { "secret" }));
         let mut running = PluginHarness::new()
             .config_override("auth.default_policy", "required")
             .config_override(
@@ -281,22 +278,19 @@ mod tests {
 
         // /api/secret 依然受 AuthPlugin 保护返 401。
         let api_res = http
-            .clone()
-            .oneshot(Request::get("/api/secret").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/api/secret").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(api_res.status(), StatusCode::UNAUTHORIZED);
 
         // 根路径 GET / 绕过 AuthLayer 401，直达 SiteMountPlugin（未登记主机故返 404 而非 401）。
         let root_res = http
-            .oneshot(
+            .call_oneshot(
                 Request::get("/")
                     .header("host", "unknown.example")
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(root_res.status(), StatusCode::NOT_FOUND);
         running.shutdown().await.unwrap();
     }

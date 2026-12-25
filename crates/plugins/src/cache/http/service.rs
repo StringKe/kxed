@@ -8,15 +8,11 @@ use crate::cache::http::singleflight::{FlightGuard, FlightResult, FlightRole, wa
 use crate::cache::http::store::{
     CachedResponse, attach_status_header, declared_content_length, now_epoch_ms,
 };
-use axum::body::{Body, HttpBody};
-use axum::http::{Request, StatusCode};
-use axum::response::Response;
-use http_body_util::{BodyExt, Limited};
+use http_body_util::BodyExt;
+use kxed_core::http::middleware::{BoxHttpService, HttpService, Middleware};
+use kxed_core::http::{Body, Request, Response, StatusCode, to_bytes};
 use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 #[derive(Clone, Copy)]
 enum CacheOutcome {
@@ -72,57 +68,39 @@ impl ResponseCacheLayer {
     }
 }
 
-impl<S> Layer<S> for ResponseCacheLayer {
-    type Service = ResponseCacheService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        ResponseCacheService {
-            inner,
+impl Middleware for ResponseCacheLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        BoxHttpService::new(ResponseCacheService {
+            inner: next,
             cache: self.inner.clone(),
-        }
+        })
     }
 }
 
-/// 匿名整页 HTTP 响应缓存 Tower 服务。
+/// 匿名整页 HTTP 响应缓存服务。
 #[derive(Clone)]
-pub struct ResponseCacheService<S> {
-    inner: S,
+pub struct ResponseCacheService {
+    inner: BoxHttpService,
     cache: ResponseCache,
 }
 
-type ResponseFuture<E> = Pin<Box<dyn Future<Output = Result<Response, E>> + Send + 'static>>;
-
-impl<S> Service<Request<Body>> for ResponseCacheService<S>
-where
-    S: Service<Request<Body>, Response = Response> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-    S::Error: Send + 'static,
-{
-    type Response = Response;
-    type Error = S::Error;
-    type Future = ResponseFuture<S::Error>;
-
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, request: Request<Body>) -> Self::Future {
-        let mut inner = self.inner.clone();
-        // 保留已就绪的服务实例，避免把未 poll_ready 的克隆交给下游调用。
-        std::mem::swap(&mut self.inner, &mut inner);
+impl HttpService for ResponseCacheService {
+    fn call(&self, request: Request) -> impl Future<Output = Response> + Send {
+        let inner = self.inner.clone();
         let cache = self.cache.clone();
-        Box::pin(async move { handle_request(inner, cache, request).await })
+        async move { handle_request(inner, cache, request).await }
     }
 }
 
-async fn handle_request<S>(
-    inner: S,
+fn body_size_hint_lower<B: BodyExt>(body: &B) -> u64 {
+    body.size_hint().lower()
+}
+
+async fn handle_request(
+    inner: BoxHttpService,
     cache: ResponseCache,
     request: Request<Body>,
-) -> Result<Response, S::Error>
-where
-    S: Service<Request<Body>, Response = Response>,
-{
+) -> Response {
     let meta = match inspect_request(&request, &cache.config) {
         RequestDecision::Bypass => return bypass(inner, &cache, request).await,
         RequestDecision::Cacheable(meta) => meta,
@@ -138,11 +116,11 @@ where
     if let Some(entry) = cache.fetch_cached(&key).await {
         if entry.is_fresh(now_epoch_ms()) {
             record_outcome(CacheOutcome::Hit);
-            return Ok(entry.to_http_response(
+            return entry.to_http_response(
                 meta.is_head,
                 &meta.if_none_match,
                 cache.status_label(CacheOutcome::Hit.header_label()),
-            ));
+            );
         }
         stale_entry = Some(entry);
     }
@@ -154,11 +132,11 @@ where
         FlightRole::Follower(inflight) => {
             if let Some(entry) = wait_for_leader(&inflight).await {
                 record_outcome(CacheOutcome::Hit);
-                return Ok(entry.to_http_response(
+                return entry.to_http_response(
                     false,
                     &meta.if_none_match,
                     cache.status_label(CacheOutcome::Hit.header_label()),
-                ));
+                );
             }
             fetch_uncached(inner, &cache, request, &meta, stale_entry).await
         }
@@ -168,52 +146,42 @@ where
     }
 }
 
-async fn bypass<S>(
-    mut inner: S,
-    cache: &ResponseCache,
-    request: Request<Body>,
-) -> Result<Response, S::Error>
-where
-    S: Service<Request<Body>, Response = Response>,
-{
-    let mut response = inner.call(request).await?;
+async fn bypass(inner: BoxHttpService, cache: &ResponseCache, request: Request<Body>) -> Response {
+    let mut response = inner.call(request).await;
     record_outcome(CacheOutcome::Bypass);
     attach_status_header(
         &mut response,
         cache.config.status_header,
         CacheOutcome::Bypass.header_label(),
     );
-    Ok(response)
+    response
 }
 
-async fn fetch_as_leader<S>(
-    mut inner: S,
+async fn fetch_as_leader(
+    inner: BoxHttpService,
     cache: &ResponseCache,
     request: Request<Body>,
     meta: &CacheableRequest,
     key: String,
     stale_entry: Option<Arc<CachedResponse>>,
     guard: FlightGuard,
-) -> Result<Response, S::Error>
-where
-    S: Service<Request<Body>, Response = Response>,
-{
-    let response = inner.call(request).await?;
+) -> Response {
+    let response = inner.call(request).await;
     if response.status().is_server_error()
         && let Some(stale) = stale_entry
     {
         guard.finish(FlightResult::Failed);
         record_outcome(CacheOutcome::Stale);
-        return Ok(stale.to_http_response(
+        return stale.to_http_response(
             false,
             &meta.if_none_match,
             cache.status_label(CacheOutcome::Stale.header_label()),
-        ));
+        );
     }
     let (parts, body) = response.into_parts();
     let too_large = declared_content_length(&parts.headers)
         .is_some_and(|len| len > cache.config.max_body_bytes)
-        || body.size_hint().lower() > cache.config.max_body_bytes as u64;
+        || body_size_hint_lower(&body) > cache.config.max_body_bytes as u64;
     if !is_response_cacheable(&parts, &cache.config) || too_large {
         guard.finish(FlightResult::Failed);
         record_outcome(CacheOutcome::Bypass);
@@ -223,13 +191,10 @@ where
             cache.config.status_header,
             CacheOutcome::Bypass.header_label(),
         );
-        return Ok(response);
+        return response;
     }
-    let bytes = match Limited::new(body, cache.config.max_body_bytes)
-        .collect()
-        .await
-    {
-        Ok(collected) => collected.to_bytes(),
+    let bytes = match to_bytes(body, cache.config.max_body_bytes).await {
+        Ok(bytes) => bytes,
         Err(error) => {
             guard.finish(FlightResult::Failed);
             tracing::warn!(%error, "cache-http: response body exceeded max_body_bytes or failed to stream");
@@ -243,7 +208,7 @@ where
                 cache.config.status_header,
                 CacheOutcome::Bypass.header_label(),
             );
-            return Ok(response);
+            return response;
         }
     };
     let entry = Arc::new(CachedResponse::from_upstream(
@@ -255,33 +220,30 @@ where
     cache.store_cached(key, &entry).await;
     guard.finish(FlightResult::Cached(Arc::clone(&entry)));
     record_outcome(CacheOutcome::Miss);
-    Ok(entry.to_http_response(
+    entry.to_http_response(
         false,
         &meta.if_none_match,
         cache.status_label(CacheOutcome::Miss.header_label()),
-    ))
+    )
 }
 
-async fn fetch_uncached<S>(
-    mut inner: S,
+async fn fetch_uncached(
+    inner: BoxHttpService,
     cache: &ResponseCache,
     request: Request<Body>,
     meta: &CacheableRequest,
     stale_entry: Option<Arc<CachedResponse>>,
-) -> Result<Response, S::Error>
-where
-    S: Service<Request<Body>, Response = Response>,
-{
-    let mut response = inner.call(request).await?;
+) -> Response {
+    let mut response = inner.call(request).await;
     if response.status().is_server_error()
         && let Some(stale) = stale_entry
     {
         record_outcome(CacheOutcome::Stale);
-        return Ok(stale.to_http_response(
+        return stale.to_http_response(
             meta.is_head,
             &meta.if_none_match,
             cache.status_label(CacheOutcome::Stale.header_label()),
-        ));
+        );
     }
     record_outcome(CacheOutcome::Miss);
     attach_status_header(
@@ -289,5 +251,5 @@ where
         cache.config.status_header,
         CacheOutcome::Miss.header_label(),
     );
-    Ok(response)
+    response
 }

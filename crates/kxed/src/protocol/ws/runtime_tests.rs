@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 #[test]
 fn handshake_trace_extracts_valid_w3c_traceparent_header() {
-    let mut headers = axum::http::HeaderMap::new();
+    let mut headers = kxed_core::http::HeaderMap::new();
     headers.insert(
         "traceparent",
         "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"

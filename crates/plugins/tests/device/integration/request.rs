@@ -1,9 +1,7 @@
-//! `AppCtxDevice`、axum `DeviceInfo` / `ClientHints` 提取器与插件生命周期集成测试。
+//! `AppCtxDevice`、HTTP `DeviceInfo` / `ClientHints` 提取器与插件生命周期集成测试。
 
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{HeaderValue, Request};
-use axum::routing::get;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{HeaderName, HeaderValue, Request, Router, get};
 use kxed_core::plugin::{
     AppState, LifecyclePhase, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
@@ -14,7 +12,6 @@ use kxed_plugins::client_meta::{
 };
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 async fn extract_device(info: DeviceInfo) -> String {
     format!(
@@ -49,14 +46,14 @@ async fn call(
     let mut request = Request::get(path).body(Body::empty()).unwrap();
     for (name, value) in headers {
         request.headers_mut().insert(
-            axum::http::HeaderName::try_from(*name).unwrap(),
+            HeaderName::try_from(*name).unwrap(),
             HeaderValue::from_str(value).unwrap(),
         );
     }
     request
         .extensions_mut()
         .insert(RequestContext::new("request", state.clone()));
-    let response = routes().oneshot(request).await.unwrap();
+    let response = routes().call_oneshot(request).await;
     let status = response.status();
     let code = response
         .extensions()

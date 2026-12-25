@@ -281,7 +281,9 @@ async fn a_udp_handler_longer_than_the_http_window_still_replies() {
 async fn http_requests_succeed_while_retiring_and_are_rejected_after_admission_stops() {
     let running = crate::App::new()
         .config(config(&[]))
-        .axum_router(axum::Router::new().route("/work", axum::routing::get(|| async { "ok" })))
+        .http_router(
+            kxed_core::http::Router::new().route("/work", kxed_core::http::get(|| async { "ok" })),
+        )
         .start()
         .await
         .expect("start");

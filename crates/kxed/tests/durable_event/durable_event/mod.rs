@@ -57,7 +57,7 @@ async fn mailer(event: Audited) -> std::result::Result<(), AppErr> {
     if failing {
         record("mailer-failed", event.n);
         return Err(AppErr::new(
-            kxed::axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            kxed::http::StatusCode::SERVICE_UNAVAILABLE,
             "mailer is down",
         ));
     }

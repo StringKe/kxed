@@ -1,8 +1,8 @@
 //! macOS `launchd` 后端：纯函数渲染标准 XML plist 并经 `launchctl` 管理用户级 LaunchAgent。
 
 use crate::systemd::{home_dir, io_failure, place_unit, unavailable, unlink};
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use kxed_utils::text::escape_xml;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

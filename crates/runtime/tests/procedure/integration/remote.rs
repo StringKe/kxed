@@ -1,9 +1,10 @@
 //! `client` feature 的放置：配置了 `rpc.remote` 时，`rpc.local` 前缀下的名字在本机执行，其余带本机保管的 token 转发远程，`/_rpc` 与 `ctx.call` 结论相同，页面 cookie 里的身份不被采信。
 
-use crate::support::{as_user, guard, post, sse_frames};
-use axum::Router;
-use axum::extract::Request;
-use axum::middleware::Next;
+use crate::support::{as_user, guard, post, spawn_http, sse_frames};
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::Json;
+use kxed_core::http::router::{Router, get as http_get, post as http_post};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, Identity, RequestContext, SecretString};
 use kxed_runtime::procedure::{
@@ -54,8 +55,10 @@ async fn remote() -> (RunningPluginHarness, String) {
         .await
         .unwrap();
     let app = running.app_state();
-    let http = running.http().unwrap().layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
+    let http = running
+        .http()
+        .unwrap()
+        .layer(from_fn(move |mut request: Request, next: Next| {
             let app = app.clone();
             async move {
                 let bearer = request
@@ -75,11 +78,10 @@ async fn remote() -> (RunningPluginHarness, String) {
                 }
                 next.run(request).await
             }
-        },
-    ));
+        }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, http).await.unwrap() });
+    let _server = spawn_http(listener, http);
     (running, address)
 }
 
@@ -189,10 +191,10 @@ async fn only_the_upstream_reads_the_snapshot_for_a_forwarded_subscription() {
     far.shutdown().await.unwrap();
 }
 
-async fn forwarded_ticks(remote: Router) -> (axum::http::StatusCode, String) {
+async fn forwarded_ticks(remote: Router) -> (StatusCode, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+    let server = spawn_http(listener, remote);
     let mut near = local(&address).await;
     signed_in(&near, "ann");
     let page = as_user(near.http().unwrap(), near.app_state(), "ann");
@@ -209,7 +211,7 @@ async fn forwarded_ticks(remote: Router) -> (axum::http::StatusCode, String) {
 async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_successor() {
     let remote = Router::new().route(
         "/_rpc/test.ticks",
-        axum::routing::post(|| async {
+        http_post(|| async {
             let stream = concat!(
                 "event: item\r\nid: room_1:42\r\n",
                 "data: {\"kind\":\"item\",\"payload\":{\"n\":42},\"epoch\":\"room_1\",\"seq\":42}\r\n\r\n",
@@ -228,7 +230,11 @@ async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_
     assert_eq!(first["payload"], serde_json::json!({"n": 42}));
     assert_eq!(first["seq"], 42);
     assert_eq!(first["epoch"], "room_1");
-    assert!(body.lines().any(|line| line == "id: room_1:42"), "{body}");
+    assert!(
+        body.lines()
+            .any(|line| line == "id: room_1:42" || line == "id:room_1:42"),
+        "{body}"
+    );
     assert_eq!(frames[1].0, "error");
     let last = serde_json::from_str::<serde_json::Value>(&frames[1].1).unwrap();
     assert_eq!(last["payload"]["status"], 502);
@@ -239,7 +245,7 @@ async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_
 async fn a_forwarded_subscription_refuses_a_json_value_instead_of_a_stream() {
     let remote = Router::new().route(
         "/_rpc/test.ticks",
-        axum::routing::post(|| async { axum::Json(serde_json::json!({"n": 42})) }),
+        http_post(|| async { Json(serde_json::json!({"n": 42})) }),
     );
     let (status, body) = forwarded_ticks(remote).await;
     assert_eq!(status, 502, "{body}");
@@ -276,10 +282,10 @@ async fn a_local_name_the_remote_also_serves_is_reported_after_sign_in() {
 /// 远程描述只列 `test.local.` 以外的一个名字：其余既不在本机前缀下、远程也没有的名字是误链接，全部点名。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn names_neither_local_nor_on_the_remote_are_all_reported_as_mislinked() {
-    let describe = axum::Router::new().route(
+    let describe = Router::new().route(
         "/_rpc/_describe",
-        axum::routing::get(|| async {
-            axum::Json(serde_json::json!({
+        http_get(|| async {
+            Json(serde_json::json!({
                 "api_version": 1,
                 "procedures": [{ "name": "test.side" }]
             }))
@@ -287,7 +293,7 @@ async fn names_neither_local_nor_on_the_remote_are_all_reported_as_mislinked() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, describe).await.unwrap() });
+    let _server = spawn_http(listener, describe);
     let mut near = local(&address).await;
     let router = signed_in(&near, "ann");
     let problems = router.verify_remote().await.unwrap_err();

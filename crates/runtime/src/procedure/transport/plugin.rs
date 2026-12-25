@@ -5,8 +5,8 @@ use crate::procedure::{
     SharedReliablePush, has_user_external_procedures, procedures, rest_route_infos,
     validate_error_codes, verify_recent_auth,
 };
-use axum::http::Method;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 use kxed_core::plugin::{
     CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration,
     PluginError, PluginId, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,

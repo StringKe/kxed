@@ -9,7 +9,7 @@ mod outage;
 mod upload;
 mod variant;
 
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::object_store::object_store::signer::{Method, Url};
 use kxed_plugins::object_store::{

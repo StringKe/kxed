@@ -1,16 +1,15 @@
 use super::scheme_tests::StripeBilling;
 use super::*;
 use crate::crypto::{AppCtxCrypto, MIN_APP_KEY_BYTES};
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::router::post;
+use crate::http::{HeaderValue, Request};
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, ConfigRepository, RequestContext, StatusCode};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderValue, Request};
-use axum::routing::post;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use std::fs;
-use tower::ServiceExt;
 
 mod replay;
 
@@ -308,13 +307,13 @@ pub(super) async fn deliver_to<S: WebhookSource>(
         .extensions_mut()
         .insert(RequestContext::new("request", ctx.app_state()));
     let routes = Router::new().route("/hooks/billing", post(receive::<S>));
-    let response = routes.oneshot(request).await.unwrap();
+    let response = routes.call_oneshot(request).await;
     let status = response.status();
     let code = response
         .extensions()
         .get::<AppErrCode>()
         .map(|code| code.as_str().to_owned());
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = crate::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let text = String::from_utf8(body.to_vec()).unwrap();

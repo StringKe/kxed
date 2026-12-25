@@ -1,22 +1,18 @@
 use super::{AuthLayer, AuthRuntime};
 use crate::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use crate::auth::{AuthConfig, AuthGuards, AuthMetrics, AuthPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::AUTHORIZATION;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::BodyExt;
 use kxed_core::RequestContext;
 use kxed_core::audit::ActorIdKind;
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::{Body, Request, Router, StatusCode, get};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_web_site::SitePolicy;
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const JWT_KEY: &[u8; 64] = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -92,7 +88,7 @@ async fn who(context: RequestContext) -> String {
 }
 
 async fn send(router: &Router, request: Request<Body>) -> (StatusCode, String) {
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(bytes.to_vec()).unwrap())
@@ -163,7 +159,7 @@ async fn site_auth_policy_controls_required_anonymous_and_passthrough_per_reques
         .route(
             "/private",
             get(
-                |context: RequestContext, headers: axum::http::HeaderMap| async move {
+                |context: RequestContext, headers: kxed_core::http::HeaderMap| async move {
                     let who = context
                         .identity()
                         .map_or_else(|| "anonymous".to_owned(), |id| id.subject().to_owned());
@@ -277,12 +273,12 @@ mod session_tests {
         AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
         MemoryAuthStore, RevokeScope, StoredAuthSession,
     };
-    use crate::session::tower_sessions::session_store;
     use crate::session::{
         LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
         SessionRecords, StoredRecord,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use tower_sessions_core::session_store;
 
     struct AcceptAll;
 

@@ -3,7 +3,7 @@
 use super::account::{Account, AccountReply, Ping};
 use super::store;
 use super::{Counter, CounterCall, CounterReply};
-use kxed::axum::http::StatusCode;
+use kxed::http::StatusCode;
 use kxed::net::{Ws, WsFrame};
 use kxed::prelude::*;
 use kxed::resident::ResidentCallError;

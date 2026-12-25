@@ -12,9 +12,9 @@ use crate::rpc::mcp::events::{
     McpAuditOutcome, SharedMcpEventHook, tool_app_error_with, tool_success,
 };
 use crate::rpc::mcp::protocol::initialize;
-use axum::http::{Extensions, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
 use futures_util::stream::{self, StreamExt as _};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Extensions, HeaderMap, Response, StatusCode};
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use serde_json::{Value, json};
 use std::time::Instant;

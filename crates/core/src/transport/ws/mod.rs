@@ -11,13 +11,13 @@ pub use channel::ChannelParams;
 pub use control::{CloseReason, ConnectionControl, ConnectionId, SharedConnectionControl};
 
 use crate::handler::{AppCtx, AppErr};
+use crate::http::StatusCode;
+use crate::http::ws::{Utf8Bytes, WsError, WsMessage};
 use crate::plugin::AppState;
 use crate::transport::ConnectionSink;
 use crate::{Identity, Reject, RequestContext, Uid};
-use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
-use axum::http::StatusCode;
 use bytes::Bytes;
-use futures_util::stream::SplitStream;
+use futures_util::stream::BoxStream;
 use futures_util::{Stream, StreamExt};
 use std::future::Future;
 use std::net::IpAddr;
@@ -47,21 +47,20 @@ fn app_of(sink: &dyn ConnectionSink) -> AppCtx {
 }
 
 enum Inbound {
-    Direct(SplitStream<WebSocket>),
+    Direct(std::sync::Mutex<BoxStream<'static, Result<WsMessage, WsError>>>),
     Pumped(pump::PumpReceiver),
 }
 
 impl Ws {
     /// host 为每条已升级的连接构造句柄。`shutdown` 变为 true 与其 sender 被丢弃同样视为关停：
     /// `recv` 返回 `None` 并 terminate sink，所以 host 必须在连接存活期间持有 sender。
-    /// 这里由 `recv` 直接读 socket，ping 与 close 只在 handler 位于 `recv` 期间得到应答。
     pub fn new(
-        stream: SplitStream<WebSocket>,
+        stream: impl Stream<Item = Result<WsMessage, WsError>> + Send + 'static,
         sink: Arc<dyn ConnectionSink>,
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         Self {
-            inbound: Inbound::Direct(stream),
+            inbound: Inbound::Direct(std::sync::Mutex::new(stream.boxed())),
             app: app_of(sink.as_ref()),
             sink,
             shutdown,
@@ -71,10 +70,10 @@ impl Ws {
         }
     }
 
-    /// 与 `new` 相同，但读 socket 的是返回的读泵：host 在连接存活期间持续驱动它，只推送不读取的 handler 也能应答 ping 与 close，但已预读的数据帧未被 `recv` 取走时读泵停读。
+    /// 与 `new` 相同，但读 socket 的是返回的读泵：host 在连接存活期间持续驱动它，只推送不读取的 handler 也能应答 ping 与 close。
     /// `read_idle_timeout` 内没有任何入站帧（含 Pong）时读泵以 `ReadPumpExit::IdleTimeout` 结束。
     pub fn with_read_pump(
-        stream: impl Stream<Item = Result<Message, axum::Error>> + Send + 'static,
+        stream: impl Stream<Item = Result<WsMessage, WsError>> + Send + 'static,
         sink: Arc<dyn ConnectionSink>,
         shutdown: watch::Receiver<bool>,
         read_idle_timeout: Option<Duration>,
@@ -146,7 +145,7 @@ impl Ws {
             .is_some_and(|context| context.is_identity_unavailable_of(guard))
     }
 
-    /// 消息很密的连接给身份复查定一个间隔，例如 `socket.revalidate_every(Duration::from_secs(1))`：间隔内的 `require_identity`、`grants` 与 `require_*` 不读认证存储，登出与撤销最迟在下一个间隔生效。缺省每次检查都复查。
+    /// 消息很密的连接给身份复查定一个间隔，例如 `socket.revalidate_every(Duration::from_secs(1))`。
     pub fn revalidate_every(&self, interval: Duration) {
         self.app.revalidate_every(interval);
     }
@@ -196,7 +195,6 @@ impl Ws {
     }
 
     /// 加入 topic 并以已 `bind` 的 uid 和 `meta` 登记为成员，同 topic 订阅者收到加入与离开；换绑 uid 后要重新调用。
-    /// 没有先 `bind` 是 `NoRoute`，`meta` 序列化后超过 512 字节是 `TooLarge`，本进程登记已满 `Busy`，其余同 [`Ws::join`]。
     pub fn join_with(
         &self,
         topic: &str,
@@ -210,8 +208,7 @@ impl Ws {
         self.sink.leave(topic)
     }
 
-    /// topic 广播写进本连接之前同步调用 `filter(topic, frame)`，`frame` 是带 `topic` 的 JSON 信封：`Some` 写出（可改写），`None` 丢弃且不计为送达；回调 panic 按丢弃处理并计 `kxed_topic_outbound_filter_panic_total`。
-    /// 再次调用替换上一个回调；host 不支持出站过滤时返回 `NoRoute`。
+    /// topic 广播写进本连接之前同步调用 `filter(topic, frame)`，`Some` 写出（可改写），`None` 丢弃且不计为送达。
     pub fn filter_outbound<F>(&self, filter: F) -> std::result::Result<(), Reject>
     where
         F: Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync + 'static,
@@ -235,14 +232,17 @@ impl Inbound {
     /// `Ok(None)` 表示对端正常关闭或已离开；两种来源都可安全取消，供 `recv` 与关停信号 select。
     async fn next(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
         match self {
-            Self::Direct(stream) => loop {
-                match classify(stream.next().await) {
-                    Received::Frame(frame) => return Ok(Some(frame)),
-                    Received::Control => {}
-                    Received::Closed => return Ok(None),
-                    Received::Failed(error) => return Err(error),
+            Self::Direct(stream) => {
+                let stream = stream.get_mut().unwrap_or_else(|e| e.into_inner());
+                loop {
+                    match classify(stream.next().await) {
+                        Received::Frame(frame) => return Ok(Some(frame)),
+                        Received::Control => {}
+                        Received::Closed => return Ok(None),
+                        Received::Failed(error) => return Err(error),
+                    }
                 }
-            },
+            }
             Self::Pumped(receiver) => receiver.recv().await.unwrap_or(Ok(None)),
         }
     }
@@ -270,48 +270,21 @@ enum Received {
     Failed(AppErr),
 }
 
-fn classify(message: Option<Result<Message, axum::Error>>) -> Received {
+fn classify(message: Option<Result<WsMessage, WsError>>) -> Received {
     match message {
-        Some(Ok(Message::Text(text))) => Received::Frame(WsFrame::Text(text)),
-        Some(Ok(Message::Binary(bytes))) => Received::Frame(WsFrame::Binary(bytes)),
-        Some(Ok(Message::Ping(_) | Message::Pong(_))) => Received::Control,
-        Some(Ok(Message::Close(_))) | None => Received::Closed,
-        Some(Err(error)) if peer_departed(&error) => Received::Closed,
-        Some(Err(error)) => {
-            Received::Failed(AppErr::new(receive_status(&error), error.to_string()))
-        }
+        Some(Ok(WsMessage::Text(text))) => Received::Frame(WsFrame::Text(text)),
+        Some(Ok(WsMessage::Binary(bytes))) => Received::Frame(WsFrame::Binary(bytes)),
+        Some(Ok(WsMessage::Ping(_) | WsMessage::Pong(_))) => Received::Control,
+        Some(Ok(WsMessage::Close(_))) | None => Received::Closed,
+        Some(Err(error)) if error.is_peer_departure() => Received::Closed,
+        Some(Err(error)) => Received::Failed(AppErr::new(error.status_code(), error.to_string())),
     }
 }
 
-/// 客户端进程被杀或网络中断时不会发 close 帧；RST、keepalive 或 `TCP_USER_TIMEOUT` 超时与路由不可达都与正常关闭同属对端离开，不是 handler 错误。
-fn peer_departed(error: &axum::Error) -> bool {
-    use tungstenite::Error;
-    use tungstenite::error::ProtocolError;
-    match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
-        Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
-        Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,
-        Some(Error::Io(error)) => super::is_peer_departure(error),
-        _ => false,
-    }
-}
-
-/// 入站 message 或 frame 超过升级时设的上限：host 据此以 1009 关闭连接，对端知道是消息过大而不是网络故障。
+/// 入站 message 或 frame 超过升级时设的上限：host 据此以 1009 关闭连接。
 #[doc(hidden)]
-pub fn is_message_too_big(error: &axum::Error) -> bool {
-    std::error::Error::source(error)
-        .and_then(|source| source.downcast_ref::<tungstenite::Error>())
-        .is_some_and(|error| matches!(error, tungstenite::Error::Capacity(_)))
-}
-
-/// 超限、协议违规与非法 UTF-8 是对端的错误，与 HTTP 的 4xx 同类；只有本端 I/O 故障才是 500。
-fn receive_status(error: &axum::Error) -> StatusCode {
-    use tungstenite::Error;
-    match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
-        Some(Error::Capacity(_) | Error::Protocol(_) | Error::Utf8(_) | Error::AttackAttempt) => {
-            StatusCode::BAD_REQUEST
-        }
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+pub fn is_message_too_big(error: &WsError) -> bool {
+    error.is_message_too_big()
 }
 
 /// `wait_for` 先检查当前值，select 之前已经发出的关停不会被错过；返回的 Ref 持有读锁，立即丢弃。

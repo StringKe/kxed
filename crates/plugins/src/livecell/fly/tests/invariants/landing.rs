@@ -1,6 +1,6 @@
 use super::super::{landing::login_from, support::Fixture};
 use crate::proptest_support::Rng;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 #[tokio::test]

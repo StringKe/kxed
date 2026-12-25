@@ -23,11 +23,10 @@ use crate::security::trace;
 use crate::security::{
     RateLimitConfig, RateLimitFailurePolicy, SecurityMetrics, SecurityRejectReason,
 };
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
 use fred::error::Error;
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::middleware::Next;
+use kxed_core::http::{Request, Response};
 use std::sync::Arc;
 use std::time::Duration;
 

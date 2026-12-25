@@ -5,9 +5,9 @@ use crate::templates::sites::{
     BaseOrigin, SiteTemplateOverride, build_site_entries, check_site_dirs,
 };
 use crate::templates::{EmbeddedTemplates, Templates, TemplatesConfig};
-use axum::extract::Request;
-use axum::middleware::{Next, from_fn};
 use kxed_core::AppCtx;
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::{Next, from_fn};
 #[cfg(feature = "templates-autoreload")]
 use kxed_core::plugin::PluginStop;
 use kxed_core::plugin::{

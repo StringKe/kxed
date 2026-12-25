@@ -2,16 +2,15 @@
 
 use crate::livecell::LivecellPlugin;
 use crate::security::SecurityPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, REQUIRED_CSP, RenderCtx, RenderSsr,
 };
 use serde_json::json;
-use tower::ServiceExt;
 
 struct Plain;
 
@@ -34,9 +33,8 @@ fn livecell() -> LivecellPlugin {
 async fn csp_of(router: &Router, path: &str) -> Option<String> {
     let response = router
         .clone()
-        .oneshot(Request::get(path).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::OK, "{path}");
     response
         .headers()

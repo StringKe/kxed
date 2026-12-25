@@ -1,10 +1,10 @@
 #![cfg(feature = "livecell")]
 
-use kxed::axum::body::Body;
-use kxed::axum::http::StatusCode;
-use kxed::axum::response::Response;
-use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
+use kxed::http::Body;
+use kxed::http::Response;
+use kxed::http::StatusCode;
+use kxed::http::router::get;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::plugins::livecell::{
     LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr, Viewer,
@@ -218,11 +218,10 @@ async fn http_and_livecell_sse_shutdown_emits_zero_errors() {
     let runtime = livecell.runtime();
 
     // 挂一条持续等待的流式响应路由，在 shutdown 时触发 http_drain 切片取消。
-    let axum = kxed::axum::Router::new().route(
+    let router = kxed::http::CoreRouter::new().route(
         "/hang-stream",
         get(|| async {
-            let stream =
-                futures_util::stream::pending::<Result<kxed::axum::body::Bytes, io::Error>>();
+            let stream = futures_util::stream::pending::<Result<kxed::http::Bytes, io::Error>>();
             Response::builder()
                 .status(StatusCode::OK)
                 .body(Body::from_stream(stream))
@@ -237,7 +236,7 @@ async fn http_and_livecell_sse_shutdown_emits_zero_errors() {
                 .with_override("livecell.forward.enabled", false)
                 .unwrap(),
         )
-        .axum_router(axum)
+        .http_router(router)
         .plugin(livecell)
         .start()
         .await

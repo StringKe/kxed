@@ -1,8 +1,8 @@
 use crate::handler::AppErr;
-use axum::extract::FromRequestParts;
-use axum::http::StatusCode;
-use axum::http::header::ACCEPT;
-use axum::http::request::Parts;
+use crate::http::StatusCode;
+use crate::http::extract::FromRequestParts;
+use crate::http::header::ACCEPT;
+use crate::http::request::Parts;
 use std::convert::Infallible;
 
 /// 请求的 `Accept` 头，用 [`Accepts::negotiate`] 在服务端能提供的类型里选一个。
@@ -15,7 +15,7 @@ use std::convert::Infallible;
 ///         _ => Ok("[]"),
 ///     }
 /// }
-/// # let _ = axum::Router::<()>::new().route("/", axum::routing::get(report));
+/// # let _ = kxed_core::http::Router::<()>::new().route("/", kxed_core::http::get(report));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accepts(Option<String>);

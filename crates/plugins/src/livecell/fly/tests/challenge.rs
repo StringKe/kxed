@@ -1,7 +1,7 @@
 //! 两步验证挑战不再成立（过期、没有挑战、签发后账户状态已变、service 核对时拒绝）是 401 `ChallengeInvalid`，链接到登录页，不报这次没有输错的凭据；service 放行之后、认证记录写入之前账户状态才变时，登录页按凭据错误留在表单上，挑战页作废挑战。
 
 use super::support::{Fixture, Reply};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 const INVALID: &str =
     "The sign-in verification has expired or the account has changed; sign in again";

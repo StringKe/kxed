@@ -2,9 +2,9 @@
 //! 优先级：`RequestContext::timezone()` -> `Extensions` -> 请求头 `X-Timezone` / `Time-Zone` -> `"UTC"`。
 
 use super::RequestContext;
-use axum::extract::{FromRequestParts, OptionalFromRequestParts};
-use axum::http::request::Parts;
-use axum::http::{Extensions, HeaderMap};
+use crate::http::extract::{FromRequestParts, OptionalFromRequestParts};
+use crate::http::request::Parts;
+use crate::http::{Extensions, HeaderMap};
 use kxed_utils::time::{BusinessDay, normalize_iana_timezone};
 use std::convert::Infallible;
 use std::fmt;
@@ -181,13 +181,13 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for RequestTimezone {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::Request;
     use crate::plugin::AppState;
-    use axum::http::Request;
 
     #[tokio::test]
     async fn timezone_extractor_follows_context_extension_header_and_utc_fallback() {
         // 无任何上下文和请求头时：必选回退 UTC，可选返回 None。
-        let mut bare_parts = Request::new(()).into_parts().0;
+        let mut bare_parts = ::http::Request::new(()).into_parts().0;
         let extracted =
             <RequestTimezone as FromRequestParts<()>>::from_request_parts(&mut bare_parts, &())
                 .await

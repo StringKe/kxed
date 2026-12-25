@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::str::FromStr;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 /// 会话存储键：对客户端 Cookie 中的会话 `Id` 计算得到的 SHA-256 摘要。
 /// 数据库与缓存仅保存单向摘要，存储快照泄露无法还原出可用的客户端会话 Cookie。

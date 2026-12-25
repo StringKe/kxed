@@ -1,7 +1,7 @@
 //! 调试条三语（`en`、`hi`、`zh-CN`）内建 Fluent 文案目录与基于 `I18nPlugin` / `kxed-i18n` 的语言协商。
 
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::http::{Extensions, HeaderMap};
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use kxed_core::http::{Extensions, HeaderMap};
 use kxed_core::plugin::AppState;
 use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, cookie_locale, negotiate};
 use std::collections::BTreeMap;

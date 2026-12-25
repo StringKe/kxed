@@ -1,7 +1,7 @@
 //! 句柄的读缓冲额度：读进内存的当前段与预取段都占额度，额度不够时不预取、退回逐段读取，`download` 按一个完整段准入，不够时回 503。
 
-use axum::http::{HeaderMap, StatusCode};
 use http_body_util::BodyExt;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, CallFailure, ConfigLoader};

@@ -3,13 +3,12 @@ use crate::delivery::{
     MemoryDeliveryStore, NewBundleRelease, NewPackRelease, NewRuntimeRelease, RevocationList,
     RuntimePlatformAsset, http, sha256_hex, verify_ed25519_signature,
 };
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
-use axum::http::{Request, StatusCode};
 use bytes::Bytes;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
+use kxed_core::http::{Request, StatusCode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
@@ -197,46 +196,38 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
 
     // 1. 拉取 latest.json 与 latest.json.sig 并验签（含 ETag 304）
     let manifest_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/latest.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(manifest_resp.status(), StatusCode::OK);
     assert_eq!(manifest_resp.headers()[CACHE_CONTROL], "no-cache");
     let etag = manifest_resp.headers()[ETAG].to_str().unwrap().to_owned();
-    let manifest_bytes = axum::body::to_bytes(manifest_resp.into_body(), 1024 * 1024)
+    let manifest_bytes = to_bytes(manifest_resp.into_body(), 1024 * 1024)
         .await
         .unwrap();
 
     let not_modified = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/latest.json")
                 .header(IF_NONE_MATCH, etag)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(not_modified.status(), StatusCode::NOT_MODIFIED);
 
     let sig_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/latest.json.sig")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(sig_resp.status(), StatusCode::OK);
-    let sig_bytes = axum::body::to_bytes(sig_resp.into_body(), 4096)
-        .await
-        .unwrap();
+    let sig_bytes = to_bytes(sig_resp.into_body(), 4096).await.unwrap();
     verify_ed25519_signature(
         &pub_b64,
         &manifest_bytes,
@@ -257,19 +248,15 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
 
     // 2. Tauri Updater 兼容投影 tauri.json
     let tauri_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/tauri.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(tauri_resp.status(), StatusCode::OK);
     assert_eq!(tauri_resp.headers()[CACHE_CONTROL], "no-cache");
-    let tauri_bytes = axum::body::to_bytes(tauri_resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let tauri_bytes = to_bytes(tauri_resp.into_body(), 1024 * 1024).await.unwrap();
     let tauri_json: serde_json::Value = serde_json::from_slice(&tauri_bytes).unwrap();
     assert_eq!(tauri_json["version"], "1.0.1");
     assert!(tauri_json["pub_date"].as_str().unwrap().ends_with('Z'));
@@ -288,32 +275,24 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
 
     // 3. 分包清单 packs/<pack-id>/pack.json + 签名 + 分包资产下载
     let pack_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/packs/mini-game/pack.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(pack_resp.status(), StatusCode::OK);
-    let pack_bytes = axum::body::to_bytes(pack_resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let pack_bytes = to_bytes(pack_resp.into_body(), 1024 * 1024).await.unwrap();
 
     let pack_sig_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/packs/mini-game/pack.json.sig")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(pack_sig_resp.status(), StatusCode::OK);
-    let pack_sig_bytes = axum::body::to_bytes(pack_sig_resp.into_body(), 4096)
-        .await
-        .unwrap();
+    let pack_sig_bytes = to_bytes(pack_sig_resp.into_body(), 4096).await.unwrap();
     verify_ed25519_signature(
         &pub_b64,
         &pack_bytes,
@@ -322,16 +301,14 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
     .unwrap();
 
     let pack_asset_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get(
                 "/_delivery/updates/com.example.app/stable/packs/mini-game/assets/mini-game-1.kxpkg.zip",
             )
             .body(Body::empty())
             .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(pack_asset_resp.status(), StatusCode::OK);
     assert_eq!(
         pack_asset_resp.headers()[CACHE_CONTROL],
@@ -385,43 +362,33 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
     assert!(after_rev.manifest.packs.contains_key("fonts-cjk"));
 
     let revoked_pack_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/packs/mini-game/pack.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(revoked_pack_resp.status(), StatusCode::NOT_FOUND);
 
     // revocations.json.sig 必须是对 revocations.json 响应体原始字节的签名，客户端先验签再解析
     let rev_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/revocations/com.example.app/revocations.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(rev_resp.status(), StatusCode::OK);
-    let rev_bytes = axum::body::to_bytes(rev_resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let rev_bytes = to_bytes(rev_resp.into_body(), 1024 * 1024).await.unwrap();
     let rev_sig_resp = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/revocations/com.example.app/revocations.json.sig")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(rev_sig_resp.status(), StatusCode::OK);
-    let rev_sig_bytes = axum::body::to_bytes(rev_sig_resp.into_body(), 4096)
-        .await
-        .unwrap();
+    let rev_sig_bytes = to_bytes(rev_sig_resp.into_body(), 4096).await.unwrap();
     verify_ed25519_signature(
         &pub_b64,
         &rev_bytes,

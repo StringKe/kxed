@@ -2,11 +2,11 @@
 
 use super::Guard;
 use crate::security::{SecurityMetrics, SecurityRejectReason, TrustedProxyConfig, trace};
-use axum::extract::Request;
-use axum::http::{HeaderName, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::header::Entry;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderName, Request, Response, StatusCode};
 use std::sync::Arc;
 
 /// 标记当前请求已通过 `OriginSecretGuard` 校验，供内层转发头守卫核验授信条件。
@@ -56,9 +56,7 @@ impl Guard for OriginSecretGuard {
     type Ctx = ();
 
     fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
-        if let axum::http::header::Entry::Occupied(mut entry) =
-            request.headers_mut().entry(&self.header)
-        {
+        if let Entry::Occupied(mut entry) = request.headers_mut().entry(&self.header) {
             for value in entry.iter_mut() {
                 value.set_sensitive(true);
             }

@@ -20,8 +20,7 @@ pub use super::rate_limit::{
 };
 pub use super::recent_auth::{
     PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
-    RECENT_AUTH_SESSION_KEY, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
-    require_recent_auth,
+    RECENT_AUTH_SESSION_KEY, RecentAuth, RequireRecentAuth, require_recent_auth,
 };
 pub use super::scope::TokenScope;
 pub use super::stateful::{

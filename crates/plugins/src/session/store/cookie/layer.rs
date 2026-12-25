@@ -4,24 +4,21 @@ use super::cipher::{
 use super::{CookieSlotStore, RequestSlot};
 use crate::session::config::cookie::CookieSpec;
 use crate::session::layer::class::restore_persistence;
-use crate::session::layer::rotation::{ResponseFuture, single_csrf_header};
+use crate::session::layer::rotation::single_csrf_header;
 use crate::session::lock::Leases;
 use crate::session::store::RecordLimits;
 use crate::session::{CsrfError, Session, SessionError, SessionMetrics, verify_csrf};
-use axum::extract::Request;
-use axum::http::header::SET_COOKIE;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::SET_COOKIE;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Request, Response};
 use kxed_core::plugin::PublicHttpGraphs;
 use kxed_core::{AppErr, RequestContext, is_safe};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::collections::HashMap;
-use std::convert::Infallible;
-use std::future::poll_fn;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Context, Poll};
 use time::OffsetDateTime;
-use tower::{Layer, Service};
-use tower_sessions::Expiry;
+use tower_sessions_core::Expiry;
 
 const MAX_OVERRIDE_CACHE_ENTRIES: usize = 64;
 
@@ -39,43 +36,17 @@ pub(crate) fn around(graphs: PublicHttpGraphs, template: CookieTemplate) -> Publ
     let graphs = crate::session::lock::reject_without_leases(graphs, &template.leases);
     graphs.layer_all(CookieStack {
         template: Arc::new(template),
+        overrides: Arc::new(Mutex::new(HashMap::new())),
     })
 }
 
 #[derive(Clone)]
 struct CookieStack {
     template: Arc<CookieTemplate>,
-}
-
-impl<S: Clone> Layer<S> for CookieStack {
-    type Service = CookieStackService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        CookieStackService {
-            inner,
-            template: Arc::clone(&self.template),
-            overrides: Arc::new(Mutex::new(HashMap::new())),
-        }
-    }
-}
-
-struct CookieStackService<S> {
-    inner: S,
-    template: Arc<CookieTemplate>,
     overrides: Arc<Mutex<HashMap<SiteSessionCookieOverride, CookieSpec>>>,
 }
 
-impl<S: Clone> Clone for CookieStackService<S> {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            template: Arc::clone(&self.template),
-            overrides: Arc::clone(&self.overrides),
-        }
-    }
-}
-
-impl<S> CookieStackService<S> {
+impl CookieStack {
     fn resolve_spec(&self, override_cfg: &SiteSessionCookieOverride) -> Result<CookieSpec, AppErr> {
         {
             let cache = self
@@ -99,35 +70,15 @@ impl<S> CookieStackService<S> {
         }
         Ok(effective)
     }
-}
 
-impl<S> Service<Request> for CookieStackService<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + Sync + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = ResponseFuture;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
+    async fn handle(&self, mut request: Request, next: BoxHttpService) -> Response {
         let policy = SitePolicy::from_extensions(request.extensions()).cloned();
         let spec = match policy.as_ref().map(|p| &p.session) {
-            Some(SiteSessionPolicy::Stateless) => {
-                let mut inner = self.inner.clone();
-                return Box::pin(async move {
-                    let Ok(()) = poll_fn(|cx| inner.poll_ready(cx)).await;
-                    inner.call(request).await
-                });
-            }
+            Some(SiteSessionPolicy::Stateless) => return next.call(request).await,
             Some(SiteSessionPolicy::Override(override_cfg)) if !override_cfg.is_empty() => {
                 match self.resolve_spec(override_cfg) {
                     Ok(spec) => spec,
-                    Err(error) => return Box::pin(async move { Ok(error.into_response()) }),
+                    Err(error) => return error.into_response(),
                 }
             }
             _ => self.template.base_cookie.clone(),
@@ -161,7 +112,7 @@ where
             self.template.metrics.clone(),
             initial,
         );
-        let session = tower_sessions::Session::new(
+        let session = tower_sessions_core::Session::new(
             slot.initial_id,
             Arc::new(CookieSlotStore(Arc::clone(&slot))),
             Some(self.template.expiry),
@@ -184,32 +135,36 @@ where
             && policy
                 .as_ref()
                 .is_some_and(|p| p.security.csrf == SiteCsrfPolicy::SynchronizerToken);
-        let submitted_csrf = enforce_csrf.then(|| single_csrf_header(request.headers()));
-
-        let clone = self.inner.clone();
-        let mut ready = std::mem::replace(&mut self.inner, clone);
-        let force_save = reissue || (self.template.always_save && slot.initial_id.is_some());
-
-        Box::pin(async move {
-            if let Some(submitted) = submitted_csrf {
-                let Some(token) = submitted else {
-                    return Ok(AppErr::from(CsrfError::Rejected).into_response());
-                };
-                let handle = Session::from(session.clone());
-                if let Err(error) = verify_csrf(&handle, &token).await {
-                    return Ok(AppErr::from(error).into_response());
-                }
+        if enforce_csrf {
+            let Some(token) = single_csrf_header(request.headers()) else {
+                return AppErr::from(CsrfError::Rejected).into_response();
+            };
+            let handle = Session::from(session.clone());
+            if let Err(error) = verify_csrf(&handle, &token).await {
+                return AppErr::from(error).into_response();
             }
-            let Ok(()) = poll_fn(|cx| ready.poll_ready(cx)).await;
-            let Ok(response) = ready.call(request).await;
-            Ok(finalize_response(response, &session, &slot, force_save, had_cookie).await)
+        }
+
+        let force_save = reissue || (self.template.always_save && slot.initial_id.is_some());
+        let response = next.call(request).await;
+        finalize_response(response, &session, &slot, force_save, had_cookie).await
+    }
+}
+
+impl Middleware for CookieStack {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let stack = self.clone();
+        BoxHttpService::from_fn(move |request| {
+            let stack = stack.clone();
+            let next = next.clone();
+            async move { stack.handle(request, next).await }
         })
     }
 }
 
 async fn finalize_response(
     mut response: Response,
-    session: &tower_sessions::Session,
+    session: &tower_sessions_core::Session,
     slot: &RequestSlot,
     force_save: bool,
     had_cookie: bool,
@@ -243,9 +198,9 @@ async fn finalize_response(
             Expiry::OnSessionEnd => record.expiry_date,
         };
         if let Err(error) = slot.seal_record(&record, false) {
-            return AppErr::from(SessionError::from(tower_sessions::session::Error::Store(
-                error,
-            )))
+            return AppErr::from(SessionError::from(
+                tower_sessions_core::session::Error::Store(error),
+            ))
             .into_response();
         }
     }
@@ -256,9 +211,9 @@ async fn finalize_response(
             response
         }
         Ok(None) => response,
-        Err(error) => AppErr::from(SessionError::from(tower_sessions::session::Error::Store(
-            error,
-        )))
+        Err(error) => AppErr::from(SessionError::from(
+            tower_sessions_core::session::Error::Store(error),
+        ))
         .into_response(),
     }
 }

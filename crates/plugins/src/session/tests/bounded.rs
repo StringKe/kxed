@@ -3,17 +3,16 @@ use crate::session::{
     LoadedRecord, SessionBackend, SessionKey, SessionMetrics, SessionPlugin, SessionRecords,
     StoredRecord,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::PluginHarness;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_sessions::session::Id;
-use tower_sessions::{SessionStore, session_store};
+use tower_sessions_core::session::Id;
+use tower_sessions_core::{SessionStore, session_store};
 
 /// 按原始字节保存的 backend；`raw` 让测试写入 adapter 之外产生的任意字节。
 #[derive(Clone, Debug, Default)]
@@ -88,9 +87,8 @@ async fn oversized_raw_bytes_are_rejected_before_decoding() {
     let response = running
         .http()
         .unwrap()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&cookie)))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     assert!(!set_cookie.contains(&stale.to_string()), "{set_cookie}");

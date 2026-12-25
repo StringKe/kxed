@@ -2,10 +2,9 @@
 //! 用本地 Elasticsearch stub 回包，不需要真实集群。
 
 use crate::sync::support::{Item, item};
-use axum::Router;
-use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Method, Router, StatusCode, Uri};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::sync::SyncRegistry;
@@ -71,7 +70,7 @@ async fn stub(cluster: Cluster) -> (String, Arc<Cluster>) {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let cluster = Arc::new(cluster);
     let app = Router::new().fallback(reply).with_state(cluster.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     (url, cluster)
 }
 

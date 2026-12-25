@@ -4,10 +4,9 @@ use super::Guard;
 use super::client_ip::ForwardedClient;
 use super::host::TrustedHosts;
 use crate::security::{TrustedProxyConfig, TrustedProxyPolicy};
-use axum::extract::Request;
-use axum::http::header::LOCATION;
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::LOCATION;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Method, Request, Response, StatusCode};
 use kxed_core::{AppErr, RequestScheme};
 
 #[derive(Clone)]

@@ -7,17 +7,16 @@ use super::support::Browser;
 use crate::auth::{AppCtxAuth, AuthPlugin, MemoryAuthStore, MemoryPasskeyStore, PasskeyConfig};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use base64::Engine;
 use kxed_core::SecretString;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const SSO_COOKIE: &str = "kxed_sso";
 const SESSION_COOKIE: &str = "hub_session";
@@ -78,7 +77,7 @@ async fn boot_hub(default_policy: &str) -> (RunningPluginHarness, Router) {
         .boot_http(
             Router::new().route(
                 "/admin/forbidden",
-                axum::routing::get(|| async { StatusCode::FORBIDDEN }),
+                kxed_core::http::router::get(|| async { StatusCode::FORBIDDEN }),
             ),
             None,
         )
@@ -105,9 +104,8 @@ async fn send_nav(
     }
     let resp = router
         .clone()
-        .oneshot(builder.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::empty()).unwrap())
+        .await;
     let status = resp.status();
     let location = resp
         .headers()
@@ -121,7 +119,7 @@ async fn send_nav(
         .filter_map(|v| v.to_str().ok())
         .map(str::to_owned)
         .collect();
-    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+    let bytes = kxed_core::http::body::to_bytes(resp.into_body(), 1024 * 1024)
         .await
         .unwrap();
     (

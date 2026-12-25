@@ -2,10 +2,10 @@ use crate::etag::attach_weak_etag;
 use crate::pwa::types::{
     ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut,
 };
-use axum::http::HeaderValue;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
+use kxed_core::http::HeaderValue;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use kxed_core::http::response::{IntoResponse, Response};
 use serde::Serialize;
 
 const MANIFEST_CONTENT_TYPE: HeaderValue =

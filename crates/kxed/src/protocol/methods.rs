@@ -1,22 +1,16 @@
-use axum::extract::Request;
-use axum::handler::Handler;
-use axum::http::Method;
-use axum::response::IntoResponse;
-use axum::routing::{MethodFilter, MethodRouter, Route};
 use kxed_core::auth::{ActionSet, RouteAuthDecl};
-use std::convert::Infallible;
-use tower_layer::Layer;
-use tower_service::Service;
+use kxed_core::http::handler::Handler;
+use kxed_core::http::middleware::Middleware;
+use kxed_core::http::{Method, MethodFilter, MethodRoute as CoreMethodRoute};
 
-/// 第二个参数为 true 时包住整条路由，否则只包已登记的方法。
-type RouteLayer = Box<dyn FnOnce(MethodRouter, bool) -> MethodRouter + Send + Sync>;
+type RouteLayer = Box<dyn FnOnce(CoreMethodRoute) -> CoreMethodRoute + Send + Sync>;
 
 /// 一条路径上按方法分派的 handler：`get(list).post(create)`，交给 [`Router::route`](crate::http::Router::route)。
-/// 与 axum 的 `MethodRouter` 相比多记下注册了哪些方法，`routes` 命令据此列出 METHOD。
+/// 与底层 `CoreMethodRoute` 相比多记下注册了哪些方法，`routes` 命令据此列出 METHOD。
 pub struct MethodRoute {
-    inner: MethodRouter,
+    inner: CoreMethodRoute,
     methods: Vec<Method>,
-    /// 不限方法，或方法表无从得知（[`MethodRoute::from_axum`]）：METHOD 列成 `*`。
+    /// 不限方法，或方法表无从得知（[`MethodRoute::from_core`]）：METHOD 列成 `*`。
     any: bool,
     /// 交给路由表时才套上：写在 `layer` 之后的方法同样被包住。
     layers: Vec<RouteLayer>,
@@ -24,11 +18,11 @@ pub struct MethodRoute {
     auth_decl: Option<RouteAuthDecl>,
 }
 
-/// [`Router::route`](crate::http::Router::route) 的路由参数，只有 [`MethodRoute`] 实现它；把 axum 的 `MethodRouter` 传进来时，编译报错直接写出改法。
+/// [`Router::route`](crate::http::Router::route) 的路由参数，只有 [`MethodRoute`] 实现它。
 #[diagnostic::on_unimplemented(
     message = "`Router::route` takes a kxed `MethodRoute`, not `{Self}`",
     label = "build this route with `get` or `post` from `kxed::prelude`, or `kxed::http::any` or `kxed::http::on`",
-    note = "`kxed::axum::routing::get` builds an axum `MethodRouter`; use `kxed::prelude::get` instead, or wrap an existing axum route as `kxed::http::MethodRoute::from_axum(route)`"
+    note = "use `kxed::prelude::get` instead, or wrap a core route with `kxed::http::MethodRoute::from_core(route)`"
 )]
 pub trait IntoMethodRoute {
     fn into_method_route(self) -> MethodRoute;
@@ -48,7 +42,7 @@ macro_rules! method_routes {
                 H: Handler<T, ()>,
                 T: 'static,
             {
-                MethodRoute::new(axum::routing::$name(handler), vec![Method::$method], false)
+                MethodRoute::new(kxed_core::http::$name(handler), vec![Method::$method], false)
             }
         )*
 
@@ -86,7 +80,7 @@ where
     H: Handler<T, ()>,
     T: 'static,
 {
-    MethodRoute::new(axum::routing::any(handler), Vec::new(), true)
+    MethodRoute::new(kxed_core::http::any(handler), Vec::new(), true)
 }
 
 /// 几种方法共用一个 handler：`on(MethodFilter::GET.or(MethodFilter::POST), search)`。
@@ -96,13 +90,12 @@ where
     T: 'static,
 {
     MethodRoute::new(
-        axum::routing::on(filter, handler),
+        kxed_core::http::on(filter, handler),
         methods_of(filter),
         false,
     )
 }
 
-/// `MethodFilter` 不公开它含哪些方法；并上某个方法后不变，说明已经含它。
 fn methods_of(filter: MethodFilter) -> Vec<Method> {
     [
         (MethodFilter::GET, Method::GET),
@@ -116,13 +109,13 @@ fn methods_of(filter: MethodFilter) -> Vec<Method> {
         (MethodFilter::CONNECT, Method::CONNECT),
     ]
     .into_iter()
-    .filter(|(single, _)| filter.or(*single) == filter)
+    .filter(|(single, _)| filter.contains(*single))
     .map(|(_, method)| method)
     .collect()
 }
 
 impl MethodRoute {
-    fn new(inner: MethodRouter, methods: Vec<Method>, any: bool) -> Self {
+    fn new(inner: CoreMethodRoute, methods: Vec<Method>, any: bool) -> Self {
         Self {
             inner,
             methods,
@@ -133,15 +126,14 @@ impl MethodRoute {
         }
     }
 
-    /// 已有的 axum `MethodRouter`，例如 `get_service(ServeFile::new(..))` 这类 service 路由。
-    /// 它注册了哪些方法从外面看不到，`routes` 命令把 METHOD 列成 `*`，路径照常列出。
-    pub fn from_axum(route: MethodRouter) -> Self {
+    /// 包装底层 `kxed_core::http::MethodRoute`。
+    pub fn from_core(route: CoreMethodRoute) -> Self {
         Self::new(route, Vec::new(), true)
     }
 
     /// 方法表来自路由自带的描述（OpenAPI 的 path item），不经 `MethodFilter` 推断。
     #[cfg(feature = "openapi")]
-    pub(crate) fn documented(route: MethodRouter, methods: Vec<Method>) -> Self {
+    pub(crate) fn documented(route: CoreMethodRoute, methods: Vec<Method>) -> Self {
         Self::new(route, methods, false)
     }
 
@@ -210,10 +202,9 @@ impl MethodRoute {
     }
 
     /// 这条路由全部方法共用的中间件，与组的 `layer` 同一语义：与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`，多个 `layer` 按书写顺序执行。
-    /// 它不在未登记的方法上运行，鉴权类中间件不会把 405 改成 401；[`any`] 与 [`MethodRoute::from_axum`] 的路由没有方法表，中间件包住整条路由。
     /// ```
-    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
-    /// use kxed::http::get;
+    /// use kxed::http::middleware::{Next, from_fn};
+    /// use kxed::http::{Request, Response, get};
     ///
     /// async fn no_store(request: Request, next: Next) -> Response {
     ///     next.run(request).await
@@ -226,42 +217,30 @@ impl MethodRoute {
     /// );
     /// ```
     #[must_use]
-    pub fn layer<L>(mut self, layer: L) -> Self
-    where
-        L: Layer<Route> + Clone + Send + Sync + 'static,
-        L::Service: Service<Request, Error = Infallible> + Clone + Send + Sync + 'static,
-        <L::Service as Service<Request>>::Response: IntoResponse + 'static,
-        <L::Service as Service<Request>>::Future: Send + 'static,
-    {
-        self.layers
-            .push(Box::new(move |route: MethodRouter, whole: bool| {
-                if whole {
-                    route.layer(layer)
-                } else {
-                    route.route_layer(layer)
-                }
-            }));
+    pub fn layer<M: Middleware>(mut self, middleware: M) -> Self {
+        self.layers.push(Box::new(move |route: CoreMethodRoute| {
+            route.layer(middleware)
+        }));
         self
     }
 
-    /// 其余 axum `MethodRouter` 组合（`fallback` 等）；方法列表按已注册的保持不变，[`MethodRoute::layer`] 的中间件在它之后套上。
+    /// 其余底层 `CoreMethodRoute` 组合（`fallback` 等）；方法列表按已注册的保持不变，[`MethodRoute::layer`] 的中间件在它之后套上。
     #[must_use]
-    pub fn map_axum(mut self, configure: impl FnOnce(MethodRouter) -> MethodRouter) -> Self {
+    pub fn map_core(mut self, configure: impl FnOnce(CoreMethodRoute) -> CoreMethodRoute) -> Self {
         self.inner = configure(self.inner);
         self
     }
 
-    /// 交给原生 `kxed::axum::Router::route` 时用。
-    pub fn into_axum(self) -> MethodRouter {
-        let whole = self.any;
+    /// 交给原生 `kxed_core::http::Router::route` 时用。
+    pub fn into_core(self) -> CoreMethodRoute {
         // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
         self.layers
             .into_iter()
             .rev()
-            .fold(self.inner, |route, layer| layer(route, whole))
+            .fold(self.inner, |route, layer| layer(route))
     }
 
-    /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_axum`]）时为空，`routes` 命令显示为 `*`。
+    /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_core`]）时为空，`routes` 命令显示为 `*`。
     pub fn methods(&self) -> &[Method] {
         if self.any { &[] } else { &self.methods }
     }

@@ -2,36 +2,30 @@ use super::bypass::{
     BYPASS_COOKIE, Bypass, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_SOURCES,
 };
 use super::*;
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-use axum::http::HeaderMap;
-use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
-use axum::routing::get;
+use kxed_core::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use kxed_core::http::{Body, ConnectInfo, HeaderMap, get, to_bytes};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::TaskSettings;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use tower_service::Service as _;
 
 const SECRET: &str = "open-sesame-0123456789-0123456789";
 
-async fn send(router: &mut AxumRouter, path: &str, cookie: Option<&str>) -> Response {
+async fn send(router: &mut Router, path: &str, cookie: Option<&str>) -> Response {
     let mut request = Request::builder().uri(path);
     if let Some(cookie) = cookie {
         request = request.header(COOKIE, cookie);
     }
     let request = request.body(Body::empty()).unwrap();
-    router.call(request).await.unwrap()
+    router.call_oneshot(request).await
 }
 
 async fn body(response: Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
 /// gate 每秒刷新一次，状态写入后要等下一次刷新才可见。
-async fn until_status(router: &mut AxumRouter, path: &str, expected: StatusCode) {
+async fn until_status(router: &mut Router, path: &str, expected: StatusCode) {
     let settled = tokio::time::timeout(EVENT_LIMIT, async {
         while send(router, path, None).await.status() != expected {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -43,8 +37,8 @@ async fn until_status(router: &mut AxumRouter, path: &str, expected: StatusCode)
 }
 
 /// gate 只持有 service 的弱引用，与 Transport 读 App state 时一样，由调用方保持 service 存活。
-fn guarded(service: &Arc<TaskService>, page: Option<MaintenancePage>) -> AxumRouter {
-    let router = AxumRouter::new().route("/hello", get(|| async { "hello" }));
+fn guarded(service: &Arc<TaskService>, page: Option<MaintenancePage>) -> Router {
+    let router = Router::new().route("/hello", get(|| async { "hello" }));
     let page = page.map(Arc::new);
     let gate = MaintenanceGate::spawn(
         Some(service.clone()),
@@ -280,7 +274,7 @@ async fn a_maintenance_page_keeps_503_and_retry_after() {
     let service = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
     let page: Arc<PageFn> = Arc::new(|message| {
         let text = format!("<h1>{}</h1>", message.unwrap_or("Down"));
-        (StatusCode::OK, axum::response::Html(text)).into_response()
+        (StatusCode::OK, kxed_core::http::response::Html(text)).into_response()
     });
     let mut router = guarded(&service, Some(MaintenancePage(page)));
     let maintenance = down(Some(120), Some("Upgrading the database"));

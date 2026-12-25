@@ -22,8 +22,6 @@ use super::methods::{self, IntoMethodRoute};
 use crate::AppErr;
 use crate::protocol::{Socket, Ws};
 use crate::server::WsRoute;
-use axum::Router as AxumRouter;
-use axum::handler::Handler;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
@@ -32,20 +30,22 @@ pub(crate) use host_dispatch::extract_request_host;
 pub(crate) use host_dispatch::{HostDispatch, HostDispatchSlot, normalize_host_binding};
 use kxed_core::auth::RouteAuthDecl;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Router as CoreRouter;
+use kxed_core::http::handler::Handler;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use kxed_web_site::SitePolicy;
-pub(crate) use mount::AxumMount;
+pub(crate) use mount::HttpMount;
 pub use resource::ResourceRoutes;
 use site_policy::{HostRedirectRule, SitePolicyScope};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-/// 应用自己的路由表，交给 `App::routes`；与 [`kxed::axum::Router`](axum::Router) 不是同一个类型。
+/// 应用自己的路由表，交给 `App::routes`。
 /// plugin 侧注册 WebSocket 用 kxed-core 的 [`kxed_core::WsRoutes`]。`Scope` 区分顶层与 [`Router::group`] 的闭包（[`RouteGroup`]）：
 /// 只对其中一处有意义的方法只在那一处存在，写错位置是编译错误。
 pub struct Router<Scope = TopLevel> {
-    pub(crate) inner: AxumRouter,
+    pub(crate) inner: CoreRouter,
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
@@ -88,7 +88,7 @@ macro_rules! method_shortcuts {
 impl<Scope> Router<Scope> {
     fn scoped(prefix: String) -> Self {
         Self {
-            inner: AxumRouter::new(),
+            inner: CoreRouter::new(),
             ws: Vec::new(),
             startup_errors: Vec::new(),
             table: Vec::new(),
@@ -133,7 +133,7 @@ impl<Scope> Router<Scope> {
     }
 
     /// 同一路径可分多次登记不同方法：`route("/notes", get(list).post(create))`。
-    /// 已有的 axum `MethodRouter`（service 路由等）用 [`MethodRoute::from_axum`](crate::http::MethodRoute::from_axum) 包一层再传进来。
+    /// 已有的底层 `kxed_core::http::MethodRoute` 用 [`MethodRoute::from_core`](crate::http::MethodRoute::from_core) 包一层再传进来。
     pub fn route(&mut self, path: &str, route: impl IntoMethodRoute) -> &mut Self {
         let route = route.into_method_route();
         let Some(path) = self.full_path(path) else {
@@ -166,7 +166,7 @@ impl<Scope> Router<Scope> {
         let path_for_decl = path.clone();
         let before_len = self.table.len();
         self.graft(&format!("HTTP route {path}"), [info], || {
-            current.route(&path, route.into_axum())
+            current.route(&path, route.into_core())
         });
         if self.table.len() > before_len {
             self.auth_decls
@@ -178,13 +178,13 @@ impl<Scope> Router<Scope> {
         self
     }
 
-    /// axum 以 panic 报告重复方法、同形路径的参数名冲突与 merge 冲突，预检因此打不出报告；
+    /// 底层路由器以 panic 报告重复方法、同形路径的参数名冲突与 merge 冲突，预检因此打不出报告；
     /// 在登记处收成启动错误，冲突的那次登记不生效，其余登记照常。
     fn graft(
         &mut self,
         entry: &str,
         rows: impl IntoIterator<Item = RouteInfo>,
-        build: impl FnOnce() -> AxumRouter,
+        build: impl FnOnce() -> CoreRouter,
     ) -> &mut Self {
         match catch_route_conflict(build) {
             Ok(router) => {
@@ -198,15 +198,51 @@ impl<Scope> Router<Scope> {
         self
     }
 
-    /// 现成的 axum Router 挂到 `path` 下，`routes` 命令只显示一行挂载；在 [`Router::group`] 里 `path` 接在组前缀之后。
-    pub fn nest_axum(&mut self, path: &str, router: AxumRouter) -> &mut Self {
+    /// 现成的底层 `CoreRouter` 挂到 `path` 下，`routes` 命令只显示一行挂载；在 [`Router::group`] 里 `path` 接在组前缀之后。
+    pub fn nest_http(&mut self, path: &str, router: CoreRouter) -> &mut Self {
         let Some(path) = self.full_path(path) else {
             return self;
         };
+        let prefix = path.trim_end_matches('/').to_owned();
+        let nested_svc = router.into_service();
+        let dispatch = move |mut req: kxed_core::http::Request| {
+            let svc = nested_svc.clone();
+            let prefix = prefix.clone();
+            async move {
+                let raw = req.uri().path();
+                let rest = if prefix.is_empty() {
+                    raw
+                } else {
+                    raw.strip_prefix(&prefix).unwrap_or(raw)
+                };
+                let new_path = if rest.is_empty() { "/" } else { rest };
+                let pq = match req.uri().query() {
+                    Some(q) => format!("{new_path}?{q}"),
+                    None => new_path.to_owned(),
+                };
+                if let Ok(parsed) = pq.parse() {
+                    let mut parts = req.uri().clone().into_parts();
+                    parts.path_and_query = Some(parsed);
+                    if let Ok(uri) = kxed_core::http::Uri::from_parts(parts) {
+                        *req.uri_mut() = uri;
+                    }
+                }
+                svc.call(req).await
+            }
+        };
+        let exact = path.clone();
+        let wild = format!("{}/{{*rest}}", path.trim_end_matches('/'));
+        let dispatch_wild = dispatch.clone();
         let current = self.inner.clone();
-        self.graft("axum router", [RouteInfo::mount(path.as_str())], || {
-            current.nest(&path, router)
-        })
+        self.graft(
+            "http router",
+            [RouteInfo::mount(path.as_str())],
+            move || {
+                current
+                    .route(&exact, kxed_core::http::any(dispatch))
+                    .route(&wild, kxed_core::http::any(dispatch_wild))
+            },
+        )
     }
 
     /// handler 拿到的 `Ws` 同时是应用上下文：`push`、`emit`、`submit` 等直接在它上面调用。

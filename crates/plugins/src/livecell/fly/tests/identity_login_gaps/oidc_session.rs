@@ -14,10 +14,10 @@ use crate::identity::tenancy::TenancyService;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, IdentitySet, RequestContext};
 use serde_json::{Value, json};
@@ -309,10 +309,10 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
     unavailable_set.mark_unavailable(GuardName::new("user").unwrap());
     let req_ctx = RequestContext::new("req-outage", kxed_core::plugin::AppState::default());
     req_ctx.set_identities(unavailable_set).unwrap();
-    let mut exts = axum::http::Extensions::new();
+    let mut exts = kxed_core::http::Extensions::new();
     exts.insert(req_ctx);
     let err = oidc_subjects
-        .resolve_session(&axum::http::HeaderMap::new(), &exts)
+        .resolve_session(&kxed_core::http::HeaderMap::new(), &exts)
         .await
         .unwrap_err();
     assert!(matches!(err, OAuthProviderError::StorageUnavailable(_)));

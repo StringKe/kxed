@@ -1,3 +1,4 @@
+use kxed_core::http::Router;
 use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
     PluginStop,
@@ -68,7 +69,7 @@ async fn the_plugin_is_ready_without_route_docs_and_both_drain_rounds_reach_shut
     let mut running = PluginHarness::new()
         .plugin(OpenApiPlugin::new())
         .plugin(plugin)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     assert!(running.status::<OpenApiPlugin>().unwrap().ready);

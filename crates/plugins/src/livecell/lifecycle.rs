@@ -9,10 +9,10 @@ use crate::livecell::{
     assets, capability, cluster, hardening, http, locale, route_authz, session_cookie, shutdown,
     socket, sweep, upload_scope,
 };
-use axum::extract::Json;
-use axum::response::IntoResponse;
 use kxed_core::WsRoutes;
 use kxed_core::command::StatSections;
+use kxed_core::http::extract::Json;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,

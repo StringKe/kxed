@@ -3,9 +3,9 @@ use crate::auth::{
     ActionMeta, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
     DenyReason, FilterPlan, FilterRequest,
 };
+use crate::http::StatusCode;
 use crate::plugin::AppState;
 use crate::{AppErr, ConfigError, ConfigLoader, ConfigSection, Identity};
-use axum::http::StatusCode;
 use std::sync::Arc;
 
 struct Probe(AppCtx);

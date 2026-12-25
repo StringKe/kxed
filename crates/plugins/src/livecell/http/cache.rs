@@ -1,17 +1,17 @@
 use super::page::Ingress;
 use crate::livecell::error_response::FirstScreen;
-use axum::response::Response;
+use kxed_core::http::response::Response;
 use kxed_livecell::Layout;
 use std::time::Duration;
 
 #[cfg(feature = "cache")]
-use axum::http::header::{
+use kxed_core::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, ETAG, HOST, IF_NONE_MATCH, VARY,
 };
 #[cfg(feature = "cache")]
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use kxed_core::http::response::IntoResponse;
 #[cfg(feature = "cache")]
-use axum::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 #[cfg(feature = "cache")]
 use kxed_livecell::MountError;
 #[cfg(feature = "cache")]

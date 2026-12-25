@@ -1,7 +1,7 @@
 //! 统一的 gRPC 状态码与上下文映射底座：供原生 tonic `GrpcRoutes` 与动态 `GrpcProceduresPlugin` 共用，
 //! 先按 `CallFailure::class` 区分重试语义，再按 HTTP 状态码映射到标准 gRPC 状态码。
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 
 /// 将 [`AppErr`] 映射为标准 gRPC 状态码整数（0..=16），供 tonic `Status` 与自定义 gRPC 帧头共用。
@@ -103,7 +103,7 @@ fn fields_json(error: &AppErr) -> String {
 #[cfg(all(test, feature = "grpc"))]
 mod tests {
     use super::status;
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
     use kxed_core::{AppErr, CallFailure, FailureClass};
     use std::time::Duration;
     use tonic::Code;

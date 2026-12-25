@@ -1,4 +1,4 @@
-//! 零堆分配的同步 HTTP 边界守卫适配层：将前置拦截与后置响应改写组合为静态 Tower `Service` 栈，整条流水线仅在路由边界装箱一次。
+//! 同步 HTTP 边界守卫适配层：将前置拦截与后置响应改写组合为原生 [`Middleware`]。
 
 pub(crate) mod body_limit;
 pub(crate) mod client_ip;
@@ -12,13 +12,9 @@ pub(crate) mod origin_secret;
 pub(crate) mod preflight;
 pub(crate) mod warn_rate;
 
-use axum::extract::Request;
-use axum::response::Response;
-use std::future::Future;
-use std::pin::Pin;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::{Request, Response};
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 pub(crate) trait Guard: Send + Sync + 'static {
     type Ctx: Send + Unpin + 'static;
@@ -44,87 +40,22 @@ impl<G> Clone for GuardLayer<G> {
     }
 }
 
-impl<S, G: Guard> Layer<S> for GuardLayer<G> {
-    type Service = Guarded<S, G>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        Guarded {
-            inner,
-            guard: self.0.clone(),
-        }
-    }
-}
-
-pub(crate) struct Guarded<S, G> {
-    inner: S,
-    guard: Arc<G>,
-}
-
-impl<S: Clone, G> Clone for Guarded<S, G> {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            guard: self.guard.clone(),
-        }
-    }
-}
-
-impl<S, G> Service<Request> for Guarded<S, G>
-where
-    S: Service<Request, Response = Response>,
-    S::Future: Unpin,
-    G: Guard,
-{
-    type Response = Response;
-    type Error = S::Error;
-    type Future = GuardedFuture<S::Future, G>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
-        match self.guard.enter(&mut request) {
-            Ok(ctx) => GuardedFuture::Running {
-                future: self.inner.call(request),
-                guard: self.guard.clone(),
-                ctx: Some(ctx),
-            },
-            Err(response) => GuardedFuture::Rejected(Some(*response)),
-        }
-    }
-}
-
-pub(crate) enum GuardedFuture<F, G: Guard> {
-    Rejected(Option<Response>),
-    Running {
-        future: F,
-        guard: Arc<G>,
-        ctx: Option<G::Ctx>,
-    },
-}
-
-impl<F, E, G> Future for GuardedFuture<F, G>
-where
-    F: Future<Output = Result<Response, E>> + Unpin,
-    G: Guard,
-{
-    type Output = Result<Response, E>;
-
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.get_mut() {
-            Self::Rejected(response) => Poll::Ready(Ok(response
-                .take()
-                .expect("guard response polled after completion"))),
-            Self::Running { future, guard, ctx } => {
-                let mut response = match Pin::new(future).poll(context) {
-                    Poll::Ready(Ok(response)) => response,
-                    other => return other,
-                };
-                let ctx = ctx.take().expect("guard context polled after completion");
-                guard.leave(ctx, &mut response);
-                Poll::Ready(Ok(response))
+impl<G: Guard> Middleware for GuardLayer<G> {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let guard = Arc::clone(&self.0);
+        BoxHttpService::from_fn(move |mut request| {
+            let guard = Arc::clone(&guard);
+            let next = next.clone();
+            async move {
+                match guard.enter(&mut request) {
+                    Ok(ctx) => {
+                        let mut response = next.call(request).await;
+                        guard.leave(ctx, &mut response);
+                        response
+                    }
+                    Err(response) => *response,
+                }
             }
-        }
+        })
     }
 }

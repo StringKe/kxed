@@ -6,7 +6,7 @@ mod needs;
 mod tests;
 mod verify;
 
-pub(crate) use needs::{pulls_crate, pulls_patched_crate};
+pub(crate) use needs::{forbidden_crates_all_features, pulls_crate, pulls_patched_crate};
 pub use verify::recorded;
 
 use crate::{package, support};

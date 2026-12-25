@@ -221,7 +221,7 @@ async fn trailing_slash_308_and_percent_encoding_match_golden_contract() {
     assert_eq!(location, "/evil.com");
     assert!(!location.starts_with("//"), "open redirect: {location}");
 
-    // axum 0.8.9 对非十六进制 `%ZZ` 原样保留，对非 UTF-8 字节序列拒绝并返回 400 `invalid_path`。
+    // 对非十六进制 `%ZZ` 原样保留，对非 UTF-8 字节序列拒绝并返回 400 `invalid_path`。
     let bad_pct = raw_exchange(
         addr,
         format!("GET /api/text/%ZZ HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")

@@ -24,9 +24,9 @@ use std::future::Future;
 use std::io::{self, Write};
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
-use tower_sessions::SessionStore;
-use tower_sessions::session::{Id, Record};
-use tower_sessions::session_store::{self, Error};
+use tower_sessions_core::SessionStore;
+use tower_sessions_core::session::{Id, Record};
+use tower_sessions_core::session_store::{self, Error};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecordLimits {

@@ -3,12 +3,11 @@
 use crate::auth::jwt::JwtVerifier;
 use crate::auth::layer::{Rejection, bearer_token};
 use crate::auth::{AuthConfig, AuthKind, AuthPrincipal, AuthSessionInfo, StoredAuthSession};
-use axum::extract::Request;
-use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use kxed_core::ConfigSection;
 use kxed_core::audit::ActorIdKind;
+use kxed_core::http::{Body, HeaderMap, Request};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -32,7 +31,7 @@ static JWT: LazyLock<JwtVerifier> = LazyLock::new(|| {
 
 /// `Ok(None)` 是没有本层凭据；`Err` 给出拒绝类别。
 pub fn bearer(headers: &HeaderMap, max_bytes: usize) -> Result<Option<String>, &'static str> {
-    let mut request = Request::new(axum::body::Body::empty());
+    let mut request = Request::new(Body::empty());
     *request.headers_mut() = headers.clone();
     bearer_token(&request, max_bytes)
         .map(|token| token.map(str::to_string))

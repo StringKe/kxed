@@ -1,9 +1,8 @@
 use super::*;
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::routing::get;
+use crate::http::Router;
+use crate::http::body::{Body, to_bytes};
+use crate::http::router::get;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 fn page(uri: &str) -> Result<PageQuery, AppErr> {
     PageQuery::from_uri(&uri.parse().expect("uri"))
@@ -183,13 +182,12 @@ async fn notes(query: PageQuery) -> Collection<u64> {
 
 async fn call(router: Router, uri: &str) -> (StatusCode, Value) {
     let response = router
-        .oneshot(
-            axum::http::Request::get(uri)
+        .call_oneshot(
+            crate::http::Request::get(uri)
                 .body(Body::empty())
                 .expect("request"),
         )
-        .await
-        .expect("infallible");
+        .await;
     let status = response.status();
     let body = to_bytes(response.into_body(), 64 * 1024)
         .await

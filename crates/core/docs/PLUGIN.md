@@ -22,20 +22,17 @@ version = "0.0.19-alpha"
 edition = "2024"
 
 [dependencies]
-axum = "0.8"
 kxed-core = "0.0.19-alpha"
 
 [dev-dependencies]
 kxed-core = { version = "0.0.19-alpha", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-tower = { version = "0.5", features = ["util"] }
 ```
 
-在 `src/lib.rs` 中写入插件。`build` 注册问候语，`start` 挂载路由。`merge_main` 接收 `axum::Router`。
+在 `src/lib.rs` 中写入插件。`build` 注册问候语，`start` 挂载路由。`merge_main` 接收 `kxed_core::http::Router`。
 
 ```rust
-use axum::routing::get;
-use axum::Router;
+use kxed_core::http::{Router, get};
 use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginRun};
 use kxed_core::{AppCtx, AppErr};
 
@@ -74,11 +71,8 @@ async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
 #[cfg(test)]
 mod tests {
     use super::GreetingPlugin;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode};
-    use axum::Router;
+    use kxed_core::http::{Body, Request, Router, StatusCode, to_bytes};
     use kxed_core::testing::PluginHarness;
-    use tower::ServiceExt;
 
     #[tokio::test]
     async fn plugin_serves_its_route_through_one_lifecycle() {
@@ -92,9 +86,9 @@ mod tests {
             .uri("/greeting")
             .body(Body::empty())
             .unwrap();
-        let response = running.http().unwrap().oneshot(request).await.unwrap();
+        let response = running.http().unwrap().call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::OK);
-        let bytes = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
         assert_eq!(&bytes[..], b"hello\n");
 
         running.shutdown().await.unwrap();
@@ -108,7 +102,7 @@ mod tests {
 
 插件依赖 `kxed-core`，宿主依赖插件。避免插件反向引入主包 `kxed`。协议适配和任务扩展可按需启用 `kxed-runtime` 的 `procedure` 或 `task`。框架内部的 Fabric 由宿主管理。
 
-- 第三方库版本与宿主保持一致，尤其是错误类型需要向下转换时的 `tungstenite` 和设置套接字时的 `socket2`。
+- 第三方库版本与宿主保持一致，尤其是设置套接字时的 `socket2`。
 - 预执行迁移可用 `DatabaseConfig::connect()` 复用 `database` 配置。SQLite 遇锁时会在 `database.startup_timeout` 内重试。
 - 仓库内的依赖规则见[目录职责](../../../docs/maintainers/LAYOUT.md)。
 
@@ -184,8 +178,7 @@ async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
 主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。要接住所有未命中请求的兜底路由（例如按主机出站点页）用 `ctx.http_fallback_route(router)`：它合并在主路由最内层，应用路由、其他插件路由和按 Host 分发后台的 Livecell 都在它外面，不受插件注册顺序影响；主路由已有 fallback 时启动失败并指名插件。需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
 
 ```rust
-use axum::routing::{get, post};
-use axum::Router;
+use kxed_core::http::{Router, get, post};
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::{AppCtx, AppErr};
 
@@ -289,8 +282,8 @@ pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
 需为同路径普通 HTTP GET 提供自定义降级响应时，使用 `ws_with_get`：
 
 ```rust
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::StatusCode;
+use kxed_core::http::response::{IntoResponse, Response};
 use kxed_core::RequestContext;
 
 async fn upgrade_required(_request: RequestContext) -> Response {
@@ -579,7 +572,7 @@ impl Plugin for HostPlugin {
 <!-- 不编译：host 自己的 server 代码，pipeline 是交给 HostPlugin 的同一个 Arc -->
 ```rust,ignore
 let sealed = pipeline.lock().unwrap().take().expect("sealed HTTP pipeline");
-let graphs = sealed.apply(PublicHttpGraphs::new(axum::Router::new(), None));
+let graphs = sealed.apply(PublicHttpGraphs::new(kxed_core::http::Router::new(), None));
 let (http, websocket) = graphs.into_parts();
 ```
 

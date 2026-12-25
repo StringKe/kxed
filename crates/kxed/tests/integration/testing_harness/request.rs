@@ -1,6 +1,6 @@
 //! `TestRequest` 的请求选项与出站 `HttpRequest` 同名同参：查询串、表单与 basic auth 原样到达 handler。
 
-use kxed::axum::http::{HeaderMap, header::AUTHORIZATION};
+use kxed::http::{HeaderMap, header::AUTHORIZATION};
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
@@ -10,11 +10,7 @@ type Fields = BTreeMap<String, String>;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn request_shortcuts_preserve_method_body_and_client_headers() {
-    async fn echo(
-        method: kxed::axum::http::Method,
-        headers: HeaderMap,
-        body: String,
-    ) -> Json<Value> {
+    async fn echo(method: kxed::http::Method, headers: HeaderMap, body: String) -> Json<Value> {
         Json(json!({
             "method": method.as_str(),
             "json": headers.get("accept").is_some_and(|v| v == "application/json"),

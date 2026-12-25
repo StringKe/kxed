@@ -119,9 +119,9 @@ async fn clients_behind_a_trusted_proxy_hold_their_own_event_stream_quota() {
 mod grpc {
     use super::super::grpc_codec::Raw;
     use super::*;
-    use axum::http::uri::PathAndQuery;
     use bytes::Bytes;
     use futures_util::{Stream, StreamExt};
+    use kxed::http::uri::PathAndQuery;
     use std::future::Future;
     use std::pin::Pin;
     use tonic::server::StreamingService;
@@ -164,9 +164,9 @@ mod grpc {
                 ("server.connections.exempt_sources", json!([])),
             ]))
             .routes(|router| {
-                router.post(ECHO, |request: axum::extract::Request| async move {
+                router.post(ECHO, |request: kxed::http::Request| async move {
                     let response = tonic::server::Grpc::new(Raw).streaming(Echo, request).await;
-                    response.map(axum::body::Body::new)
+                    response.map(kxed::http::Body::new)
                 });
             })
             .start()

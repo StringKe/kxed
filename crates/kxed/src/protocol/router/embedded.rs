@@ -2,9 +2,9 @@
 
 use super::{Router, TopLevel};
 use crate::protocol::http::{EmbeddedAsset, EmbeddedAssets, TrailingSlashPolicy};
-use axum::extract::Path;
-use axum::http::{HeaderMap, Method, StatusCode};
-use axum::response::IntoResponse;
+use kxed_core::http::extract::Path;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, Method, StatusCode};
 
 impl Router<TopLevel> {
     /// 设置公网 HTTP 监听器的尾斜杠归一化策略；默认 [`TrailingSlashPolicy::Strict`]。
@@ -79,22 +79,13 @@ impl<Scope> Router<Scope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::{Body, to_bytes};
-    use axum::http::{Request, header::ETAG};
-    use tower_service::Service;
+    use kxed_core::http::Router as CoreRouter;
+    use kxed_core::http::header::ETAG;
+    use kxed_core::http::{Body, Request, Response, to_bytes};
 
-    async fn call_router(mut app: axum::Router, uri: &str) -> axum::response::Response {
-        std::future::poll_fn(|cx| {
-            <axum::Router as Service<Request<Body>>>::poll_ready(&mut app, cx)
-        })
-        .await
-        .unwrap();
-        <axum::Router as Service<Request<Body>>>::call(
-            &mut app,
-            Request::builder().uri(uri).body(Body::empty()).unwrap(),
-        )
-        .await
-        .unwrap()
+    async fn call_router(app: CoreRouter, uri: &str) -> Response {
+        app.call_oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
     }
 
     #[tokio::test]
@@ -114,7 +105,7 @@ mod tests {
                     .with_index_fallback("index.html"),
             );
         assert_eq!(router.trailing_slash_policy(), TrailingSlashPolicy::Trim);
-        let app = router.into_axum().unwrap();
+        let app = router.into_http().unwrap();
 
         let resp = call_router(app.clone(), "/robots.txt").await;
         assert_eq!(resp.status(), StatusCode::OK);
@@ -179,6 +170,6 @@ mod tests {
                 reason: "public_static_assets".to_owned(),
             })
         );
-        assert!(router.into_axum().is_ok());
+        assert!(router.into_http().is_ok());
     }
 }

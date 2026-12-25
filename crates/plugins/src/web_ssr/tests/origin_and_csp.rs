@@ -3,10 +3,9 @@ use crate::web_ssr::csp::inject_csp_nonce;
 use crate::web_ssr::{
     SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput, WebSsrPlugin,
 };
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, LOCATION};
 use futures_util::future::BoxFuture;
+use kxed_core::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, LOCATION};
+use kxed_core::http::{Body, StatusCode};
 use kxed_core::{AppErr, RequestScheme, TrustedForwardedHost};
 use std::time::Duration;
 
@@ -164,7 +163,7 @@ async fn dynamic_request_origin_applies_to_render_url_and_same_origin_redirect()
         .header(HOST, "internal.local")
         .body(Body::empty())
         .unwrap();
-    let mut fwd_headers = axum::http::HeaderMap::new();
+    let mut fwd_headers = kxed_core::http::HeaderMap::new();
     fwd_headers.insert("x-forwarded-host", "edge.example".parse().unwrap());
     let trusted = TrustedForwardedHost::from_headers(&fwd_headers)
         .unwrap()

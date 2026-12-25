@@ -1,4 +1,4 @@
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass, call_failure_status};
 
 #[non_exhaustive]

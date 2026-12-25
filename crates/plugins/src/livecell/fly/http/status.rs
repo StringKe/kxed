@@ -181,7 +181,7 @@ pub(super) fn with(
 #[cfg(test)]
 mod tests {
     use super::super::{Failure, Words};
-    use axum::http::{StatusCode, header::RETRY_AFTER};
+    use kxed_core::http::{StatusCode, header::RETRY_AFTER};
     use kxed_livecell::fly::account::AccountError;
 
     #[test]

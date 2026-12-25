@@ -1,5 +1,5 @@
 use super::*;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 #[tokio::test]
 async fn local_disk_uploads_stream_to_staging_and_rename_atomically() {

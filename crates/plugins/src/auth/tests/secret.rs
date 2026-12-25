@@ -1,12 +1,11 @@
 use super::support::*;
 use crate::auth::{AuthConfig, AuthPolicy};
-use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use jsonwebtoken::Algorithm;
 use kxed_core::ConfigLoader;
+use kxed_core::http::StatusCode;
 use serde_json::json;
-use tower::ServiceExt;
 
 fn with_secret(secret: &[u8]) -> ConfigLoader {
     loader(AuthPolicy::Required, &[], 8_192)
@@ -21,10 +20,8 @@ async fn a_single_secret_verifies_hs256_tokens_without_a_keys_entry() {
     let (router, mut manager) = boot(with_secret(KEY).load().unwrap()).await;
     let signed = token(Algorithm::HS256, KEY, None);
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&signed)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&signed)))
+        .await;
     let (status, body) = response_body(response).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "alice|tenant-a|admin");
@@ -34,9 +31,8 @@ async fn a_single_secret_verifies_hs256_tokens_without_a_keys_entry() {
         None,
     );
     let response = router
-        .oneshot(request("/private", Some(&forged)))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&forged)))
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }

@@ -5,8 +5,8 @@ use crate::livecell::{
     FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDevLoginConfig, LivecellPlugin,
 };
 use crate::session::SessionPlugin;
-use axum::Router;
 use kxed_core::ConfigSection;
+use kxed_core::http::Router;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::Arc;
@@ -101,7 +101,7 @@ async fn login_page_prefills_credentials_without_a_banner_in_local_debug_mode() 
         cookie: None,
     };
     let en = browser.get("/account/login").await;
-    assert_eq!(en.status, axum::http::StatusCode::OK);
+    assert_eq!(en.status, kxed_core::http::StatusCode::OK);
     assert!(en.html.contains("value=\"alice\""), "{}", en.html);
     assert!(en.html.contains("value=\"dev-pass-123\""), "{}", en.html);
     assert!(!en.html.contains("role=\"alert\""), "{}", en.html);
@@ -113,7 +113,7 @@ async fn login_page_prefills_credentials_without_a_banner_in_local_debug_mode() 
 async fn login_page_without_dev_login_has_no_password_value() {
     let mut fixture = Fixture::boot().await;
     let reply = fixture.browser.get("/account/login").await;
-    assert_eq!(reply.status, axum::http::StatusCode::OK);
+    assert_eq!(reply.status, kxed_core::http::StatusCode::OK);
     let password_input = reply
         .html
         .split("<input")

@@ -2,8 +2,8 @@
 
 use super::support::Fixture;
 use crate::livecell::{FlyAccountConfig, Tenancy};
-use axum::http::StatusCode;
 use kxed_core::ConfigSection;
+use kxed_core::http::StatusCode;
 use kxed_livecell::fly::PanelAccess;
 
 #[test]
@@ -244,8 +244,8 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
     use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-    use axum::Router;
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use kxed_core::http::Router;
+    use kxed_core::http::{HeaderMap, HeaderValue, header};
     use kxed_core::testing::PluginHarness;
     use kxed_core::{GuardName, SecretString};
     use kxed_livecell::fly::Panel;
@@ -370,11 +370,11 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     use super::sso::b64_key;
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-    use axum::Router;
     use kxed_core::auth::{
         Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
         PrincipalUid,
     };
+    use kxed_core::http::Router;
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::NewAccount;

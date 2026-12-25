@@ -1,28 +1,29 @@
 use crate::session::SessionError;
-use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
 use kxed_core::AppErr;
+use kxed_core::http::Extensions;
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::request::Parts;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
-use tower_sessions::session::Id;
-use tower_sessions::{Expiry, SessionStore};
+use tower_sessions_core::session::Id;
+use tower_sessions_core::{Expiry, SessionStore};
 
-/// HTTP 请求的会话句柄与 Axum 提取器，提供键值存取、一次性闪存（参见 [`Session::flash`]）与会话 ID 轮换。
+/// HTTP 请求的会话句柄与原生提取器，提供键值存取、一次性闪存（参见 [`Session::flash`]）与会话 ID 轮换。
 /// 所有可能失败的操作均返回 [`SessionError`]，支持用 `?` 直接转为 [`AppErr`]。
 #[derive(Clone, Debug)]
-pub struct Session(tower_sessions::Session);
+pub struct Session(tower_sessions_core::Session);
 
 impl Session {
     /// 基于给定的可选会话 `Id`、存储实现与过期策略构造独立会话句柄。
     pub fn new(id: Option<Id>, store: Arc<impl SessionStore>, expiry: Option<Expiry>) -> Self {
-        Self(tower_sessions::Session::new(id, store, expiry))
+        Self(tower_sessions_core::Session::new(id, store, expiry))
     }
 
-    /// 借用底层的 `tower_sessions::Session`。
-    pub fn inner(&self) -> &tower_sessions::Session {
+    /// 借用底层的 `tower_sessions_core::Session`。
+    pub fn inner(&self) -> &tower_sessions_core::Session {
         &self.0
     }
 
@@ -127,15 +128,15 @@ impl Session {
 
     /// 从请求扩展中取出 [`crate::session::SessionPlugin`] 注入的会话；未安装插件时返回带修复提示的错误。
     #[track_caller]
-    pub fn from_extensions(extensions: &axum::http::Extensions) -> Result<Self, AppErr> {
-        extensions.get::<tower_sessions::Session>().cloned().map(Self).ok_or_else(|| {
+    pub fn from_extensions(extensions: &Extensions) -> Result<Self, AppErr> {
+        extensions.get::<tower_sessions_core::Session>().cloned().map(Self).ok_or_else(|| {
             AppErr::wiring("Session needs SessionPlugin; register it with App::new().plugin(SessionPlugin::new())").with_code("state_not_registered")
         })
     }
 }
 
-impl From<tower_sessions::Session> for Session {
-    fn from(session: tower_sessions::Session) -> Self {
+impl From<tower_sessions_core::Session> for Session {
+    fn from(session: tower_sessions_core::Session) -> Self {
         Self(session)
     }
 }

@@ -5,15 +5,15 @@ use super::support::Browser;
 use crate::auth::AuthSessions;
 use crate::livecell::{FlyAccounts, LivecellPlugin};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Extension;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
 };
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::Extension;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use kxed_livecell::fly::Panel;
 use kxed_livecell::fly::account::{
@@ -23,7 +23,6 @@ use kxed_livecell::fly::account::{
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 struct Work;
 
@@ -245,7 +244,7 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        router.clone().oneshot(ok_req).await.unwrap().status(),
+        router.clone().call_oneshot(ok_req).await.status(),
         StatusCode::OK
     );
 
@@ -353,7 +352,7 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        router.clone().oneshot(after_revoke).await.unwrap().status(),
+        router.clone().call_oneshot(after_revoke).await.status(),
         StatusCode::UNAUTHORIZED
     );
 

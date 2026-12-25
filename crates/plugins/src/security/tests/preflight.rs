@@ -1,15 +1,14 @@
 use super::support::{body_text, repository, secured};
 use crate::security::SecurityConfig;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
     ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, VARY,
 };
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::{get, options};
+use kxed_core::http::{Method, Request, StatusCode};
+use kxed_core::http::{get, options};
 use serde_json::json;
-use tower::ServiceExt;
 
 const HANDLED: &str = "options handler";
 const CSRF_HEADER: &str = "x-csrf-token";
@@ -33,20 +32,10 @@ async fn options_requests_reach_routes_and_the_rate_limit_by_default() {
         ("security.rate_limit.burst", json!(1)),
     ]);
     let mut app = secured(repository, routes(), None).await;
-    let first = app
-        .http
-        .clone()
-        .oneshot(options_request("/", &[]))
-        .await
-        .unwrap();
+    let first = app.http.call_oneshot(options_request("/", &[])).await;
     assert_eq!(first.status(), StatusCode::OK);
     assert_eq!(body_text(first.into_body()).await, HANDLED);
-    let limited = app
-        .http
-        .clone()
-        .oneshot(options_request("/", &[]))
-        .await
-        .unwrap();
+    let limited = app.http.call_oneshot(options_request("/", &[])).await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     app.manager.shutdown().await.unwrap();
 }
@@ -60,28 +49,21 @@ async fn configured_cors_answers_only_real_preflights() {
     let mut app = secured(repository, routes(), None).await;
     let origin = (ORIGIN.as_str(), "https://client.example");
 
-    let plain = app
-        .http
-        .clone()
-        .oneshot(options_request("/", &[origin]))
-        .await
-        .unwrap();
+    let plain = app.http.call_oneshot(options_request("/", &[origin])).await;
     assert_eq!(plain.status(), StatusCode::OK);
     assert_eq!(body_text(plain.into_body()).await, HANDLED);
 
     let missing = app
         .http
-        .clone()
-        .oneshot(options_request("/missing", &[]))
-        .await
-        .unwrap();
+        .call_oneshot(options_request("/missing", &[]))
+        .await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 
     let preflight = options_request(
         "/",
         &[origin, (ACCESS_CONTROL_REQUEST_METHOD.as_str(), "POST")],
     );
-    let preflight = app.http.oneshot(preflight).await.unwrap();
+    let preflight = app.http.call_oneshot(preflight).await;
     assert!(preflight.status().is_success());
     assert_eq!(
         preflight.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
@@ -106,7 +88,7 @@ async fn allowed_headers(overrides: &[(&str, serde_json::Value)]) -> String {
             (ACCESS_CONTROL_REQUEST_HEADERS.as_str(), "x-csrf-token"),
         ],
     );
-    let preflight = app.http.oneshot(preflight).await.unwrap();
+    let preflight = app.http.call_oneshot(preflight).await;
     assert!(preflight.status().is_success());
     let allowed = preflight.headers()[ACCESS_CONTROL_ALLOW_HEADERS]
         .to_str()
@@ -148,7 +130,7 @@ async fn exempt_path_prefixes_skip_cors_on_segment_boundaries_only() {
         ),
         ("security.cors.exempt_path_prefixes", json!(["/assets"])),
     ]);
-    let routes = Router::new().fallback(get(|| async { "ok" }));
+    let routes = Router::new().fallback(|| async { "ok" });
     let mut app = secured(repository, routes, None).await;
     let cors_headers = |path: &'static str| {
         let http = app.http.clone();
@@ -157,7 +139,7 @@ async fn exempt_path_prefixes_skip_cors_on_segment_boundaries_only() {
                 .header(ORIGIN, "https://client.example")
                 .body(Body::empty())
                 .unwrap();
-            let response = http.oneshot(request).await.unwrap();
+            let response = http.call_oneshot(request).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             (
                 response.headers().contains_key(VARY),
@@ -187,7 +169,7 @@ async fn exempt_paths_skip_cors_on_exact_canonical_path_only() {
             json!(["/sw.js", "/manifest.webmanifest"]),
         ),
     ]);
-    let routes = Router::new().fallback(get(|| async { "ok" }));
+    let routes = Router::new().fallback(|| async { "ok" });
     let mut app = secured(repository, routes, None).await;
     let cors_headers = |path: &'static str| {
         let http = app.http.clone();
@@ -196,7 +178,7 @@ async fn exempt_paths_skip_cors_on_exact_canonical_path_only() {
                 .header(ORIGIN, "https://client.example")
                 .body(Body::empty())
                 .unwrap();
-            let response = http.oneshot(request).await.unwrap();
+            let response = http.call_oneshot(request).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             (
                 response.headers().contains_key(VARY),

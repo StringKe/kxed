@@ -1,7 +1,7 @@
 use super::*;
 use crate::auth::IdentityRevalidation;
+use crate::http::StatusCode;
 use crate::{ConfigLoader, Identity, IdentitySet};
-use axum::http::StatusCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(serde::Deserialize)]
@@ -174,7 +174,7 @@ fn a_passed_check_stays_fresh_for_the_interval_only() {
 
 #[test]
 fn from_extensions_reads_the_admitted_request_or_answers_503() {
-    let mut extensions = axum::http::Extensions::new();
+    let mut extensions = crate::http::Extensions::new();
     let error = AppCtx::from_extensions(&extensions).unwrap_err();
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error.code(), Some("request_context_unavailable"));

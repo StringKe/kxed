@@ -1,9 +1,10 @@
 use crate::RequestContext;
-use axum::Router;
-use axum::body::{Body, Bytes, HttpBody};
-use axum::extract::{Request, State};
-use axum::middleware::Next;
-use axum::response::Response;
+use crate::http::Router;
+use crate::http::body::{Body, BoxError, Request, Response};
+use crate::http::extract::State;
+use crate::http::middleware::{Next, from_fn_with_state};
+use bytes::Bytes;
+use http_body::Body as HttpBody;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,7 +31,7 @@ pub(super) fn install_request_context(
     websocket: Option<Router>,
 ) -> (Router, Option<Router>) {
     let state = HarnessRequestState::new(app);
-    let layer = axum::middleware::from_fn_with_state(state, request_context);
+    let layer = from_fn_with_state(state, request_context);
     (
         http.layer(layer.clone()),
         websocket.map(|router| router.layer(layer)),
@@ -63,7 +64,7 @@ struct RequestScopedBody {
 
 impl HttpBody for RequestScopedBody {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,

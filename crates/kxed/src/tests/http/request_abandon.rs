@@ -14,7 +14,7 @@ async fn abandon_pending_request(runtime: &Arc<Runtime>, panic_on_drop: bool) {
     let (entered, mut observed) = tokio::sync::mpsc::unbounded_channel::<()>();
     let router = AxumRouter::new().route(
         "/pending",
-        axum::routing::get(move || {
+        kxed_core::http::get(move || {
             let entered = entered.clone();
             async move {
                 let _state = if panic_on_drop {

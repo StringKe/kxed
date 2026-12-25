@@ -5,9 +5,8 @@ use crate::rest_support::{
     RestItemTable, SlugPath,
 };
 use crate::support::{as_user, body_json, boot, get, post, send, sse_frames};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use kxed_core::auth::Authorizer;
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{Id, ProcedurePlugin, Streamed, mutation, query, subscription};
 
@@ -128,7 +127,7 @@ async fn post_patch_and_bound_policy_enforce_path_precedence_and_anti_enumeratio
         .state(authorizer)
         .state(adapters)
         .plugin(ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let app = running.app_state();

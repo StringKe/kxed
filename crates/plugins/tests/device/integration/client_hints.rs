@@ -1,6 +1,6 @@
 //! `Sec-CH-UA*` Client Hints 覆盖冻结 UA 与超长 UA 字节截断安全护栏测试。
 
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::client_meta::{ClientHints, ClientMetaPlugin, DeviceDetector, DeviceKind};
 

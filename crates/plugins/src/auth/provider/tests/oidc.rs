@@ -1,17 +1,15 @@
 use super::support::{
     TEST_RSA_PEM, basic_auth, build_harness, extract_hidden_input, generate_p256_pkcs8_pem,
-    send_form, send_get,
+    send_form, send_get, serve_test_router,
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::{
     BACKCHANNEL_LOGOUT_EVENT, LogoutDeliveryStatus, OAuthProviderService, SigningKey, SigningKeySet,
 };
 use crate::http_client::{HttpClient, HttpClientConfig};
-use axum::Router;
-use axum::extract::Form;
-use axum::http::header::{LOCATION, SET_COOKIE, USER_AGENT};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::post;
+use kxed_core::http::extract::Form;
+use kxed_core::http::header::{LOCATION, SET_COOKIE, USER_AGENT};
+use kxed_core::http::{HeaderMap, Router, StatusCode, post};
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -220,9 +218,7 @@ async fn rp_initiated_and_backchannel_logout_with_retry_succeed() {
     );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let rp_handle = tokio::spawn(async move {
-        let _ = axum::serve(listener, rp_app).await;
-    });
+    let rp_handle = tokio::spawn(serve_test_router(listener, rp_app));
     let logout_url = format!("http://{addr}/backchannel-logout");
 
     let h = build_harness(None, |cfg| {

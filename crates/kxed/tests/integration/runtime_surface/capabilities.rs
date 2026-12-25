@@ -1,5 +1,5 @@
 use super::*;
-use kxed::axum::routing::get;
+use kxed::http::router::get;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_only_exposes_probe_http() {
@@ -123,7 +123,9 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     let opaque = App::new()
         .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .axum_router(kxed::axum::Router::new().route("/metrics", get(|| async { "user metrics" })))
+        .http_router(
+            kxed::http::CoreRouter::new().route("/metrics", get(|| async { "user metrics" })),
+        )
         .start()
         .await;
     let error = match opaque {
@@ -145,14 +147,14 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn axum_router_merges_with_routes_in_either_order() {
+async fn http_router_merges_with_routes_in_either_order() {
     let running = App::new()
         .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/before", || async { "before" });
         })
-        .axum_router(kxed::axum::Router::new().route("/native", get(|| async { "native" })))
+        .http_router(kxed::http::CoreRouter::new().route("/native", get(|| async { "native" })))
         .routes(|router| {
             router.get("/after", || async { "after" });
         })

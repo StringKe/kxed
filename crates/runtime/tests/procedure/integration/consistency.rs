@@ -1,8 +1,7 @@
 //! P1-01、P1-05（非法 Last-Event-ID）与 P1-06 的 `/_rpc` 和 REST HTTP 集成测试。
 
 use crate::support::{as_user, body_json, boot, get, post, send};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use kxed_core::http::{Body, Request, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{mutation, query};
 use serde::{Deserialize, Serialize};

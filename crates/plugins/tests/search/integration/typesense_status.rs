@@ -1,9 +1,8 @@
 //! Typesense 的别名切换缺口与缺失 collection 的分类，用本地 stub 回包与记录请求，不需要真实服务。
 
-use axum::Router;
-use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Method, Router, StatusCode, Uri};
 use kxed_plugins::search::{
     IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError, SearchRequest,
     TypesenseEngine,
@@ -103,7 +102,7 @@ async fn start(stub: Stub) -> (TypesenseEngine, Stub) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(reply).with_state(stub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
     (engine, stub)
 }
@@ -211,7 +210,7 @@ async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(slow);
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = TypesenseEngine::new(&url, "key", Duration::from_millis(500)).unwrap();
     let ops = vec![
         IndexOperation::Upsert {
@@ -274,14 +273,14 @@ async fn a_cross_host_redirect_is_not_followed() {
     let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let other_url = format!("http://{}", target.local_addr().unwrap());
     let app = Router::new().fallback(reply).with_state(other.clone());
-    tokio::spawn(async move { axum::serve(target, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(target, app).await });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(move |uri: Uri| {
         let location = format!("{other_url}{uri}");
         async move { (StatusCode::FOUND, [("location", location)]).into_response() }
     });
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
     let schema = IndexSchema::new("docs", "docs", "id").searchable(["title"]);
     let request = SearchRequest::new(Scope::global()).text("a");

@@ -1,9 +1,10 @@
 //! `MethodRoute::layer` 包住这条路由的全部方法，与写在链上的位置无关；多个 `layer` 按书写顺序执行，未登记的方法仍是 405。`any` 的路由没有方法表，中间件包住整条路由。
 
-use kxed::axum::extract::Request;
-use kxed::axum::http::{HeaderMap, HeaderValue};
-use kxed::axum::middleware::{Next, from_fn};
-use kxed::axum::response::{IntoResponse, Response};
+use kxed::http::Request;
+use kxed::http::Response;
+use kxed::http::middleware::{Next, from_fn};
+use kxed::http::response::IntoResponse;
+use kxed::http::{HeaderMap, HeaderValue};
 use kxed::http::{any, get, post};
 use kxed::prelude::*;
 use reqwest::Method;

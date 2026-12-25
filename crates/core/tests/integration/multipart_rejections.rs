@@ -1,6 +1,6 @@
-use axum::body::{Body, Bytes};
-use axum::extract::{FromRequest, Request};
-use axum::http::{StatusCode, header};
+use kxed_core::http::body::{Body, Bytes};
+use kxed_core::http::extract::{FromRequest, Request};
+use kxed_core::http::{StatusCode, header};
 use kxed_core::{AppErr, Multipart};
 
 const HEAD: &str = "--X\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\npartial";

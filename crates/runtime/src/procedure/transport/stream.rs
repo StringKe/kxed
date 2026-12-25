@@ -1,10 +1,11 @@
 //! 流式 procedure 的 `text/event-stream` 响应：帧名是 `item`、`error`、`done`，元素与错误的载荷由 [`crate::procedure::Frame`] 编码，与 Tauri `Channel` 同一份定义。
 
 use crate::procedure::{Frame, ProcedureKind, WireItem, WireOutput, encode_frame, frames};
-use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
 use futures_util::stream::{BoxStream, StreamExt};
 use kxed_core::AppErr;
+use kxed_core::http::HeaderValue;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::sse::{Event, KeepAlive, Sse};
 use std::time::Duration;
 
 /// 没有业务事件时发注释帧的间隔，短于常见代理的空闲断开时间。
@@ -22,10 +23,9 @@ pub(crate) fn sse(
     let mut response = Sse::new(event_stream(frames))
         .keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
         .into_response();
-    response.headers_mut().insert(
-        KIND_HEADER,
-        axum::http::HeaderValue::from_static(kind.as_str()),
-    );
+    response
+        .headers_mut()
+        .insert(KIND_HEADER, HeaderValue::from_static(kind.as_str()));
     response
 }
 

@@ -11,7 +11,7 @@ pub use rate::{
 };
 pub use trusted_proxy::{TrustedProxyConfig, TrustedProxyPolicy};
 
-use axum::http::HeaderValue;
+use kxed_core::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{Value, json};

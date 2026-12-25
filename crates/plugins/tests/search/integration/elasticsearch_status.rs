@@ -3,10 +3,9 @@
 
 use crate::sync::import::seed;
 use crate::sync::support::{Item, settings, sqlite};
-use axum::Router;
-use axum::extract::State;
-use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_plugins::search::sync::{ImportOptions, ImportState};
 use kxed_plugins::search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexOperation, IndexWriter, OperationOutcome,
@@ -42,7 +41,7 @@ async fn engine(stub: Stub) -> ElasticsearchEngine {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(reply).with_state(stub);
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap()
 }
 
@@ -243,7 +242,7 @@ async fn deleted_engine(kept: usize) -> (ElasticsearchEngine, Arc<Deleted>) {
     let app = Router::new()
         .fallback(deleted_index)
         .with_state(cluster.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let engine = ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap();
     (engine, cluster)
 }
@@ -300,7 +299,7 @@ async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(slow);
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { crate::serve_router(listener, app).await });
     let options = ElasticsearchOptions::new().with_timeout(Duration::from_millis(500));
     let engine = ElasticsearchEngine::new(&url, options).unwrap();
     assert_eq!(

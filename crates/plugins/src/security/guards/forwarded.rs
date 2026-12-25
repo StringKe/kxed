@@ -2,10 +2,8 @@ use super::Guard;
 #[cfg(not(kxed_loom))]
 use super::warn_rate::WarnRate;
 use crate::security::SecurityMetrics;
-use axum::extract::Request;
-use axum::http::header::FORWARDED;
-use axum::http::{HeaderMap, HeaderName};
-use axum::response::Response;
+use kxed_core::http::header::FORWARDED;
+use kxed_core::http::{HeaderMap, HeaderName, Request, Response};
 #[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
 #[cfg(not(kxed_loom))]

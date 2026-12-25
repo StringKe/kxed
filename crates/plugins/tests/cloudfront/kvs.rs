@@ -1,11 +1,9 @@
 //! CloudFront KeyValueStore 批量原子更新（`UpdateKeys`）与 stale ETag 自动重试用例。
 
-use axum::Router;
-use axum::body::Bytes;
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::{Path, State};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get, post};
 use kxed_plugins::aws_sigv4::AwsCredentials;
 use kxed_plugins::cloudfront::{CloudFrontErrorKind, CloudFrontKvsClient};
 use serde::Deserialize;
@@ -181,15 +179,12 @@ async fn start_kvs(initial: &[(&str, &str)]) -> (CloudFrontKvsClient, SharedKvs)
     }));
     let app = Router::new()
         .route("/key-value-stores/{arn}", get(describe))
-        .route(
-            "/key-value-stores/{arn}/keys",
-            axum::routing::post(update_keys),
-        )
+        .route("/key-value-stores/{arn}/keys", post(update_keys))
         .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        crate::serve_router(listener, app).await;
     });
     let client = CloudFrontKvsClient::new(AwsCredentials::new("AKIDEXAMPLE", "secret"))
         .unwrap()

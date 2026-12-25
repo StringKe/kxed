@@ -3,15 +3,14 @@
 use super::support::from_peer;
 use crate::redis::RedisPlugin;
 use crate::security::{SecurityMetrics, SecurityPlugin, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tower::ServiceExt;
 
 async fn process(url: &str) -> RunningPluginHarness {
     let routes = Router::new()
@@ -40,7 +39,7 @@ async fn send(
     peer: [u8; 4],
 ) -> (StatusCode, Option<String>) {
     let request = from_peer(Request::get(path).body(Body::empty()).unwrap(), peer);
-    let response = running.http().unwrap().oneshot(request).await.unwrap();
+    let response = running.http().unwrap().call_oneshot(request).await;
     let retry = response
         .headers()
         .get(RETRY_AFTER)

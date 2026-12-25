@@ -4,13 +4,13 @@ use crate::i18n::{
     I18nConfig, I18nPlugin, LanguageSetup, LocaleNegotiation, configured_cookie as cookie,
     resolve_cookie_name,
 };
-use axum::Router;
-use axum::extract::State;
-use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue};
-use axum::response::{IntoResponse, Response};
-use axum::routing::post;
 use kxed_core::crypto::AppConfig;
+use kxed_core::http::Router;
+use kxed_core::http::extract::State;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::router::post;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{AppErr, Json};
 use kxed_livecell::i18n::{LOCALE_COOKIE, locale_set_cookie_named};
@@ -185,12 +185,11 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
 #[cfg(test)]
 mod tests {
     use super::switch_route;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode, header::CONTENT_TYPE};
+    use kxed_core::http::Router;
+    use kxed_core::http::body::Body;
+    use kxed_core::http::{Request, StatusCode, header::CONTENT_TYPE};
     use kxed_livecell::{Catalog, LivecellRuntime, Locale};
     use std::sync::Arc;
-    use tower::ServiceExt;
 
     #[tokio::test]
     async fn switch_locale_response_includes_text_direction() {
@@ -214,9 +213,9 @@ mod tests {
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(format!(r#"{{"locale":"{tag}"}}"#)))
                 .unwrap();
-            let response = app.clone().oneshot(request).await.unwrap();
+            let response = app.clone().call_oneshot(request).await;
             assert_eq!(response.status(), StatusCode::OK);
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let bytes = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -228,8 +227,8 @@ mod tests {
     #[tokio::test]
     async fn locale_cookie_reads_only_configured_custom_cookie() {
         use super::negotiate;
-        use axum::http::HeaderMap;
-        use axum::http::header::{COOKIE, SET_COOKIE};
+        use kxed_core::http::HeaderMap;
+        use kxed_core::http::header::{COOKIE, SET_COOKIE};
 
         let runtime = Arc::new(LivecellRuntime::default());
         runtime.set_locale_cookie_name("acme_locale");
@@ -264,7 +263,7 @@ mod tests {
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(r#"{"locale":"zh-CN"}"#))
             .unwrap();
-        let response = app.oneshot(request).await.unwrap();
+        let response = app.call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::OK);
         let set_cookie = response
             .headers()
@@ -281,8 +280,8 @@ mod tests {
     fn negotiation_policy_controls_accept_language_on_first_screen() {
         use super::{negotiate, negotiate_public, set_negotiation};
         use crate::i18n::LocaleNegotiation;
-        use axum::http::HeaderMap;
-        use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+        use kxed_core::http::HeaderMap;
+        use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
 
         let runtime = LivecellRuntime::default();
         let zh = Locale::parse("zh-CN").expect("zh-CN");
@@ -335,9 +334,9 @@ mod tests {
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(format!(r#"{{"locale":"{tag}"}}"#)))
                 .unwrap();
-            let response = app.clone().oneshot(request).await.unwrap();
+            let response = app.clone().call_oneshot(request).await;
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let bytes = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();

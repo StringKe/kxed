@@ -4,7 +4,7 @@ use kxed_core::{GuardName, is_path_rule};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-type HostPredicate = dyn Fn(&axum::extract::Request) -> bool + Send + Sync;
+type HostPredicate = dyn Fn(&kxed_core::http::Request) -> bool + Send + Sync;
 
 /// 后台主机范围：Livecell 按主机挂载时在 `declare` 发布，登记为 [`LoginPageRegistration::on_admin_hosts`] 的登录页只在这些主机上接管未登录跳转。
 #[derive(Clone)]
@@ -13,12 +13,12 @@ pub(crate) struct AdminLoginHosts(Arc<HostPredicate>);
 impl AdminLoginHosts {
     #[cfg(feature = "livecell")]
     pub(crate) fn new(
-        allows: impl Fn(&axum::extract::Request) -> bool + Send + Sync + 'static,
+        allows: impl Fn(&kxed_core::http::Request) -> bool + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(allows))
     }
 
-    pub(crate) fn allows(&self, request: &axum::extract::Request) -> bool {
+    pub(crate) fn allows(&self, request: &kxed_core::http::Request) -> bool {
         (self.0)(request)
     }
 }
@@ -84,7 +84,7 @@ pub(crate) struct LoginPage {
 
 impl LoginPage {
     /// 请求所在主机是否由这个登录页接管未登录跳转；未限定主机时恒为 `true`。
-    pub(crate) fn serves(&self, request: &axum::extract::Request) -> bool {
+    pub(crate) fn serves(&self, request: &kxed_core::http::Request) -> bool {
         self.hosts
             .as_ref()
             .is_none_or(|hosts| hosts.allows(request))

@@ -1,8 +1,8 @@
 use super::{RPC_PREFIX, public_list};
 use crate::procedure::description::{merge_all_of, ref_name, split_nullable};
 use crate::procedure::{HttpMethod, ProcedureDescriptor, schema};
-use axum::http::Method;
 use kxed_core::command::{RouteInfo, RouteKind};
+use kxed_core::http::Method;
 use kxed_core::is_reserved_http_path;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -13,7 +13,7 @@ pub fn rest_route_infos() -> Vec<RouteInfo> {
         .into_iter()
         .filter_map(|descriptor| {
             let route = descriptor.http?;
-            Some(RouteInfo::http([route.method.into_axum()], route.path).named(descriptor.name))
+            Some(RouteInfo::http([route.method.into_http()], route.path).named(descriptor.name))
         })
         .collect();
     infos.sort_by(|left, right| {
@@ -62,7 +62,7 @@ pub fn check_app_route_conflicts(app_routes: &[RouteInfo]) -> Result<(), String>
                 descriptor.name, descriptor.source
             ));
         }
-        let method = route.method.into_axum();
+        let method = route.method.into_http();
         let method_conflict = app_any_method
             .clone()
             .insert(route.path, descriptor.name)

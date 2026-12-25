@@ -12,14 +12,11 @@ documentation = "https://docs.rs/kxed-web-site"
 readme = "README.md"
 
 [dependencies]
-axum = { workspace = true, default-features = true }
 blake3 = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-utils.workspace = true
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
-tower-layer = "0.3"
-tower-service = "0.3"
 walkdir = { workspace = true, default-features = true }
 
 [dev-dependencies]

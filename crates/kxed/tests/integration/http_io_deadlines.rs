@@ -1,7 +1,7 @@
 //! 默认 feature 下慢速发送请求体与慢速读取响应体都不能无限期占住 request permit。
 
 use kxed::app::Running;
-use kxed::axum::body::Body;
+use kxed::http::Body;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;

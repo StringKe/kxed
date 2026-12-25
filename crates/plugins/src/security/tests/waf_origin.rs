@@ -1,13 +1,12 @@
 use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderMap, Request, StatusCode};
-use axum::routing::get;
 use kxed_core::ClientIp;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::{HeaderMap, Request, StatusCode};
 use serde_json::json;
 use std::net::IpAddr;
-use tower::ServiceExt;
 
 const TEST_SECRET: &str = "origin-secret-token-2026-abcdef";
 
@@ -19,7 +18,7 @@ fn echo_ip() -> Router {
 }
 
 async fn call(router: &Router, request: Request<Body>) -> (StatusCode, String) {
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     (status, body_text(response.into_body()).await)
 }
@@ -261,7 +260,7 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
                 .unwrap(),
         ),
     ] {
-        let response = app.http.clone().oneshot(request).await.unwrap();
+        let response = app.http.call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{label}");
         assert!(
             response.headers().contains_key("x-content-type-options"),

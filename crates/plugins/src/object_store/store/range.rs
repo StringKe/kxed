@@ -1,7 +1,7 @@
 //! `download` 与 `inline` 的单段 `Range` 判定。多段、语法不合法或 `If-Range` 不匹配时按 RFC 9110 忽略 `Range`，整段下发。
 
-use axum::http::{HeaderMap, header};
-use http_range_header::{EndPosition, StartPosition};
+use kxed_core::http::range::{RangeError, parse_single_range};
+use kxed_core::http::{HeaderMap, header};
 use std::ops::Range;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -25,26 +25,11 @@ pub(crate) fn requested(request: &HeaderMap, size: u64, e_tag: Option<&str>) -> 
             return Requested::Whole;
         }
     }
-    let Ok(parsed) = http_range_header::parse_range_header(value) else {
-        return Requested::Whole;
-    };
-    let [range] = parsed.ranges.as_slice() else {
-        return Requested::Whole;
-    };
-    let (start, end) = match (range.start, range.end) {
-        (StartPosition::Index(first), EndPosition::LastByte) => (first, size),
-        (StartPosition::FromLast(length), _) => (size.saturating_sub(length), size),
-        (StartPosition::Index(first), EndPosition::Index(last)) => {
-            if first > last {
-                return Requested::Whole;
-            }
-            (first, last.saturating_add(1).min(size))
-        }
-    };
-    if start >= size {
-        return Requested::Unsatisfiable;
+    match parse_single_range(value, size) {
+        Ok(range) => Requested::Part(range.start..range.end + 1),
+        Err(RangeError::InvalidSyntax) => Requested::Whole,
+        Err(RangeError::Unsatisfiable) => Requested::Unsatisfiable,
     }
-    Requested::Part(start..end)
 }
 
 #[cfg(feature = "fuzz")]
@@ -52,7 +37,7 @@ pub mod fuzz_entry {
     //! fuzz target `object_range_header` 的入口：任意 `Range` 请求头都不 panic，206 的区间非空且落在对象之内。
 
     use super::{Requested, requested};
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use kxed_core::http::{HeaderMap, HeaderValue, header};
 
     /// 前 8 字节是对象大小（小端），其余字节是 `Range` 请求头。
     pub fn range_header(data: &[u8]) -> bool {
@@ -92,7 +77,7 @@ pub mod fuzz_entry {
 #[cfg(test)]
 mod tests {
     use super::{Requested, requested};
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use kxed_core::http::{HeaderMap, HeaderValue, header};
 
     fn with(range: &'static str, if_range: Option<&'static str>) -> HeaderMap {
         let mut request = HeaderMap::new();

@@ -2,7 +2,7 @@
 
 use super::Router;
 use crate::protocol::methods::{self, MethodRoute};
-use axum::handler::Handler;
+use kxed_core::http::handler::Handler;
 
 /// [`Router::resource`] 的动作表，只登记给出的动作；路径参数名是 `id`，handler 用 `Path<T>` 取。
 /// ```

@@ -1,6 +1,6 @@
 use super::deflate::WsUpgrade;
 use super::writer::ws_writer;
-use super::{MAX_WEBSOCKET_PAYLOAD, WEBSOCKET_READ_BUFFER, websocket_admission_rejection};
+use super::{MAX_WEBSOCKET_PAYLOAD, websocket_admission_rejection};
 use crate::AppErr;
 use crate::connection::{ConnInner, ConnectionOwnerGuard, ConnectionWire};
 use crate::protocol::Ws;
@@ -12,13 +12,11 @@ use crate::protocol::http::TraceParent;
 use crate::protocol::read_timeout::{ReadTimeout, record_read_timeout};
 use crate::server::metrics::shutdown::ShutdownSurface;
 use crate::server::{ConnectionAdmission, ConnectionProtocol, Runtime, WsRoute, wait_for_watch};
-use axum::Router as AxumRouter;
-use axum::extract::ws::Message;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::get as axum_get;
 use futures_util::{FutureExt, Sink, Stream, StreamExt};
 use kxed_core::RequestContext;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::ws::{WsError, WsMessage};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get as http_get};
 use kxed_core::{ClientIp, ConnectionSink, ReadPumpExit, WsHandlerFn};
 use std::future::Future;
 use std::net::IpAddr;
@@ -39,10 +37,10 @@ struct WsConnContext {
 }
 
 pub(crate) fn mount_ws_routes(
-    mut router: AxumRouter,
+    mut router: Router,
     routes: &[WsRoute],
     runtime: Arc<Runtime>,
-) -> AxumRouter {
+) -> Router {
     for route in routes {
         let handler = route.handler.clone();
         let get = route.get.clone();
@@ -51,11 +49,11 @@ pub(crate) fn mount_ws_routes(
         let path = Arc::<str>::from(route.path.as_str());
         router = router.route(
             &route.path,
-            axum_get(
+            http_get(
                 move |upgrade: WsUpgrade,
                       client: Option<ClientIp>,
                       request: RequestContext,
-                      headers: axum::http::HeaderMap| {
+                      headers: HeaderMap| {
                     let handler = handler.clone();
                     let get = get.clone();
                     let protocols = protocols.clone();
@@ -98,19 +96,13 @@ pub(crate) fn mount_ws_routes(
                         };
                         match upgrade {
                             WsUpgrade::Plain(upgrade) => {
-                                let upgrade = upgrade.protocols(protocols);
-                                conn.protocol = upgrade
-                                    .selected_protocol()
-                                    .and_then(|value| value.to_str().ok())
-                                    .map(Arc::<str>::from);
-                                upgrade
-                                    .read_buffer_size(WEBSOCKET_READ_BUFFER)
-                                    .max_message_size(MAX_WEBSOCKET_PAYLOAD)
-                                    .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
-                                    .on_upgrade(move |socket| async move {
-                                        let (sink, stream) = socket.split();
-                                        spawn_ws_connection(sink, stream, conn);
-                                    })
+                                let upgrade = upgrade
+                                    .protocols(protocols)
+                                    .max_payload(MAX_WEBSOCKET_PAYLOAD);
+                                conn.protocol = upgrade.selected_protocol();
+                                upgrade.on_upgrade(move |sink, stream| async move {
+                                    spawn_ws_connection(sink, stream, conn);
+                                })
                             }
                             WsUpgrade::Deflate(upgrade) => {
                                 let upgrade = upgrade
@@ -133,8 +125,8 @@ pub(crate) fn mount_ws_routes(
 
 fn spawn_ws_connection<S, R>(sink: S, stream: R, conn: WsConnContext)
 where
-    S: Sink<Message> + Unpin + Send + 'static,
-    R: Stream<Item = Result<Message, axum::Error>> + Send + 'static,
+    S: Sink<WsMessage> + Unpin + Send + 'static,
+    R: Stream<Item = Result<WsMessage, WsError>> + Send + 'static,
 {
     let WsConnContext {
         runtime,
@@ -307,7 +299,7 @@ async fn alongside<F: Future>(
 }
 
 /// 提取 WS 握手请求的父 trace 上下文：OTel 启用时优先取当前 `http.request` span 上下文，否则解析握手请求头 `traceparent`。
-fn handshake_trace(headers: &axum::http::HeaderMap) -> Option<TraceParent> {
+fn handshake_trace(headers: &HeaderMap) -> Option<TraceParent> {
     kxed_core::trace::current()
         .map(|trace| TraceParent {
             trace_id: trace.trace_id,
@@ -326,9 +318,9 @@ fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
 }
 
 /// 客户端在握手请求里声明的全部子协议：适配器从 `bearer.<token>` 取 Bearer 凭据，协商回显只从路由声明的列表里选，不受这里的动态项影响。
-fn requested_protocols(headers: &axum::http::HeaderMap) -> Vec<Arc<str>> {
+fn requested_protocols(headers: &HeaderMap) -> Vec<Arc<str>> {
     headers
-        .get_all(axum::http::header::SEC_WEBSOCKET_PROTOCOL)
+        .get_all(kxed_core::http::header::SEC_WEBSOCKET_PROTOCOL)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))

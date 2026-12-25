@@ -1,10 +1,10 @@
-//! 域名隔离路由树的校验与合并单测：重复 Host 合并、非法 Host/配置键启动错误与 `into_axum` 契约。
+//! 域名隔离路由树的校验与合并单测：重复 Host 合并、非法 Host/配置键启动错误与 `into_http` 契约。
 
 use super::host::{ingest_tag, second_tag, send, tags_handler};
 use crate::AppErr;
 use crate::protocol::{Router, Ws, get};
-use axum::http::{Method, StatusCode};
-use axum::middleware::from_fn;
+use kxed_core::http::middleware::from_fn;
+use kxed_core::http::{Method, StatusCode};
 
 async fn noop_ws(_socket: Ws) -> Result<(), AppErr> {
     Ok(())
@@ -29,7 +29,7 @@ async fn repeated_host_registrations_merge_cleanly_and_detect_conflicts() {
         router.startup_errors
     );
     assert_eq!(router.route_names().path("ingest.one"), Some("/v1/one"));
-    let mut service = router.into_axum().expect("merged router");
+    let mut service = router.into_http().expect("merged router");
     assert_eq!(
         send(
             &mut service,
@@ -72,7 +72,7 @@ fn a_final_dot_changes_a_valid_static_host_into_a_startup_error() {
             router.host(&host, |r| {
                 r.get("/sa", || async { "ok" });
             });
-            assert_eq!(router.into_axum().is_ok(), suffix.is_empty(), "{host}");
+            assert_eq!(router.into_http().is_ok(), suffix.is_empty(), "{host}");
         }
     }
 }
@@ -119,14 +119,14 @@ fn invalid_host_bindings_and_config_keys_become_startup_errors() {
 }
 
 #[test]
-fn into_axum_rejects_config_bound_hosts_websockets_and_reserved_paths() {
+fn into_http_rejects_config_bound_hosts_websockets_and_reserved_paths() {
     let mut configured = Router::new();
     configured.host_from_config("routing.ingest_host", |r| {
         r.get("/sa", || async { "ok" });
     });
     let error = configured
-        .into_axum()
-        .expect_err("config-bound host cannot resolve in into_axum");
+        .into_http()
+        .expect_err("config-bound host cannot resolve in into_http");
     assert!(error.contains("routing.ingest_host"), "{error}");
 
     let mut with_ws = Router::new();
@@ -134,19 +134,19 @@ fn into_axum_rejects_config_bound_hosts_websockets_and_reserved_paths() {
         r.ws("/live", noop_ws);
     });
     let error = with_ws
-        .into_axum()
+        .into_http()
         .expect_err("host websocket routes cannot be discarded");
     assert!(error.contains("WebSocket"), "{error}");
 
     let mut reserved = Router::new();
     reserved.host("ingest.example.com", |r| {
-        r.nest_axum(
+        r.nest_http(
             "/metrics",
-            axum::Router::new().route("/", axum::routing::get(|| async { "stolen" })),
+            kxed_core::http::Router::new().route("/", kxed_core::http::get(|| async { "stolen" })),
         );
     });
     let error = reserved
-        .into_axum()
+        .into_http()
         .expect_err("host route claiming reserved path must fail");
     assert!(error.contains("reserved by kxed"), "{error}");
 

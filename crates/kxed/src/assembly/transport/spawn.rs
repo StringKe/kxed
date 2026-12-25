@@ -12,14 +12,13 @@ use crate::protocol::{
     track_http_requests,
 };
 use crate::server::{HttpListener, Runtime, RuntimeTask};
-use axum::Router as AxumRouter;
-use axum::http::StatusCode;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{BodyLimit, Request, Router as CoreRouter, StatusCode};
 use kxed_core::{catch_route_conflict, claims_reserved_http_path};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tower_http::limit::RequestBodyLimitLayer;
-use tower_http::timeout::TimeoutLayer;
 
 /// ops endpoint 不进 sealed HTTP pipeline，官方 Security transform 的 body limit 与 timeout 对它们不生效；
 /// framework 用固定上限补齐同一类有界保护，同时保持它们不被业务 Session/Auth/Authz 拦截。
@@ -68,7 +67,7 @@ impl TransportPlugin {
         let plugin_operations = plugin_management_routes(&runtime, separate_mgmt)?;
         // 公开连接关闭时 HTTP listener 本身就是 operations HTTP，此时即使另有管理端口也没有业务面需要隔离。
         let public_health = if separate_mgmt && self.public_enabled {
-            AxumRouter::new()
+            CoreRouter::new()
         } else {
             health.clone()
         };
@@ -149,7 +148,9 @@ impl TransportPlugin {
                     PluginError::message(format!("management routes conflict: {panic}"))
                 })?;
             let router = track_http_requests(
-                health.merge(bound_operations(operations)),
+                CoreRouter::new()
+                    .merge(health)
+                    .merge(bound_operations(operations)),
                 runtime.clone(),
                 self.grpc.clone(),
                 HttpListener::Operations,
@@ -214,7 +215,7 @@ fn spawn_udp(runtime: &Arc<Runtime>, bound: BoundUdp) -> PluginResult {
 pub(super) fn spawn_http(
     runtime: &Arc<Runtime>,
     listener: TcpListener,
-    router: AxumRouter,
+    router: CoreRouter,
     kind: HttpListener,
     options: ServeOptions,
 ) {
@@ -230,9 +231,9 @@ pub(super) fn spawn_http(
 }
 
 /// plugin 经 `ManagementRoutes` 登记的端点只挂在分离的运维端口；没有运维端口时不挂到业务端口，写一条 warn 说明它们不可达。
-fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<AxumRouter> {
+fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<CoreRouter> {
     let Some(routes) = runtime.plugin_state.get::<kxed_core::ManagementRoutes>() else {
-        return Ok(AxumRouter::new());
+        return Ok(CoreRouter::new());
     };
     let (router, count) = routes.seal()?;
     if count > 0 && !separate {
@@ -241,24 +242,26 @@ fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<A
     Ok(router)
 }
 
-fn bound_operations(router: AxumRouter) -> AxumRouter {
-    router
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            OPERATIONS_TIMEOUT,
-        ))
-        .layer(RequestBodyLimitLayer::new(OPERATIONS_BODY_LIMIT))
+fn bound_operations(router: CoreRouter) -> CoreRouter {
+    router.layer(from_fn(|mut req: Request, next: Next| async move {
+        req.extensions_mut()
+            .insert(BodyLimit(OPERATIONS_BODY_LIMIT));
+        match tokio::time::timeout(OPERATIONS_TIMEOUT, next.run(req)).await {
+            Ok(response) => response,
+            Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+        }
+    }))
 }
 
 impl TransportPlugin {
     fn merge_public_routes(
         &self,
-        health: AxumRouter,
+        health: CoreRouter,
         routes: PreparedRoutes,
         pipeline: SealedHttpPipeline,
         runtime: Arc<Runtime>,
         separate_ws: bool,
-    ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
+    ) -> PluginResult<(CoreRouter, Option<CoreRouter>)> {
         let PreparedRoutes {
             mut router,
             ws_host_dispatch,
@@ -291,7 +294,7 @@ impl TransportPlugin {
                 user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
             }
             let separate = separate_ws.then(|| {
-                let ws_router = mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone());
+                let ws_router = mount_ws_routes(CoreRouter::new(), &router.ws, runtime.clone());
                 match ws_host_dispatch {
                     Some(dispatch) => dispatch.wrap(ws_router),
                     None => ws_router,
@@ -324,9 +327,11 @@ impl TransportPlugin {
         } else {
             crate::protocol::http::error_page::layer(user_router)
         };
-        // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
+        // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩；
+        // 从空 Router 分别 merge，避免 health 上的 bound_operations 中间件泄漏到业务路由。
         let user_router = compression::layer(user_router, self.serve.compression.as_ref());
-        catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)
+        catch_route_conflict(|| (CoreRouter::new().merge(health).merge(user_router), separate))
+            .map_err(graph_panicked)
     }
 }
 

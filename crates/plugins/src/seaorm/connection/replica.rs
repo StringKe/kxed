@@ -1,9 +1,9 @@
 //! `database.read_connection` 的请求内 sticky：一个 HTTP 请求取过主库之后，同一请求里的 `ctx.read_db()` 也回到主库，刚写入的行不会因副本延迟读不到。标记放在每个请求自己的 task-local 里，不跨请求，也不跟着 `tokio::spawn` 走。
 
 use crate::seaorm::DatabaseConfig;
-use axum::extract::Request;
-use axum::middleware::{Next, from_fn};
-use axum::response::Response;
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::Response;
 use kxed_core::plugin::{HttpStage, PluginResult, PluginRun};
 use std::cell::Cell;
 
@@ -40,12 +40,8 @@ async fn scoped(request: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::StatusCode;
-    use axum::routing::get;
-    use http_body_util::BodyExt as _;
-    use tower::ServiceExt as _;
+    use kxed_core::http::body::{Body, to_bytes};
+    use kxed_core::http::{Router, StatusCode, get};
 
     #[tokio::test]
     async fn sticky_scope_covers_session_and_auth_writes_when_wrapped_outside() {
@@ -70,20 +66,17 @@ mod tests {
             .layer(from_fn(scoped));
 
         let res_write = app
-            .clone()
-            .oneshot(Request::get("/login-write").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/login-write").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(res_write.status(), StatusCode::OK);
-        let body = res_write.into_body().collect().await.unwrap().to_bytes();
+        let body = to_bytes(res_write.into_body(), usize::MAX).await.unwrap();
         assert_eq!(body.as_ref(), b"primary");
 
         let res_read = app
-            .oneshot(Request::get("/readonly").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/readonly").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(res_read.status(), StatusCode::OK);
-        let body = res_read.into_body().collect().await.unwrap().to_bytes();
+        let body = to_bytes(res_read.into_body(), usize::MAX).await.unwrap();
         assert_eq!(body.as_ref(), b"replica");
     }
 }

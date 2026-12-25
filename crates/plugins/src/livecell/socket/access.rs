@@ -53,9 +53,9 @@ async fn refuse(
     if let Err(error) = &result {
         let status = error.status();
         let reason = match status {
-            axum::http::StatusCode::UNAUTHORIZED => "unauthorized",
-            axum::http::StatusCode::FORBIDDEN => "forbidden",
-            axum::http::StatusCode::SERVICE_UNAVAILABLE => "auth_store_unavailable",
+            kxed_core::http::StatusCode::UNAUTHORIZED => "unauthorized",
+            kxed_core::http::StatusCode::FORBIDDEN => "forbidden",
+            kxed_core::http::StatusCode::SERVICE_UNAVAILABLE => "auth_store_unavailable",
             _ => "auth_rejected",
         };
         tracing::warn!(
@@ -66,7 +66,7 @@ async fn refuse(
             error = %error,
             "livecell websocket access rejected"
         );
-        if status == axum::http::StatusCode::UNAUTHORIZED {
+        if status == kxed_core::http::StatusCode::UNAUTHORIZED {
             let _ = super::chunks::send_body(socket, runtime, &echo.unauthorized()).await;
         }
     }

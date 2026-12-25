@@ -42,12 +42,20 @@ pub(super) fn http2_builder(
     // Rapid Reset（CVE-2023-44487）与 MadeYouReset（CVE-2025-8671）靠这两个上限截断。
     const MAX_PENDING_ACCEPT_RESETS: usize = 20;
     const MAX_LOCAL_ERROR_RESETS: usize = 64;
+    const MAX_FRAME_SIZE: u32 = 16 * 1024;
+    const MAX_CONN_WINDOW: u32 = 16 * 1024 * 1024;
+    let conn_window = settings
+        .initial_stream_window_size
+        .saturating_mul(2)
+        .min(MAX_CONN_WINDOW);
     let mut builder = hyper::server::conn::http2::Builder::new(executor);
     builder
         .timer(hyper_util::rt::TokioTimer::new())
         .max_concurrent_streams(settings.max_concurrent_streams)
         .max_header_list_size(settings.max_header_list_size)
+        .max_frame_size(MAX_FRAME_SIZE)
         .initial_stream_window_size(settings.initial_stream_window_size)
+        .initial_connection_window_size(conn_window)
         .max_send_buf_size(settings.max_send_buffer_bytes)
         .keep_alive_interval(settings.keep_alive_interval)
         .keep_alive_timeout(settings.keep_alive_timeout)

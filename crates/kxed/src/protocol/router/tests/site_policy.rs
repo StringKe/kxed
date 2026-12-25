@@ -3,11 +3,11 @@
 use super::super::Router;
 use super::super::site_layer::build_redirect_response;
 use super::super::site_policy::{HostRedirectRule, SitePolicyScope, SitePolicyTable};
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{HOST, LOCATION};
-use axum::http::uri::Scheme;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::header::{HOST, LOCATION};
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Method, StatusCode};
 use kxed_core::{ConfigLoader, RequestScheme};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use serde_json::json;
@@ -113,16 +113,14 @@ async fn host_redirect_preserves_encoded_path_query_and_scheme() {
         .host_pattern("{sub}.edge.test", |r| {
             r.get("/docs/a%20b", || async { "pattern" });
         });
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
     let request = Request::builder()
         .method(Method::GET)
         .uri("/docs/a%20b?x=1%2B2")
         .header(HOST, "WWW.EDGE.TEST:8080")
         .body(Body::empty())
         .unwrap();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
     assert_eq!(
         response.headers()[LOCATION],
@@ -213,7 +211,7 @@ async fn site_policy_overlays_host_and_path_prefixes_with_strict_isolation() {
                 });
         });
 
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
     for (host, path, expected) in [
         (
             "site.test",
@@ -249,11 +247,9 @@ async fn site_policy_overlays_host_and_path_prefixes_with_strict_isolation() {
             .header(HOST, host)
             .body(Body::empty())
             .unwrap();
-        let response = tower_service::Service::call(&mut service, request)
-            .await
-            .expect("infallible");
+        let response = service.call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::OK, "{host}{path}");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&body), expected, "{host}{path}");
@@ -304,9 +300,9 @@ fn check_host_routes_lists_hosts_patterns_redirects_and_blocks_reserved_paths() 
 
     let mut reserved = Router::new();
     reserved.host_pattern("{slug}.edge.test", |r| {
-        r.nest_axum(
+        r.nest_http(
             "/metrics",
-            axum::Router::new().route("/", axum::routing::get(|| async { "stolen" })),
+            kxed_core::http::Router::new().route("/", kxed_core::http::get(|| async { "stolen" })),
         );
     });
     let error = reserved.check_host_routes(&repo).unwrap_err();
@@ -332,7 +328,7 @@ async fn hosts_site_policy_applies_without_creating_isolated_host_dispatch_subtr
         "{:?}",
         router.startup_errors
     );
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
 
     for (host, expected) in [
         ("admin.site.test", "Required"),
@@ -345,11 +341,9 @@ async fn hosts_site_policy_applies_without_creating_isolated_host_dispatch_subtr
             .header(HOST, host)
             .body(Body::empty())
             .unwrap();
-        let response = tower_service::Service::call(&mut service, request)
-            .await
-            .expect("infallible");
+        let response = service.call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::OK, "{host}");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&body), expected, "{host}");
@@ -383,8 +377,8 @@ async fn host_dispatch_and_site_policy_prefer_trusted_forwarded_host() {
             StatusCode::MOVED_PERMANENTLY,
         );
 
-    let mut service = router.into_axum().expect("router");
-    let mut forwarded_headers = axum::http::HeaderMap::new();
+    let mut service = router.into_http().expect("router");
+    let mut forwarded_headers = kxed_core::http::HeaderMap::new();
     forwarded_headers.insert(
         "x-forwarded-host",
         "tenant.public.test:443".parse().unwrap(),
@@ -400,16 +394,14 @@ async fn host_dispatch_and_site_policy_prefer_trusted_forwarded_host() {
         .body(Body::empty())
         .unwrap();
     req.extensions_mut().insert(trusted_tenant);
-    let resp = tower_service::Service::call(&mut service, req)
-        .await
-        .expect("infallible");
+    let resp = service.call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(resp.into_body(), usize::MAX)
         .await
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&body), "tenant:stateless=true");
 
-    let mut redir_headers = axum::http::HeaderMap::new();
+    let mut redir_headers = kxed_core::http::HeaderMap::new();
     redir_headers.insert("x-forwarded-host", "www.public.test".parse().unwrap());
     let trusted_www = TrustedForwardedHost::from_headers(&redir_headers)
         .unwrap()
@@ -422,9 +414,7 @@ async fn host_dispatch_and_site_policy_prefer_trusted_forwarded_host() {
         .unwrap();
     redir_req.extensions_mut().insert(trusted_www);
     redir_req.extensions_mut().insert(RequestScheme::Https);
-    let resp = tower_service::Service::call(&mut service, redir_req)
-        .await
-        .expect("infallible");
+    let resp = service.call_oneshot(redir_req).await;
     assert_eq!(resp.status(), StatusCode::MOVED_PERMANENTLY);
     assert_eq!(resp.headers()[LOCATION], "https://public.test/path?a=1");
 }

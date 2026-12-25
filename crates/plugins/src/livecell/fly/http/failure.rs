@@ -1,10 +1,8 @@
 use super::words::Words;
 use super::{FlyAccounts, entry_pages, protected, session, status};
-use axum::{
-    extract::{Request, State},
-    middleware::Next,
-    response::{IntoResponse, Response},
-};
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::middleware::Next;
+use kxed_core::http::response::{IntoResponse, Response};
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
 
@@ -31,8 +29,8 @@ impl From<crate::session::SessionError> for Failure {
 }
 
 impl Failure {
-    fn status(&self) -> axum::http::StatusCode {
-        use axum::http::StatusCode;
+    fn status(&self) -> kxed_core::http::StatusCode {
+        use kxed_core::http::StatusCode;
         match self.0 {
             AccountError::InvalidCredentials
             | AccountError::SignedOut
@@ -70,8 +68,8 @@ impl Failure {
             _ => return,
         };
         response.headers_mut().insert(
-            axum::http::header::RETRY_AFTER,
-            axum::http::HeaderValue::from_static(seconds),
+            kxed_core::http::header::RETRY_AFTER,
+            kxed_core::http::HeaderValue::from_static(seconds),
         );
     }
 }
@@ -91,7 +89,7 @@ fn failure_page(
 ) -> Response {
     let title = words.t("fly-account-request-failed");
     let page = status::with(words.page(title), block);
-    protected(axum::response::Html(words.render_account_page(page, "")).into_response())
+    protected(kxed_core::http::response::Html(words.render_account_page(page, "")).into_response())
 }
 
 /// handler 里没有账户路由前缀可用：先标记，再由路由层按失败种类补上恢复入口。
@@ -99,10 +97,10 @@ fn failure_page(
 pub(super) enum Failed {
     Account(AccountError),
     /// 提取器拒绝的表单（413、415 或 422）不是账户 service 的结论，保留原状态码与表单文案。
-    Rejected(axum::http::StatusCode),
+    Rejected(kxed_core::http::StatusCode),
 }
 
-pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
+pub(super) fn rejected(status: kxed_core::http::StatusCode) -> Response {
     let mut response = rejected_page(&Words::english(), status, None);
     response.extensions_mut().insert(Failed::Rejected(status));
     response
@@ -110,11 +108,11 @@ pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
 
 fn rejected_page(
     words: &Words,
-    status: axum::http::StatusCode,
+    status: kxed_core::http::StatusCode,
     recovery: Option<(String, &'static str)>,
 ) -> Response {
     let key = match status {
-        axum::http::StatusCode::PAYLOAD_TOO_LARGE => "fly-account-form-too-large",
+        kxed_core::http::StatusCode::PAYLOAD_TOO_LARGE => "fly-account-form-too-large",
         _ => "fly-account-form-rejected",
     };
     let block = status::failure(

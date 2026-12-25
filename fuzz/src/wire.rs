@@ -214,7 +214,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         seed.extend_from_slice(&encoded);
         seeds.push(("resident_wire", seed));
     }
-    let error = AppErr::new(kxed::axum::http::StatusCode::CONFLICT, "order is locked")
+    let error = AppErr::new(kxed_core::http::StatusCode::CONFLICT, "order is locked")
         .with_code("order_locked")
         .with_detail("order", "42");
     let error = kxed_runtime::event::payload_bytes(&error).expect("seed error encodes");

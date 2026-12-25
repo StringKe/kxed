@@ -16,7 +16,7 @@
 
 `kxed::prelude` 只导出常用宏、类型和扩展 trait。其他类型按主题组织，减少不同模块之间的名字冲突。完整路径见[公开导出](../reference/SPEC.md#公开名字与-prelude)。
 
-- **基础库重导出**：facade 直接重导出 `axum`、`bytes`、`serde`、`serde_json`、`tower_http`、`metrics` 与 `tracing`；`kxed::tokio` 将 `main` 与 `test` 包装为自带 `crate = "kxed::tokio"` 的宏，应用无需单独依赖 `tokio`。
+- **基础库重导出**：facade 提供自有 `kxed::http` 抽象层，并重导出 `bytes`、`serde`、`serde_json`、`metrics` 与 `tracing`；`kxed::tokio` 将 `main` 与 `test` 包装为自带 `crate = "kxed::tokio"` 的宏，应用无需单独依赖 `tokio`。
 - **免额外依赖派生宏**：上游 serde 派生宏硬编码 `extern crate serde`，`kxed-macros` 通过生成同字段影子结构配合 `remote` 转发消除外部依赖；`kxed::prelude::Validate` 直接展开到 `#core::__garde::Validate`，对未标字段默认跳过，免去显式依赖 `garde` 与手写 `#[garde(skip)]`。
 - **隐藏宏展开桥**：过程宏展开统一引用 `kxed::__private`，不受公开模块重排影响；`TaskPlugin`、`ResidentPlugin` 等装配级 SPI 留在各自能力包内。
 - **禁止 `Deref` 到 `AppCtx`**：`AppCtxAccess` 基于 `AsRef<AppCtx>` 实现，防止无请求上下文的 `TaskCtx` 与 `ResidentCtx` 误调 `ctx.identity()` 静默拿到 `None`。
@@ -24,7 +24,7 @@
 
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举与 struct（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
 
-- core（请求、身份与插件）：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`AuthzError`、`DenyReason`、`PluginHarnessError`、`PluginError`、`AppErr`、`ArgError`、`ErrorSurface`
+- core（请求、身份与插件）：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`AuthzError`、`DenyReason`、`PluginHarnessError`、`PluginError`、`AppErr`、`ArgError`、`ErrorSurface`、`BodyLimitError`、`MultipartError`、`WsError`、`RawPathError`、`ExtensionError`
 - core（配置、密码学与 Webhook）：`ConfigError`、`ReportingError`、`CryptoError`、`BlindIndexKeyError`、`SignatureError`、`AppKeyError`、`TableNameError`、`WebhookScheme`、`WebhookConfigError`、`WebhookSecretError`、`EventEmitError`
 - duration：`Error`
 - utils：`EncodingError`、`CompressionError`、`CipherError`、`TimeError`、`IdError`、`MoneyError`、`UrlError`、`CidrError`
@@ -57,6 +57,7 @@
 - 电子表格逐行导入回执数据载体 `ImportRowError`（业务回调需字面量构造）与 JSON-RPC 2.0 固定 `{code, message, data}` 协议错误体 `JsonRpcError`
 - 持久事件投递内部任务错误 `DurableDeliveryError`、Outbox HTTP 投递错误结构 `HttpDeliveryError` 与集群传输协议握手版本不匹配错误 `VersionMismatchError`
 - `kxed-view-core` 响应式运行时内部错误 `RuntimeError`（封闭的 6 变体运行时约束错误，与 `kxed-livecell` 带 `#[non_exhaustive]` 的 `RuntimeError` 区分）
+- RFC 9110 单段 Range 解析错误 `RangeError`（封闭的 2 变体协议语义错误：`InvalidSyntax` 与 `Unsatisfiable`，静态文件与对象存储下载路径穷尽匹配区分 200 与 416）
 
 字段全部公开的 `pub struct *Config` 同样强制带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造，保证新增配置键不破坏下游编译。
 
@@ -64,8 +65,8 @@
 
 原生 axum `Router::layer` 只包裹调用前已注册的路由，顺序写反就会漏掉后续路由；且路由嵌套后难以离线导出完整路径表。
 `kxed::http::Router` 暂存作用域内的 `layer`，在分组闭包返回或顶层封口时统一按 `route_layer` 包裹该范围的全部 HTTP 路由，使 `layer` 与书写位置无关。
-- `group(prefix, |r| ..)` 将完整前缀展开进静态路由表供 `./app routes` 逐条列出，与只记录挂载点的 `nest_axum` 区分。
-- `/healthz`、`/readyz` 与 `/metrics` 为保留路径，启动前通过一次性守卫图拦截显式注册或 `merge_axum` 冲突，冲突时逆序清理已启动插件并返回错误而非 panic。
+- `group(prefix, |r| ..)` 将完整前缀展开进静态路由表供 `./app routes` 逐条列出，与只记录挂载点的 `nest_http` 区分。
+- `/healthz`、`/readyz` 与 `/metrics` 为保留路径，启动前通过一次性守卫图拦截显式注册或 `merge_http` 冲突，冲突时逆序清理已启动插件并返回错误而非 panic。
 
 ### 3.2 App 单实例
 

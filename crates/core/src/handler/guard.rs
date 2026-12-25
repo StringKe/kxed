@@ -1,7 +1,7 @@
+use crate::http::extract::FromRequestParts;
+use crate::http::request::Parts;
+use crate::http::response::{IntoResponse, Response};
 use crate::{AppErr, Identity, RequestContext};
-use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
-use axum::response::{IntoResponse, Response};
 use std::marker::PhantomData;
 use std::ops::Deref;
 use std::sync::Arc;
@@ -88,10 +88,10 @@ fn invalid_guard(name: &str, error: impl std::fmt::Display) -> AppErr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::StatusCode;
+    use crate::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
     use crate::plugin::AppState;
     use crate::{AppErrCode, CallFailure, FailureClass, GuardName};
-    use axum::http::StatusCode;
-    use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 
     struct Admin;
 
@@ -118,7 +118,7 @@ mod tests {
     async fn extract_as<G: Guard>(
         context: Option<RequestContext>,
     ) -> Result<String, (StatusCode, bool)> {
-        let mut request = axum::http::Request::new(());
+        let mut request = ::http::Request::new(());
         if let Some(context) = context {
             request.extensions_mut().insert(context);
         }
@@ -159,7 +159,7 @@ mod tests {
         let mut identities = crate::IdentitySet::new(Some(GuardName::new("user").unwrap()));
         identities.mark_unavailable(GuardName::new("admin").unwrap());
         context.set_identities(identities).unwrap();
-        let mut request = axum::http::Request::new(());
+        let mut request = ::http::Request::new(());
         request.extensions_mut().insert(context);
         let (mut parts, ()) = request.into_parts();
         let response = Authenticated::<Admin>::from_request_parts(&mut parts, &())
@@ -181,7 +181,7 @@ mod tests {
     /// 提取器与 `ctx.grants()` 的 401 是同一个 `AppErr`：同样的 code、JSON 响应体与 challenge。
     #[tokio::test]
     async fn missing_identity_answers_the_same_401_as_grants() {
-        let mut request = axum::http::Request::new(());
+        let mut request = ::http::Request::new(());
         request
             .extensions_mut()
             .insert(RequestContext::new("request", AppState::default()));
@@ -197,7 +197,7 @@ mod tests {
             extracted.headers()[WWW_AUTHENTICATE],
             "Bearer realm=\"kxed\""
         );
-        let body = axum::body::to_bytes(extracted.into_body(), 1024)
+        let body = crate::http::body::to_bytes(extracted.into_body(), 1024)
             .await
             .unwrap();
         assert_eq!(

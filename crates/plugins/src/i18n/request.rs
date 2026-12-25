@@ -6,9 +6,9 @@ pub(crate) use crate::i18n::preferred::{
 use crate::i18n::route_policy::{extract_path_locale, merge_route_and_site_locale};
 use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
-use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::request::Parts;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::{AppCtx, AppErr};
 use kxed_i18n::{
     Catalog, Language, Locale, LocaleInputs, MessageArg, PageLanguage, TextDirection,
@@ -185,7 +185,7 @@ impl RequestLanguage {
         headers: &HeaderMap,
         request_path: Option<&str>,
         query: Option<&str>,
-        extensions: &axum::http::Extensions,
+        extensions: &kxed_core::http::Extensions,
     ) -> Self {
         let policy = SitePolicy::from_extensions(extensions).map(Arc::as_ref);
         let viewer = PreferredLocale::from_extensions(extensions);

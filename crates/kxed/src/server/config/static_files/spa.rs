@@ -1,7 +1,7 @@
 use super::immutable::{default_spa_immutable, spa_immutable};
 use super::{ConfigError, error, is_literal_prefix, parse_precompressed};
-use axum::http::HeaderValue;
 use glob::Pattern;
+use kxed_core::http::HeaderValue;
 use std::path::{Component, Path, PathBuf};
 
 /// `static_files.spa.csp` / `spas[].csp` 留空时的默认 SPA CSP，不放宽全局 `default-src 'none'`。

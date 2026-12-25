@@ -72,7 +72,7 @@ pub(crate) fn register_anonymous(
             registry.register_exact(exact)?;
         }
         for path in &get_exacts {
-            registry.register_method_exact(axum::http::Method::GET, path)?;
+            registry.register_method_exact(kxed_core::http::Method::GET, path)?;
         }
     }
     #[cfg(not(feature = "auth"))]

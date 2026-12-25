@@ -2,8 +2,8 @@
 
 use crate::protocol::http::serve as http_serve;
 use crate::server::{HTTP_CONNECTION_BUFFER_BYTES, HTTP_HEADER_READ_TIMEOUT, HttpConnectionLimit};
-use axum::Router as AxumRouter;
-use axum::routing::get;
+use kxed_core::http::Router as AxumRouter;
+use kxed_core::http::get;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::sync::Arc;

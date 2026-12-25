@@ -8,11 +8,11 @@ use super::words::Words;
 use super::{Failure, forms, protected};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::Router;
-use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use kxed_core::http::HeaderMap;
+use kxed_core::http::Router;
+use kxed_core::http::extract::State;
+use kxed_core::http::response::{Html, IntoResponse, Response};
+use kxed_core::http::router::get;
 use kxed_livecell::Language;
 use kxed_livecell::fly::{AppLink, PanelAccess};
 use kxed_livecell::sdui::{Viewer, ViewerProfile};
@@ -195,7 +195,7 @@ pub fn render_app_launcher_html(
     )
 }
 
-/// 构造挂载无侧栏应用启动器页的 `axum::Router`：强制登录态与 `Cache-Control: no-store`，
+/// 构造挂载无侧栏应用启动器页的 `kxed_core::http::Router`：强制登录态与 `Cache-Control: no-store`，
 /// 按 `FlyAccounts` 的真实 `Authorizer` 仅渲染当前用户有权访问的应用卡片。
 pub fn app_launcher_router(accounts: FlyAccounts, config: AppLauncherConfig) -> Router {
     let route_path = normalize_launcher_path(&config.path);

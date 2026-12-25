@@ -1,8 +1,8 @@
 use crate::RequestContext;
 use crate::handler::AppErr;
+use crate::http::Response;
 use crate::plugin::{PluginError, PluginResult};
 use crate::transport::Ws;
-use axum::response::Response;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use std::future::Future;

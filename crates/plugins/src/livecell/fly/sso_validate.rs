@@ -5,8 +5,8 @@ use crate::session::overrides::{
     validate_redirect_next,
 };
 use crate::session::sso_url::{is_local_only_allowed_host, valid_template_url};
-use axum::http::{HeaderMap, Uri};
 use kxed_core::crypto::AppKey;
+use kxed_core::http::{HeaderMap, Uri};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use kxed_utils::net::strip_ipv6_brackets;
 use std::net::Ipv6Addr;
@@ -300,8 +300,8 @@ pub(crate) fn diagnose_topology(
 #[cfg(test)]
 mod tests {
     use super::resolve_host_only_next;
-    use axum::http::header::HOST;
-    use axum::http::{HeaderMap, HeaderValue};
+    use kxed_core::http::header::HOST;
+    use kxed_core::http::{HeaderMap, HeaderValue};
 
     #[test]
     fn resolve_host_only_next_fails_closed_when_host_is_missing_or_duplicate() {

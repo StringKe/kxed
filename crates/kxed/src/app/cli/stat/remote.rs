@@ -3,11 +3,11 @@ use super::aggregate;
 use crate::AppErr;
 use crate::app::App;
 use crate::protocol::http::stat::NodeStat;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use futures_util::future::join_all;
 use hyper_util::rt::TokioIo;
 use kxed_core::command::usage_error;
+use kxed_core::http::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use serde::de::DeserializeOwned;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
@@ -122,7 +122,7 @@ async fn get<T: DeserializeOwned>(addr: SocketAddr, path: &str, limit: usize) ->
         .await
         .map_err(|error| format!("request failed: {error}"))?;
     let status = response.status();
-    let body = axum::body::to_bytes(Body::new(response.into_body()), limit)
+    let body = kxed_core::http::to_bytes(Body::new(response.into_body()), limit)
         .await
         .map_err(|error| format!("cannot read the response: {error}"))?;
     if status == StatusCode::NOT_FOUND {

@@ -6,8 +6,8 @@ use super::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-use axum::http::StatusCode;
 use kxed_core::ConfigLoader;
+use kxed_core::http::StatusCode;
 use kxed_core::plugin::{Plugin, PluginError, PluginId, PluginResult, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::Viewer;
@@ -173,7 +173,7 @@ async fn a_disabled_or_deleted_account_ends_the_sign_in_on_the_next_form() {
         let mut running = database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .bundle(plugin())
-            .boot_http(axum::Router::new(), None)
+            .boot_http(kxed_core::http::Router::new(), None)
             .await
             .unwrap();
         let accounts = running.require_state::<FlyAccounts>().unwrap();

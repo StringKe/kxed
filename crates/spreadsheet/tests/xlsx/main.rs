@@ -2,7 +2,7 @@ mod integers;
 mod streaming_response;
 mod support;
 
-use axum::http::{StatusCode, header};
+use kxed_core::http::{StatusCode, header, to_bytes};
 use kxed_spreadsheet::{
     BatchApplyOutcome, CellValue, ColumnFormat, ColumnSpec, CursorPage, ExportAuditEvent,
     ExportOptions, ExportSheet, FieldIssue, ImportMode, ImportOptions, MappedRow, SpreadsheetError,
@@ -261,9 +261,7 @@ async fn xlsx_error_receipt_and_streaming_multi_sheet_export_round_trip() {
         response.headers().get(header::CONTENT_TYPE).unwrap(),
         TabularFormat::Xlsx.content_type()
     );
-    let bytes = axum::body::to_bytes(response.into_body(), 4 << 20)
-        .await
-        .unwrap();
+    let bytes = to_bytes(response.into_body(), 4 << 20).await.unwrap();
     assert_eq!(
         TabularReader::list_sheets(Some("ledger.xlsx"), &bytes, TabularReadOptions::default())
             .unwrap(),

@@ -1,11 +1,10 @@
 use crate::context::HttpRequestGuard;
 use crate::server::Runtime;
-use axum::body::{Body, HttpBody};
-use axum::http::StatusCode;
-use axum::response::Response;
 use bytes::Bytes;
 use futures_util::FutureExt;
+use http_body::Body as HttpBody;
 use kxed_core::AfterWork;
+use kxed_core::http::{Body, BoxError, Response, StatusCode};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -88,12 +87,12 @@ struct DeferredBody {
 
 impl HttpBody for DeferredBody {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
-    ) -> Poll<Option<Result<http_body::Frame<Bytes>, axum::Error>>> {
+    ) -> Poll<Option<Result<http_body::Frame<Bytes>, BoxError>>> {
         Pin::new(&mut self.get_mut().inner).poll_frame(context)
     }
 

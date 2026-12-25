@@ -1,5 +1,5 @@
-//! RFC 7692 `permessage-deflate` 协商与服务端升级入口。
-//! 未请求或参数不兼容时优雅降级为原 `axum::extract::WebSocketUpgrade`。
+//! 统一 RFC 6455 WebSocket 握手与 RFC 7692 `permessage-deflate` 协商升级入口。
+//! Plain 路径直连 `tokio-tungstenite 0.30`，Deflate 路径复用自研 `codec.rs`。
 
 pub(crate) mod codec;
 pub(crate) mod transport;
@@ -8,19 +8,17 @@ pub(crate) mod transport;
 mod tests;
 
 use super::is_websocket_upgrade;
-use axum::extract::ws::rejection::WebSocketUpgradeRejection;
-use axum::extract::{FromRequestParts, WebSocketUpgrade};
-use axum::http::header::{
-    CONNECTION, HeaderName, HeaderValue, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY,
-    SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
-};
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use super::plain::{PlainSink, PlainStream, split_plain_socket};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hyper::upgrade::OnUpgrade;
 use hyper_util::rt::TokioIo;
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::header::{HeaderName, HeaderValue};
+use kxed_core::http::request::Parts;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::ws::WsUpgrade as CoreWsUpgrade;
+use kxed_core::http::{HeaderMap, Response, StatusCode};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -32,32 +30,65 @@ const WS_GUID: &[u8] = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 pub(crate) enum WsUpgrade {
     NotUpgrade,
-    Plain(Box<WebSocketUpgrade>),
+    Plain(PlainUpgrade),
     Deflate(DeflateUpgrade),
     Rejected(Response),
 }
 
+pub(crate) struct PlainUpgrade {
+    core: CoreWsUpgrade,
+    on_upgrade: OnUpgrade,
+    max_payload: usize,
+}
+
+impl PlainUpgrade {
+    pub(crate) fn protocols(mut self, protocols: Vec<&'static str>) -> Self {
+        self.core = self.core.protocols(protocols);
+        self
+    }
+
+    pub(crate) fn selected_protocol(&self) -> Option<Arc<str>> {
+        self.core.selected_protocol().map(Arc::<str>::from)
+    }
+
+    pub(crate) fn max_payload(mut self, max_payload: usize) -> Self {
+        self.max_payload = max_payload;
+        self
+    }
+
+    pub(crate) fn on_upgrade<F, Fut>(self, callback: F) -> Response
+    where
+        F: FnOnce(PlainSink, PlainStream) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let accept = derive_accept_key(self.core.sec_websocket_key().as_bytes());
+        let max_payload = self.max_payload;
+        let on_upgrade = self.on_upgrade;
+        tokio::spawn(async move {
+            let Ok(upgraded) = on_upgrade.await else {
+                return;
+            };
+            let (sink, stream) = split_plain_socket(upgraded, max_payload).await;
+            callback(sink, stream).await;
+        });
+        self.core.accept_response(&accept)
+    }
+}
+
 pub(crate) struct DeflateUpgrade {
-    sec_websocket_key: HeaderValue,
-    requested_protocols: Vec<String>,
-    selected_protocol: Option<Arc<str>>,
+    core: CoreWsUpgrade,
     on_upgrade: OnUpgrade,
     max_payload: usize,
 }
 
 impl DeflateUpgrade {
     pub(crate) fn protocols(mut self, protocols: Vec<&'static str>) -> Self {
-        self.selected_protocol = self.requested_protocols.iter().find_map(|req| {
-            protocols
-                .iter()
-                .find(|allowed| **allowed == req.as_str())
-                .map(|allowed| Arc::<str>::from(*allowed))
-        });
+        self.core = self.core.protocols(protocols);
         self
     }
 
     pub(crate) fn selected_protocol(&self) -> Option<Arc<str>> {
-        self.selected_protocol.clone()
+        self.core.selected_protocol().map(Arc::<str>::from)
     }
 
     pub(crate) fn max_payload(mut self, max_payload: usize) -> Self {
@@ -70,7 +101,7 @@ impl DeflateUpgrade {
         F: FnOnce(transport::DeflateSink, transport::DeflateStream) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        let accept = derive_accept_key(self.sec_websocket_key.as_bytes());
+        let accept = derive_accept_key(self.core.sec_websocket_key().as_bytes());
         let max_payload = self.max_payload;
         let on_upgrade = self.on_upgrade;
         tokio::spawn(async move {
@@ -82,26 +113,12 @@ impl DeflateUpgrade {
             callback(sink, stream).await;
         });
 
-        let mut response = Response::builder()
-            .status(StatusCode::SWITCHING_PROTOCOLS)
-            .header(CONNECTION, HeaderValue::from_static("upgrade"))
-            .header(UPGRADE, HeaderValue::from_static("websocket"))
-            .header(
-                SEC_WEBSOCKET_ACCEPT,
-                HeaderValue::from_str(&accept).expect("base64 accept key is ASCII"),
-            )
-            .header(
-                SEC_WEBSOCKET_EXTENSIONS,
-                HeaderValue::from_static(NEGOTIATED_EXTENSION_HEADER),
-            );
-        if let Some(protocol) = self.selected_protocol
-            && let Ok(value) = HeaderValue::from_str(&protocol)
-        {
-            response = response.header(SEC_WEBSOCKET_PROTOCOL, value);
-        }
+        let mut response = self.core.accept_response(&accept);
+        response.headers_mut().insert(
+            SEC_WEBSOCKET_EXTENSIONS,
+            HeaderValue::from_static(NEGOTIATED_EXTENSION_HEADER),
+        );
         response
-            .body(axum::body::Body::empty())
-            .expect("101 response builds")
     }
 }
 
@@ -112,64 +129,32 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
         if !is_websocket_upgrade(&parts.headers) {
             return Ok(Self::NotUpgrade);
         }
-        if negotiate_deflate(&parts.headers)
-            && let Some(deflate) = try_extract_deflate(parts)
-        {
-            return Ok(Self::Deflate(deflate));
+        let core = match CoreWsUpgrade::from_request_parts(parts, state).await {
+            Ok(upgrade) => upgrade,
+            Err(err) => return Ok(Self::Rejected(err.into_response())),
+        };
+        let Some(on_upgrade) = parts.extensions.remove::<OnUpgrade>() else {
+            return Ok(Self::Rejected(
+                (
+                    StatusCode::UPGRADE_REQUIRED,
+                    "connection is not upgradeable",
+                )
+                    .into_response(),
+            ));
+        };
+        if negotiate_deflate(&parts.headers) {
+            return Ok(Self::Deflate(DeflateUpgrade {
+                core,
+                on_upgrade,
+                max_payload: super::MAX_WEBSOCKET_PAYLOAD,
+            }));
         }
-        match <WebSocketUpgrade as FromRequestParts<S>>::from_request_parts(parts, state).await {
-            Ok(upgrade) => Ok(Self::Plain(Box::new(upgrade))),
-            Err(rejection) => Ok(Self::Rejected(rejection_response(rejection))),
-        }
+        Ok(Self::Plain(PlainUpgrade {
+            core,
+            on_upgrade,
+            max_payload: super::MAX_WEBSOCKET_PAYLOAD,
+        }))
     }
-}
-
-fn rejection_response(rejection: WebSocketUpgradeRejection) -> Response {
-    rejection.into_response()
-}
-
-fn try_extract_deflate(parts: &mut Parts) -> Option<DeflateUpgrade> {
-    if parts.method != Method::GET {
-        return None;
-    }
-    if !header_contains_token(&parts.headers, &CONNECTION, "upgrade") {
-        return None;
-    }
-    let version = parts.headers.get(SEC_WEBSOCKET_VERSION)?;
-    if version.as_bytes() != b"13" {
-        return None;
-    }
-    let key = parts.headers.get(SEC_WEBSOCKET_KEY)?.clone();
-    if key.as_bytes().is_empty() {
-        return None;
-    }
-    let on_upgrade = parts.extensions.remove::<OnUpgrade>()?;
-    let requested_protocols = parts
-        .headers
-        .get_all(SEC_WEBSOCKET_PROTOCOL)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect();
-    Some(DeflateUpgrade {
-        sec_websocket_key: key,
-        requested_protocols,
-        selected_protocol: None,
-        on_upgrade,
-        max_payload: super::MAX_WEBSOCKET_PAYLOAD,
-    })
-}
-
-fn header_contains_token(headers: &HeaderMap, name: &HeaderName, token: &str) -> bool {
-    headers
-        .get_all(name)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
-        .any(|part| part.trim().eq_ignore_ascii_case(token))
 }
 
 /// 解析 `Sec-WebSocket-Extensions`：找到任一合法且与 15-bit no_context_takeover 兼容的 `permessage-deflate` offer 即返回 true。

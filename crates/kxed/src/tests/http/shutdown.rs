@@ -153,7 +153,7 @@ async fn a_pending_http_handler_is_released_when_the_http_drain_slice_elapses() 
     let runtime = http_shutdown_runtime().await;
     let router = AxumRouter::new().route(
         "/pending",
-        axum::routing::get(|| async {
+        kxed_core::http::get(|| async {
             let _probe = HttpDropProbe(&PENDING_HANDLER_DROPS);
             PENDING_HANDLER_ENTERED.fetch_add(1, Ordering::Release);
             std::future::pending::<&'static str>().await
@@ -193,9 +193,9 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
     let runtime = http_shutdown_runtime().await;
     let router = AxumRouter::new().route(
         "/stream",
-        axum::routing::get(|| async {
+        kxed_core::http::get(|| async {
             PENDING_BODY_ENTERED.fetch_add(1, Ordering::Release);
-            axum::body::Body::from_stream(PendingChunks {
+            kxed_core::http::Body::from_stream(PendingChunks {
                 first: Some(Bytes::from_static(b"first-chunk")),
                 _probe: HttpDropProbe(&PENDING_BODY_DROPS),
             })
@@ -239,7 +239,7 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_lingering_close_is_cancelled_by_the_http_drain() {
     let runtime = http_shutdown_runtime().await;
-    let router = AxumRouter::new().route("/close", axum::routing::get(|| async { "closing" }));
+    let router = AxumRouter::new().route("/close", kxed_core::http::get(|| async { "closing" }));
     let addr = serve_probe_http(&runtime, router).await;
     let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
     let request = format!("GET /close HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
@@ -285,7 +285,7 @@ async fn a_lingering_close_is_cancelled_by_the_http_drain() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn finished_responses_do_not_hold_the_shutdown_drain() {
     let runtime = http_shutdown_runtime().await;
-    let router = AxumRouter::new().route("/done", axum::routing::get(|| async { "done" }));
+    let router = AxumRouter::new().route("/done", kxed_core::http::get(|| async { "done" }));
     let addr = serve_probe_http(&runtime, router).await;
     let mut client = send_probe_get(addr, "/done").await;
     let response = read_until(&mut client, "done").await;
@@ -316,7 +316,7 @@ async fn http_listener_stops_accepting_before_in_flight_request_drains() {
     let (e, r) = (entered.clone(), release.clone());
     let router = AxumRouter::new().route(
         "/slow",
-        axum::routing::get(move || {
+        kxed_core::http::get(move || {
             let (e, r) = (e.clone(), r.clone());
             async move {
                 e.notify_one();

@@ -13,9 +13,9 @@ pub use cursor::{Cursor, MAX_CURSOR_BYTES};
 pub use filter::{FilterMatch, FilterOp};
 
 use crate::handler::AppErr;
-use axum::extract::{FromRequestParts, OriginalUri};
-use axum::http::request::Parts;
-use axum::http::{StatusCode, Uri};
+use crate::http::extract::{FromRequestParts, OriginalUri};
+use crate::http::request::Parts;
+use crate::http::{StatusCode, Uri};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
@@ -114,7 +114,7 @@ pub const MAX_PER_PAGE: u64 = 100;
 ///     let rows = vec![format!("offset {}", page.offset())];
 ///     Ok(Collection::paged(rows, total, &page))
 /// }
-/// # let _ = axum::Router::<()>::new().route("/notes", axum::routing::get(notes));
+/// # let _ = kxed_core::http::Router::<()>::new().route("/notes", kxed_core::http::get(notes));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageQuery {
@@ -146,8 +146,8 @@ struct RawCursor {
 impl PageQuery {
     /// 从请求 URI 解析；`from_request_parts` 用的就是它，Livecell 页面与测试可直接调用。
     pub fn from_uri(uri: &Uri) -> Result<Self, AppErr> {
-        let raw = axum::extract::Query::<RawPage>::try_from_uri(uri)
-            .map_err(|rejection| invalid("query", rejection.body_text()))?
+        let raw = crate::http::extract::Query::<RawPage>::try_from_uri(uri)
+            .map_err(|rejection| invalid("query", rejection.to_string()))?
             .0;
         let page = match raw.page {
             None => 1,
@@ -188,8 +188,8 @@ impl PageQuery {
 
 impl CursorQuery {
     pub fn from_uri(uri: &Uri) -> Result<Self, AppErr> {
-        let raw = axum::extract::Query::<RawCursor>::try_from_uri(uri)
-            .map_err(|rejection| invalid("query", rejection.body_text()))?
+        let raw = crate::http::extract::Query::<RawCursor>::try_from_uri(uri)
+            .map_err(|rejection| invalid("query", rejection.to_string()))?
             .0;
         let after = raw.after.as_deref().map(Cursor::parse).transpose()?;
         Ok(Self {

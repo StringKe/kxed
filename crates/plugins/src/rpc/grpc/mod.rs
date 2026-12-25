@@ -22,11 +22,9 @@ pub use status::{ctx, status};
 #[cfg(feature = "rpc-grpc")]
 use crate::rpc::grpc::descriptor::{Generated, PACKAGE, SERVICE, proto_text};
 #[cfg(feature = "rpc-grpc")]
-use axum::Router;
-#[cfg(feature = "rpc-grpc")]
-use axum::routing::post;
-#[cfg(feature = "rpc-grpc")]
 use kxed_core::command::RouteInfo;
+#[cfg(feature = "rpc-grpc")]
+use kxed_core::http::{Router, post};
 #[cfg(feature = "rpc-grpc")]
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -168,7 +166,7 @@ impl Plugin for GrpcProceduresPlugin {
 
     fn routes(&self, _config: &kxed_core::ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
         Ok(vec![RouteInfo::http(
-            [axum::http::Method::POST],
+            [kxed_core::http::Method::POST],
             format!("/{PACKAGE}.{SERVICE}/{{method}}"),
         )])
     }

@@ -86,7 +86,7 @@ async fn the_source_quota_and_client_ip_follow_the_client_restored_by_security()
         matches!(
             &rejected,
             tokio_tungstenite::tungstenite::Error::Http(response)
-                if response.status() == kxed::axum::http::StatusCode::TOO_MANY_REQUESTS
+                if response.status() == kxed::http::StatusCode::TOO_MANY_REQUESTS
         ),
         "{rejected:?}"
     );

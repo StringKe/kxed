@@ -1,9 +1,9 @@
 use crate::object_store::ObjectPath;
 use crate::site_mount::SiteMountState;
 use crate::site_mount::manifest::invalid_release;
-use axum::http::StatusCode;
 use bytes::Bytes;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,8 +1,7 @@
 //! MCP 统一脱敏调用/拒绝事件钩子与 RFC 9728 401 `WWW-Authenticate` 响应头辅助。
 
-use axum::http::header::WWW_AUTHENTICATE;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::Response;
+use kxed_core::http::header::WWW_AUTHENTICATE;
+use kxed_core::http::{Extensions, HeaderMap, HeaderValue, Response, StatusCode};
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::sync::Arc;
 
@@ -188,8 +187,8 @@ pub(crate) fn tool_structured(value: serde_json::Value, is_error: bool) -> serde
 pub(crate) fn tool_app_error_with(
     error: &kxed_core::AppErr,
     formatter: Option<&kxed_core::SharedErrorFormatter>,
-    headers: Option<&axum::http::HeaderMap>,
-    extensions: Option<&axum::http::Extensions>,
+    headers: Option<&HeaderMap>,
+    extensions: Option<&Extensions>,
 ) -> serde_json::Value {
     let text = error.to_string();
     let structured = formatter

@@ -5,11 +5,10 @@ use super::dto::{AcceptInvitationDto, CreateInvitationDto, SwitchTenantDto, no_s
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
 use crate::identity::middleware::{CurrentIdentity, identity_error_response};
-use axum::extract::Path;
-use axum::http::StatusCode;
-use axum::response::Response;
-use axum::{Extension, Json};
 use kxed_core::ExposeSecret;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::{Extension, Json, Path};
+use kxed_core::http::response::Response;
 use serde_json::json;
 use std::time::Duration;
 

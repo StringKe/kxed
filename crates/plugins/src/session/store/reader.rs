@@ -1,7 +1,7 @@
 use crate::session::{SessionKey, SessionRecords};
 use serde_json::Value;
 use time::OffsetDateTime;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 /// 直接访问底层会话存储的运维与长连接复核句柄，由 [`crate::session::SessionPlugin`] 发布到 `AppState`。
 /// 长连接可在不持有原始 Cookie 的情况下按 [`SessionKey`] 核验会话是否仍然有效。

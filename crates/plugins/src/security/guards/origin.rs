@@ -1,12 +1,11 @@
 use super::Guard;
 use super::client_ip::ForwardedClient;
 use crate::security::{SecurityMetrics, SecurityRejectReason, trace};
-use axum::extract::Request;
-use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
 use kxed_core::debug_trace::TraceSeverity;
+use kxed_core::http::header::{CONNECTION, ORIGIN, UPGRADE};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderName, Request, Response, StatusCode};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -120,11 +119,7 @@ fn origin_is_allowed(
         )
 }
 
-fn header_contains_token(
-    headers: &HeaderMap,
-    name: axum::http::header::HeaderName,
-    expected: &[u8],
-) -> bool {
+fn header_contains_token(headers: &HeaderMap, name: HeaderName, expected: &[u8]) -> bool {
     headers.get_all(name).iter().any(|value| {
         value
             .as_bytes()
@@ -142,9 +137,8 @@ fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
 mod tests {
     use super::{Guard, WebsocketOrigin, is_websocket_upgrade};
     use crate::security::SecurityMetrics;
-    use axum::body::Body;
-    use axum::http::header::{CONNECTION, HOST, ORIGIN, UPGRADE};
-    use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
+    use kxed_core::http::header::{CONNECTION, HOST, ORIGIN, UPGRADE};
+    use kxed_core::http::{Body, HeaderMap, HeaderValue, Request, StatusCode};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 

@@ -63,7 +63,7 @@ impl Conn {
         // 每连接上限先于登记判定：`ConnectionSink::join` 对超限只给 `Busy`，客户端无从得知该退订再重试。
         if !self.is_joined(topic) && self.0.topics.lock().len() >= TOPICS_PER_CONNECTION_CAPACITY {
             return Err(AppErr::new(
-                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                kxed_core::http::StatusCode::TOO_MANY_REQUESTS,
                 "the connection reached its topic limit",
             )
             .with_code("topic_limit_exceeded"));

@@ -4,6 +4,8 @@ mod after_response;
 mod body_budget;
 mod client_source;
 pub(crate) mod compression;
+#[cfg(feature = "compression")]
+mod compression_body;
 mod deadline;
 mod drive;
 mod embedded;
@@ -38,6 +40,7 @@ pub mod seo {
 pub(crate) use admission::{track_http_requests, track_http_requests_with_body_limit};
 pub(crate) use body_budget::BodyBudget;
 pub use embedded::{EmbeddedAsset, EmbeddedAssets};
+pub use server::serve_router;
 pub(crate) use server::{ConnectionScope, ServeOptions, serve};
 pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]
@@ -46,10 +49,9 @@ pub(crate) use trace::{inbound_request_id, trace_parent};
 pub(crate) use trailing_slash::safe_redirect_location;
 pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 
-use axum::Router;
-use axum::extract::State;
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use kxed_core::http::extract::{Json, State};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Router, StatusCode, get, post};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -75,7 +77,7 @@ pub(crate) fn health_router(state: HttpState) -> Router {
 async fn readyz(State(state): State<HttpState>) -> impl IntoResponse {
     let reasons = (state.readiness)();
     if reasons.is_empty() {
-        return (axum::http::StatusCode::OK, String::from("ready"));
+        return (StatusCode::OK, String::from("ready"));
     }
     let mut body = String::from("not ready\n");
     for reason in reasons {
@@ -83,11 +85,11 @@ async fn readyz(State(state): State<HttpState>) -> impl IntoResponse {
         body.push_str(&reason);
         body.push('\n');
     }
-    (axum::http::StatusCode::SERVICE_UNAVAILABLE, body)
+    (StatusCode::SERVICE_UNAVAILABLE, body)
 }
 
 async fn metrics(State(state): State<HttpState>) -> impl IntoResponse {
-    (axum::http::StatusCode::OK, (state.metrics)())
+    (StatusCode::OK, (state.metrics)())
 }
 
 /// 仅挂在内网管理端口的任务预排空控制路由；未启用 `TaskPlugin` 时安全返回空闲快照。
@@ -118,19 +120,19 @@ fn combine_drain_status(
 
 async fn task_drain_status(
     State(state): State<kxed_core::plugin::AppState>,
-) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
+) -> Json<kxed_runtime::task::TaskDrainStatus> {
     let task_status = state
         .get::<kxed_runtime::task::TaskService>()
         .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
             service.task_drain_status()
         });
     let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
-    axum::Json(combine_drain_status(task_status, bg.as_deref()))
+    Json(combine_drain_status(task_status, bg.as_deref()))
 }
 
 async fn begin_task_drain(
     State(state): State<kxed_core::plugin::AppState>,
-) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
+) -> Json<kxed_runtime::task::TaskDrainStatus> {
     let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
     if let Some(bg) = bg.as_deref() {
         bg.begin_drain();
@@ -140,15 +142,12 @@ async fn begin_task_drain(
         .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
             service.begin_task_drain()
         });
-    axum::Json(combine_drain_status(task_status, bg.as_deref()))
+    Json(combine_drain_status(task_status, bg.as_deref()))
 }
 
 async fn resume_task_drain(
     State(state): State<kxed_core::plugin::AppState>,
-) -> (
-    axum::http::StatusCode,
-    axum::Json<kxed_runtime::task::TaskDrainStatus>,
-) {
+) -> (StatusCode, Json<kxed_runtime::task::TaskDrainStatus>) {
     let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
     let bg_resumed = bg
         .as_deref()
@@ -172,11 +171,11 @@ async fn resume_task_drain(
     }
     let status = combine_drain_status(task_status, bg.as_deref());
     let code = if resumed {
-        axum::http::StatusCode::OK
+        StatusCode::OK
     } else {
-        axum::http::StatusCode::CONFLICT
+        StatusCode::CONFLICT
     };
-    (code, axum::Json(status))
+    (code, Json(status))
 }
 
 pub(crate) async fn bind(addr: SocketAddr) -> std::io::Result<(TcpListener, SocketAddr)> {

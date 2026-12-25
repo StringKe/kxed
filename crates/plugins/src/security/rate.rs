@@ -1,14 +1,20 @@
+use crate::security::guards::Guard;
 use crate::security::guards::client_ip::ForwardedClient;
-use crate::security::{TrustedProxyConfig, TrustedProxyPolicy};
-use axum::extract::ConnectInfo;
-use axum::http::{HeaderMap, Request, StatusCode};
+use crate::security::reject::{forwarded_header_unavailable, too_many_requests_response};
+use crate::security::{
+    SecurityMetrics, SecurityRejectReason, TrustedProxyConfig, TrustedProxyPolicy,
+};
+use governor::clock::{Clock, DefaultClock};
+use governor::state::keyed::DefaultKeyedStateStore;
+use governor::{Quota, RateLimiter};
+use kxed_core::http::{ConnectInfo, HeaderMap, Request, Response};
 use kxed_core::{ClientIp, source_prefix};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::num::NonZeroU32;
 use std::sync::Arc;
-use tower_governor::errors::GovernorError;
-use tower_governor::key_extractor::KeyExtractor;
+use std::time::Duration;
 
 pub(crate) type RateKeyFn = dyn Fn(&HeaderMap) -> Option<String> + Send + Sync;
 
@@ -40,6 +46,13 @@ impl ClientKey {
 
     fn bucket(&self, value: impl Hash) -> u32 {
         (self.hash_builder.hash_one(value) % u64::from(self.buckets)) as u32
+    }
+
+    pub(crate) fn bucket_key<T>(&self, request: &Request<T>) -> Result<u32, NoClient> {
+        match self.client(request)? {
+            Client::Custom(key) => Ok(self.bucket(key)),
+            Client::Address(address) => Ok(address.map_or(0, |address| self.bucket(address))),
+        }
     }
 
     pub(crate) fn exact<T>(&self, request: &Request<T>) -> Result<u64, NoClient> {
@@ -97,21 +110,49 @@ fn network(address: IpAddr) -> IpAddr {
 
 pub(crate) struct NoClient;
 
-impl KeyExtractor for ClientKey {
-    type Key = u32;
+type KeyedLimiter = RateLimiter<u32, DefaultKeyedStateStore<u32>, DefaultClock>;
 
-    fn extract<T>(&self, request: &Request<T>) -> Result<Self::Key, GovernorError> {
-        match self.client(request).map_err(|NoClient| unavailable())? {
-            Client::Custom(key) => Ok(self.bucket(key)),
-            Client::Address(address) => Ok(address.map_or(0, |address| self.bucket(address))),
-        }
+/// 直调 `governor 0.10` 的进程内全局限流守卫。
+pub(crate) struct GovernorGuard {
+    key: ClientKey,
+    limiter: KeyedLimiter,
+    metrics: SecurityMetrics,
+}
+
+impl GovernorGuard {
+    pub(crate) fn new(
+        key: ClientKey,
+        period: Duration,
+        burst: u32,
+        metrics: SecurityMetrics,
+    ) -> Option<Self> {
+        let burst = NonZeroU32::new(burst)?;
+        let quota = Quota::with_period(period)?.allow_burst(burst);
+        Some(Self {
+            key,
+            limiter: RateLimiter::keyed(quota),
+            metrics,
+        })
     }
 }
 
-fn unavailable() -> GovernorError {
-    GovernorError::Other {
-        code: StatusCode::SERVICE_UNAVAILABLE,
-        msg: None,
-        headers: None,
+impl Guard for GovernorGuard {
+    type Ctx = ();
+
+    fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
+        let bucket = match self.key.bucket_key(request) {
+            Ok(bucket) => bucket,
+            Err(NoClient) => return Err(Box::new(forwarded_header_unavailable(&self.metrics))),
+        };
+        match self.limiter.check_key(&bucket) {
+            Ok(()) => Ok(()),
+            Err(not_until) => {
+                let wait = not_until
+                    .wait_time_from(self.limiter.clock().now())
+                    .as_secs();
+                self.metrics.record(SecurityRejectReason::RateLimit);
+                Err(Box::new(too_many_requests_response(wait)))
+            }
+        }
     }
 }

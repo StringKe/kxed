@@ -7,12 +7,12 @@ mod cluster;
 mod redis_topology;
 mod sentinel;
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::ConnectInfo;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness, geometric_midpoint};
 use kxed_plugins::redis::RedisPlugin;
 use kxed_plugins::security::{
@@ -21,7 +21,6 @@ use kxed_plugins::security::{
 use serde_json::json;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tower::ServiceExt;
 
 /// 与下面写进配置的 `security.rate_limit.backend_timeout` 一致，用来给故障期间的 503 定上界。
 const BACKEND_TIMEOUT: Duration = Duration::from_millis(300);
@@ -77,7 +76,7 @@ async fn send(
     request
         .extensions_mut()
         .insert(ConnectInfo(SocketAddr::from((peer, 40_000))));
-    let response = running.http().unwrap().oneshot(request).await.unwrap();
+    let response = running.http().unwrap().call_oneshot(request).await;
     let retry = response
         .headers()
         .get(RETRY_AFTER)

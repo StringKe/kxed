@@ -1,13 +1,11 @@
 use super::Guard;
 use super::client_ip::ForwardedClient;
-use axum::extract::Request;
-use axum::http::header::{
+use kxed_core::RequestScheme;
+use kxed_core::http::header::{
     AUTHORIZATION, CONTENT_SECURITY_POLICY, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
     STRICT_TRANSPORT_SECURITY,
 };
-use axum::http::{HeaderMap, HeaderName, HeaderValue, header::Entry};
-use axum::response::Response;
-use kxed_core::RequestScheme;
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, Request, Response, header::Entry};
 use kxed_web_site::SitePolicy;
 use std::sync::Arc;
 
@@ -176,7 +174,7 @@ fn build_frame_ancestors(existing: &[&str], extra: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::Body;
+    use kxed_core::http::Body;
 
     const DEFAULT_CSP: &str = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
     const LIVECELL_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";

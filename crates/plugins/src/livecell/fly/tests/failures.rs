@@ -1,5 +1,5 @@
 use super::support::Fixture;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 /// 两次新密码不一致是输入问题：报在确认框旁，不能显示成当前密码错误。
 #[tokio::test]

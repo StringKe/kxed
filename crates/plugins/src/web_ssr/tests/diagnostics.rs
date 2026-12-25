@@ -3,8 +3,7 @@ use crate::web_ssr::{
     KxedSsrContext, KxedSsrRequest, KxedSsrServerOnly, KxedSsrViewer, SmokeOptions,
     SsrRenderConfig, SsrRenderer, WebSsrError, WebSsrPlugin, smoke_check_ssr_bundle,
 };
-use axum::body::Body;
-use axum::http::StatusCode;
+use kxed_core::http::{Body, StatusCode};
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::fmt::Debug;

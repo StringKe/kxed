@@ -2,9 +2,9 @@ mod precognition;
 
 use super::*;
 use crate::handler::{CUSTOM_RULE, VALIDATION_FAILED, ValidationMessages};
-use axum::body::{Body, to_bytes};
-use axum::http::HeaderMap;
-use axum::response::IntoResponse;
+use crate::http::HeaderMap;
+use crate::http::body::{Body, to_bytes};
+use crate::http::response::IntoResponse;
 use std::sync::Arc;
 
 #[derive(Debug, serde::Deserialize, garde::Validate)]

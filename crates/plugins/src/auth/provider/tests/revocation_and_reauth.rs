@@ -1,4 +1,6 @@
-use super::support::{DemoSubjectSource, TEST_RSA_PEM, basic_auth, build_harness, send_get};
+use super::support::{
+    DemoSubjectSource, TEST_RSA_PEM, basic_auth, build_harness, send_get, serve_test_router,
+};
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::crypto::now_unix_secs;
 use crate::auth::provider::http::router_with_revocation_path;
@@ -9,19 +11,15 @@ use crate::auth::provider::{
     SubjectClaims, SubjectFuture, SubjectRevocationStatus,
 };
 use crate::http_client::{HttpClient, HttpClientConfig};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, LOCATION};
-use axum::http::{Extensions, HeaderMap, Method, Request, StatusCode};
-use axum::routing::post;
 use http_body_util::BodyExt;
 use kxed_core::SecretString;
+use kxed_core::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, LOCATION};
+use kxed_core::http::{Body, Extensions, HeaderMap, Method, Request, Router, StatusCode, post};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tower::ServiceExt;
 use url::Url;
 
 async fn send_json_raw_auth(
@@ -38,10 +36,8 @@ async fn send_json_raw_auth(
         builder = builder.header(AUTHORIZATION, auth);
     }
     let resp = router
-        .clone()
-        .oneshot(builder.body(Body::from(payload.to_string())).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::from(payload.to_string())).unwrap())
+        .await;
     let status = resp.status();
     let headers = resp.headers().clone();
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
@@ -337,9 +333,7 @@ async fn backchannel_logout_exhaustion_fires_failure_hook_and_targeted_dispatch(
         "/always-500",
         post(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
     );
-    let server = tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
+    let server = tokio::spawn(serve_test_router(listener, app));
 
     let failures: Arc<Mutex<Vec<BackchannelLogoutFailure>>> = Arc::new(Mutex::new(Vec::new()));
     let hook_sink = Arc::clone(&failures);

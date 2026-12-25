@@ -4,7 +4,7 @@ use super::error::{into_jsonrpc_error_with, method_not_found};
 use super::flexible::{PreparedAuth, try_dispatch_custom};
 use super::plugin::JsonRpcState;
 use super::types::{JsonRpcResponse, ParsedCall};
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use kxed_runtime::procedure::{
     CallRequest, Session, TRANSPORT_UNSUPPORTED, WireOutput, find, schema,
 };

@@ -5,12 +5,10 @@ mod tests;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use kxed::axum::extract::Query;
-use kxed::axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
-use kxed::axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
-use kxed::axum::response::{IntoResponse, Response};
-use kxed::axum::routing::get;
-use kxed::axum::{Json, Router};
+use kxed::http::extract::Query;
+use kxed::http::header::{COOKIE, LOCATION, SET_COOKIE};
+use kxed::http::response::{IntoResponse, Json, Response};
+use kxed::http::{Extensions, HeaderMap, HeaderValue, Router, StatusCode};
 use kxed::plugins::auth::provider::{
     AuthenticatedSubject, LogoutOutcome, OAuthBearer, OAuthProviderPlugin, OAuthResourceConfig,
     OAuthResourceLayer, OAuthResourceVerifier, OAuthSubjectSource, SigningKey, SigningKeySet,
@@ -153,20 +151,24 @@ pub fn app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_resource_metadata_url(format!("{ISSUER}/.well-known/oauth-protected-resource"));
     let verifier = OAuthResourceVerifier::with_local_keys(resource_cfg, keys.verifying_set());
 
-    let protected = Router::new()
+    let mut protected = Router::new();
+    protected
         .route("/api/mcp/tools", get(mcp_tools))
         .layer(OAuthResourceLayer::new(verifier));
+    let protected = protected.into_http().map_err(AppErr::internal)?;
 
-    let demo_routes = Router::new()
+    let mut demo_routes = Router::new();
+    demo_routes
         .route("/demo/login", get(demo_login))
         .route("/demo/callback", get(demo_callback))
         .route("/demo/logged-out", get(demo_logged_out))
-        .merge(protected);
+        .merge_http(protected);
+    let demo_routes = demo_routes.into_http().map_err(AppErr::internal)?;
 
     Ok(App::new()
         .config(loader)
         .plugin(OAuthProviderPlugin::new(DemoSubjectSource).with_signing_keys(keys))
-        .axum_router(demo_routes))
+        .http_router(demo_routes))
 }
 
 async fn demo_login(Query(q): Query<HashMap<String, String>>) -> Response {

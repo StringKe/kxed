@@ -9,8 +9,6 @@ use crate::AppCtx;
 #[cfg(test)]
 use crate::AppErr;
 use crate::server::Runtime;
-#[cfg(test)]
-use axum::http::StatusCode;
 use bytes::Bytes;
 pub(crate) use error::dispatch_error_from_ask;
 use error::local_handler_error;
@@ -21,6 +19,8 @@ pub use exact::{
 };
 pub(super) use guard::ContainedDispatch;
 use guard::run_local_until;
+#[cfg(test)]
+use kxed_core::http::StatusCode;
 use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, NodeId, Reject};
 pub(crate) use load::DispatchLoad;
 use load::DispatchReservation;

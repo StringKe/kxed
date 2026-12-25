@@ -8,9 +8,9 @@ use crate::livecell::{
     FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin, fly_access_schema_fragment,
 };
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-use axum::Router;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
+use kxed_core::http::Router;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, SecretString};
 use kxed_livecell::fly::Panel;

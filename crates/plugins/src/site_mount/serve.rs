@@ -6,13 +6,12 @@ use crate::site_mount::manifest::load_manifest;
 use crate::site_mount::path::parse_path;
 use crate::site_mount::registry::Resolved;
 use crate::site_mount::response::respond_static;
-use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::header::ALLOW;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use kxed_core::AppErr;
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::header::ALLOW;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, Router, StatusCode};
 use std::sync::Arc;
 
 pub(crate) fn router(state: Arc<SiteMountState>) -> Router {

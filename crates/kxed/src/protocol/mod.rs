@@ -18,8 +18,8 @@ pub use methods::{
 };
 #[cfg(any(feature = "static-files", feature = "fuzz"))]
 pub(crate) use router::extract_request_host;
-pub(crate) use router::{AxumMount, HostDispatch, HostDispatchSlot, normalize_host_binding};
 pub use router::{Grouped, ResourceRoutes, RouteGroup, Router, TopLevel};
+pub(crate) use router::{HostDispatch, HostDispatchSlot, HttpMount, normalize_host_binding};
 pub use tcp::{
     MAX_TCP_PAYLOAD, Tcp, TcpClient, TcpClientError, TcpClientOptions, TcpClientSession,
     TcpFrameCorrelator, TcpLateResponse, TcpReconnectPolicy, TcpService, TcpSessionWriter,

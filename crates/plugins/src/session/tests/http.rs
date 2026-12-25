@@ -1,12 +1,11 @@
 use super::support::{body, counter, oversized_record, request};
 use crate::session::{Session, SessionPlugin};
-use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
-use tower::ServiceExt;
 
 struct ConflictingSessionStage;
 
@@ -27,7 +26,7 @@ async fn memory_sessions_persist_and_emit_secure_cookie_attributes() {
     let router = running.http().unwrap();
     assert!(running.websocket().is_none());
 
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     let set_cookie = first
         .headers()
         .get(SET_COOKIE)
@@ -51,7 +50,7 @@ async fn memory_sessions_persist_and_emit_secure_cookie_attributes() {
     }
 
     let cookie = set_cookie.split(';').next().unwrap();
-    let second = router.oneshot(request(Some(cookie))).await.unwrap();
+    let second = router.call_oneshot(request(Some(cookie))).await;
     assert_eq!(body(second.into_body()).await, "1");
     running.shutdown().await.unwrap();
 }
@@ -65,15 +64,10 @@ async fn oversized_session_record_fails_the_request_without_a_cookie() {
         .boot_http(router, None)
         .await
         .unwrap();
-    let response = running
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let response = running.http().unwrap().call_oneshot(request(None)).await;
     assert_eq!(
         response.status(),
-        axum::http::StatusCode::INTERNAL_SERVER_ERROR
+        kxed_core::http::StatusCode::INTERNAL_SERVER_ERROR
     );
     assert!(response.headers().get(SET_COOKIE).is_none());
     running.shutdown().await.unwrap();
@@ -90,15 +84,15 @@ async fn modify_then_fail(session: Session) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
 
-fn at(path: &str, cookie: &str) -> axum::extract::Request {
-    axum::extract::Request::builder()
+fn at(path: &str, cookie: &str) -> kxed_core::http::Request {
+    kxed_core::http::Request::builder()
         .uri(path)
-        .header(axum::http::header::COOKIE, cookie)
-        .body(axum::body::Body::empty())
+        .header(kxed_core::http::header::COOKIE, cookie)
+        .body(kxed_core::http::Body::empty())
         .unwrap()
 }
 
-fn session_cookie(response: &axum::response::Response) -> Option<String> {
+fn session_cookie(response: &kxed_core::http::Response) -> Option<String> {
     let value = response.headers().get(SET_COOKIE)?.to_str().unwrap();
     Some(value.split(';').next().unwrap().to_owned())
 }
@@ -116,29 +110,21 @@ async fn a_failed_response_still_delivers_an_id_the_handler_already_rotated() {
         .await
         .unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     let original = session_cookie(&first).unwrap();
 
-    let unrotated = router
-        .clone()
-        .oneshot(at("/modify", &original))
-        .await
-        .unwrap();
+    let unrotated = router.call_oneshot(at("/modify", &original)).await;
     assert_eq!(unrotated.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(session_cookie(&unrotated), None);
 
-    let rotated = router
-        .clone()
-        .oneshot(at("/rotate", &original))
-        .await
-        .unwrap();
+    let rotated = router.call_oneshot(at("/rotate", &original)).await;
     assert_eq!(rotated.status(), StatusCode::SERVICE_UNAVAILABLE);
     let replacement = session_cookie(&rotated).expect("the rotated id must reach the client");
     assert_ne!(replacement, original);
 
-    let kept = router.clone().oneshot(at("/", &replacement)).await.unwrap();
+    let kept = router.call_oneshot(at("/", &replacement)).await;
     assert_eq!(body(kept.into_body()).await, "1");
-    let stale = router.oneshot(at("/", &original)).await.unwrap();
+    let stale = router.call_oneshot(at("/", &original)).await;
     assert_eq!(body(stale.into_body()).await, "0");
     running.shutdown().await.unwrap();
 }

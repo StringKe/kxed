@@ -1,19 +1,16 @@
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
-use axum::http::request::Builder as RequestBuilder;
-use axum::http::{Request, StatusCode};
-use axum::response::Response;
-use axum::routing::{get, post};
 use http_body_util::BodyExt;
 use kxed_core::AppErr;
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::Path;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
+use kxed_core::http::request::Builder as RequestBuilder;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Request, Router, StatusCode, get, post};
 use kxed_plugins::i18n::{
     I18n, I18nPlugin, Locale, LocaleCookie, MAX_ACCEPT_LANGUAGE_BYTES, MessageArg, RequestLanguage,
     render_metrics,
 };
-use tower::ServiceExt;
 
 async fn greeting(locale: RequestLanguage) -> String {
     format!("{} {}", locale.locale(), locale.t("greeting"))
@@ -67,10 +64,8 @@ async fn send(http: &Router, request: RequestBuilder, headers: &[(&str, &str)]) 
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
-    http.clone()
-        .oneshot(request.body(Body::empty()).unwrap())
+    http.call_oneshot(request.body(Body::empty()).unwrap())
         .await
-        .unwrap()
 }
 
 async fn fetch(http: &Router, path: &str, headers: &[(&str, &str)]) -> (StatusCode, String) {

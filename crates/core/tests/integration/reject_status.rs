@@ -1,7 +1,7 @@
-use axum::body::to_bytes;
-use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
-use axum::response::IntoResponse;
+use kxed_core::http::StatusCode;
+use kxed_core::http::body::to_bytes;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{AppErr, CallFailure, FailureClass, Reject};
 
 const CASES: [(Reject, StatusCode, &str, bool, &str); 6] = [

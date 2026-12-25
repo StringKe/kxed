@@ -7,19 +7,18 @@ use crate::auth::provider::{
     SigningKey, SigningKeySet, StaticClientConfig, SubjectClaims, SubjectFuture,
     oauth_provider_router,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, SET_COOKIE};
-use axum::http::{Extensions, HeaderMap, HeaderValue, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::BodyExt;
 use kxed_core::SecretString;
+use kxed_core::http::header::{AUTHORIZATION, CONTENT_TYPE, SET_COOKIE};
+use kxed_core::http::{
+    Body, Extensions, HeaderMap, HeaderValue, Method, Request, Response, Router, StatusCode,
+};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 pub const TEST_RSA_PEM: &str = include_str!("../../tests/keys/rsa-test-private.pem");
 
@@ -268,10 +267,8 @@ pub async fn send_get(
         builder = builder.header(AUTHORIZATION, format!("Bearer {token}"));
     }
     let resp = router
-        .clone()
-        .oneshot(builder.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::empty()).unwrap())
+        .await;
     read_response(resp).await
 }
 
@@ -292,10 +289,8 @@ pub async fn send_form(
         builder = builder.header(AUTHORIZATION, auth);
     }
     let resp = router
-        .clone()
-        .oneshot(builder.body(Body::from(encoded)).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::from(encoded)).unwrap())
+        .await;
     read_response(resp).await
 }
 
@@ -313,19 +308,95 @@ pub async fn send_json(
         builder = builder.header(AUTHORIZATION, format!("Bearer {token}"));
     }
     let resp = router
-        .clone()
-        .oneshot(builder.body(Body::from(payload.to_string())).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::from(payload.to_string())).unwrap())
+        .await;
     read_response(resp).await
 }
 
-async fn read_response(resp: axum::response::Response) -> (StatusCode, HeaderMap, String) {
+async fn read_response(resp: Response) -> (StatusCode, HeaderMap, String) {
     let status = resp.status();
     let headers = resp.headers().clone();
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
     let body = String::from_utf8_lossy(&bytes).into_owned();
     (status, headers, body)
+}
+
+/// 极简 HTTP/1.1 测试服务端，用于 backchannel logout 等需要真实 TCP 端点的用例。
+pub async fn serve_test_router(listener: tokio::net::TcpListener, app: Router) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let svc = app.into_service();
+    while let Ok((mut stream, _)) = listener.accept().await {
+        let svc = svc.clone();
+        tokio::spawn(async move {
+            let mut buf = Vec::with_capacity(4096);
+            let mut tmp = [0u8; 4096];
+            let header_end = loop {
+                match stream.read(&mut tmp).await {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => {
+                        buf.extend_from_slice(&tmp[..n]);
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break pos + 4;
+                        }
+                    }
+                }
+            };
+            let head_str = String::from_utf8_lossy(&buf[..header_end]);
+            let mut lines = head_str.lines();
+            let req_line = lines.next().unwrap_or_default();
+            let mut parts = req_line.split_whitespace();
+            let method = parts
+                .next()
+                .unwrap_or("GET")
+                .parse::<Method>()
+                .unwrap_or(Method::GET);
+            let uri = parts.next().unwrap_or("/");
+            let mut content_len: usize = 0;
+            let mut builder = Request::builder().method(method).uri(uri);
+            for line in lines {
+                if let Some((k, v)) = line.split_once(':') {
+                    let v = v.trim();
+                    if k.eq_ignore_ascii_case("content-length") {
+                        content_len = v.parse().unwrap_or(0);
+                    }
+                    builder = builder.header(k.trim(), v);
+                }
+            }
+            while buf.len() < header_end + content_len {
+                match stream.read(&mut tmp).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                }
+            }
+            let body_bytes = buf[header_end..buf.len().min(header_end + content_len)].to_vec();
+            let Ok(req) = builder.body(Body::from(body_bytes)) else {
+                return;
+            };
+            let resp = svc.call(req).await;
+            let status = resp.status();
+            let headers = resp.headers().clone();
+            let bytes = resp
+                .into_body()
+                .collect()
+                .await
+                .map(|c| c.to_bytes())
+                .unwrap_or_default();
+            let mut out = format!(
+                "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+                status.as_u16(),
+                status.canonical_reason().unwrap_or(""),
+                bytes.len()
+            );
+            for (k, v) in &headers {
+                if let Ok(vs) = v.to_str() {
+                    out.push_str(&format!("{k}: {vs}\r\n"));
+                }
+            }
+            out.push_str("\r\n");
+            let _ = stream.write_all(out.as_bytes()).await;
+            let _ = stream.write_all(&bytes).await;
+        });
+    }
 }
 
 pub fn extract_hidden_input(html: &str, name: &str) -> String {

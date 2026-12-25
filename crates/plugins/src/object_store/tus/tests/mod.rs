@@ -7,12 +7,10 @@ use super::*;
 use crate::cache::{Cache, CachePlugin};
 use crate::object_store::{ObjectPath, ObjectStoreClient};
 use async_trait::async_trait;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Method, Request, Response, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
+use kxed_core::http::{Body, Method, Request, Response, Router, StatusCode, header};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{ConfigLoader, ProcessTopology};
 use object_store::memory::InMemory;
@@ -23,7 +21,6 @@ use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tower::ServiceExt;
 
 pub(super) async fn memory_cache() -> Cache {
     let mut manager = PluginManager::new();
@@ -239,7 +236,7 @@ pub(super) fn deterministic_bytes(len: usize) -> Bytes {
 }
 
 pub(super) async fn send(router: &Router, request: Request<Body>) -> Response<Body> {
-    router.clone().oneshot(request).await.unwrap()
+    router.call_oneshot(request).await
 }
 
 pub(super) async fn create_session(

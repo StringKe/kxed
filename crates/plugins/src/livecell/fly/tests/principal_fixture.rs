@@ -1,7 +1,7 @@
 use super::support::Browser;
 use crate::proptest_support::Rng;
-use axum::http::StatusCode;
 use kxed_core::auth::PrincipalUid;
+use kxed_core::http::StatusCode;
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr, Viewer,
 };
@@ -81,24 +81,22 @@ pub(super) async fn assert_admin_command(
     command["guard"] = json!(attr("guard"));
     command["csrf"] = json!(attr("csrf"));
     command["revision"] = json!(attr("revision").parse::<u64>().unwrap());
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method("POST")
         .uri("/_livecell")
         .header("content-type", "application/json")
         .header("host", "localhost")
         .header("origin", "http://localhost")
         .header("cookie", browser.cookie.as_deref().unwrap())
-        .body(axum::body::Body::from(command.to_string()))
+        .body(kxed_core::http::body::Body::from(command.to_string()))
         .unwrap();
-    let response = tower::ServiceExt::oneshot(browser.router.clone(), request)
-        .await
-        .unwrap();
+    let response = browser.router.call_oneshot(request).await;
     assert_eq!(
         response.status(),
         StatusCode::OK,
         "POST /_livecell: {expected}"
     );
-    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1024 * 1024)
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();

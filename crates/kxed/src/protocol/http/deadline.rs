@@ -2,9 +2,9 @@ use super::body_budget::BodyBudget;
 use super::handler_deadline::HandlerClock;
 use crate::server::{HTTP_BODY_BUDGET_UNIT, HttpTimeouts};
 use crate::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use axum::body::{Body, HttpBody};
 use bytes::Bytes;
-use http_body::{Frame, SizeHint};
+use http_body::{Body as HttpBody, Frame, SizeHint};
+use kxed_core::http::{Body, BoxError};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -16,7 +16,7 @@ use tokio::time::Sleep;
 pub(super) const BODY_BUDGET_EXHAUSTED: &str =
     "HTTP request bodies in flight exceed server.http.max_in_flight_body_bytes";
 
-/// 读请求体失败的框架原因。各 handler 对读 body 失败的映射不同（axum extractor 回 400），记下原因后由准入层统一改写成 408、413 或 503。
+/// 读请求体失败的框架原因。各 handler 对读 body 失败的映射不同，记下原因后由准入层统一改写成 408、413 或 503。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BodyFault {
     TimedOut = 1,
@@ -123,7 +123,7 @@ impl DeadlineBody {
         true
     }
 
-    fn fail(&mut self, fault: BodyFault) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    fn fail(&mut self, fault: BodyFault) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
         self.clock.body_ready();
         self.fault.record(fault);
         self.idle = None;
@@ -139,13 +139,13 @@ impl DeadlineBody {
             ),
             BodyFault::BudgetExhausted => io::Error::other(BODY_BUDGET_EXHAUSTED),
         };
-        Poll::Ready(Some(Err(axum::Error::new(error))))
+        Poll::Ready(Some(Err(Box::new(error))))
     }
 }
 
 impl HttpBody for DeadlineBody {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
@@ -228,7 +228,7 @@ mod tests {
             ))
         };
         let first = Arc::new(BodyFaultCell::default());
-        let read = axum::body::to_bytes(body(&first), usize::MAX).await;
+        let read = kxed_core::http::to_bytes(body(&first), usize::MAX).await;
         assert_eq!(
             read.expect("within the budget").len(),
             2 * HTTP_BODY_BUDGET_UNIT
@@ -237,7 +237,7 @@ mod tests {
 
         let second = Arc::new(BodyFaultCell::default());
         assert!(
-            axum::body::to_bytes(body(&second), usize::MAX)
+            kxed_core::http::to_bytes(body(&second), usize::MAX)
                 .await
                 .is_err()
         );

@@ -1,6 +1,6 @@
 use crate::handler::violation::{Localizer, validation_failed};
 use crate::handler::{AppErr, FieldViolation};
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 
 /// [`super::Multipart::next_part`] 的上传规则。不设的项不限制；请求体总量另受 `server.http.max_body_bytes` 约束。
 /// `max_bytes` 与 `mime` 是没有单独规则的字段的缺省，[`FileRule::field`] 按字段名覆盖。

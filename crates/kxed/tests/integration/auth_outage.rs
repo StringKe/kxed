@@ -1,10 +1,10 @@
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{COOKIE, RETRY_AFTER, SET_COOKIE};
-use axum::http::{Request, StatusCode};
-use axum::response::Response;
-use axum::routing::get;
+use kxed::http::Body;
+use kxed::http::CoreRouter as Router;
 use kxed::http::RequestContext;
+use kxed::http::Response;
+use kxed::http::header::{COOKIE, RETRY_AFTER, SET_COOKIE};
+use kxed::http::router::get;
+use kxed::http::{Request, StatusCode};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
@@ -43,10 +43,9 @@ async fn send(router: &Router, path: &str, cookie: Option<&str>) -> Response {
     if let Some(cookie) = cookie {
         request = request.header(COOKIE, cookie);
     }
-    let mut router = router.clone();
+    let router = router.clone();
     let request = request.body(Body::empty()).unwrap();
-    let response = tower_service::Service::call(&mut router, request).await;
-    response.unwrap()
+    router.call_oneshot(request).await
 }
 
 /// 认证存储故障不让已登录用户变成匿名：要求身份的路径回带 `Retry-After` 的 503，两个 plugin 都声明为公开的路径照常 200，存储恢复后同一 cookie 照常通过。

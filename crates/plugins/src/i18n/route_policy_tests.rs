@@ -2,10 +2,10 @@ use crate::i18n::{
     I18nPlugin, LocaleNegotiation, RequestLanguage, RouteLocaleRule, build_locale_prefix_redirect,
     extract_path_locale,
 };
-use axum::extract::FromRequestParts;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
-use axum::http::{Request, StatusCode};
 use kxed_core::RequestContext;
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_i18n::{Locale, TextDirection};
 use kxed_web_site::SitePolicy;

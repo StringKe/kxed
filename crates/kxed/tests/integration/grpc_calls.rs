@@ -1,12 +1,12 @@
-//! SPEC 的 gRPC 接入方式：tonic `server::Grpc` 的 handler 或 `Routes::into_axum_router()` 经 `App::axum_router` 与业务路由共用 h2c 端口；
+//! SPEC 的 gRPC 接入方式：tonic `server::Grpc` 的 handler 或 `kxed::grpc::GrpcRoutes` 经 `App::http_router` 与业务路由共用 h2c 端口；
 //! unary、服务端流与双向流在流式开关两种取值下均可用。单条消息超限时，流式模式回 `RESOURCE_EXHAUSTED`，非流式模式按整包请求体回不带 `grpc-status` 的 HTTP 413。
 
 use super::grpc_codec::Raw;
-use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt, stream};
 use kxed::app::Running;
-use kxed::axum::routing::post;
+use kxed::http::router::post;
+use kxed::http::uri::PathAndQuery;
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
@@ -61,29 +61,29 @@ impl StreamingService<Bytes> for Echo {
     }
 }
 
-fn grpc_router() -> axum::Router {
-    axum::Router::new()
+fn grpc_router() -> kxed::http::CoreRouter {
+    kxed::http::CoreRouter::new()
         .route(
             UPPER,
-            post(|request: axum::extract::Request| async move {
+            post(|request: kxed::http::Request| async move {
                 let response = tonic::server::Grpc::new(Raw).unary(Upper, request).await;
-                response.map(axum::body::Body::new)
+                response.map(kxed::http::Body::new)
             }),
         )
         .route(
             COUNTDOWN,
-            post(|request: axum::extract::Request| async move {
+            post(|request: kxed::http::Request| async move {
                 let response = tonic::server::Grpc::new(Raw)
                     .server_streaming(Countdown, request)
                     .await;
-                response.map(axum::body::Body::new)
+                response.map(kxed::http::Body::new)
             }),
         )
         .route(
             ECHO,
-            post(|request: axum::extract::Request| async move {
+            post(|request: kxed::http::Request| async move {
                 let response = tonic::server::Grpc::new(Raw).streaming(Echo, request).await;
-                response.map(axum::body::Body::new)
+                response.map(kxed::http::Body::new)
             }),
         )
 }
@@ -98,8 +98,8 @@ impl tonic::server::NamedService for Routed {
     const NAME: &'static str = "kxed.test.Routed";
 }
 
-impl tower_service::Service<axum::http::Request<tonic::body::Body>> for Routed {
-    type Response = axum::http::Response<tonic::body::Body>;
+impl tower_service::Service<kxed::http::Request<tonic::body::Body>> for Routed {
+    type Response = kxed::http::Response<tonic::body::Body>;
     type Error = std::convert::Infallible;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
 
@@ -110,7 +110,7 @@ impl tower_service::Service<axum::http::Request<tonic::body::Body>> for Routed {
         std::task::Poll::Ready(Ok(()))
     }
 
-    fn call(&mut self, request: axum::http::Request<tonic::body::Body>) -> Self::Future {
+    fn call(&mut self, request: kxed::http::Request<tonic::body::Body>) -> Self::Future {
         Box::pin(async move { Ok(tonic::server::Grpc::new(Raw).unary(Upper, request).await) })
     }
 }
@@ -119,7 +119,7 @@ fn app(streaming: bool) -> App {
     app_with(streaming, grpc_router())
 }
 
-fn app_with(streaming: bool, grpc: axum::Router) -> App {
+fn app_with(streaming: bool, grpc: kxed::http::CoreRouter) -> App {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
@@ -144,7 +144,7 @@ fn app_with(streaming: bool, grpc: axum::Router) -> App {
         .routes(|router| {
             router.get("/plain", || async { "plain" });
         })
-        .axum_router(grpc)
+        .http_router(grpc)
 }
 
 async fn client(running: &Running) -> tonic::client::Grpc<tonic::transport::Channel> {
@@ -256,9 +256,12 @@ async fn non_streaming_mode_bounds_the_whole_request_body() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn tonic_routes_mount_through_the_axum_router() {
-    let routes = tonic::service::Routes::new(Routed).into_axum_router();
-    let running = app_with(true, routes).start().await.expect("start");
+async fn tonic_routes_mount_through_the_http_router() {
+    let routes = kxed::grpc::GrpcRoutes::new(Routed);
+    let running = app_with(true, routes.into_parts().0)
+        .start()
+        .await
+        .expect("start");
     let mut grpc = client(&running).await;
 
     grpc.ready().await.expect("ready");

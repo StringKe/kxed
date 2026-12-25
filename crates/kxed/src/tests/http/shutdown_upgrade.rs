@@ -7,7 +7,7 @@ static UPGRADED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
 fn upgrade_router(runtime: Arc<Runtime>) -> AxumRouter {
     AxumRouter::new().route(
         "/upgrade",
-        axum::routing::get(move |mut request: axum::extract::Request| {
+        kxed_core::http::get(move |mut request: kxed_core::http::Request| {
             let runtime = runtime.clone();
             async move {
                 let upgrade = hyper::upgrade::on(&mut request);
@@ -33,11 +33,11 @@ fn upgrade_router(runtime: Arc<Runtime>) -> AxumRouter {
                     "upgrade-probe",
                 );
                 assert!(tracked, "the upgraded connection task is admitted");
-                axum::response::Response::builder()
-                    .status(axum::http::StatusCode::SWITCHING_PROTOCOLS)
+                kxed_core::http::Response::builder()
+                    .status(kxed_core::http::StatusCode::SWITCHING_PROTOCOLS)
                     .header("connection", "upgrade")
                     .header("upgrade", "probe")
-                    .body(axum::body::Body::empty())
+                    .body(kxed_core::http::Body::empty())
                     .expect("upgrade response")
             }
         }),

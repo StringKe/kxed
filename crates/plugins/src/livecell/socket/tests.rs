@@ -5,9 +5,9 @@ use super::{ForwardSlot, chunks, frames, websocket};
 use crate::livecell::mesh::scripted::{
     LOADED_MARKER, NavigationWindow, browser_socket, connect_message, navigate_message,
 };
-use axum::extract::ws::{Message, Utf8Bytes};
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
+use kxed_core::http::ws::{Utf8Bytes, WsError, WsMessage as Message};
 use kxed_core::{CallFailure, ConnectionSink, FailureClass, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, PreEscaped, RenderCtx,
@@ -55,7 +55,7 @@ impl ConnectionSink for Unwritten {
 }
 
 fn socket() -> Ws {
-    let inbound = futures_util::stream::empty::<Result<Message, axum::Error>>();
+    let inbound = futures_util::stream::empty::<Result<Message, WsError>>();
     Ws::with_read_pump(inbound, Arc::new(Unwritten), watch::channel(false).1, None).0
 }
 

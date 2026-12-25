@@ -18,9 +18,9 @@ pub use log_capture::{CapturedLogs, pin_callsite_interest};
 pub use return_paths::HOSTILE_RETURN_PATHS;
 pub use running::RunningPluginHarness;
 
+use crate::http::Router;
 use crate::plugin::{Plugin, PluginBundle, PluginManager, PluginRegistry, PluginResult};
 use crate::{ConfigError, ConfigLoader, ConfigSection, ProcessTopology, WsRoute, WsRoutes};
-use axum::Router;
 use request_scope::install_request_context;
 use serde::Serialize;
 use std::time::Duration;

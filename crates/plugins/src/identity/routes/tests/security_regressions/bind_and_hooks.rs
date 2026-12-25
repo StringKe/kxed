@@ -7,9 +7,9 @@ use crate::identity::hooks::{IdentityHooks, RiskCtx};
 use crate::identity::model::{IdentityType, User, UserIdentity};
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::types::{AutoPasswordLoginRequest, BindIdentityRequest, IssueSessionOptions};
-use axum::http::{Method, StatusCode};
 use kxed_core::SecretString;
 use kxed_core::auth::BoxFuture;
+use kxed_core::http::{Method, StatusCode};
 use serde_json::json;
 use std::sync::Arc;
 

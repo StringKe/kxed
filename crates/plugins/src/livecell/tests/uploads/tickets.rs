@@ -1,7 +1,6 @@
 use super::Uploads;
-use axum::body::Body;
-use axum::http::{HeaderValue, Request, StatusCode};
-use tower::ServiceExt;
+use kxed_core::http::body::Body;
+use kxed_core::http::{HeaderValue, Request, StatusCode};
 
 #[tokio::test]
 async fn short_bodies_and_handler_failures_return_their_pending_ticket() {
@@ -72,9 +71,9 @@ async fn only_a_stale_revision_conflict_is_marked_for_resending() {
 }
 
 async fn reply(uploads: &Uploads, request: Request<Body>) -> (StatusCode, serde_json::Value) {
-    let response = uploads.router.clone().oneshot(request).await.unwrap();
+    let response = uploads.router.clone().call_oneshot(request).await;
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), 64 * 1024)
         .await
         .unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())

@@ -7,10 +7,10 @@ mod tree;
 
 pub use page::NshPage;
 
-use axum::extract::Request;
-use axum::http::{StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
 use kxed_core::AppErr;
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::{Html, IntoResponse, Response};
+use kxed_core::http::{StatusCode, header};
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};

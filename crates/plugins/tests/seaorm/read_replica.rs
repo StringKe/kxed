@@ -1,10 +1,8 @@
 //! `database.read_connection`：`ctx.read_db()` 在请求里取读连接，同一请求取过 `ctx.db()` 之后回到主库，下一个请求重新取读连接；SQLite 用两个库文件代替主从，PostgreSQL 主从在 `seaorm-replica` 轮次里运行。
 #![cfg(any(feature = "seaorm-sqlite", feature = "seaorm-postgres"))]
 
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::Request;
-use axum::routing::get;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, Router, get};
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
@@ -13,7 +11,6 @@ use kxed_core::{AppCtx, AppErr, ConfigLoader, ConfigRepository, RequestContext};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use kxed_plugins::seaorm::{AppCtxDatabase, SeaOrmPlugin};
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 type PipelineSlot = Arc<Mutex<Option<SealedHttpPipeline>>>;
 
@@ -80,7 +77,7 @@ impl App {
         let mut request = Request::get(path).body(Body::empty()).unwrap();
         let context = RequestContext::new(path, self.manager.app_state());
         request.extensions_mut().insert(context);
-        let response = self.http.clone().oneshot(request).await.unwrap();
+        let response = self.http.call_oneshot(request).await;
         assert!(
             response.status().is_success(),
             "{path}: {}",

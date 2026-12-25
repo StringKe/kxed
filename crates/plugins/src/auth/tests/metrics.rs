@@ -1,8 +1,7 @@
 use super::support::*;
 use crate::auth::{AuthMetrics, AuthOutcome, AuthPolicy};
-use axum::http::StatusCode;
 use jsonwebtoken::Algorithm;
-use tower::ServiceExt;
+use kxed_core::http::StatusCode;
 
 #[tokio::test]
 async fn every_authentication_result_is_counted_under_the_primary_guard() {
@@ -33,7 +32,7 @@ async fn every_authentication_result_is_counted_under_the_primary_guard() {
         (request("/files/%2e%2e", None), StatusCode::BAD_REQUEST),
     ];
     for (request, expected) in cases {
-        let response = router.clone().oneshot(request).await.unwrap();
+        let response = router.call_oneshot(request).await;
         assert_eq!(response.status(), expected);
     }
 

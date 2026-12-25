@@ -1,7 +1,7 @@
 //! 未注册 SecurityPlugin 时，`server.http.max_body_bytes` 同时约束 extractor 与直接读 `Body` 流的 handler。
 
 use kxed::app::Running;
-use kxed::axum::extract::Request;
+use kxed::http::Request;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
@@ -32,7 +32,7 @@ async fn start_with(max_body_bytes: usize, grpc_max_message_bytes: Option<usize>
                 |body: Bytes| async move { body.len().to_string() },
             );
             router.post("/stream", |request: Request| async move {
-                match kxed::axum::body::to_bytes(request.into_body(), usize::MAX).await {
+                match kxed::http::to_bytes(request.into_body(), usize::MAX).await {
                     Ok(body) => body.len().to_string(),
                     Err(_) => "read failed".to_owned(),
                 }
@@ -130,7 +130,7 @@ async fn a_chunked_body_streamed_past_the_limit_answers_413() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn extractors_follow_a_limit_above_the_axum_default() {
+async fn extractors_follow_a_limit_above_the_default_body_limit() {
     let limit = 3 * 1024 * 1024;
     let running = start(limit).await;
     let accepted = post_sized(running.http, "/bytes", limit).await;

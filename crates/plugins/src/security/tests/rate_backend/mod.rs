@@ -5,16 +5,15 @@ mod shared;
 
 use super::support::from_peer;
 use crate::security::{AppCtxRateLimiter, RateLimitError, RateLimiter, RateQuota, SecurityPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{Request, StatusCode};
-use axum::routing::post;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::post;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, ClientIp, source_prefix};
 use std::net::{IpAddr, Ipv6Addr};
 use std::time::Duration;
-use tower::ServiceExt;
 
 static LOGIN: RateQuota = RateQuota::per_minute("login-failures", 3, 3);
 
@@ -39,7 +38,7 @@ async fn try_login(http: Router, peer: impl Into<IpAddr>, body: &str) -> (Status
     let request = Request::post("/login")
         .body(Body::from(body.to_owned()))
         .unwrap();
-    let response = http.oneshot(from_peer(request, peer)).await.unwrap();
+    let response = http.call_oneshot(from_peer(request, peer)).await;
     let retry = response
         .headers()
         .get(RETRY_AFTER)

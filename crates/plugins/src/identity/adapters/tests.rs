@@ -196,9 +196,9 @@ async fn hub_pat_mcp_jsonrpc_and_oidc_adapters_work() {
     assert!(mcp_id.scopes.contains("orders.read"));
 
     let rpc = IdentityJsonRpcAuthenticator::new(handle.clone()).with_realm("default");
-    let mut headers = axum::http::HeaderMap::new();
+    let mut headers = kxed_core::http::HeaderMap::new();
     headers.insert(
-        axum::http::header::AUTHORIZATION,
+        kxed_core::http::header::AUTHORIZATION,
         format!("Bearer {raw_key}").parse().unwrap(),
     );
     let caller = rpc.authenticate(&app_ctx, &headers).await.unwrap();

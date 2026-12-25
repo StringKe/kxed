@@ -5,12 +5,11 @@ use super::support::Browser;
 use crate::auth::{AppCtxAuth, AuthPlugin, MemoryAuthStore};
 use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::{Session, SessionPlugin};
-use axum::{
-    Json, Router,
-    extract::Extension,
-    http::StatusCode,
-    routing::{get, post},
-};
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Extension;
+use kxed_core::http::extract::Json;
+use kxed_core::http::router::{get, post};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use kxed_livecell::Viewer;

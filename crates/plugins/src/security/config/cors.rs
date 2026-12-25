@@ -1,6 +1,6 @@
 use super::{section_error, validate_header};
-use axum::http::HeaderName;
 use kxed_core::ConfigError;
+use kxed_core::http::HeaderName;
 use serde::Deserialize;
 use std::collections::HashSet;
 use url::Url;

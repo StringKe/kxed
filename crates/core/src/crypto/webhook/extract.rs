@@ -1,13 +1,14 @@
 use super::{UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE, WebhookSource, resolve};
 use crate::crypto::signer::unix_now;
+use crate::http::Request;
+use crate::http::extract::FromRequest;
 use crate::{AppCtx, AppErr, StatusCode};
-use axum::extract::{FromRequest, Request};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 use std::time::Duration;
 
-/// 验过签名的原始 body。签名无效、缺头、时间戳超出窗口都返回 403、code `signature_invalid`，读 body 失败按 axum 的状态码返回、code `invalid_body`；密钥来源见 [`super::Webhook`]。
+/// 验过签名的原始 body。签名无效、缺头、时间戳超出窗口都返回 403、code `signature_invalid`，读 body 失败按对应状态码返回、code `invalid_body`；密钥来源见 [`super::Webhook`]。
 pub struct VerifiedWebhook<S> {
     body: Bytes,
     replay_key: String,
@@ -69,11 +70,7 @@ where
     async fn from_request(request: Request, state: &St) -> Result<Self, AppErr> {
         let webhook = resolve::<S>(&AppCtx::from_extensions(request.extensions())?)?;
         let headers = request.headers().clone();
-        let body = Bytes::from_request(request, state)
-            .await
-            .map_err(|rejection| {
-                AppErr::new(rejection.status(), rejection.body_text()).with_code("invalid_body")
-            })?;
+        let body = Bytes::from_request(request, state).await?;
         let delivery = webhook.delivery_at(&headers, &body, unix_now())?;
         Ok(Self {
             body,

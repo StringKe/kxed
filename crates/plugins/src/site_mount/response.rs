@@ -1,13 +1,12 @@
 use crate::site_mount::cache::sha256_hex;
 use crate::site_mount::range::{Requested, requested};
-use axum::body::Body;
-use axum::http::header::{
+use bytes::Bytes;
+use kxed_core::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
     X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::response::Response;
-use bytes::Bytes;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Method, StatusCode};
 
 const LONG_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const SHORT_CACHE_CONTROL: &str = "no-cache";

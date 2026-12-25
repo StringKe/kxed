@@ -5,7 +5,7 @@ use kxed_core::command::{Output, ParsedArgs, command_registrations};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use time::{Duration, OffsetDateTime};
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 async fn session_stat(ctx: &AppCtx) -> Result<Output, AppErr> {
     let registration = command_registrations()

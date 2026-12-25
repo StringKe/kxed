@@ -186,8 +186,8 @@ fn challenge_invalid() -> AppErr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::header::RETRY_AFTER;
-    use axum::response::IntoResponse;
+    use kxed_core::http::header::RETRY_AFTER;
+    use kxed_core::http::response::IntoResponse;
 
     /// 客户端按状态码、code 与 `Retry-After` 分辨重输密码、稍后再试与服务暂不可用。
     #[test]

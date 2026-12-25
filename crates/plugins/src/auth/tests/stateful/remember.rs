@@ -5,7 +5,7 @@ use crate::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions,
     MemoryAuthStore,
 };
-use crate::session::tower_sessions::Expiry;
+use crate::session::Expiry;
 use crate::session::{
     MemorySessionStore, PERSIST_UNTIL_KEY, Session, SessionPlugin, SessionRecords,
 };

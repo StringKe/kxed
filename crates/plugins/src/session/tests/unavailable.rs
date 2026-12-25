@@ -3,15 +3,14 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionBackendOperation, SessionKey,
     SessionMetrics, SessionPlugin, StoredRecord,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tower::ServiceExt;
-use tower_sessions::session_store::{self, Error};
+use tower_sessions_core::session_store::{self, Error};
 
 #[derive(Debug)]
 pub(super) struct FlakyBackend {
@@ -82,13 +81,13 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
         .unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     assert_eq!(first.status(), StatusCode::OK);
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
 
     down.store(true, Ordering::SeqCst);
-    let unsaved = router.clone().oneshot(request(None)).await.unwrap();
+    let unsaved = router.call_oneshot(request(None)).await;
     assert_eq!(unsaved.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(unsaved.headers()["retry-after"], "1");
     assert!(unsaved.headers().get(SET_COOKIE).is_none());
@@ -97,11 +96,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
         1
     );
 
-    let unread = router
-        .clone()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+    let unread = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(unread.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(unread.headers().get(SET_COOKIE).is_none());
     assert_eq!(
@@ -122,7 +117,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     }
 
     down.store(false, Ordering::SeqCst);
-    let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let recovered = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(recovered.status(), StatusCode::OK);
     assert_eq!(
         metrics.backend_error_total(SessionBackendOperation::Load),
@@ -150,13 +145,13 @@ async fn read(session: Session) -> String {
     format!("{peer:?}|{own:?}")
 }
 
-fn at(path: &str, cookie: Option<&str>) -> axum::extract::Request {
+fn at(path: &str, cookie: Option<&str>) -> kxed_core::http::Request {
     let mut request = request(cookie);
     *request.uri_mut() = path.parse().unwrap();
     request
 }
 
-fn cookie_of(response: &axum::response::Response) -> String {
+fn cookie_of(response: &kxed_core::http::Response) -> String {
     let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap();
     set_cookie.split(';').next().unwrap().to_owned()
 }
@@ -176,22 +171,18 @@ async fn failed_response_save_after_rotation_still_delivers_the_new_id() {
         .await
         .unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(at("/peer", None)).await.unwrap();
+    let first = router.call_oneshot(at("/peer", None)).await;
     assert_eq!(first.status(), StatusCode::OK);
     let old = cookie_of(&first);
 
     save_down.store(true, Ordering::SeqCst);
-    let rotated = router
-        .clone()
-        .oneshot(at("/rotate", Some(&old)))
-        .await
-        .unwrap();
+    let rotated = router.call_oneshot(at("/rotate", Some(&old))).await;
     assert_eq!(rotated.status(), StatusCode::SERVICE_UNAVAILABLE);
     let new = cookie_of(&rotated);
     assert_ne!(new, old);
 
     save_down.store(false, Ordering::SeqCst);
-    let read = router.oneshot(at("/read", Some(&new))).await.unwrap();
+    let read = router.call_oneshot(at("/read", Some(&new))).await;
     assert_eq!(read.status(), StatusCode::OK);
     let body = super::support::body(read.into_body()).await;
     assert_eq!(body, "Some(true)|Some(true)");

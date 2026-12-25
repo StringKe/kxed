@@ -1,6 +1,6 @@
 use crate::TabularFormat;
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use thiserror::Error;
 
 /// 电子表格编解码、校验、安全预检与导入导出管线的统一错误类型。

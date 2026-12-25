@@ -1,5 +1,7 @@
-use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::Identity;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
@@ -107,47 +109,36 @@ impl StatelessCookieFallback {
         verifier.renew_cookie_header(headers).await
     }
 
-    pub(crate) fn attach_renewed_cookie(
-        &self,
-        response: &mut axum::response::Response,
-        cookie: HeaderValue,
-    ) {
+    pub(crate) fn attach_renewed_cookie(&self, response: &mut Response, cookie: HeaderValue) {
         if matches!(
             response.status(),
-            axum::http::StatusCode::UNAUTHORIZED | axum::http::StatusCode::FORBIDDEN
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
         ) {
             return;
         }
         if let Some(name) = self.cookie_name() {
-            let already_set = response
-                .headers()
-                .get_all(axum::http::header::SET_COOKIE)
-                .iter()
-                .any(|value| {
-                    value.to_str().ok().is_some_and(|raw| {
-                        raw.split_once('=')
-                            .is_some_and(|(k, _)| k.trim() == name.as_str())
-                    })
-                });
+            let already_set = response.headers().get_all(SET_COOKIE).iter().any(|value| {
+                value.to_str().ok().is_some_and(|raw| {
+                    raw.split_once('=')
+                        .is_some_and(|(k, _)| k.trim() == name.as_str())
+                })
+            });
             if already_set {
                 return;
             }
         }
-        response
-            .headers_mut()
-            .append(axum::http::header::SET_COOKIE, cookie);
+        response.headers_mut().append(SET_COOKIE, cookie);
     }
 }
 
 pub(super) async fn redirect_unauthenticated(
     runtime: &super::AuthRuntime,
     login: &str,
-    request: axum::extract::Request,
+    request: Request,
     stale_session_binding: bool,
     #[cfg(feature = "auth-session")] session: Option<&crate::session::Session>,
-) -> axum::response::Response {
+) -> Response {
     use crate::auth::login_page::{login_redirect, login_redirect_with_status};
-    use axum::http::StatusCode;
     let clear_sso = runtime
         .cookie_fallback
         .clear_cookie_header(request.headers());
@@ -187,14 +178,10 @@ pub(super) async fn redirect_unauthenticated(
             .as_ref()
             .and_then(SessionCookieClear::clear_header)
     {
-        response
-            .headers_mut()
-            .append(axum::http::header::SET_COOKIE, clear);
+        response.headers_mut().append(SET_COOKIE, clear);
     }
     if let Some(clear_sso) = clear_sso {
-        response
-            .headers_mut()
-            .append(axum::http::header::SET_COOKIE, clear_sso);
+        response.headers_mut().append(SET_COOKIE, clear_sso);
     }
     response
 }
@@ -206,7 +193,7 @@ pub(crate) struct SessionCookieClear {
     path: String,
     domain: Option<String>,
     http_only: bool,
-    same_site: tower_cookies::cookie::SameSite,
+    same_site: kxed_core::crypto::SameSite,
     secure: bool,
 }
 
@@ -217,7 +204,7 @@ impl SessionCookieClear {
         effective_secure: bool,
     ) -> Self {
         use crate::session::SameSiteConfig;
-        use tower_cookies::cookie::SameSite;
+        use kxed_core::crypto::SameSite;
         let same_site = match cookie.same_site {
             SameSiteConfig::Strict => SameSite::Strict,
             SameSiteConfig::Lax => SameSite::Lax,
@@ -234,15 +221,15 @@ impl SessionCookieClear {
     }
 
     pub(crate) fn has_cookie(&self, headers: &HeaderMap) -> bool {
-        for value in headers.get_all(axum::http::header::COOKIE) {
+        for value in headers.get_all(COOKIE) {
             let Ok(raw) = value.to_str() else {
                 continue;
             };
-            for pair in raw.split(';') {
-                let Some((k, v)) = pair.split_once('=') else {
+            for parsed in kxed_core::crypto::Cookie::split_parse(raw) {
+                let Ok(cookie) = parsed else {
                     continue;
                 };
-                if k.trim() == self.name && !v.trim().is_empty() {
+                if cookie.name() == self.name && !cookie.value().is_empty() {
                     return true;
                 }
             }
@@ -251,7 +238,7 @@ impl SessionCookieClear {
     }
 
     pub(crate) fn clear_header(&self) -> Option<HeaderValue> {
-        let mut cookie = tower_cookies::Cookie::build((self.name.clone(), ""))
+        let mut cookie = kxed_core::crypto::Cookie::build((self.name.clone(), ""))
             .path(self.path.clone())
             .http_only(self.http_only)
             .same_site(self.same_site)

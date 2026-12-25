@@ -6,10 +6,10 @@ use crate::auth::provider::{
     OAuthPageRenderer, OAuthPageResponse, OAuthResourceConfig, OAuthResourceVerifier,
     UpdateClientInput,
 };
-use axum::http::header::{LOCATION, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use kxed_core::http::header::{LOCATION, SET_COOKIE};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

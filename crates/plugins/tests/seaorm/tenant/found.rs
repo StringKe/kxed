@@ -1,10 +1,8 @@
 //! `Found<E>` 路由模型绑定：`#[tenant]` 实体只绑定当前租户的行，多参数路由按 `PARAM` 取参数，审计实体默认不绑定软删除行。
 
 use crate::entities::{NOT_FOUND, TENANT_REQUIRED, ledger, order, tenant};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::get;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, Router, get};
 use kxed_core::plugin::AppState;
 use kxed_core::{GuardName, Identity, RequestContext, StatusCode};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
@@ -13,7 +11,6 @@ use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::seaorm::tenant::{TenantScoped, insert_in};
 use kxed_plugins::seaorm::{Found, FoundWithTrashed, audit};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 mod team {
     use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -100,11 +97,9 @@ async fn get_as(db: &DatabaseConnection, tenant: Option<&str>, uri: &str) -> (St
         .extension(context)
         .body(Body::empty())
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 

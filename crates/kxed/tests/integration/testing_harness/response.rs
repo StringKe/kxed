@@ -1,8 +1,8 @@
 //! `TestResponse` 的断言：通过时可链式继续，失败时消息带状态码与响应体。
 
 use super::panic_message;
-use kxed::axum::response::Redirect;
 use kxed::http::extract::Valid;
+use kxed::http::response::Redirect;
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;

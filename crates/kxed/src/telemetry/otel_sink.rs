@@ -2,7 +2,7 @@
 //! 自动承接 OTel semantic conventions 的 HTTP 指标，不再由请求上下文双写。
 
 use crate::server::metrics::MetricSink;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, StatusCode};
 use opentelemetry::KeyValue;
 use opentelemetry::metrics::{Histogram, Meter, UpDownCounter};
 use std::time::Duration;

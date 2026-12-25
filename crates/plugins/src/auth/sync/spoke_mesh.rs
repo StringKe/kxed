@@ -261,7 +261,7 @@ impl AuthSyncSpoke {
         }
         let mesh = self.mesh.read().clone().ok_or_else(|| {
             kxed_core::AppErr::new(
-                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                kxed_core::http::StatusCode::SERVICE_UNAVAILABLE,
                 "auth::sync spoke mesh client is not attached",
             )
             .with_code("auth_unavailable")

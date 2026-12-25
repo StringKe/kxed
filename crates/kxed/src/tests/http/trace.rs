@@ -33,7 +33,7 @@ async fn a_panicking_handler_logs_inside_its_request_span_and_5xx_warnings_are_w
     let _subscriber = tracing::subscriber::set_default(capture);
     kxed_core::testing::pin_callsite_interest();
     let runtime = http_shutdown_runtime().await;
-    let router = AxumRouter::new().route("/explode", axum::routing::get(|| async { fuse() }));
+    let router = AxumRouter::new().route("/explode", kxed_core::http::get(|| async { fuse() }));
     let addr = serve_probe_http(&runtime, router).await;
 
     let first = explode(addr).await;
@@ -85,11 +85,11 @@ async fn business_server_errors_are_logged_per_route_without_their_message() {
         Err::<(), _>(AppErr::new(status, "card 4111 declined").with_code("billing_down"))
     };
     let router = AxumRouter::new()
-        .route("/billing", axum::routing::get(failing))
-        .route("/report", axum::routing::get(failing))
+        .route("/billing", kxed_core::http::get(failing))
+        .route("/report", kxed_core::http::get(failing))
         .route(
             "/missing",
-            axum::routing::get(|| async {
+            kxed_core::http::get(|| async {
                 Err::<(), _>(AppErr::new(StatusCode::NOT_FOUND, "card 4111 missing"))
             }),
         );

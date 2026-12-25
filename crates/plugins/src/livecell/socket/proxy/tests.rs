@@ -4,8 +4,8 @@ use crate::livecell::mesh::scripted::{
     Browser, ScriptedMesh, browser_socket, connect_message, forward_on,
 };
 use crate::livecell::mesh::{MeshInbound, OwnerId};
-use axum::extract::ws::Message;
 use bytes::Bytes;
+use kxed_core::http::ws::WsMessage as Message;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_livecell::{ClientMessage, Viewer};
 use serde_json::{Value, json};

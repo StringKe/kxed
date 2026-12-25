@@ -5,8 +5,8 @@ use super::{Failure, forms, pages, protected, status};
 use crate::auth::{AuthError, AuthPrincipal};
 use crate::livecell::fly::{FlyAccounts, account_error_of};
 use crate::session::Session;
-use axum::extract::{Query, State};
-use axum::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell::fly::account::{AccountError, AccountForm};
 use kxed_livecell::{MessageArg, Viewer};
@@ -28,7 +28,7 @@ pub(super) async fn confirm(
     ctx: AppCtx,
     words: Words,
     session: Session,
-    headers: axum::http::HeaderMap,
+    headers: kxed_core::http::HeaderMap,
     Query(target): Query<Target>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
@@ -111,7 +111,7 @@ pub(super) async fn confirm_stop(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
-    headers: axum::http::HeaderMap,
+    headers: kxed_core::http::HeaderMap,
     Query(target): Query<Target>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {

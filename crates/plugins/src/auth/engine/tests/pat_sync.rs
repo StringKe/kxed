@@ -1,6 +1,6 @@
 use crate::auth::sync::{VerifyPatRequest, VerifyPatResponse, parse_bearer_header};
-use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 
 fn headers_with_auth(value: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();

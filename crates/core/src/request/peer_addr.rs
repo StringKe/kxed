@@ -1,8 +1,8 @@
 //! 直接连到本进程的对端 socket 地址。反向代理之后它是代理的地址；要客户端地址读 [`ClientIp`](crate::ClientIp)。
 
-use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
-use axum::http::Extensions;
-use axum::http::request::Parts;
+use crate::http::Extensions;
+use crate::http::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
+use crate::http::request::Parts;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -47,11 +47,11 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for PeerAddr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::Request;
+    use crate::http::Request;
 
     #[tokio::test]
     async fn the_peer_is_the_connection_even_when_a_client_address_was_resolved() {
-        let mut request = Request::new(());
+        let mut request = ::http::Request::new(());
         let peer: SocketAddr = "10.0.0.5:4000".parse().unwrap();
         request.extensions_mut().insert(ConnectInfo(peer));
         request
@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(found, PeerAddr(peer));
         assert_eq!(found.to_string(), "10.0.0.5:4000");
 
-        let mut bare = Request::new(()).into_parts().0;
+        let mut bare = ::http::Request::new(()).into_parts().0;
         let missing =
             <PeerAddr as OptionalFromRequestParts<()>>::from_request_parts(&mut bare, &())
                 .await

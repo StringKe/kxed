@@ -1,16 +1,11 @@
 use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::ConnectInfo;
-use axum::extract::ws::WebSocketUpgrade;
-use axum::http::header::{CONNECTION, CONTENT_LENGTH, ORIGIN, UPGRADE};
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::header::{CONNECTION, CONTENT_LENGTH, ORIGIN, UPGRADE};
+use kxed_core::http::ws::WsUpgrade;
+use kxed_core::http::{Body, Bytes, ConnectInfo, Method, Request, Router, StatusCode, get, post};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use tower::ServiceExt;
 
 fn metrics(app: &TestApp) -> std::sync::Arc<SecurityMetrics> {
     app.manager.app_state().get::<SecurityMetrics>().unwrap()
@@ -35,7 +30,7 @@ async fn expect_status(
     status: StatusCode,
 ) -> BTreeMap<&'static str, u64> {
     let mut app = secured(repository(overrides), routes, None).await;
-    let response = app.http.clone().oneshot(request).await.unwrap();
+    let response = app.http.call_oneshot(request).await;
     assert_eq!(response.status(), status);
     let counts = counts(&metrics(&app));
     app.manager.shutdown().await.unwrap();
@@ -77,9 +72,9 @@ async fn rate_limit_rejections_are_counted() {
         ("security.rate_limit.burst", json!(1)),
     ];
     let mut app = secured(repository(&overrides), ok_routes(), None).await;
-    let first = app.http.clone().oneshot(get_root()).await.unwrap();
+    let first = app.http.call_oneshot(get_root()).await;
     assert_eq!(first.status(), StatusCode::OK);
-    let limited = app.http.clone().oneshot(get_root()).await.unwrap();
+    let limited = app.http.call_oneshot(get_root()).await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     let metrics = metrics(&app);
     assert_eq!(counts(&metrics), only("rate_limit"));
@@ -181,7 +176,7 @@ async fn cross_origin_websocket_upgrades_are_counted() {
     )];
     let websocket = Router::new().route(
         "/ws",
-        get(|upgrade: WebSocketUpgrade| async move { upgrade.on_upgrade(|_| async {}) }),
+        get(|upgrade: WsUpgrade| async move { upgrade.accept_response("") }),
     );
     let mut app = secured(repository(&overrides), Router::new(), Some(websocket)).await;
     let upgrade = Request::builder()
@@ -191,13 +186,7 @@ async fn cross_origin_websocket_upgrades_are_counted() {
         .header(ORIGIN, "https://evil.example")
         .body(Body::empty())
         .unwrap();
-    let response = app
-        .websocket
-        .take()
-        .unwrap()
-        .oneshot(upgrade)
-        .await
-        .unwrap();
+    let response = app.websocket.take().unwrap().call_oneshot(upgrade).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(counts(&metrics(&app)), only("websocket_origin"));
     app.manager.shutdown().await.unwrap();

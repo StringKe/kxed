@@ -1,5 +1,5 @@
-use kxed::axum::Router as AxumRouter;
-use kxed::axum::extract::Path;
+use kxed::http::CoreRouter as AxumRouter;
+use kxed::http::extract::Path;
 use kxed::plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStorePlugin};
 use kxed::plugins::site_mount::{
     AppCtxSiteMount, SiteMountArtifact, SiteMountHtmlRequest, SiteMountPlugin, SiteMountRegistry,
@@ -69,12 +69,12 @@ async fn main() -> kxed::Result<()> {
     };
     let switch_routes = AxumRouter::new().route(
         "/switch/{version}",
-        kxed::axum::routing::post(switch_version),
+        kxed::http::router::post(switch_version),
     );
 
     App::new()
         .routes(|router| {
-            router.merge_axum(switch_routes);
+            router.merge_http(switch_routes);
         })
         .plugin(ObjectStorePlugin::with_stores(stores))
         .plugin(

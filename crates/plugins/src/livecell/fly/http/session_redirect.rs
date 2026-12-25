@@ -5,15 +5,13 @@
 use super::pages::sign_in_again_with_scheme;
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{SameSiteConfig, Session, SessionCookieConfig};
-use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
 use kxed_core::RequestContext;
+use kxed_core::crypto::{Cookie, SameSite};
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::middleware::{Next, from_fn_with_state};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, Router, StatusCode, header};
 use std::sync::Arc;
-use tower_cookies::Cookie;
-use tower_cookies::cookie::SameSite;
 
 /// 清除失效会话 Cookie 所需的属性快照（与 `SessionPlugin` 下发属性保持一致）。
 #[derive(Clone)]
@@ -78,10 +76,7 @@ pub(in crate::livecell::fly) fn apply(
         cookie_spec,
         admin_hosts,
     });
-    router.layer(axum::middleware::from_fn_with_state(
-        state,
-        redirect_revoked_session_html_get,
-    ))
+    router.layer(from_fn_with_state(state, redirect_revoked_session_html_get))
 }
 
 async fn redirect_revoked_session_html_get(
@@ -107,11 +102,7 @@ async fn redirect_revoked_session_html_get(
         return next.run(request).await;
     }
 
-    let session = request
-        .extensions()
-        .get::<crate::session::tower_sessions::Session>()
-        .cloned()
-        .map(Session::from);
+    let session = Session::from_extensions(request.extensions()).ok();
     let has_session_cookie = has_cookie(request.headers(), &state.cookie_spec.name);
     let sso = state.accounts.effective_sso();
     let has_sso_cookie = sso.enabled && has_cookie(request.headers(), sso.effective_cookie_name());
@@ -179,7 +170,7 @@ async fn redirect_revoked_session_html_get(
                         reason = "pending_compliance_redirect",
                         "redirecting panel request to required compliance page"
                     );
-                    return axum::response::Redirect::to(&required).into_response();
+                    return Redirect::to(&required).into_response();
                 }
                 return response;
             }

@@ -170,7 +170,7 @@ impl ObjectStoreUploads {
             .with_query([("response-content-disposition", "attachment")]);
         let url = self
             .client
-            .signed_url_opts(axum::http::Method::GET, &path, expires_in, &options)
+            .signed_url_opts(kxed_core::http::Method::GET, &path, expires_in, &options)
             .await
             .map_err(store_error)?;
         Ok(url.to_string())

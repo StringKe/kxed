@@ -1,7 +1,7 @@
 //! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，流式 gRPC 请求的单条消息上限，HTTP 请求头里的 request id、traceparent、Bearer 凭据与 Origin，请求路径规范化，以及可信代理写入的来源地址。
 
 use bytes::{Bytes, BytesMut};
-use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use kxed::limits::MAX_TCP_PAYLOAD;
 use std::net::IpAddr;
 

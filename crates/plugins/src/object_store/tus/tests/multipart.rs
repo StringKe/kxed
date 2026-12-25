@@ -1,5 +1,5 @@
 use super::*;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 #[tokio::test]
 async fn multipart_upload_enforces_equal_r2_part_sizes_across_nodes_and_cleans_tail() {

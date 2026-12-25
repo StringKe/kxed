@@ -33,7 +33,11 @@ async fn an_import_uses_the_upload_credentials_tickets_and_reply() {
         ),
     );
     let page = uploads.open().await;
-    let send = |page: &[String; 3], body| uploads.router.clone().oneshot(import(page, body));
+    let send = |page: &[String; 3], body| {
+        let router = uploads.router.clone();
+        let req = import(page, body);
+        async move { router.call_oneshot(req).await }
+    };
 
     for (body, status) in [
         (
@@ -43,10 +47,10 @@ async fn an_import_uses_the_upload_credentials_tickets_and_reply() {
         (r#"{"address":"x"}"#, StatusCode::BAD_REQUEST),
         (r#"{"url":"https://img.example/a.png"}"#, StatusCode::OK),
     ] {
-        let response = send(&page, body).await.unwrap();
+        let response = send(&page, body).await;
         assert_eq!(response.status(), status, "{body}");
         if status == StatusCode::OK {
-            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            let bytes = kxed_core::http::to_bytes(response.into_body(), 4096)
                 .await
                 .unwrap();
             let file: UploadedFile = serde_json::from_slice(&bytes).unwrap();
@@ -59,14 +63,12 @@ async fn an_import_uses_the_upload_credentials_tickets_and_reply() {
     unlisted
         .headers_mut()
         .insert("x-kxed-upload-field", "field%3Aother".parse().unwrap());
-    let refused = uploads.router.clone().oneshot(unlisted).await.unwrap();
+    let refused = uploads.router.call_oneshot(unlisted).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 
     let mut forged = page.clone();
     forged[2] = "forged".to_string();
-    let refused = send(&forged, r#"{"url":"https://img.example/a.png"}"#)
-        .await
-        .unwrap();
+    let refused = send(&forged, r#"{"url":"https://img.example/a.png"}"#).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     uploads.shutdown().await;
 }

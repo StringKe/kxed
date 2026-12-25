@@ -1,10 +1,9 @@
 use super::super::*;
-use axum::Router;
-use axum::body::Body;
-use axum::routing::{get, post};
+use crate::http::Router;
+use crate::http::body::Body;
+use crate::http::router::{get, post};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use tower::ServiceExt;
 
 #[derive(Debug, serde::Deserialize, garde::Validate)]
 struct Signup {
@@ -52,9 +51,8 @@ async fn send(
     }
     router
         .clone()
-        .oneshot(builder.body(Body::from(body)).unwrap())
+        .call_oneshot(builder.body(Body::from(body)).unwrap())
         .await
-        .unwrap()
 }
 
 #[tokio::test]

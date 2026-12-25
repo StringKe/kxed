@@ -3,15 +3,14 @@ use crate::web_ssr::WebSsrPlugin;
 use crate::web_ssr::http_assets::is_content_hashed;
 #[cfg(feature = "security")]
 use crate::web_ssr::{SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput};
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
-#[cfg(feature = "security")]
-use axum::http::header::{CONTENT_SECURITY_POLICY, HOST};
 #[cfg(feature = "security")]
 use futures_util::future::BoxFuture;
 #[cfg(feature = "security")]
 use kxed_core::AppErr;
+use kxed_core::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
+#[cfg(feature = "security")]
+use kxed_core::http::header::{CONTENT_SECURITY_POLICY, HOST};
+use kxed_core::http::{Body, StatusCode};
 use std::fs;
 use std::path::Path;
 
@@ -164,8 +163,8 @@ async fn static_assets_emit_etag_honor_if_none_match_and_avoid_immutable_false_p
 #[tokio::test]
 async fn web_ssr_with_security_plugin_auto_exempts_static_assets_and_inherits_csp() {
     use crate::security::{CspPreset, SecurityPlugin};
-    use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN, VARY};
-    use axum::routing::get;
+    use kxed_core::http::get;
+    use kxed_core::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN, VARY};
     use kxed_web_site::SitePolicy;
 
     let dir = make_ssr_dir(SIMPLE_SSR_JS);

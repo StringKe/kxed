@@ -2,11 +2,10 @@
 
 use crate::AppErr;
 use crate::server::{ConnectionAdmission, ConnectionProtocol, ConnectionReject, Runtime};
-use axum::body::{Body, HttpBody};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
-use http_body::{Frame, SizeHint};
+use http_body::{Body as HttpBody, Frame, SizeHint};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, BoxError, Response, StatusCode, header};
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -86,12 +85,12 @@ struct Held {
 
 impl HttpBody for Held {
     type Data = Bytes;
-    type Error = axum::Error;
+    type Error = BoxError;
 
     fn poll_frame(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    ) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
         Pin::new(&mut self.get_mut().inner).poll_frame(context)
     }
 

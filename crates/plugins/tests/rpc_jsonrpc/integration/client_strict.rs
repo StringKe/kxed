@@ -1,8 +1,7 @@
 use crate::support::serve_router;
-use axum::http::{Method, StatusCode, header};
-use axum::response::IntoResponse;
-use axum::routing::post;
-use axum::{Json, Router};
+use kxed_core::http::extract::Json;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Method, Router, StatusCode, header, post};
 use kxed_plugins::http_client::{
     FakeResponse, HttpClient, HttpClientConfig, HttpClientError, HttpFake,
 };

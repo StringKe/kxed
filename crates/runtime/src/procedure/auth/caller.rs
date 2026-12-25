@@ -37,7 +37,7 @@ pub struct CallMeta {
 impl CallMeta {
     /// 版本头缺席时返回 `None`，格式非法时按版本 0 处理。
     #[doc(hidden)]
-    pub fn api_version_from_headers(headers: &axum::http::HeaderMap) -> Option<u32> {
+    pub fn api_version_from_headers(headers: &kxed_core::http::HeaderMap) -> Option<u32> {
         headers.get(crate::procedure::API_HEADER).map(|value| {
             value
                 .to_str()

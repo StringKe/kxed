@@ -1,5 +1,5 @@
 use super::*;
-use axum::http::header::RETRY_AFTER;
+use kxed_core::http::header::RETRY_AFTER;
 
 const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
 
@@ -48,8 +48,8 @@ const KIND_MATRIX: [(Build, StatusCode, bool); 7] = [
     ),
 ];
 
-async fn body_of(response: axum::response::Response) -> serde_json::Value {
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+async fn body_of(response: kxed_core::http::response::Response) -> serde_json::Value {
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("error body");
     serde_json::from_slice(&bytes).expect("error JSON")
@@ -223,9 +223,15 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
     let viewer = kxed_livecell::Viewer::anonymous();
     let exits = Exits::default();
 
-    let mut rtl_headers = axum::http::HeaderMap::new();
-    rtl_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
-    rtl_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "ar".parse().unwrap());
+    let mut rtl_headers = kxed_core::http::HeaderMap::new();
+    rtl_headers.insert(
+        kxed_core::http::header::ACCEPT,
+        "text/html".parse().unwrap(),
+    );
+    rtl_headers.insert(
+        kxed_core::http::header::ACCEPT_LANGUAGE,
+        "ar".parse().unwrap(),
+    );
     let rtl_screen = FirstScreen {
         runtime: &runtime,
         headers: &rtl_headers,
@@ -236,7 +242,7 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
     };
     let rtl_response =
         rtl_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
-    let rtl_bytes = axum::body::to_bytes(rtl_response.into_body(), usize::MAX)
+    let rtl_bytes = kxed_core::http::body::to_bytes(rtl_response.into_body(), usize::MAX)
         .await
         .expect("rtl body");
     let rtl_html = String::from_utf8(rtl_bytes.to_vec()).expect("utf8");
@@ -246,9 +252,15 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         "{rtl_html}"
     );
 
-    let mut ltr_headers = axum::http::HeaderMap::new();
-    ltr_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
-    ltr_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "en".parse().unwrap());
+    let mut ltr_headers = kxed_core::http::HeaderMap::new();
+    ltr_headers.insert(
+        kxed_core::http::header::ACCEPT,
+        "text/html".parse().unwrap(),
+    );
+    ltr_headers.insert(
+        kxed_core::http::header::ACCEPT_LANGUAGE,
+        "en".parse().unwrap(),
+    );
     let ltr_layout = kxed_livecell::Layout::new()
         .with_favicon("/favicon.svg")
         .with_title_suffix("Acme Console");
@@ -262,7 +274,7 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
     };
     let ltr_response =
         ltr_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
-    let ltr_bytes = axum::body::to_bytes(ltr_response.into_body(), usize::MAX)
+    let ltr_bytes = kxed_core::http::body::to_bytes(ltr_response.into_body(), usize::MAX)
         .await
         .expect("ltr body");
     let ltr_html = String::from_utf8(ltr_bytes.to_vec()).expect("utf8");
@@ -276,9 +288,9 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
 
     let busy_response = ltr_screen.status_failure(
         StatusCode::TOO_MANY_REQUESTS,
-        axum::response::IntoResponse::into_response(StatusCode::TOO_MANY_REQUESTS),
+        kxed_core::http::response::IntoResponse::into_response(StatusCode::TOO_MANY_REQUESTS),
     );
-    let busy_bytes = axum::body::to_bytes(busy_response.into_body(), usize::MAX)
+    let busy_bytes = kxed_core::http::body::to_bytes(busy_response.into_body(), usize::MAX)
         .await
         .expect("busy body");
     let busy_html = String::from_utf8(busy_bytes.to_vec()).expect("utf8");
@@ -325,10 +337,13 @@ async fn session_page_limit_returns_429_with_retry_after_while_payload_limits_st
         .build();
     runtime.i18n(catalog, en.clone(), vec![en, zh]).unwrap();
     let (viewer, exits) = (kxed_livecell::Viewer::anonymous(), Exits::default());
-    let headers = axum::http::HeaderMap::from_iter([
-        (axum::http::header::ACCEPT, "text/html".parse().unwrap()),
+    let headers = kxed_core::http::HeaderMap::from_iter([
         (
-            axum::http::header::ACCEPT_LANGUAGE,
+            kxed_core::http::header::ACCEPT,
+            "text/html".parse().unwrap(),
+        ),
+        (
+            kxed_core::http::header::ACCEPT_LANGUAGE,
             "zh-CN".parse().unwrap(),
         ),
     ]);
@@ -343,7 +358,7 @@ async fn session_page_limit_returns_429_with_retry_after_while_payload_limits_st
     let page = screen.mount_failure(limit(SESSION_PAGE_LIMIT_RESOURCE));
     assert_eq!(page.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(page.headers().contains_key(RETRY_AFTER));
-    let raw = axum::body::to_bytes(page.into_body(), usize::MAX)
+    let raw = kxed_core::http::body::to_bytes(page.into_body(), usize::MAX)
         .await
         .unwrap();
     let html = String::from_utf8(raw.to_vec()).unwrap();

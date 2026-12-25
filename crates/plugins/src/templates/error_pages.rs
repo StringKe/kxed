@@ -3,10 +3,10 @@ use crate::templates::request_ctx::{
     RequestTemplateData, extract_request_data_sync, merge_kxed_context, with_render_runtime,
     with_request_data_sync,
 };
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::middleware::Next;
-use axum::response::Response;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::Next;
+use kxed_core::http::response::Response;
 use kxed_core::request::{
     append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error,
 };

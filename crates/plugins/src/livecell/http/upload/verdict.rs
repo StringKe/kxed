@@ -1,9 +1,12 @@
 //! owner 节点对上传授权与提交的回复：取票据号，或把它的拒绝原样交给浏览器。
 
 use super::super::status_with_cookie;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
-pub(super) fn owner_verdict(http_status: u16, body: bytes::Bytes) -> axum::response::Response {
+pub(super) fn owner_verdict(
+    http_status: u16,
+    body: bytes::Bytes,
+) -> kxed_core::http::response::Response {
     if body.is_empty() {
         let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
         let body = crate::livecell::error_response::error_body(

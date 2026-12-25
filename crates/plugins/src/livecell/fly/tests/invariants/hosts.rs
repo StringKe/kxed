@@ -2,8 +2,8 @@ use super::super::spoke_access_and_sso_roles::test_spoke_sso;
 use super::super::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, FlySsoConfig, Tenancy};
 use crate::proptest_support::{Rng, run_cases};
-use axum::Router;
-use axum::http::{HeaderMap, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::{HeaderMap, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_utils::codec::{decode_url_component, encode_url_component};
 

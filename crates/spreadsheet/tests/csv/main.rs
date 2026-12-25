@@ -1,6 +1,6 @@
 mod export;
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_spreadsheet::{
     BatchApplyOutcome, CellValue, ColumnFormat, ColumnSpec, CsvOptions, CsvReader, CsvWriter,
     FieldIssue, ImportMode, ImportOptions, ImportRowError, MappedRow, SpreadsheetError,

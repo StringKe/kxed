@@ -6,10 +6,10 @@ use crate::auth::provider::crypto::escape_html;
 use crate::auth::provider::service::{
     ClientCredentials, DeviceAuthorizeRequest, DeviceVerifyOutcome,
 };
-use axum::extract::{Form, OriginalUri, Query, State};
-use axum::http::header::AUTHORIZATION;
-use axum::http::{Extensions, HeaderMap, StatusCode};
-use axum::response::Response;
+use kxed_core::http::extract::{Form, OriginalUri, Query, State};
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Extensions, HeaderMap, StatusCode};
 use serde::Deserialize;
 use std::sync::Arc;
 

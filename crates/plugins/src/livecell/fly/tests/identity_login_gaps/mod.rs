@@ -16,16 +16,15 @@ use crate::identity::service::IdentityHandle;
 use crate::identity::types::RegisterRequest;
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
 use serde_json::json;
-use tower::ServiceExt;
 
 pub(super) const PASSWORD: &str = "StaffStrong#2026";
 pub(super) const NEW_PASSWORD: &str = "StaffRotated#2026!";
@@ -147,7 +146,7 @@ pub(super) async fn get_admin_html(browser: &Browser) -> (StatusCode, Option<Str
         .header(header::COOKIE, cookie)
         .body(Body::empty())
         .unwrap();
-    let resp = browser.router.clone().oneshot(req).await.unwrap();
+    let resp = browser.router.clone().call_oneshot(req).await;
     let status = resp.status();
     let loc = resp
         .headers()

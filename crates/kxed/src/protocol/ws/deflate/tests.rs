@@ -5,9 +5,9 @@ use super::transport::{encode_outbound_message, split_deflate_socket};
 use super::{
     NEGOTIATED_EXTENSION_HEADER, SEC_WEBSOCKET_EXTENSIONS, derive_accept_key, negotiate_deflate,
 };
-use axum::extract::ws::{Message, Utf8Bytes};
-use axum::http::HeaderMap;
 use futures_util::{SinkExt, StreamExt};
+use kxed_core::http::HeaderMap;
+use kxed_core::http::ws::{Utf8Bytes, WsMessage as Message};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn headers_with_ext(values: &[&str]) -> HeaderMap {
@@ -158,8 +158,8 @@ fn decompress_rejects_zip_bomb_exceeding_max_payload() {
     let compressed = compress_payload(&huge).expect("compressible");
     assert!(compressed.len() < 2048);
     let err = decompress_payload(&compressed, 64 * 1024).unwrap_err();
-    let axum_err = axum::Error::new(err);
-    assert!(kxed_core::is_message_too_big(&axum_err));
+    let ws_err = crate::protocol::ws::plain::map_error(err);
+    assert!(kxed_core::is_message_too_big(&ws_err));
 }
 
 #[tokio::test]

@@ -1,10 +1,8 @@
 use crate::server::IMMUTABLE_MATCH;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{ACCEPT, LOCATION};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
 use glob::Pattern;
+use kxed_core::http::header::{ACCEPT, LOCATION};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Request, Response, StatusCode, Uri};
 use std::collections::HashMap;
 
 /// 按 `host` 与最长 `route` 前缀（路径段边界）索引所有 SPA，命中后绝不穿透到其他 SPA。

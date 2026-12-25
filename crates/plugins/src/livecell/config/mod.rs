@@ -317,7 +317,7 @@ impl ConfigSection for LivecellConfig {
             MIN_PENDING_UPLOADS,
             MAX_PENDING_UPLOADS,
         )?;
-        if axum::http::HeaderValue::from_str(&self.content_security_policy).is_err()
+        if kxed_core::http::HeaderValue::from_str(&self.content_security_policy).is_err()
             || self.content_security_policy.trim().is_empty()
         {
             return Err(config_error(

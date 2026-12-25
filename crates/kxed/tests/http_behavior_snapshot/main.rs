@@ -1,4 +1,4 @@
-//! 当前 `axum 0.8.9` 的 Golden HTTP 行为快照测试：锁定状态码、关键响应头与响应体形状，作为替换自有 HTTP 层时的不可变回归契约。
+//! Golden HTTP 行为快照测试：锁定状态码、关键响应头与响应体形状，作为自有 HTTP 层的不可变回归契约。
 
 #[cfg(any(feature = "security", feature = "compression"))]
 mod middleware_compat;

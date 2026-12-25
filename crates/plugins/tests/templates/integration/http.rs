@@ -1,14 +1,10 @@
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::extract::Path;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{Body, Request, Router, StatusCode, get};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
-use tower::ServiceExt;
 
 async fn page(ctx: AppCtx, Path(name): Path<String>) -> Result<Rendered, AppErr> {
     ctx.render_template(&name, serde_json::json!({ "title": "<b>home</b>" }))
@@ -36,7 +32,7 @@ async fn handlers_send_the_template_content_type_and_hide_failures_behind_a_gene
             let request = Request::get(format!("/{name}"))
                 .body(Body::empty())
                 .unwrap();
-            let response = http.oneshot(request).await.unwrap();
+            let response = http.call_oneshot(request).await;
             let status = response.status();
             let content_type = response.headers().get(CONTENT_TYPE).cloned();
             let body = response.into_body().collect().await.unwrap().to_bytes();

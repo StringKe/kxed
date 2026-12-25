@@ -1,6 +1,6 @@
-use axum::http::HeaderMap;
 use futures_util::future::BoxFuture;
 use kxed_core::AppErr;
+use kxed_core::http::HeaderMap;
 use std::future::Future;
 
 /// 出 HTML 前交给 [`SiteMountHtmlHook`] 的请求快照：规范化主机名（不含端口）、原始请求路径、请求头与站点 HTML。

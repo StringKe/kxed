@@ -1,11 +1,8 @@
 use super::support::Fixture;
 use crate::auth::{AuthPrincipal, AuthSessions, LoginOptions};
-use axum::{
-    body::Body,
-    http::{Request, StatusCode, header},
-};
 use kxed_core::ExposeSecret;
-use tower::ServiceExt;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 
 /// Panel 是浏览器界面：API bearer token 的 abilities 在 Viewer 里无从表达，账户 token 不能打开 Panel 页面。
 #[tokio::test]
@@ -41,13 +38,7 @@ async fn bearer_tokens_of_an_account_cannot_open_panel_pages() {
         )
         .body(Body::empty())
         .unwrap();
-    let response = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(request)
-        .await
-        .unwrap();
+    let response = fixture.browser.router.clone().call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     fixture.running.shutdown().await.unwrap();
 }

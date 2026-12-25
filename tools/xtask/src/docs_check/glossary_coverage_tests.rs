@@ -46,7 +46,7 @@ fn same_line_attributes_and_comments_do_not_swallow_exports() {
 
 #[test]
 fn inline_public_modules_export_but_hidden_private_and_nested_items_do_not() {
-    let source = "mod api;\npub use api::AppErr;\n/// 主题模块\npub mod http {\n    pub use crate::protocol::{MethodRoute, Router};\n    pub use axum::http::StatusCode;\n    pub mod extract {\n        pub use kxed_core::{\n            ClientIp,\n            IdempotencyKeyHeader,\n        };\n    }\n}\npub mod plugin;\n#[doc(hidden)]\npub mod internals {\n    pub use crate::Hidden;\n}\n#[doc(hidden)]\npub mod flagged;\npub use api::AfterFlag;\nmod tests {\n    pub use super::Private;\n}\nfn helper() {\n    pub use crate::InBody;\n}\npub use api::Last;\n";
+    let source = "mod api;\npub use api::AppErr;\n/// 主题模块\npub mod http {\n    pub use crate::protocol::{MethodRoute, Router};\n    pub use http::StatusCode;\n    pub mod extract {\n        pub use kxed_core::{\n            ClientIp,\n            IdempotencyKeyHeader,\n        };\n    }\n}\npub mod plugin;\n#[doc(hidden)]\npub mod internals {\n    pub use crate::Hidden;\n}\n#[doc(hidden)]\npub mod flagged;\npub use api::AfterFlag;\nmod tests {\n    pub use super::Private;\n}\nfn helper() {\n    pub use crate::InBody;\n}\npub use api::Last;\n";
     assert_eq!(
         names(source),
         [

@@ -1,12 +1,12 @@
 //! `InspectPlugin` 与 `TraceRegistry` 桥接：复用并共享各插件向 `DebugBar` 自报的诊断面板数据。
 
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
 use kxed_core::debug_trace::{
     DebugTraceLimits, DebugTraceSession, DebugTraceSnapshot, TracePanelDescriptor,
     TracePanelSnapshot, TraceRegistry, TraceThresholds, current_session, scope,
 };
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::Next;
+use kxed_core::http::response::Response;
 use kxed_core::request::RequestContext;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
@@ -178,16 +178,13 @@ pub(crate) async fn trace_middleware(
 mod tests {
     use super::*;
     use crate::inspect::InspectPlugin;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode};
-    use axum::routing::get;
     use http_body_util::BodyExt as _;
     use kxed_core::debug_trace::{TraceContributor, TraceEntry, TracePanelCategory, record};
+    use kxed_core::http::body::Body;
+    use kxed_core::http::{Request, Router, StatusCode, get};
     use kxed_core::testing::PluginHarness;
     use kxed_core::{AppErrCode, ManagementRoutes};
     use serde_json::Value;
-    use tower::ServiceExt as _;
 
     struct SampleContributor;
 
@@ -223,9 +220,8 @@ mod tests {
         // 触发一次业务请求，验证 Inspect 自动经 TraceRegistry 采集并封存面板。
         let biz = running.http().unwrap();
         let ok = biz
-            .oneshot(Request::get("/work").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/work").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(ok.status(), StatusCode::OK);
 
         let mgmt = running
@@ -237,14 +233,12 @@ mod tests {
 
         // 1. 裸 400 已改走 AppErr：带标准 status 与 AppErrCode extension。
         let bad = mgmt
-            .clone()
-            .oneshot(
+            .call_oneshot(
                 Request::get("/inspect/requests?limit=0")
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
         assert_eq!(
             bad.extensions().get::<AppErrCode>().map(AppErrCode::as_str),
@@ -257,9 +251,8 @@ mod tests {
 
         // 2. GET /inspect/panels 暴露 TraceRegistry 描述符与已采集的 sample 面板快照。
         let panels_res = mgmt
-            .oneshot(Request::get("/inspect/panels").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/inspect/panels").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(panels_res.status(), StatusCode::OK);
         let payload: Value =
             serde_json::from_slice(&panels_res.into_body().collect().await.unwrap().to_bytes())

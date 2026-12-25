@@ -9,8 +9,7 @@ use super::session::{
 use super::storage::{abort_storage, commit_empty, init_storage};
 use crate::cache::Cache;
 use crate::object_store::{ObjectPath, ObjectStoreClient};
-use axum::Router;
-use axum::http::HeaderMap;
+use kxed_core::http::{HeaderMap, Router};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

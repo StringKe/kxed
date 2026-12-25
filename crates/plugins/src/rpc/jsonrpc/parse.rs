@@ -263,15 +263,8 @@ pub(crate) fn parse_body(
     }
 }
 
-pub(crate) fn is_length_limit_error(error: &axum::Error) -> bool {
-    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
-    while let Some(err) = current {
-        if err.to_string().contains("length limit exceeded") {
-            return true;
-        }
-        current = err.source();
-    }
-    false
+pub(crate) fn is_length_limit_error(error: &kxed_core::http::BodyLimitError) -> bool {
+    matches!(error, kxed_core::http::BodyLimitError::TooLarge { .. })
 }
 
 #[cfg(test)]

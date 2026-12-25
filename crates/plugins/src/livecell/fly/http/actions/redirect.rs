@@ -1,9 +1,7 @@
 use super::super::protected;
 use super::Words;
-use axum::{
-    http::HeaderMap,
-    response::{IntoResponse, Redirect, Response},
-};
+use kxed_core::http::HeaderMap;
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 
 pub(in crate::livecell::fly::http) fn redirect(path: &str) -> Response {
     protected(Redirect::to(path).into_response())
@@ -32,7 +30,7 @@ fn is_cross_origin(
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
         return false;
     }
-    let Ok(uri) = axum::http::Uri::try_from(trimmed) else {
+    let Ok(uri) = kxed_core::http::Uri::try_from(trimmed) else {
         return true;
     };
     let Some(target_scheme) = uri.scheme_str().map(str::to_ascii_lowercase) else {
@@ -48,14 +46,14 @@ fn is_cross_origin(
             .unwrap_or(if target_scheme == "https" { 443 } else { 80 });
 
     let Some(raw_host) = headers
-        .get(axum::http::header::HOST)
+        .get(kxed_core::http::header::HOST)
         .and_then(|value| value.to_str().ok())
         .map(str::trim)
         .filter(|host| !host.is_empty())
     else {
         return true;
     };
-    let Ok(req_authority) = raw_host.parse::<axum::http::uri::Authority>() else {
+    let Ok(req_authority) = raw_host.parse::<kxed_core::http::uri::Authority>() else {
         return true;
     };
     let req_scheme = request_scheme
@@ -115,17 +113,17 @@ fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
         .head(HeadTag::meta_http_equiv("refresh", refresh_content))
         .child(body);
     let html = words.render_account_page(page, "");
-    protected(axum::response::Html(html).into_response())
+    protected(kxed_core::http::response::Html(html).into_response())
 }
 
 pub(in crate::livecell::fly::http) fn attach_cookie(
     mut response: Response,
-    cookie: Option<axum::http::HeaderValue>,
+    cookie: Option<kxed_core::http::HeaderValue>,
 ) -> Response {
     if let Some(value) = cookie {
         response
             .headers_mut()
-            .append(axum::http::header::SET_COOKIE, value);
+            .append(kxed_core::http::header::SET_COOKIE, value);
     }
     response
 }
@@ -134,8 +132,8 @@ pub(in crate::livecell::fly::http) fn attach_cookie(
 mod tests {
     use super::{is_cross_origin, post_login_redirect};
     use crate::livecell::fly::http::words::Words;
-    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use http_body_util::BodyExt;
+    use kxed_core::http::{HeaderMap, HeaderValue, StatusCode, header};
 
     #[test]
     fn cross_origin_detection_handles_relative_same_origin_and_cross_port() {

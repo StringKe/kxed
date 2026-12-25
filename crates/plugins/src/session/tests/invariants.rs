@@ -2,7 +2,7 @@ use crate::session::cookie_keys::CookieSessionKeys;
 use crate::session::store::cookie::cipher::{CookiePayload, CookieSessionCipher};
 use kxed_core::crypto::AppKey;
 use std::collections::HashMap;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 /// INV-27 有界验证：`CookieSessionCipher` 域隔离、过期边界（`exp <= now_unix` 拒绝）与密钥轮换重签标志。
 #[test]

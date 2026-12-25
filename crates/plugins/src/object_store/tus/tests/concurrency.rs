@@ -1,5 +1,5 @@
 use super::*;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

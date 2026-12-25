@@ -6,8 +6,8 @@ use super::service::Directory;
 use super::support::{Browser, Reply};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::SeaOrmPlugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::{AccountService, NewAccount};
@@ -15,13 +15,12 @@ use kxed_livecell::fly::account::{AccountService, NewAccount};
 /// 与统一身份限流器（`IdentityRateLimiter`）单 IP 滑动窗口上限一致。
 const MAX_SOURCE_FAILURES: usize = 60;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 async fn boot(plugin: FlyDatabaseAccountPlugin) -> RunningPluginHarness {
     database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .bundle(plugin)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap()
 }
@@ -171,7 +170,7 @@ async fn register_names_the_password_where_the_account_page_names_the_new_one() 
         .config_override("i18n.supported", serde_json::json!(["en", "zh-CN"]))
         .bundle(plugin().with_registration())
         .plugin(crate::livecell::LivecellPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let mut visitor = browser(&running);
@@ -267,7 +266,7 @@ async fn register_is_not_routed_unless_opened() {
             .header(header::COOKIE, frank.cookie.as_deref().unwrap())
             .body(Body::empty())
             .unwrap();
-        let response = frank.router.clone().oneshot(request).await.unwrap();
+        let response = frank.router.clone().call_oneshot(request).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method}");
     }
     running.shutdown().await.unwrap();
@@ -280,7 +279,7 @@ async fn boot_service(service: impl AccountService) -> RunningPluginHarness {
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
         .bundle(plugin)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap()
 }

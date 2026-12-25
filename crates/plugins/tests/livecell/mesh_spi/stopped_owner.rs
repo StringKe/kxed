@@ -2,13 +2,12 @@
 //! Timeout 时重挂可能已在 owner 完成，回可重试的 503，不在本机分叉 session。
 
 use crate::scripted::{PEER_TAG, ScriptedMesh, plugin};
-use axum::body::Body;
-use axum::http::{Request, Response, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, Response, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::LivecellForward;
 use kxed_plugins::livecell::mesh::MeshAskError;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 async fn forward_event(error: MeshAskError) -> (Response<Body>, String) {
     let mut running = PluginHarness::new()
@@ -18,7 +17,7 @@ async fn forward_event(error: MeshAskError) -> (Response<Body>, String) {
                 .installed(),
         )
         .plugin(plugin())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
@@ -34,7 +33,7 @@ async fn forward_event(error: MeshAskError) -> (Response<Body>, String) {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(event.to_string()))
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     running.shutdown().await.expect("shutdown livecell");
     (response, page)
 }
@@ -43,7 +42,7 @@ async fn forward_event(error: MeshAskError) -> (Response<Body>, String) {
 async fn a_command_refused_by_a_stopped_owner_remounts_on_a_live_node() {
     let (response, page) = forward_event(MeshAskError::Closed).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&body).unwrap();
@@ -73,7 +72,7 @@ async fn a_remount_with_an_unknown_forward_outcome_does_not_fork_the_session() {
                 .installed(),
         )
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
@@ -92,7 +91,7 @@ async fn a_remount_with_an_unknown_forward_outcome_does_not_fork_the_session() {
         .header(header::COOKIE, format!("kxed_livecell_session={foreign}"))
         .body(Body::from(remount.to_string()))
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let after = runtime.metrics_snapshot().pages;
     let metrics = forward.render_metrics();
     running.shutdown().await.expect("shutdown livecell");
@@ -118,7 +117,7 @@ async fn a_first_screen_refused_by_a_stopped_owner_renders_locally() {
                 .installed(),
         )
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
@@ -131,7 +130,7 @@ async fn a_first_screen_refused_by_a_stopped_owner_renders_locally() {
         .header(header::COOKIE, format!("kxed_livecell_session={foreign}"))
         .body(Body::empty())
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let pages = runtime.metrics_snapshot().pages;
     running.shutdown().await.expect("shutdown livecell");
 
@@ -144,7 +143,7 @@ async fn a_first_screen_refused_by_a_stopped_owner_renders_locally() {
         .to_string();
     assert!(cookie.starts_with("kxed_livecell_session="), "{cookie}");
     assert!(!cookie.contains(&foreign), "{cookie}");
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let body = String::from_utf8(body.to_vec()).unwrap();

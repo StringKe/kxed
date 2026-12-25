@@ -5,24 +5,16 @@
 mod render;
 
 use crate::protocol::ws::is_websocket_upgrade;
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::http::{HeaderMap, Method};
-use axum::response::Response;
 use kxed_core::RequestContext;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::{HeaderMap, Method, Request, Response, Router};
 use kxed_core::request::{
     append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error,
 };
-use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-use tower_layer::Layer;
-use tower_service::Service;
 
 /// 在 `maintenance::guard` 外侧安装默认 HTML 错误协商层，仅在未配置 `HttpStage::ErrorPages` 时启用。
-pub(crate) fn layer(router: AxumRouter) -> AxumRouter {
+pub(crate) fn layer(router: Router) -> Router {
     router.layer(HtmlErrorFallbackLayer)
 }
 
@@ -185,38 +177,15 @@ fn is_non_page_path(path: &str) -> bool {
 #[derive(Clone)]
 struct HtmlErrorFallbackLayer;
 
-impl<S> Layer<S> for HtmlErrorFallbackLayer {
-    type Service = HtmlErrorFallback<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        HtmlErrorFallback { inner }
-    }
-}
-
-#[derive(Clone)]
-struct HtmlErrorFallback<S> {
-    inner: S,
-}
-
-impl<S> Service<Request> for HtmlErrorFallback<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let nav = BrowserNav::extract(&request);
-        let fut = self.inner.call(request);
-        Box::pin(async move {
-            let response = fut.await?;
-            Ok(negotiate_response(response, nav.as_ref()))
+impl Middleware for HtmlErrorFallbackLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        BoxHttpService::from_fn(move |request: Request| {
+            let next = next.clone();
+            async move {
+                let nav = BrowserNav::extract(&request);
+                let response = next.call(request).await;
+                negotiate_response(response, nav.as_ref())
+            }
         })
     }
 }
@@ -224,8 +193,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::StatusCode;
-    use axum::http::header::ACCEPT;
+    use kxed_core::http::StatusCode;
+    use kxed_core::http::header::ACCEPT;
 
     fn accept(value: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();

@@ -3,21 +3,20 @@ use crate::session::{
     Session, SessionError, SessionMetrics, SessionPlugin, SessionStoreLocality, SessionStoreScope,
     session_block,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SitePolicy, SiteSameSite, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::sync::Arc;
 use std::time::Duration;
-use tower::ServiceExt;
 
 fn key_b64(byte: u8) -> String {
     let bytes: [u8; 64] =
@@ -25,7 +24,7 @@ fn key_b64(byte: u8) -> String {
     STANDARD.encode(bytes)
 }
 
-fn cookie_pair(response: &axum::response::Response) -> Option<String> {
+fn cookie_pair(response: &kxed_core::http::Response) -> Option<String> {
     let header = response.headers().get(SET_COOKIE)?.to_str().ok()?;
     Some(header.split(';').next()?.to_owned())
 }
@@ -56,14 +55,13 @@ async fn cookie_backend_key_rotation_reencrypts_on_read_and_drops_removed_key() 
     let res = before
         .http()
         .unwrap()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/write")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     let old = cookie_pair(&res).unwrap();
     before.shutdown().await.unwrap();
 
@@ -79,15 +77,14 @@ async fn cookie_backend_key_rotation_reencrypts_on_read_and_drops_removed_key() 
     let res = rotated
         .http()
         .unwrap()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/read")
                 .header(COOKIE, &old)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     let fresh = cookie_pair(&res).expect("old key cookie must be re-encrypted on response");
     assert_ne!(fresh, old);
     assert_eq!(body(res.into_body()).await, "1");
@@ -103,29 +100,26 @@ async fn cookie_backend_key_rotation_reencrypts_on_read_and_drops_removed_key() 
         .unwrap();
     let http = dropped.http().unwrap();
     let res = http
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/read")
                 .header(COOKIE, &fresh)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert!(res.headers().get(SET_COOKIE).is_none());
     assert_eq!(body(res.into_body()).await, "1");
 
     let res = http
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/read")
                 .header(COOKIE, &old)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(body(res.into_body()).await, "0");
     dropped.shutdown().await.unwrap();
 }
@@ -147,16 +141,15 @@ async fn cookie_backend_shared_across_two_instances_and_cluster_topology() {
     assert_eq!(scope.locality(), SessionStoreLocality::Shared);
     assert!(!scope.is_degraded());
 
-    let res = node_a.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = node_a.http().unwrap().call_oneshot(request(None)).await;
     let cookie = cookie_pair(&res).unwrap();
     assert!(cookie.starts_with("cluster_app_session="), "{cookie}");
 
     let res = node_b
         .http()
         .unwrap()
-        .oneshot(request(Some(&cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&cookie)))
+        .await;
     assert!(body(res.into_body()).await.starts_with("1|"));
     node_a.shutdown().await.unwrap();
     node_b.shutdown().await.unwrap();
@@ -244,27 +237,24 @@ async fn cookie_backend_4kib_guard_returns_record_too_large_and_increments_metri
     let http = running.http().unwrap();
 
     let res = http
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/explicit_save")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(body(res.into_body()).await, "record_too_large");
     assert_eq!(metrics.record_write_reject_total(), 1);
 
     let res = http
-        .oneshot(
+        .call_oneshot(
             Request::builder()
                 .uri("/implicit_save")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(res.headers().get(SET_COOKIE).is_none());
     assert_eq!(metrics.record_write_reject_total(), 2);
@@ -312,7 +302,7 @@ async fn cookie_backend_rejects_session_block_and_supports_partitioned_override(
         ..Default::default()
     };
     req.extensions_mut().insert(Arc::new(policy));
-    let res = running.http().unwrap().oneshot(req).await.unwrap();
+    let res = running.http().unwrap().call_oneshot(req).await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert!(header.starts_with("embed_sid="), "{header}");
     assert!(header.contains("SameSite=None"), "{header}");

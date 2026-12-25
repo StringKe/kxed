@@ -1,7 +1,7 @@
 //! 图片变体：缩到宽高之内且保持比例、按指定格式编码、已存在时直接复用变体对象、非图片与超限图片 422、解码占读缓冲额度。
 
-use axum::http::{HeaderMap, StatusCode};
 use image::{DynamicImage, ImageFormat, RgbaImage};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, CallFailure};
 use kxed_plugins::object_store::object_store::path::Path;

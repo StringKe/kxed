@@ -2,13 +2,13 @@
 
 use crate::transport_limits::transport_config;
 use kxed::App;
-use kxed::axum::routing::get;
 use kxed::http::RequestContext;
+use kxed::http::router::get;
 use kxed::plugins::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
-use kxed::plugins::session::tower_sessions::session_store;
+use kxed::plugins::session::tower_sessions_core::session_store;
 use kxed::plugins::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     StoredRecord,
@@ -143,7 +143,7 @@ async fn check_deadline(plugin: SessionPlugin, slow: Option<Arc<AtomicBool>>) {
         .with_sessions()
         .guard(admin);
     let cookie = slow.is_none();
-    let routes = kxed::axum::Router::new()
+    let routes = kxed::http::CoreRouter::new()
         .route(
             "/login/user",
             get(|c: RequestContext, s: Session| login(c, s, "user", "alice")),
@@ -175,7 +175,7 @@ async fn check_deadline(plugin: SessionPlugin, slow: Option<Arc<AtomicBool>>) {
         .config(config)
         .plugin(plugin)
         .plugin(auth)
-        .axum_router(routes)
+        .http_router(routes)
         .start()
         .await
         .expect("start");

@@ -8,11 +8,11 @@ use super::http::{
 };
 use crate::procedure::registry::public_list_with;
 use crate::procedure::{HttpMethod, ProcedureDescriptor};
-use axum::Router;
-use axum::extract::{RawPathParams, State};
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodFilter, MethodRouter, on};
+use bytes::Bytes;
+use kxed_core::http::extract::{Extension, RawPathSegments, State};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::router::{MethodFilter, MethodRoute, Router, on};
+use kxed_core::http::{HeaderMap, Method, StatusCode, Uri};
 use kxed_core::{AppCtx, AppErr};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -46,22 +46,20 @@ pub(crate) fn router(state: Arc<RpcState>) -> Router {
     }
     let mut router = Router::new();
     for (path, methods) in by_path {
-        let mut method_router: Option<MethodRouter<Arc<RpcState>>> = None;
+        let mut method_router: Option<MethodRoute<Arc<RpcState>>> = None;
         for (http_method, endpoint) in methods {
             let filter = filter_of(http_method);
             let handler = on(
                 filter,
                 move |State(state): State<Arc<RpcState>>,
-                      params: RawPathParams,
+                      params: RawPathSegments,
                       method: Method,
                       scheme: kxed_core::RequestScheme,
-                      trusted_host: Option<
-                    axum::extract::Extension<kxed_core::TrustedForwardedHost>,
-                >,
+                      trusted_host: Option<Extension<kxed_core::TrustedForwardedHost>>,
                       headers: HeaderMap,
                       uri: Uri,
                       ctx: AppCtx,
-                      body: axum::body::Bytes| {
+                      body: Bytes| {
                     let endpoint = endpoint.clone();
                     async move {
                         serve(
@@ -106,19 +104,17 @@ fn filter_of(method: HttpMethod) -> MethodFilter {
 async fn serve(
     state: Arc<RpcState>,
     endpoint: BoundEndpoint,
-    params: RawPathParams,
+    params: RawPathSegments,
     method: Method,
     scheme: kxed_core::RequestScheme,
-    trusted_host: Option<axum::extract::Extension<kxed_core::TrustedForwardedHost>>,
+    trusted_host: Option<Extension<kxed_core::TrustedForwardedHost>>,
     headers: HeaderMap,
     uri: Uri,
     ctx: AppCtx,
-    body: axum::body::Bytes,
+    body: Bytes,
 ) -> Response {
     let cookie = is_cookie_caller(&ctx);
-    let trusted_host = trusted_host
-        .as_ref()
-        .map(|axum::extract::Extension(host)| host);
+    let trusted_host = trusted_host.as_ref().map(|Extension(host)| host);
     if let Err(error) = transport_checks(
         &state,
         &method,
@@ -159,7 +155,7 @@ fn assemble_input(
     method: &Method,
     headers: &HeaderMap,
     uri: &Uri,
-    params: RawPathParams,
+    params: RawPathSegments,
     body: &[u8],
     cookie: bool,
 ) -> Result<Value, AppErr> {
@@ -184,8 +180,8 @@ fn assemble_input(
         }
     }
     let mut path_pairs: Vec<(String, String)> = Vec::new();
-    for (key, value) in &params {
-        path_pairs.push((key.to_owned(), decode_path_segment(value)?));
+    for (key, value) in params.iter() {
+        path_pairs.push((key.to_owned(), value.to_owned()));
     }
     if query_pairs.is_empty() && path_pairs.is_empty() {
         return Ok(match base {
@@ -222,36 +218,4 @@ fn assemble_input(
         merged.insert(key.clone(), fields.parse_scalar(&key, &raw));
     }
     Ok(Value::Object(merged))
-}
-
-fn decode_path_segment(raw: &str) -> Result<String, AppErr> {
-    if !raw.contains('%') {
-        return Ok(raw.to_owned());
-    }
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let pair = bytes
-                .get(index + 1..index + 3)
-                .and_then(|s| std::str::from_utf8(s).ok())
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-                .ok_or_else(invalid_path_encoding)?;
-            out.push(pair);
-            index += 3;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(out).map_err(|_| invalid_path_encoding())
-}
-
-fn invalid_path_encoding() -> AppErr {
-    AppErr::new(
-        StatusCode::BAD_REQUEST,
-        "the URL path parameter contains invalid percent-encoding or non-UTF-8 bytes",
-    )
-    .with_code("invalid_request_path")
 }

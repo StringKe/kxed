@@ -1,8 +1,8 @@
 //! kxed 官方示例的品牌物料：文件在构建时从 `docs/brand/` 嵌入，路由、`<head>` 标签与导航 logo 取同一份，换品牌只改 `docs/brand/`。
 
-use kxed::axum::http::header;
-use kxed::axum::response::{IntoResponse, Response};
 use kxed::http::Router;
+use kxed::http::header;
+use kxed::http::response::{IntoResponse, Response};
 use kxed::plugins::livecell::HeadTag;
 use kxed::prelude::*;
 use kxed::view::{View, view};

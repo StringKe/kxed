@@ -2,13 +2,12 @@
 
 use crate::recovery::{PEER, ask};
 use crate::scripted::{ScriptedMesh, plugin};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::Layout;
 use kxed_plugins::livecell::LivecellInbound;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_first_document_that_fails_to_render_releases_the_mounted_page() {
@@ -18,18 +17,17 @@ async fn a_first_document_that_fails_to_render_releases_the_mounted_page() {
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
     let inbound = running.require_state::<LivecellInbound>().unwrap();
 
     let response = router
-        .oneshot(Request::get("/probe").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/probe").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let body = axum::body::to_bytes(response.into_body(), 4096)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), 4096)
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&body).expect("JSON error body");

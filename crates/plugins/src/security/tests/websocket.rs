@@ -1,26 +1,83 @@
 use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ws::WebSocketUpgrade;
-use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
-use axum::http::{HeaderValue, Request, StatusCode};
-use axum::routing::get;
+use http_body_util::BodyExt as _;
+use kxed_core::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
+use kxed_core::http::ws::WsUpgrade;
+use kxed_core::http::{Body, HeaderValue, Request, Response, Router, StatusCode, get};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Error;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tower::ServiceExt;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 
 const CLIENT: &str = "https://client.example";
 const EVIL: &str = "https://evil.example";
 
-async fn upgrade(websocket: WebSocketUpgrade) -> axum::response::Response {
-    websocket.on_upgrade(|socket| async move {
-        drop(socket);
+async fn upgrade(websocket: WsUpgrade) -> Response {
+    let accept = derive_accept_key(websocket.sec_websocket_key().as_bytes());
+    websocket.accept_response(&accept)
+}
+
+fn spawn_ws_server(listener: TcpListener, router: Router) -> JoinHandle<()> {
+    let service = router.into_service();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let service = service.clone();
+            tokio::spawn(async move {
+                let (reader, mut writer) = stream.into_split();
+                let mut reader = BufReader::new(reader);
+                let mut req_line = String::new();
+                if reader.read_line(&mut req_line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let mut parts = req_line.trim_end().splitn(3, ' ');
+                let (Some(method), Some(uri)) = (parts.next(), parts.next()) else {
+                    return;
+                };
+                let mut builder = Request::builder().method(method).uri(uri);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let trimmed = line.trim_end_matches(['\r', '\n']);
+                    if trimmed.is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = trimmed.split_once(':') {
+                        builder = builder.header(name.trim(), value.trim());
+                    }
+                }
+                let req = builder.body(Body::empty()).unwrap();
+                let resp = service.call(req).await;
+                let status = resp.status();
+                let headers = resp.headers().clone();
+                let body = resp.into_body().collect().await.unwrap().to_bytes();
+                let mut head = format!(
+                    "HTTP/1.1 {} {}\r\n",
+                    status.as_u16(),
+                    status.canonical_reason().unwrap_or("")
+                );
+                if status != StatusCode::SWITCHING_PROTOCOLS {
+                    head.push_str(&format!("content-length: {}\r\n", body.len()));
+                }
+                for (name, value) in &headers {
+                    if let Ok(val) = value.to_str() {
+                        head.push_str(&format!("{name}: {val}\r\n"));
+                    }
+                }
+                head.push_str("\r\n");
+                let _ = writer.write_all(head.as_bytes()).await;
+                if !body.is_empty() {
+                    let _ = writer.write_all(&body).await;
+                }
+                let _ = writer.flush().await;
+            });
+        }
     })
 }
 
@@ -34,13 +91,11 @@ async fn serve(overrides: &[(&str, Value)]) -> (TestApp, SocketAddr, JoinHandle<
     let websocket = app.websocket.take().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, websocket).await.unwrap();
-    });
+    let server = spawn_ws_server(listener, websocket);
     (app, address, server)
 }
 
-fn handshake(address: SocketAddr, origin: Option<&str>) -> axum::http::Request<()> {
+fn handshake(address: SocketAddr, origin: Option<&str>) -> Request<()> {
     let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
     if let Some(origin) = origin {
         request
@@ -107,7 +162,7 @@ async fn the_default_accepts_same_origin_and_rejects_cross_or_missing_origins() 
         .header(ORIGIN, EVIL)
         .body(Body::empty())
         .unwrap();
-    let response = app.http.clone().oneshot(plain).await.unwrap();
+    let response = app.http.call_oneshot(plain).await;
     assert_eq!(response.status(), StatusCode::OK);
     server.abort();
     app.manager.shutdown().await.unwrap();
@@ -199,7 +254,7 @@ async fn websocket_origin_exempt_paths_allows_exact_path_only_and_blocks_bypasse
     let ws_router = Router::new()
         .route("/s2s/ws", get(upgrade))
         .route("/ws", get(upgrade))
-        .fallback(get(upgrade));
+        .fallback(upgrade);
     let mut app = secured(
         repository(&[(
             "security.cors.websocket_origin_exempt_paths",
@@ -212,9 +267,7 @@ async fn websocket_origin_exempt_paths_allows_exact_path_only_and_blocks_bypasse
     let websocket = app.websocket.take().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, websocket).await.unwrap();
-    });
+    let server = spawn_ws_server(listener, websocket);
 
     // 精确豁免路径无 Origin 放行。
     let exempt_req = format!("ws://{address}/s2s/ws")
@@ -245,7 +298,7 @@ async fn websocket_origin_exempt_paths_allows_exact_path_only_and_blocks_bypasse
             .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
             .body(Body::empty())
             .unwrap();
-        let response = app.http.clone().oneshot(req).await.unwrap();
+        let response = app.http.call_oneshot(req).await;
         assert_eq!(
             response.status(),
             StatusCode::FORBIDDEN,

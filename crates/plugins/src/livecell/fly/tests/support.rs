@@ -2,13 +2,12 @@ use super::service::Directory;
 use crate::auth::{AuthObserver, AuthPlugin, AuthStore, MemoryAuthStore};
 use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
 use crate::session::{Session, SessionPlugin};
-use axum::{
-    Json, Router,
-    body::Body,
-    extract::Extension,
-    http::{Request, StatusCode, header},
-    routing::get,
-};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::Extension;
+use kxed_core::http::extract::Json;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::{
     AppCtx, RequestContext,
     testing::{PluginHarness, RunningPluginHarness},
@@ -20,7 +19,6 @@ use kxed_livecell::{
 };
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 pub(super) struct Fixture {
     pub running: RunningPluginHarness,
@@ -286,9 +284,8 @@ impl Browser {
         let response = self
             .router
             .clone()
-            .oneshot(request.body(Body::from(body)).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(request.body(Body::from(body)).unwrap())
+            .await;
         for set in response.headers().get_all(header::SET_COOKIE) {
             let pair = set.to_str().unwrap().split(';').next().unwrap();
             let name = pair.split('=').next().unwrap();
@@ -312,7 +309,7 @@ impl Browser {
         if path.starts_with("/account/") {
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         }
-        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1024 * 1024)
             .await
             .unwrap();
         Reply {

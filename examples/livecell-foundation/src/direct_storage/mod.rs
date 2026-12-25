@@ -4,9 +4,9 @@
 mod budget;
 
 use budget::{Budget, Grants};
-use kxed::axum::body::Bytes;
-use kxed::axum::http::header::CONTENT_TYPE;
-use kxed::axum::http::{HeaderMap, StatusCode};
+use kxed::bytes::Bytes;
+use kxed::http::header::CONTENT_TYPE;
+use kxed::http::{HeaderMap, StatusCode};
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::plugins::livecell::{ObjectStoreUploads, UploadTokenKey, Viewer};
 use kxed::plugins::object_store::object_store::memory::InMemory;

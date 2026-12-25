@@ -1,6 +1,6 @@
 use super::ConfinedBackend;
-use axum::http::header::{IF_NONE_MATCH, VARY};
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::header::{IF_NONE_MATCH, VARY};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::io::Read;

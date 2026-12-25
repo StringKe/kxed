@@ -1,6 +1,6 @@
 use super::{item_schema, map_item};
-use axum::http::StatusCode;
 use bytes::Bytes;
+use kxed_core::http::StatusCode;
 use kxed_plugins::object_store::ObjectStoreClient;
 use kxed_spreadsheet::{
     AsyncImportRequest, AsyncSpreadsheetRunner, BatchApplyOutcome, ImportMode, ImportOptions,

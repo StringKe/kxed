@@ -9,9 +9,9 @@ use super::{
 };
 use crate::App;
 use crate::app::cli::builtin::tests::call;
-use axum::http::StatusCode;
 use kxed_core::ConfigLoader;
 use kxed_core::command::{Output, ParsedArgs, Table};
+use kxed_core::http::StatusCode;
 use serde_json::Value;
 
 fn test_app(environment: &str) -> App {

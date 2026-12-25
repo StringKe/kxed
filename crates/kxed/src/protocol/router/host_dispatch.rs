@@ -2,11 +2,11 @@
 
 use super::host_pattern::HostPatternMatcher;
 use crate::AppErr;
-use axum::Router as AxumRouter;
-use axum::extract::Request;
-use axum::http::header::HOST;
-use axum::response::{IntoResponse, Response};
-use futures_util::future::BoxFuture;
+use kxed_core::http::Request;
+use kxed_core::http::Router as CoreRouter;
+use kxed_core::http::header::HOST;
+use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{
     TrustedForwardedHost, claims_reserved_http_path, parse_authority as parse_core_authority,
     report_matched_route,
@@ -15,13 +15,8 @@ use kxed_web_site::HostCaptures;
 use parking_lot::Mutex;
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::convert::Infallible;
-use std::future::Future;
 use std::net::Ipv6Addr;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower_service::Service;
 
 const MAX_LABEL_BYTES: usize = 63;
 
@@ -110,7 +105,7 @@ pub(crate) fn normalize_host_binding(raw: &str) -> Result<String, String> {
 /// 提取并规范化入站请求的 Host：优先采信已验证的 [`TrustedForwardedHost`]，否则支持 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`。
 /// 多个 `Host` 头、畸形值或 `Host` 与 `:authority` 不一致均返回错误；两者皆缺失时返回 `Ok(None)` 以回退默认路由树。
 pub(crate) fn extract_request_host<B>(
-    request: &axum::http::Request<B>,
+    request: &kxed_core::http::Request<B>,
 ) -> Result<Option<String>, HostHeaderError> {
     if let Some(forwarded) = TrustedForwardedHost::from_extensions(request.extensions()) {
         return Ok(Some(forwarded.host_without_port().to_owned()));
@@ -157,25 +152,25 @@ pub(super) fn parse_host_label(label: &str) -> Option<String> {
     valid.then(|| label.to_ascii_lowercase())
 }
 
-/// 域名路由分发器：持有已固化状态（`with_state(())`）的精确 Host 映射表与有序泛域名模式表。
+/// 域名路由分发器：持有已编译的精确 Host 映射表与有序泛域名模式表。
 #[derive(Clone)]
 pub(crate) struct HostDispatch {
-    hosts: Arc<HashMap<String, AxumRouter>>,
-    patterns: Arc<Vec<(HostPatternMatcher, AxumRouter)>>,
+    hosts: Arc<HashMap<String, BoxHttpService>>,
+    patterns: Arc<Vec<(HostPatternMatcher, BoxHttpService)>>,
 }
 
 impl HostDispatch {
     pub(crate) fn from_trees(
-        exact: impl IntoIterator<Item = (String, AxumRouter)>,
-        patterns: impl IntoIterator<Item = (HostPatternMatcher, AxumRouter)>,
+        exact: impl IntoIterator<Item = (String, CoreRouter)>,
+        patterns: impl IntoIterator<Item = (HostPatternMatcher, CoreRouter)>,
     ) -> Option<Self> {
-        let hosts: HashMap<String, AxumRouter> = exact
+        let hosts: HashMap<String, BoxHttpService> = exact
             .into_iter()
-            .map(|(host, router)| (host, report_matched_route(router.with_state(()))))
+            .map(|(host, router)| (host, report_matched_route(router).into_service()))
             .collect();
-        let mut patterns: Vec<(HostPatternMatcher, AxumRouter)> = patterns
+        let mut patterns: Vec<(HostPatternMatcher, BoxHttpService)> = patterns
             .into_iter()
-            .map(|(matcher, router)| (matcher, report_matched_route(router.with_state(()))))
+            .map(|(matcher, router)| (matcher, report_matched_route(router).into_service()))
             .collect();
         patterns.sort_by_key(|(matcher, _)| Reverse(matcher.literal_count()));
         (!hosts.is_empty() || !patterns.is_empty()).then(|| Self {
@@ -186,15 +181,41 @@ impl HostDispatch {
 
     /// 将域名分发器挂在路由匹配最前（`fallback_service`），避免默认路由树先匹配污染 `UrlParams`/`MatchedPath`。
     /// 若 `default` 自身抢占了保留路径，原样返回交由下游 `claims_reserved_http_path` 统一报错拦截。
-    pub(crate) fn wrap(self, default: AxumRouter) -> AxumRouter {
+    pub(crate) fn wrap(self, default: CoreRouter) -> CoreRouter {
         if claims_reserved_http_path(&default) {
             return default;
         }
-        AxumRouter::new().fallback_service(HostDispatchService {
-            default: report_matched_route(default.with_state(())),
-            hosts: self.hosts,
-            patterns: self.patterns,
-        })
+        let default = report_matched_route(default).into_service();
+        let hosts = self.hosts;
+        let patterns = self.patterns;
+        let svc = BoxHttpService::from_fn(move |mut request: Request| {
+            let default = default.clone();
+            let hosts = Arc::clone(&hosts);
+            let patterns = Arc::clone(&patterns);
+            async move {
+                match extract_request_host(&request) {
+                    Err(error) => AppErr::bad_request(error.message()).into_response(),
+                    Ok(Some(host)) => {
+                        if let Some(target) = hosts.get(&host) {
+                            return target.call(request).await;
+                        }
+                        for (matcher, target) in patterns.iter() {
+                            if request.extensions().get::<HostCaptures>().is_some() {
+                                if matcher.matches_host(&host) {
+                                    return target.call(request).await;
+                                }
+                            } else if let Some(params) = matcher.extract(&host) {
+                                request.extensions_mut().insert(params);
+                                return target.call(request).await;
+                            }
+                        }
+                        default.call(request).await
+                    }
+                    Ok(None) => default.call(request).await,
+                }
+            }
+        });
+        CoreRouter::new().fallback_service(svc)
     }
 }
 
@@ -215,73 +236,6 @@ impl HostDispatchSlot {
     }
 }
 
-#[derive(Clone)]
-struct HostDispatchService {
-    default: AxumRouter,
-    hosts: Arc<HashMap<String, AxumRouter>>,
-    patterns: Arc<Vec<(HostPatternMatcher, AxumRouter)>>,
-}
-
-impl Service<Request> for HostDispatchService {
-    type Response = Response;
-    type Error = Infallible;
-    type Future = HostDispatchFuture;
-
-    fn poll_ready(&mut self, _context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
-        match extract_request_host(&request) {
-            Err(error) => HostDispatchFuture::Rejected(Some(
-                AppErr::bad_request(error.message()).into_response(),
-            )),
-            Ok(Some(host)) => {
-                if let Some(target) = self.hosts.get(&host) {
-                    let mut target = target.clone();
-                    return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
-                }
-                for (matcher, target) in self.patterns.iter() {
-                    if request.extensions().get::<HostCaptures>().is_some() {
-                        if matcher.matches_host(&host) {
-                            let mut target = target.clone();
-                            return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
-                        }
-                    } else if let Some(params) = matcher.extract(&host) {
-                        request.extensions_mut().insert(params);
-                        let mut target = target.clone();
-                        return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
-                    }
-                }
-                let mut default = self.default.clone();
-                HostDispatchFuture::Forwarded(Box::pin(default.call(request)))
-            }
-            Ok(None) => {
-                let mut default = self.default.clone();
-                HostDispatchFuture::Forwarded(Box::pin(default.call(request)))
-            }
-        }
-    }
-}
-
-enum HostDispatchFuture {
-    Rejected(Option<Response>),
-    Forwarded(BoxFuture<'static, Result<Response, Infallible>>),
-}
-
-impl Future for HostDispatchFuture {
-    type Output = Result<Response, Infallible>;
-
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.get_mut() {
-            Self::Rejected(response) => Poll::Ready(Ok(response
-                .take()
-                .expect("HostDispatchFuture polled after completion"))),
-            Self::Forwarded(future) => future.as_mut().poll(context),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,7 +244,7 @@ mod tests {
     fn router_port_domain_matches_the_nonzero_u16_range() {
         for host in ["a.example", "localhost", "[::1]", "[2001:db8::3]"] {
             let request = |authority: &str| {
-                axum::http::Request::builder()
+                kxed_core::http::Request::builder()
                     .header(HOST, authority)
                     .body(())
                     .unwrap()

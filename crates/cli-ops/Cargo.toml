@@ -12,7 +12,6 @@ documentation = "https://docs.rs/kxed-cli-ops"
 readme = "README.md"
 
 [dependencies]
-axum = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-utils.workspace = true
 

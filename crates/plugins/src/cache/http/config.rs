@@ -1,5 +1,5 @@
-use axum::http::StatusCode;
-use axum::http::header::{ACCEPT_ENCODING, ACCEPT_LANGUAGE, HeaderName};
+use kxed_core::http::StatusCode;
+use kxed_core::http::header::{ACCEPT_ENCODING, ACCEPT_LANGUAGE, HeaderName};
 use std::collections::BTreeSet;
 use std::time::Duration;
 

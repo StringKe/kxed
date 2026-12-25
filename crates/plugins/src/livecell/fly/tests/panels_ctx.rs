@@ -6,16 +6,15 @@ use super::service::Directory;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode};
+use kxed_core::http::Router;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 fn form_cookie(cookies: &[String]) -> String {
     cookies
@@ -105,14 +104,13 @@ async fn fly_account_plugin_with_panels_ctx_reads_app_state_without_oncelock() {
 
     let res = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/admin/home")
-                .header(axum::http::header::COOKIE, cookie)
+                .header(kxed_core::http::header::COOKIE, cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(res.status(), StatusCode::OK);
     let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
     assert!(
@@ -220,14 +218,13 @@ async fn fly_database_account_plugin_with_panels_ctx_supports_db_and_state() {
 
     let res = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/admin/home")
-                .header(axum::http::header::COOKIE, cookie)
+                .header(kxed_core::http::header::COOKIE, cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(res.status(), StatusCode::OK);
     let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
     assert!(

@@ -89,7 +89,7 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
     assert!(matches!(dup, AuthzError::EntityAlreadyExists(_)));
 
     let app_err = kxed_core::AppErr::from(dup);
-    assert_eq!(app_err.status(), axum::http::StatusCode::CONFLICT);
+    assert_eq!(app_err.status(), kxed_core::http::StatusCode::CONFLICT);
     assert_eq!(app_err.code(), Some("auth_entity_conflict"));
 
     store

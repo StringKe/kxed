@@ -8,9 +8,9 @@ use super::site_layer::SitePolicyLayer;
 use super::site_policy::SitePolicyScope;
 use super::{RouteGroup, Router};
 use crate::server::WsRoute;
-use axum::Router as AxumRouter;
 use kxed_core::catch_route_conflict;
 use kxed_core::command::{RouteInfo, RouteKind};
+use kxed_core::http::Router as CoreRouter;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ pub(super) enum HostBinding {
 /// 一条已收尾闭包的精确域名路由子树；静态与配置键绑定共享同一套合并、冲突与保留路径校验。
 pub(super) struct HostEntry {
     pub(super) binding: HostBinding,
-    pub(super) inner: AxumRouter,
+    pub(super) inner: CoreRouter,
     pub(super) ws: Vec<WsRoute>,
     pub(super) table: Vec<RouteInfo>,
     pub(super) site_policies: SitePolicyScope,
@@ -32,7 +32,7 @@ pub(super) struct HostEntry {
 /// 一条已收尾闭包的泛域名模板路由子树。
 pub(super) struct PatternHostEntry {
     pub(super) matcher: HostPatternMatcher,
-    pub(super) inner: AxumRouter,
+    pub(super) inner: CoreRouter,
     pub(super) ws: Vec<WsRoute>,
     pub(super) table: Vec<RouteInfo>,
     pub(super) site_policies: SitePolicyScope,
@@ -41,14 +41,14 @@ pub(super) struct PatternHostEntry {
 /// 已按当前配置解析合并后的生效精确域名路由树。
 pub(super) struct ResolvedHostTree {
     pub(super) host: String,
-    pub(super) inner: AxumRouter,
+    pub(super) inner: CoreRouter,
     pub(super) ws: Vec<WsRoute>,
 }
 
 /// 已解析校验后的生效泛域名模板路由树。
 pub(super) struct ResolvedPatternTree {
     pub(super) matcher: HostPatternMatcher,
-    pub(super) inner: AxumRouter,
+    pub(super) inner: CoreRouter,
     pub(super) ws: Vec<WsRoute>,
 }
 
@@ -243,7 +243,7 @@ impl Router {
     fn attach_static_host(
         &mut self,
         host: String,
-        inner: AxumRouter,
+        inner: CoreRouter,
         ws: Vec<WsRoute>,
         mut table: Vec<RouteInfo>,
         site_policies: SitePolicyScope,

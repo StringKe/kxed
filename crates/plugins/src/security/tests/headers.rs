@@ -1,13 +1,12 @@
 use super::support::{from_peer, repository, secured, secured_with};
 use crate::security::{CspPreset, SecurityConfig, SecurityPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::uri::Scheme;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Request, StatusCode};
 use serde_json::json;
-use tower::ServiceExt;
 
 const HSTS: &str = "strict-transport-security";
 const CSP: &str = "content-security-policy";
@@ -27,14 +26,14 @@ fn plain_get() -> Request<Body> {
 async fn hsts_is_omitted_on_plain_http_and_emitted_on_tls_or_opt_in() {
     let mut app = secured(repository(&[]), routes(), None).await;
 
-    let http_res = app.http.clone().oneshot(plain_get()).await.unwrap();
+    let http_res = app.http.call_oneshot(plain_get()).await;
     assert_eq!(http_res.status(), StatusCode::OK);
     assert!(!http_res.headers().contains_key(HSTS));
     assert_eq!(http_res.headers()[XCTO], "nosniff");
 
     let mut tls_req = plain_get();
     tls_req.extensions_mut().insert(Scheme::HTTPS);
-    let tls_res = app.http.oneshot(tls_req).await.unwrap();
+    let tls_res = app.http.call_oneshot(tls_req).await;
     assert_eq!(tls_res.status(), StatusCode::OK);
     assert_eq!(
         tls_res.headers()[HSTS],
@@ -48,7 +47,7 @@ async fn hsts_is_omitted_on_plain_http_and_emitted_on_tls_or_opt_in() {
         None,
     )
     .await;
-    let res = opt_in.http.oneshot(plain_get()).await.unwrap();
+    let res = opt_in.http.call_oneshot(plain_get()).await;
     assert_eq!(res.headers()[HSTS], "max-age=31536000; includeSubDomains");
     opt_in.manager.shutdown().await.unwrap();
 }
@@ -75,23 +74,13 @@ async fn hsts_respects_trusted_proxy_forwarded_proto() {
         from_peer(req, peer)
     };
 
-    let https_from_proxy = app
-        .http
-        .clone()
-        .oneshot(proxied("https", PROXY))
-        .await
-        .unwrap();
+    let https_from_proxy = app.http.call_oneshot(proxied("https", PROXY)).await;
     assert!(https_from_proxy.headers().contains_key(HSTS));
 
-    let http_from_proxy = app
-        .http
-        .clone()
-        .oneshot(proxied("http", PROXY))
-        .await
-        .unwrap();
+    let http_from_proxy = app.http.call_oneshot(proxied("http", PROXY)).await;
     assert!(!http_from_proxy.headers().contains_key(HSTS));
 
-    let forged_from_outsider = app.http.oneshot(proxied("https", OUTSIDER)).await.unwrap();
+    let forged_from_outsider = app.http.call_oneshot(proxied("https", OUTSIDER)).await;
     assert!(!forged_from_outsider.headers().contains_key(HSTS));
 
     app.manager.shutdown().await.unwrap();
@@ -110,7 +99,7 @@ async fn csp_presets_work_from_config_and_plugin_and_explicit_policy_wins() {
             None,
         )
         .await;
-        let res = app.http.oneshot(plain_get()).await.unwrap();
+        let res = app.http.call_oneshot(plain_get()).await;
         assert_eq!(res.headers()[CSP], preset.as_header_value(), "{name}");
         app.manager.shutdown().await.unwrap();
     }
@@ -122,7 +111,7 @@ async fn csp_presets_work_from_config_and_plugin_and_explicit_policy_wins() {
         None,
     )
     .await;
-    let res = plugin_ssr.http.oneshot(plain_get()).await.unwrap();
+    let res = plugin_ssr.http.call_oneshot(plain_get()).await;
     assert_eq!(res.headers()[CSP], CspPreset::Ssr.as_header_value());
     plugin_ssr.manager.shutdown().await.unwrap();
 
@@ -135,9 +124,8 @@ async fn csp_presets_work_from_config_and_plugin_and_explicit_policy_wins() {
     .await;
     let res = config_preset_overrides_plugin
         .http
-        .oneshot(plain_get())
-        .await
-        .unwrap();
+        .call_oneshot(plain_get())
+        .await;
     assert_eq!(res.headers()[CSP], CspPreset::Miniapp.as_header_value());
     config_preset_overrides_plugin
         .manager
@@ -156,7 +144,7 @@ async fn csp_presets_work_from_config_and_plugin_and_explicit_policy_wins() {
         None,
     )
     .await;
-    let res = explicit_wins.http.oneshot(plain_get()).await.unwrap();
+    let res = explicit_wins.http.call_oneshot(plain_get()).await;
     assert_eq!(res.headers()[CSP], custom);
     explicit_wins.manager.shutdown().await.unwrap();
 }

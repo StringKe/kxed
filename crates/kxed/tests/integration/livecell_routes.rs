@@ -44,7 +44,7 @@ impl LiveComponent for RoutePage {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn initial_get_uses_the_actual_uri_with_axum_route_patterns() {
+async fn initial_get_uses_the_actual_uri_with_http_route_patterns() {
     let plugin = LivecellPlugin::new()
         .page("/users/{id}", || RoutePage::new("dynamic"))
         .unwrap()

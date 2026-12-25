@@ -1,14 +1,11 @@
 use crate::{RefundLedger, item};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::middleware::Next;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
 };
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
@@ -19,7 +16,6 @@ use kxed_plugins::seaorm::sea_orm::{
 };
 use serde_json::Value;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct RoleAuthorizer;
 
@@ -95,26 +91,24 @@ pub(crate) async fn boot(plugin: McpPlugin) -> (RunningPluginHarness, Router) {
 }
 
 fn with_user_middleware(http: Router, app: AppState) -> Router {
-    http.layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
-            let app = app.clone();
-            async move {
-                let context = RequestContext::new("mcp-gov-test", app);
-                if let Some(subject) = request
-                    .headers()
-                    .get("x-test-user")
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned)
-                {
-                    let guard = GuardName::new("user").unwrap();
-                    let identity = Identity::new(guard, subject, "bearer").unwrap();
-                    context.set_identity(Arc::new(identity)).unwrap();
-                }
-                request.extensions_mut().insert(context);
-                next.run(request).await
+    http.layer(from_fn(move |mut request: Request, next: Next| {
+        let app = app.clone();
+        async move {
+            let context = RequestContext::new("mcp-gov-test", app);
+            if let Some(subject) = request
+                .headers()
+                .get("x-test-user")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+            {
+                let guard = GuardName::new("user").unwrap();
+                let identity = Identity::new(guard, subject, "bearer").unwrap();
+                context.set_identity(Arc::new(identity)).unwrap();
             }
-        },
-    ))
+            request.extensions_mut().insert(context);
+            next.run(request).await
+        }
+    }))
 }
 
 pub(crate) async fn mcp_post(
@@ -123,7 +117,7 @@ pub(crate) async fn mcp_post(
     extra_headers: &[(&str, &str)],
     payload: &Value,
 ) -> (StatusCode, Value) {
-    let mut builder = axum::http::Request::post("/mcp").header("content-type", "application/json");
+    let mut builder = Request::post("/mcp").header("content-type", "application/json");
     if let Some(subject) = user {
         builder = builder.header("x-test-user", subject);
     }
@@ -132,7 +126,7 @@ pub(crate) async fn mcp_post(
     }
     let body = serde_json::to_string(payload).unwrap();
     let request = builder.body(Body::from(body)).unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let json = if bytes.is_empty() {

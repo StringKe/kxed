@@ -1,5 +1,5 @@
 use super::{Cursor, CursorQuery, PageQuery};
-use axum::response::{IntoResponse, Response};
+use crate::http::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
 /// 列表响应 `{data, meta, links}`，200 JSON。单条资源直接返回 serde 结构体，不套这层。
@@ -121,6 +121,6 @@ impl<T> Collection<T> {
 
 impl<T: Serialize> IntoResponse for Collection<T> {
     fn into_response(self) -> Response {
-        axum::Json(self).into_response()
+        crate::http::extract::Json(self).into_response()
     }
 }

@@ -19,7 +19,7 @@ const OVERSIZED_PER_SECOND: u64 = 200;
 fn configure(router: &mut Router) {
     router
         .get("/", || async { "ok" })
-        .post("/echo", |body: kxed::axum::body::Bytes| async move {
+        .post("/echo", |body: bytes::Bytes| async move {
             body.len().to_string()
         });
 }

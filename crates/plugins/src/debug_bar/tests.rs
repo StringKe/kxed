@@ -3,23 +3,20 @@ use crate::debug_bar::access::{DEBUG_HEADER, build_cookie_header};
 use crate::debug_bar::gate::{DebugGateLayer, DebugGateState};
 use crate::debug_bar::http::router;
 use crate::debug_bar::panels::CorePanelsContributor;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::response::Html;
-use axum::routing::get;
-use axum::{Json, Router};
 use http_body_util::BodyExt;
 use kxed_core::ConfigLoader;
 use kxed_core::debug_trace::{
     TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory, TracePanelDescriptor,
     TraceRegistry, record,
 };
+use kxed_core::http::body::Body;
+use kxed_core::http::response::{Html, Json};
+use kxed_core::http::{Extensions, HeaderMap, Request, Response, Router, StatusCode, get, header};
 use kxed_core::plugin::{AppState, Plugin};
 use kxed_core::request::RequestContext;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
-use tower::ServiceExt;
 
 struct DemoPluginContributor;
 
@@ -96,10 +93,10 @@ fn make_gate_app(
     (app_routes, cookie_key, store)
 }
 
-async fn send_req(app: &Router, mut req: Request<Body>) -> axum::http::Response<Body> {
+async fn send_req(app: &Router, mut req: Request<Body>) -> Response<Body> {
     let ctx = RequestContext::new("req-test".to_owned(), AppState::default());
     req.extensions_mut().insert(ctx);
-    app.clone().oneshot(req).await.unwrap()
+    app.call_oneshot(req).await
 }
 
 #[test]
@@ -328,7 +325,7 @@ async fn dev_allow_anonymous_keeps_authenticated_subject_when_authorizer_denies(
     ctx.set_identity(Arc::new(identity)).unwrap();
     ctx.set_authorizer(Arc::new(DenyAllAuthorizer)).unwrap();
 
-    let headers = axum::http::HeaderMap::new();
+    let headers = HeaderMap::new();
     let key = [3_u8; 32];
 
     let mut cfg = test_config(DebugBarActivation::Always);
@@ -417,16 +414,13 @@ async fn allow_anonymous_in_dev_registers_anonymous_paths_and_bypasses_auth_401(
     let http = running.http().unwrap();
 
     let traces = http
-        .clone()
-        .oneshot(Request::get("/_debug/traces").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/_debug/traces").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(traces.status(), StatusCode::OK);
 
     let i18n_resp = http
-        .oneshot(Request::get("/_debug/i18n").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/_debug/i18n").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(i18n_resp.status(), StatusCode::OK);
     running.shutdown().await.unwrap();
 }
@@ -445,14 +439,14 @@ fn debug_bar_reuses_i18n_plugin_setup_instead_of_manual_accept_language() {
         .with_negotiation(LocaleNegotiation::DefaultFirst);
     let state = AppState::with_framework_state(setup).unwrap();
 
-    let mut headers = axum::http::HeaderMap::new();
+    let mut headers = HeaderMap::new();
     headers.insert(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9".parse().unwrap());
     let resolved = crate::debug_bar::i18n::resolve_debug_locale(
         &state,
         &headers,
         Some("/admin"),
         None,
-        &axum::http::Extensions::new(),
+        &Extensions::new(),
     );
     assert_eq!(resolved, "zh-CN");
 
@@ -463,7 +457,7 @@ fn debug_bar_reuses_i18n_plugin_setup_instead_of_manual_accept_language() {
         &headers,
         Some("/admin"),
         None,
-        &axum::http::Extensions::new(),
+        &Extensions::new(),
     );
     assert_eq!(switched, "en");
 }

@@ -3,11 +3,10 @@
 #[cfg(feature = "auth-session")]
 pub(crate) mod intended;
 
-use axum::extract::Request;
-use axum::http::header::LOCATION;
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
+use kxed_core::http::header::LOCATION;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, Method, Request, StatusCode};
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
 const RETURN_TO: &str = "return_to";
@@ -128,7 +127,7 @@ mod tests {
         let error = location_header("/sign-in\n").unwrap_err();
         assert_eq!(
             error.status(),
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR
+            kxed_core::http::StatusCode::INTERNAL_SERVER_ERROR
         );
         assert_eq!(error.class(), FailureClass::Settled);
         assert!(!error.may_have_executed());

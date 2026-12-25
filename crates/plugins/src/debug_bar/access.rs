@@ -1,8 +1,8 @@
 //! 调试条访问控制（Cedar `Debug::Action::"Inspect"` / 自定义策略）、签名 `HttpOnly` Cookie 激活与同源 CSRF 校验。
 
 use crate::debug_bar::config::{DebugBarActivation, DebugBarConfig};
-use axum::http::{HeaderMap, header};
 use kxed_core::auth::{AuthzRequest, EntityUid};
+use kxed_core::http::{HeaderMap, header};
 use kxed_core::request::RequestContext;
 use std::sync::Arc;
 use subtle::ConstantTimeEq;

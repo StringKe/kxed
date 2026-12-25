@@ -4,17 +4,14 @@
 use crate::debug_bar::access::{DEBUG_HEADER, DebugAccessCheck, evaluate_access};
 use crate::debug_bar::config::DebugBarConfig;
 use crate::debug_bar::store::{DebugStore, seal_snapshot};
-use axum::body::Body;
-use axum::extract::MatchedPath;
-use axum::http::{HeaderValue, Request, Response, header};
 use http_body_util::BodyExt;
 use kxed_core::debug_trace::{DebugTraceSession, TraceRegistry, scope};
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::MatchedPath;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::{HeaderMap, HeaderValue, Request, Response, header};
 use kxed_core::request::RequestContext;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 const MAX_INJECT_HTML_BYTES: usize = 16 * 1024 * 1024;
 const ROOT_MARKER: &str = "id=\"kxed-debug-root\"";
@@ -40,105 +37,78 @@ impl DebugGateLayer {
     }
 }
 
-impl<S> Layer<S> for DebugGateLayer {
-    type Service = DebugGateService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        DebugGateService {
-            inner,
-            state: self.state.clone(),
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct DebugGateService<S> {
-    inner: S,
-    state: Arc<DebugGateState>,
-}
-
-impl<S> Service<Request<Body>> for DebugGateService<S>
-where
-    S: Service<Request<Body>, Response = Response<Body>> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-{
-    type Response = Response<Body>;
-    type Error = S::Error;
-    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
-
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, request: Request<Body>) -> Self::Future {
-        let mut inner = self.inner.clone();
+impl Middleware for DebugGateLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
         let state = self.state.clone();
-        Box::pin(async move {
-            let path = request.uri().path().to_owned();
-            if is_debug_endpoint(&path, &state.config.endpoint) {
-                return inner.call(request).await;
-            }
-            let Some(req_ctx) = request.extensions().get::<RequestContext>().cloned() else {
-                return inner.call(request).await;
-            };
-            let Some(viewer) = evaluate_access(
-                &req_ctx,
-                request.headers(),
-                &state.config,
-                state.is_dev,
-                state.custom_check.as_ref(),
-                &state.cookie_key,
-            )
-            .await
-            else {
-                return inner.call(request).await;
-            };
-            if !viewer.cookie_active {
-                return inner.call(request).await;
-            }
+        BoxHttpService::from_fn(move |request: Request| {
+            let next = next.clone();
+            let state = state.clone();
+            async move {
+                let path = request.uri().path().to_owned();
+                if is_debug_endpoint(&path, &state.config.endpoint) {
+                    return next.call(request).await;
+                }
+                let Some(req_ctx) = request.extensions().get::<RequestContext>().cloned() else {
+                    return next.call(request).await;
+                };
+                let Some(viewer) = evaluate_access(
+                    &req_ctx,
+                    request.headers(),
+                    &state.config,
+                    state.is_dev,
+                    state.custom_check.as_ref(),
+                    &state.cookie_key,
+                )
+                .await
+                else {
+                    return next.call(request).await;
+                };
+                if !viewer.cookie_active {
+                    return next.call(request).await;
+                }
 
-            let trace_id = uuid::Uuid::new_v4().simple().to_string();
-            let route = request
-                .extensions()
-                .get::<MatchedPath>()
-                .map(|m| m.as_str().to_owned())
-                .unwrap_or_else(|| path.clone());
-            let method = request.method().as_str().to_owned();
-            let locale = crate::debug_bar::i18n::resolve_debug_locale(
-                &req_ctx.app_state(),
-                request.headers(),
-                Some(&path),
-                request.uri().query(),
-                request.extensions(),
-            );
-            let thresholds = state.config.thresholds(state.is_dev);
-            let session = Arc::new(DebugTraceSession::new(
-                trace_id.clone(),
-                viewer.owner_subject,
-                state.config.endpoint.clone(),
-                locale,
-                method,
-                route,
-                req_ctx.request_id().to_owned(),
-                state.config.limits(),
-                thresholds,
-            ));
-            req_ctx.attach(session.clone());
-            record_inbound_cookies_and_guards(request.headers(), &req_ctx, &session);
+                let trace_id = uuid::Uuid::new_v4().simple().to_string();
+                let route = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map(|m| m.as_str().to_owned())
+                    .unwrap_or_else(|| path.clone());
+                let method = request.method().as_str().to_owned();
+                let locale = crate::debug_bar::i18n::resolve_debug_locale(
+                    &req_ctx.app_state(),
+                    request.headers(),
+                    Some(&path),
+                    request.uri().query(),
+                    request.extensions(),
+                );
+                let thresholds = state.config.thresholds(state.is_dev);
+                let session = Arc::new(DebugTraceSession::new(
+                    trace_id.clone(),
+                    viewer.owner_subject,
+                    state.config.endpoint.clone(),
+                    locale,
+                    method,
+                    route,
+                    req_ctx.request_id().to_owned(),
+                    state.config.limits(),
+                    thresholds,
+                ));
+                req_ctx.attach(session.clone());
+                record_inbound_cookies_and_guards(request.headers(), &req_ctx, &session);
 
-            let response = scope(session.clone(), inner.call(request)).await?;
-            record_outbound_cookies(response.headers(), &session);
-            let response = finalize_response(response, &session, &state).await;
-            Ok(response)
+                let response = scope(session.clone(), next.call(request)).await;
+                record_outbound_cookies(response.headers(), &session);
+                finalize_response(response, &session, &state).await
+            }
         })
     }
 }
 
 async fn finalize_response(
-    mut response: Response<Body>,
+    mut response: Response,
     session: &Arc<DebugTraceSession>,
     state: &DebugGateState,
-) -> Response<Body> {
+) -> Response {
     let status = response.status().as_u16();
     if let Ok(value) = HeaderValue::from_str(session.trace_id()) {
         response.headers_mut().insert(DEBUG_HEADER, value);
@@ -204,7 +174,7 @@ fn inject_html_fallback(raw: bytes::Bytes, session: &DebugTraceSession) -> bytes
 }
 
 fn record_inbound_cookies_and_guards(
-    headers: &axum::http::HeaderMap,
+    headers: &HeaderMap,
     req_ctx: &RequestContext,
     session: &DebugTraceSession,
 ) {
@@ -234,7 +204,7 @@ fn record_inbound_cookies_and_guards(
     }
 }
 
-fn record_outbound_cookies(headers: &axum::http::HeaderMap, session: &DebugTraceSession) {
+fn record_outbound_cookies(headers: &HeaderMap, session: &DebugTraceSession) {
     for raw in headers.get_all(header::SET_COOKIE) {
         if let Ok(text) = raw.to_str() {
             let clean = kxed_core::debug_trace::redact::redact_set_cookie_header(text);

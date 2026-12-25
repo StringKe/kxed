@@ -1,6 +1,6 @@
 use super::support::Fixture;
-use axum::http::StatusCode;
 use kxed_core::audit::Actor;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::atomic::Ordering;

@@ -1,13 +1,13 @@
 //! 域名隔离路由树核心行为单测：严格隔离、中间件互不干扰、大小写/端口/尾点/IPv6 与 `:authority` 规范化、多 Host 头 400。
 
 use crate::protocol::Router;
-use axum::Router as AxumRouter;
-use axum::body::Body;
-use axum::extract::{Path, Request};
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::{Next, from_fn};
-use axum::response::Response;
+use kxed_core::http::Body;
+use kxed_core::http::Response;
+use kxed_core::http::Router as AxumRouter;
+use kxed_core::http::extract::{Path, Request};
+use kxed_core::http::header::HOST;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, StatusCode};
 
 pub(super) async fn send(
     service: &mut AxumRouter,
@@ -20,11 +20,9 @@ pub(super) async fn send(
         builder = builder.header(HOST, *host);
     }
     let request = builder.body(Body::empty()).expect("request");
-    let response = tower_service::Service::call(service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, String::from_utf8_lossy(&body).into_owned())
@@ -87,7 +85,7 @@ async fn host_subtrees_isolate_routes_layers_and_never_fall_back_to_default() {
         "{:?}",
         router.startup_errors
     );
-    let mut service = router.into_axum().expect("valid static host router");
+    let mut service = router.into_http().expect("valid static host router");
 
     for (method, path, hosts, expected_status, expected_body) in [
         (
@@ -186,7 +184,7 @@ async fn authority_matching_and_malformed_or_duplicate_host_headers_return_400()
     router.host("ingest.example.com", |ingest| {
         ingest.get("/sa", || async { "ok" });
     });
-    let mut service = router.into_axum().expect("router");
+    let mut service = router.into_http().expect("router");
 
     assert_eq!(
         send(

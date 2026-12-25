@@ -1,6 +1,6 @@
 use crate::web_ssr::cookie::SsrSetCookie;
-use axum::http::HeaderMap;
 use kxed_core::AppCtx;
+use kxed_core::http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -248,7 +248,7 @@ fn resolve_locales(
         .or_else(|| cookies.get("kxed_locale"))
         .cloned();
     let header_locale = headers
-        .get(axum::http::header::ACCEPT_LANGUAGE)
+        .get(kxed_core::http::header::ACCEPT_LANGUAGE)
         .and_then(|v| v.to_str().ok())
         .and_then(|raw| raw.split([',', ';']).next())
         .map(str::trim)

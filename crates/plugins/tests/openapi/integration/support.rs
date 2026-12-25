@@ -1,10 +1,7 @@
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
+use kxed_core::http::{Body, HeaderMap, Request, Router, StatusCode};
 use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
 use kxed_plugins::openapi::{RouteDocs, utoipa};
-use tower::ServiceExt;
 
 #[utoipa::path(get, path = "/notes", params(PageQuery), responses(
     (status = 200, body = Collection<String>),
@@ -21,7 +18,7 @@ pub async fn feed(query: CursorQuery) -> Collection<String> {
     Collection::cursored(Vec::new(), None, &query)
 }
 
-/// 与 facade 的 `Router::api` 相同：每次 `routes!` 的路径进 `RouteDocs`，方法路由挂进 axum Router。
+/// 与 facade 的 `Router::api` 相同：每次 `routes!` 的路径进 `RouteDocs`，方法路由挂进原生 Router。
 pub fn documented() -> (Router, RouteDocs) {
     let mut docs = RouteDocs::default();
     let mut router = Router::new();
@@ -39,7 +36,7 @@ pub fn documented() -> (Router, RouteDocs) {
 
 pub async fn fetch(http: &Router, path: &str) -> (StatusCode, HeaderMap, String) {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let status = response.status();
     let headers = response.headers().clone();
     let body = response.into_body().collect().await.unwrap().to_bytes();

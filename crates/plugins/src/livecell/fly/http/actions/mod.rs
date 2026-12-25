@@ -3,9 +3,11 @@ use super::words::Words;
 use super::{Failure, forms, pages, session};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::{extract::State, http::HeaderMap, response::Response};
 use forms::PostedForm;
 use kxed_core::AppErr;
+use kxed_core::http::HeaderMap;
+use kxed_core::http::extract::State;
+use kxed_core::http::response::Response;
 use kxed_livecell::fly::account::{AccountError, AccountLogin};
 use session::PendingChallenge as Pending;
 use std::sync::Arc;
@@ -82,7 +84,7 @@ pub(super) async fn login(
     words: Words,
     session: Session,
     headers: HeaderMap,
-    request_scheme: Option<axum::extract::Extension<kxed_core::RequestScheme>>,
+    request_scheme: Option<kxed_core::http::extract::Extension<kxed_core::RequestScheme>>,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
@@ -200,7 +202,7 @@ pub(super) async fn challenge(
     words: Words,
     session: Session,
     headers: HeaderMap,
-    request_scheme: Option<axum::extract::Extension<kxed_core::RequestScheme>>,
+    request_scheme: Option<kxed_core::http::extract::Extension<kxed_core::RequestScheme>>,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;

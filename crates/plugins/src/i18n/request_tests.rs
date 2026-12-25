@@ -1,7 +1,7 @@
 use crate::i18n::{I18nPlugin, LanguageSetup, LocaleNegotiation, PreferredLocale, RequestLanguage};
-use axum::extract::FromRequestParts;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::http::{HeaderMap, Request};
+use kxed_core::http::extract::FromRequestParts;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use kxed_core::http::{HeaderMap, Request};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{RequestContext, RequestScheme};

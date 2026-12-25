@@ -1,17 +1,16 @@
 //! 首屏 `GET /admin` 同会话连续刷新淘汰与真正超限返回 `429 + Retry-After` 回归测试。
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, ACCEPT_LANGUAGE, COOKIE, RETRY_AFTER, SET_COOKIE};
-use axum::http::{Request, StatusCode};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{ACCEPT, ACCEPT_LANGUAGE, COOKIE, RETRY_AFTER, SET_COOKIE};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits,
     PROTOCOL_VERSION, RenderCtx, RenderSsr, Viewer,
 };
 use serde_json::json;
-use tower::ServiceExt;
 
 struct AdminPage;
 
@@ -25,7 +24,7 @@ impl LiveComponent for AdminPage {
     }
 }
 
-fn cookie_pair(response: &axum::response::Response) -> Option<String> {
+fn cookie_pair(response: &kxed_core::http::response::Response) -> Option<String> {
     response
         .headers()
         .get(SET_COOKIE)
@@ -61,14 +60,13 @@ async fn rapid_same_session_admin_refreshes_evict_idle_pages_and_all_return_200(
 
     let first = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/admin")
                 .header(ACCEPT, "text/html")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(first.status(), StatusCode::OK);
     let session_cookie = cookie_pair(&first).expect("initial session cookie");
 
@@ -76,15 +74,14 @@ async fn rapid_same_session_admin_refreshes_evict_idle_pages_and_all_return_200(
     for idx in 0..10 {
         let response = router
             .clone()
-            .oneshot(
+            .call_oneshot(
                 Request::get("/admin")
                     .header(ACCEPT, "text/html")
                     .header(COOKIE, &session_cookie)
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(
             response.status(),
             StatusCode::OK,
@@ -95,7 +92,7 @@ async fn rapid_same_session_admin_refreshes_evict_idle_pages_and_all_return_200(
             Some(session_cookie.as_str()),
             "refresh #{idx} should keep the same session"
         );
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
         assert!(String::from_utf8_lossy(&body).contains("admin-dashboard-ok"));
@@ -158,7 +155,7 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
     // 浏览器 HTML 请求真正超限时返回 429 + Retry-After，文案清晰提示稍后重试，绝非 413「页面无法打开」。
     let html_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/admin")
                 .header(ACCEPT, "text/html")
                 .header(ACCEPT_LANGUAGE, "zh-CN")
@@ -166,8 +163,7 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(html_resp.status(), StatusCode::TOO_MANY_REQUESTS);
     let retry_after = html_resp
         .headers()
@@ -179,7 +175,7 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
         "429 must include a positive numeric Retry-After header"
     );
     let html = String::from_utf8(
-        axum::body::to_bytes(html_resp.into_body(), usize::MAX)
+        kxed_core::http::body::to_bytes(html_resp.into_body(), usize::MAX)
             .await
             .unwrap()
             .to_vec(),
@@ -198,14 +194,13 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
     // 非 HTML 请求同样返回 429 + Retry-After。
     let json_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/admin")
                 .header(COOKIE, &session_cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(json_resp.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(json_resp.headers().contains_key(RETRY_AFTER));
 
@@ -226,11 +221,10 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
     // 不支持的 HTTP 方法走 AppErr JSON 405，不返回裸 StatusCode。
     let method_resp = router
         .clone()
-        .oneshot(Request::put("/_livecell").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::put("/_livecell").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(method_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
-    let method_body = axum::body::to_bytes(method_resp.into_body(), usize::MAX)
+    let method_body = kxed_core::http::body::to_bytes(method_resp.into_body(), usize::MAX)
         .await
         .unwrap();
     let method_json: serde_json::Value =
@@ -240,7 +234,7 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
     // 缺少 Content-Length 的上传请求走 AppErr JSON 411，不返回裸 StatusCode。
     let upload_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::post("/_livecell/upload")
                 .header("x-kxed-page", "p1")
                 .header("x-kxed-connection", "c1")
@@ -251,10 +245,9 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(upload_resp.status(), StatusCode::LENGTH_REQUIRED);
-    let upload_body = axum::body::to_bytes(upload_resp.into_body(), usize::MAX)
+    let upload_body = kxed_core::http::body::to_bytes(upload_resp.into_body(), usize::MAX)
         .await
         .unwrap();
     let upload_json: serde_json::Value =
@@ -264,12 +257,12 @@ async fn livecell_http_error_paths_return_structured_app_err_json() {
     // 无 LivecellRuntime 时 not_found_page 返回结构化 404 AppErr JSON。
     let nf_resp = crate::livecell::not_found_page(
         kxed_core::AppCtx::new(kxed_core::plugin::AppState::default()),
-        axum::extract::OriginalUri("/missing".parse().unwrap()),
-        axum::http::HeaderMap::new(),
+        kxed_core::http::extract::OriginalUri("/missing".parse().unwrap()),
+        kxed_core::http::HeaderMap::new(),
     )
     .await;
     assert_eq!(nf_resp.status(), StatusCode::NOT_FOUND);
-    let nf_body = axum::body::to_bytes(nf_resp.into_body(), usize::MAX)
+    let nf_body = kxed_core::http::body::to_bytes(nf_resp.into_body(), usize::MAX)
         .await
         .unwrap();
     let nf_json: serde_json::Value = serde_json::from_slice(&nf_body).expect("404 AppErr JSON");

@@ -2,19 +2,17 @@ use super::outage::{send, who};
 use crate::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
 };
-use crate::session::tower_sessions::session_store::{self, Error};
 use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     StoredRecord,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::get;
 use kxed_core::RequestContext;
+use kxed_core::http::{Router, StatusCode, get};
 use kxed_core::testing::RunningPluginHarness;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
+use tower_sessions_core::session_store::{self, Error};
 
 /// 支持注入持续或定量 `create` 失败与慢速 `load` 的会话后端，并统计 `load` 调用次数与成功 `create` 次数。
 #[derive(Debug)]

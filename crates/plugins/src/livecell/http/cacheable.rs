@@ -1,7 +1,9 @@
 use crate::livecell::error_response::FirstScreen;
-use axum::http::header::{ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
+};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use kxed_livecell::{Layout, MountError};
 use std::time::Duration;
 

@@ -118,7 +118,7 @@ impl ClientFrameReceiver {
     #[cfg(test)]
     pub(crate) fn try_recv_websocket_text(
         &mut self,
-    ) -> std::result::Result<axum::extract::ws::Utf8Bytes, mpsc::error::TryRecvError> {
+    ) -> std::result::Result<kxed_core::http::ws::Utf8Bytes, mpsc::error::TryRecvError> {
         self.receiver
             .try_recv()
             .map(|queued| match queued.into_parts().0 {

@@ -187,7 +187,8 @@ async fn the_management_route_is_registered_once_and_conflicts_fail_startup() {
     running.shutdown().await.unwrap();
 
     let taken = ManagementRoutes::default();
-    let path = axum::Router::new().route("/inspect/requests", axum::routing::get(|| async { "" }));
+    let path = kxed_core::http::Router::new()
+        .route("/inspect/requests", kxed_core::http::get(|| async { "" }));
     taken.merge(path).unwrap();
     let mut manager = manager(taken);
     let error = manager.boot().await.unwrap_err().to_string();

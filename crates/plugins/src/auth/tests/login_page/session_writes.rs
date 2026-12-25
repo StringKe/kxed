@@ -2,19 +2,16 @@
 
 use super::{BROWSER, accepting, call, routes, store};
 use crate::auth::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};
-use crate::session::tower_sessions::session_store::{self, Error};
 use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, COOKIE, SET_COOKIE};
-use axum::http::{Method, Request, StatusCode};
 use kxed_core::ExposeSecret;
+use kxed_core::http::header::{ACCEPT, COOKIE, SET_COOKIE};
+use kxed_core::http::{Body, Method, Request, Router, StatusCode, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use tower::ServiceExt;
+use tower_sessions_core::session_store::{self, Error};
 
 /// 数下每次写入的内存 store；`down` 打开时写入失败，读取照常。
 #[derive(Clone, Debug)]
@@ -99,18 +96,14 @@ async fn open(router: &Router, method: Method, uri: &str, cookie: Option<&str>) 
         request = request.header(COOKIE, cookie);
     }
     let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let cookie = response.headers().get(SET_COOKIE).map(|value| {
         let pair = value.to_str().unwrap().split(';').next().unwrap();
         pair.to_owned()
     });
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), 4096).await.unwrap();
     Opened {
         status,
         cookie,

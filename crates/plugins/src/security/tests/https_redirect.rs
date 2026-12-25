@@ -1,15 +1,14 @@
 use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::SecurityConfig;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{HOST, LOCATION};
-use axum::http::uri::Scheme;
-use axum::http::{Method, Request, StatusCode};
-use axum::response::Response;
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Body;
+use kxed_core::http::Response;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{HOST, LOCATION};
+use kxed_core::http::uri::Scheme;
+use kxed_core::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const PROXY: [u8; 4] = [10, 0, 0, 5];
 const OUTSIDER: [u8; 4] = [192, 0, 2, 9];
@@ -40,7 +39,7 @@ fn request(method: Method, host: &str) -> Request<Body> {
 }
 
 async fn send(app: &TestApp, request: Request<Body>) -> Response {
-    app.http.clone().oneshot(request).await.unwrap()
+    app.http.call_oneshot(request).await
 }
 
 fn proxied(proto: &str, peer: [u8; 4]) -> Request<Body> {

@@ -1,5 +1,5 @@
 use super::support::{Browser, Fixture};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_livecell::fly::PanelAccess;
 
 #[tokio::test]

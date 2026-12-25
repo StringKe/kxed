@@ -104,7 +104,7 @@ mod tests {
     }
 
     fn request_ctx(request: &RequestContext) -> AppCtx {
-        let mut extensions = axum::http::Extensions::new();
+        let mut extensions = crate::http::Extensions::new();
         extensions.insert(request.clone());
         AppCtx::from_extensions(&extensions).expect("request context")
     }

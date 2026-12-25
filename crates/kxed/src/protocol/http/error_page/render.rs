@@ -1,6 +1,6 @@
 //! 自包含默认错误页 HTML 渲染：零外部请求、明暗主题自适应、针对暂态错误与根路径提供原生刷新入口。
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ErrorLang {

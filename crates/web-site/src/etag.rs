@@ -1,11 +1,9 @@
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{
+use kxed_core::AppErr;
+use kxed_core::http::header::{
     CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH, TRANSFER_ENCODING,
 };
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use kxed_core::AppErr;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{Body, HeaderValue, Method, Request, StatusCode};
 use serde::Serialize;
 
 /// 带弱 ETag 的 JSON 响应：ETag 取序列化后 body 的 blake3，同一份数据得到同一个值。

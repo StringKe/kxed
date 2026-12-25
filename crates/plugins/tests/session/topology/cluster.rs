@@ -2,24 +2,23 @@ use super::redis_topology::{
     command, docker, env, node, owner_port as owner, password, primaries, rejoin_cluster,
     replication, until,
 };
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugins::redis::fred::prelude::{ClientLike, KeysInterface};
 use kxed_plugins::redis::{RedisPlugin, RedisPool};
-use kxed_plugins::session::tower_sessions::session::Id;
+use kxed_plugins::session::tower_sessions_core::session::Id;
 use kxed_plugins::session::{
     RedisSessionStore, Session, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     SessionReader, StoredRecord,
 };
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
-use tower::ServiceExt;
 
 const URL: &str = "KXED_TEST_REDIS_CLUSTER_URL";
 const CONTAINER_PREFIX: &str = "KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX";
@@ -67,9 +66,8 @@ async fn visit(running: &RunningPluginHarness, path: &str, cookie: &str) -> Visi
     let response = running
         .http()
         .unwrap()
-        .oneshot(builder.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(builder.body(Body::empty()).unwrap())
+        .await;
     let status = response.status();
     let cookie = response.headers().get(SET_COOKIE).map(|value| {
         let value = value.to_str().unwrap();

@@ -3,14 +3,13 @@ use crate::nsh::{
     NewNshAppRelease, NshHandle, NshPlugin, NshRevocationList, NshSigningKey, NshWebConfig, http,
     verify_ed25519_signature, web,
 };
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use bytes::Bytes;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::{Request, Router, StatusCode};
 use kxed_core::plugin::{Plugin, PluginDeclaration};
 use kxed_core::{ConfigLoader, ConfigRepository};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() {
@@ -22,22 +21,18 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
     let router = web::router(&cfg);
 
     let root = router
-        .clone()
-        .oneshot(Request::get("/app").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/app").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(root.status(), StatusCode::OK);
     assert_eq!(root.headers().get("cache-control").unwrap(), "no-cache");
 
     let wasm = router
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/app/runtime.wasm")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(wasm.status(), StatusCode::OK);
     assert_eq!(
         wasm.headers().get("content-type").unwrap(),
@@ -51,34 +46,28 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
 
     // SPA 路由回退到 index.html
     let spa = router
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/app/settings/profile")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(spa.status(), StatusCode::OK);
 
     // 缺失的静态资产返回 404，不回退 HTML
     let missing_js = router
-        .clone()
-        .oneshot(Request::get("/app/missing.js").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/app/missing.js").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(missing_js.status(), StatusCode::NOT_FOUND);
 
     // 路径穿越被拒绝
     let traversal = router
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/app/..%2Fsecret.txt")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(traversal.status(), StatusCode::BAD_REQUEST);
 }
 
@@ -104,9 +93,8 @@ async fn nsh_web_caches_only_content_hashed_files_for_a_year() {
         let router = router.clone();
         async move {
             let res = router
-                .oneshot(Request::get(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
+                .call_oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await;
             assert_eq!(res.status(), StatusCode::OK, "{path}");
             res.headers()["cache-control"].to_str().unwrap().to_owned()
         }
@@ -165,30 +153,23 @@ async fn nsh_facade_shares_delivery_handle_and_serves_nsh_prefix() {
 
     let router = http::router(nsh.clone());
     let resp = router
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/updates/com.shared.nsh/stable/latest.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(resp.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
     let sig_resp = router
-        .oneshot(
+        .call_oneshot(
             Request::get("/_nsh/updates/com.shared.nsh/stable/latest.json.sig")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(sig_resp.status(), StatusCode::OK);
-    let sig = axum::body::to_bytes(sig_resp.into_body(), 4096)
-        .await
-        .unwrap();
+    let sig = to_bytes(sig_resp.into_body(), 4096).await.unwrap();
     verify_ed25519_signature(&pub_b64, &body, std::str::from_utf8(&sig).unwrap()).unwrap();
 
     // 经 NshHandle 按密钥吊销并验证 app release localized_notes 回退
@@ -258,7 +239,7 @@ async fn both_routes_serve_the_same_asset_without_a_database() {
     let mut running = kxed_core::testing::PluginHarness::new()
         .plugin(plugin)
         .plugin(crate::delivery::DeliveryPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let nsh = running.state::<NshHandle>().unwrap();
@@ -273,14 +254,11 @@ async fn both_routes_serve_the_same_asset_without_a_database() {
         let response = running
             .http()
             .unwrap()
-            .oneshot(Request::get(url).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get(url).body(Body::empty()).unwrap())
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["x-content-sha256"], digest);
-        let body = axum::body::to_bytes(response.into_body(), bytes.len())
-            .await
-            .unwrap();
+        let body = to_bytes(response.into_body(), bytes.len()).await.unwrap();
         assert_eq!(body.as_ref(), bytes);
     }
     running.shutdown().await.unwrap();

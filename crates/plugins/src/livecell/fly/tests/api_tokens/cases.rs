@@ -1,10 +1,9 @@
 use super::{boot, extract_hidden, extract_token, recv_event};
 use crate::auth::AuthSessions;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::{ApiTokenError, ApiTokenService};
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn pat_routes_and_profile_entry_stay_absent_when_disabled() {
@@ -21,7 +20,7 @@ async fn pat_routes_and_profile_entry_stay_absent_when_disabled() {
         .header(header::COOKIE, browser.cookie.as_deref().unwrap())
         .body(Body::empty())
         .unwrap();
-    let reply = browser.router.clone().oneshot(req).await.unwrap();
+    let reply = browser.router.clone().call_oneshot(req).await;
     assert_eq!(reply.status(), StatusCode::NOT_FOUND);
     running.shutdown().await.unwrap();
 }
@@ -136,7 +135,7 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
                 .header(header::AUTHORIZATION, header_value)
                 .body(Body::empty())
                 .unwrap();
-            router.oneshot(req).await.unwrap().status()
+            router.call_oneshot(req).await.status()
         }
     };
 

@@ -1,16 +1,13 @@
 use crate::{in_memory, stalled_reads};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::Path as Key;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::Path as Key;
+use kxed_core::http::{Body, Request, Router, StatusCode, get};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::{AppCtxObjectStore, ObjectStoreClient, ObjectStorePlugin};
 use std::time::Duration;
-use tower::ServiceExt;
 
 async fn read(ctx: AppCtx, Key(key): Key<String>) -> Result<Bytes, AppErr> {
     Ok(ctx.object_store()?.get(&Path::from(key)).await?)
@@ -36,7 +33,7 @@ async fn send(http: &Router, method: &str, body: &'static str) -> (StatusCode, S
         .uri("/objects/report.txt")
         .body(Body::from(body))
         .unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&bytes).into_owned())

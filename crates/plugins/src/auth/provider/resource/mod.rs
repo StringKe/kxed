@@ -2,7 +2,7 @@ mod config;
 mod layer;
 
 pub use config::{OAuthResourceConfig, VerifiedAccessToken};
-pub use layer::{OAuthBearer, OAuthResourceLayer, OAuthResourceMiddleware};
+pub use layer::{OAuthBearer, OAuthResourceLayer};
 
 use super::crypto::{hash_secret, now_unix_secs, parse_scopes};
 use super::service::OAuthProviderService;

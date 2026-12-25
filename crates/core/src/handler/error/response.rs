@@ -1,8 +1,8 @@
 use super::{AppErr, ErrorBody};
-use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use crate::http::body::Body;
+use crate::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
+use crate::http::response::{IntoResponse, Response};
+use crate::http::{HeaderValue, StatusCode};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::sync::Arc;

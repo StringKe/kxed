@@ -1,7 +1,7 @@
 //! `upload.begin` 与 `UploadRef`：令牌只有签发者能再次使用，别的用户的令牌被拒。
 
 use crate::support::{as_user, body_json, boot, post};
-use axum::http::StatusCode;
+use kxed_core::http::{HeaderMap, Router, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, Identity};
 use kxed_runtime::procedure::{Begin, ProcedurePlugin, UploadService, UploadTicket};
@@ -32,7 +32,7 @@ async fn boot_with_uploads() -> kxed_core::testing::RunningPluginHarness {
         .config_override("rpc.min_api_version", 1)
         .state::<Arc<dyn UploadService>>(Arc::new(TestUploads))
         .plugin(ProcedurePlugin::new().with_api_version(1))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap()
 }
@@ -86,7 +86,7 @@ async fn upload_begin_without_a_registered_service_says_so() {
     let (status, _, body) = post(&ann, "upload.begin", &[], r#"{"name":"a","size":1}"#).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
     assert_eq!(
-        body_json(&(status, axum::http::HeaderMap::new(), body))["error"],
+        body_json(&(status, HeaderMap::new(), body))["error"],
         "rpc_upload_verifier_not_registered"
     );
     running.shutdown().await.unwrap();

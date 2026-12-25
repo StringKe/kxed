@@ -2,14 +2,15 @@ mod cross_site;
 mod required_paths;
 mod support;
 
-use axum::{Router, routing::get};
 use kxed::App;
 use kxed::audit::Actor;
+use kxed::http::CoreRouter as Router;
 use kxed::plugins::auth::{
     AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
+use kxed_core::http::get;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,7 +50,7 @@ async fn check_guard_pages(backend: &str) {
             ),
         ]))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
+        .http_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
@@ -118,7 +119,7 @@ async fn a_websocket_frame_checks_the_session_once() {
         .unwrap();
     let running = App::new()
         .config(config(&[]))
-        .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
+        .http_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()

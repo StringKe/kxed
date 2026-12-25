@@ -9,7 +9,7 @@ pub(crate) use xlsx_stream::{TempFileChunkReader, export_xlsx_tempfile};
 
 use crate::config::{DEFAULT_EXPORT_PAGE_SIZE, DEFAULT_MAX_EXPORT_ROWS};
 use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema};
-use axum::response::Response;
+use kxed_core::http::Response;
 use std::future::Future;
 
 /// 游标分页拉取结果。

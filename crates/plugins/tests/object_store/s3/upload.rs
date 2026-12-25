@@ -1,15 +1,13 @@
 use super::{SERIAL, harness, required};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{Request, StatusCode, header};
-use axum::routing::post;
 use futures_util::StreamExt;
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::State;
+use kxed_core::http::middleware::map_request;
+use kxed_core::http::{Body, BodyLimit, Request, Router, StatusCode, header, post};
 use kxed_core::{AppErr, FileRule, FormPart, Multipart};
 use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::{FilePartStore, ObjectStoreClient};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 pub(super) const KEY: &str = "kxed-test/object-store/upload.png";
 pub(super) const MIB: usize = 1024 * 1024;
@@ -52,7 +50,10 @@ pub(super) async fn send_observed(
 ) -> StatusCode {
     let app = Router::new()
         .route("/files", post(receive))
-        .layer(DefaultBodyLimit::disable())
+        .layer(map_request(|mut req| async move {
+            req.extensions_mut().insert(BodyLimit(usize::MAX));
+            req
+        }))
         .with_state(stores.clone());
     // multer 会一次读完所有已就绪的块；逐块让出，错误才出现在已写出分片之后。
     let paced = futures_util::stream::iter(chunks)
@@ -70,7 +71,7 @@ pub(super) async fn send_observed(
         .header(header::CONTENT_TYPE, "multipart/form-data; boundary=X")
         .body(Body::from_stream(paced))
         .unwrap();
-    app.oneshot(request).await.unwrap().status()
+    app.call_oneshot(request).await.status()
 }
 
 pub(super) fn streamed(bytes: &[u8]) -> Vec<Result<Bytes, std::io::Error>> {

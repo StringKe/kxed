@@ -1,4 +1,4 @@
-//! 真实 `SessionPlugin` + `kxed_core::crypto::AppKey` + `tower_sessions::session::Id` 与纯 `cookie 0.18` 双向互认测试。
+//! 真实 `SessionPlugin` + `kxed_core::crypto::AppKey` + `tower_sessions_core::session::Id` 与纯 `cookie 0.18` 双向互认测试。
 
 mod attributes_and_store;
 mod bidirectional;
@@ -6,17 +6,17 @@ mod golden_fixture;
 
 use super::support::body;
 use crate::session::{Session, SessionPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cookie::{Cookie, CookieJar, Key};
 use kxed_core::crypto::AppKey;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use tower_cookies::cookie::{Cookie, CookieJar, Key};
 use zeroize::Zeroizing;
 
 pub(super) const DERIVED_PURPOSE: &str = "session cookie";

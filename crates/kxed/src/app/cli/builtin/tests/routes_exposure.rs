@@ -17,10 +17,13 @@ impl crate::plugin::Plugin for MixedPlugin {
         _: &kxed_core::ConfigRepository,
     ) -> Result<Vec<kxed_core::command::RouteInfo>, crate::plugin::PluginError> {
         Ok(vec![
-            kxed_core::command::RouteInfo::http([axum::http::Method::GET], "/plugin-public"),
-            kxed_core::command::RouteInfo::http([axum::http::Method::GET], "/plugin-stream")
+            kxed_core::command::RouteInfo::http([kxed_core::http::Method::GET], "/plugin-public"),
+            kxed_core::command::RouteInfo::http([kxed_core::http::Method::GET], "/plugin-stream")
                 .long_lived(),
-            kxed_core::command::RouteInfo::management([axum::http::Method::GET], "/plugin-mgmt"),
+            kxed_core::command::RouteInfo::management(
+                [kxed_core::http::Method::GET],
+                "/plugin-mgmt",
+            ),
         ])
     }
 }

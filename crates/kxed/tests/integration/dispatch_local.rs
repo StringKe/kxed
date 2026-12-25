@@ -91,10 +91,7 @@ async fn dispatch_answers_503_until_the_declared_membership_forms() {
     let error = add_one(running.app(), 3)
         .await
         .expect_err("a lone member of a two-node cluster must not dispatch");
-    assert_eq!(
-        error.status(),
-        kxed::axum::http::StatusCode::SERVICE_UNAVAILABLE
-    );
+    assert_eq!(error.status(), kxed::http::StatusCode::SERVICE_UNAVAILABLE);
     running.shutdown().await.expect("shutdown");
 }
 

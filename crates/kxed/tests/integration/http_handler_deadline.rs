@@ -2,9 +2,9 @@
 
 use crate::transport_limits::{metric, transport_config};
 use kxed::app::Running;
-use kxed::axum::body::Body;
-use kxed::axum::http::HeaderValue;
-use kxed::axum::routing::{get, post};
+use kxed::http::Body;
+use kxed::http::HeaderValue;
+use kxed::http::router::{get, post};
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
@@ -52,8 +52,8 @@ async fn start() -> Running {
             "server.http.handler_timeout",
             json!(format!("{}ms", HANDLER_TIMEOUT.as_millis())),
         )]))
-        .axum_router(
-            kxed::axum::Router::new()
+        .http_router(
+            kxed::http::CoreRouter::new()
                 .route("/slow", get(slow))
                 .route("/upload", post(upload))
                 .route("/stream", get(stream))

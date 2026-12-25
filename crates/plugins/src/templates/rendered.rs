@@ -1,6 +1,6 @@
-use axum::http::HeaderValue;
-use axum::http::header::CONTENT_TYPE;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::HeaderValue;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::response::{IntoResponse, Response};
 use minijinja::AutoEscape;
 
 /// 一次渲染的结果；作为响应返回时 `Content-Type` 与转义方式取自同一个按模板名的判定。

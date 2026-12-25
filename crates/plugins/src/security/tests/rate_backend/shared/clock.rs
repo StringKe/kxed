@@ -4,17 +4,16 @@ use super::unique;
 use crate::redis::RedisPlugin;
 use crate::security::tests::support::from_peer;
 use crate::security::{RateLimitError, RateLimiter, RateQuota, SecurityPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::RETRY_AFTER;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::net::Ipv4Addr;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use tower::ServiceExt;
 
 /// 每 20 秒发放一次、burst 3：一个发放间隔远短于下面的跳变幅度。
 static QUOTA: RateQuota = RateQuota::per_minute("clock-jump", 3, 3);
@@ -149,9 +148,8 @@ async fn tight(running: &RunningPluginHarness) -> (StatusCode, Option<u64>) {
     let response = running
         .http()
         .unwrap()
-        .oneshot(from_peer(request, PEER))
-        .await
-        .unwrap();
+        .call_oneshot(from_peer(request, PEER))
+        .await;
     let retry = response
         .headers()
         .get(RETRY_AFTER)

@@ -1,6 +1,6 @@
 use super::{AppErr, Failure};
+use crate::http::StatusCode;
 use crate::{CallFailure, FailureClass};
-use axum::http::StatusCode;
 use kxed_utils::log_gate::KeyedLogWindow;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -8,7 +8,7 @@ use std::time::Instant;
 impl AppErr {
     /// 副作用已提交之后再失败时调用：503（确定未执行）改成 500 `Indeterminate`，去掉 `Retry-After`，保留文案、code 与 detail；其他分类原样返回。调用方因此不会按「确定未执行」自动重发。
     /// ```
-    /// use axum::http::StatusCode;
+    /// use kxed_core::http::StatusCode;
     /// use kxed_core::{AppErr, CallFailure, FailureClass};
     ///
     /// let busy = AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy").with_code("event_busy");

@@ -1,14 +1,11 @@
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::middleware::Next;
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture as AuthzBoxFuture, DenyReason,
     FilterPlan, FilterRequest,
 };
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, ClientIp, GuardName, Identity, RequestContext};
@@ -19,7 +16,6 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
-use tower::ServiceExt;
 
 struct TestAuthorizer;
 
@@ -110,35 +106,33 @@ pub(crate) async fn boot(plugin: JsonRpcPlugin) -> RunningPluginHarness {
 
 /// 包装 Router：按 `x-test-user` / `x-test-scheme` 注入测试请求上下文与身份。
 pub(crate) fn with_test_context(http: Router, app: AppState) -> Router {
-    http.layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
-            let app = app.clone();
-            async move {
-                let context = RequestContext::new("jsonrpc-test", app);
-                if let Some(subject) = request
+    http.layer(from_fn(move |mut request: Request, next: Next| {
+        let app = app.clone();
+        async move {
+            let context = RequestContext::new("jsonrpc-test", app);
+            if let Some(subject) = request
+                .headers()
+                .get("x-test-user")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+            {
+                let scheme = request
                     .headers()
-                    .get("x-test-user")
+                    .get("x-test-scheme")
                     .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned)
-                {
-                    let scheme = request
-                        .headers()
-                        .get("x-test-scheme")
-                        .and_then(|value| value.to_str().ok())
-                        .unwrap_or("bearer")
-                        .to_owned();
-                    let guard = GuardName::new("user").unwrap();
-                    let identity = Identity::new(guard, subject, scheme).unwrap();
-                    context.set_identity(Arc::new(identity)).unwrap();
-                }
-                request.extensions_mut().insert(context);
-                request
-                    .extensions_mut()
-                    .insert(ClientIp(std::net::IpAddr::from([127, 0, 0, 1])));
-                next.run(request).await
+                    .unwrap_or("bearer")
+                    .to_owned();
+                let guard = GuardName::new("user").unwrap();
+                let identity = Identity::new(guard, subject, scheme).unwrap();
+                context.set_identity(Arc::new(identity)).unwrap();
             }
-        },
-    ))
+            request.extensions_mut().insert(context);
+            request
+                .extensions_mut()
+                .insert(ClientIp(std::net::IpAddr::from([127, 0, 0, 1])));
+            next.run(request).await
+        }
+    }))
 }
 
 pub(crate) async fn post_raw(
@@ -166,7 +160,7 @@ async fn post_raw_impl(
     body: &str,
     default_json_ct: bool,
 ) -> (StatusCode, Vec<u8>) {
-    let mut builder = axum::http::Request::post(path);
+    let mut builder = Request::post(path);
     let mut has_ct = false;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("content-type") {
@@ -178,7 +172,7 @@ async fn post_raw_impl(
         builder = builder.header("content-type", "application/json");
     }
     let request = builder.body(Body::from(body.to_owned())).unwrap();
-    let response = http.clone().oneshot(request).await.unwrap();
+    let response = http.call_oneshot(request).await;
     let status = response.status();
     let bytes = response
         .into_body()
@@ -207,10 +201,114 @@ pub(crate) async fn post_json(
 }
 
 pub(crate) async fn serve_router(router: Router) -> String {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
+    let service = router.into_service();
     tokio::spawn(async move {
-        axum::serve(listener, router).await.unwrap();
+        while let Ok((stream, _)) = listener.accept().await {
+            let service = service.clone();
+            tokio::spawn(async move {
+                let (reader, mut writer) = stream.into_split();
+                let mut reader = BufReader::new(reader);
+                loop {
+                    let mut req_line = String::new();
+                    match reader.read_line(&mut req_line).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                    let mut parts = req_line.trim_end().splitn(3, ' ');
+                    let (Some(method), Some(uri)) = (parts.next(), parts.next()) else {
+                        break;
+                    };
+                    let mut builder = Request::builder().method(method).uri(uri);
+                    let mut content_length: usize = 0;
+                    let mut is_chunked = false;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                            return;
+                        }
+                        let trimmed = line.trim_end_matches(['\r', '\n']);
+                        if trimmed.is_empty() {
+                            break;
+                        }
+                        if let Some((name, value)) = trimmed.split_once(':') {
+                            let val = value.trim();
+                            if name.eq_ignore_ascii_case("content-length") {
+                                content_length = val.parse().unwrap_or(0);
+                            } else if name.eq_ignore_ascii_case("transfer-encoding")
+                                && val.to_ascii_lowercase().contains("chunked")
+                            {
+                                is_chunked = true;
+                            }
+                            builder = builder.header(name.trim(), val);
+                        }
+                    }
+                    let mut body_bytes = Vec::new();
+                    if is_chunked {
+                        loop {
+                            let mut size_line = String::new();
+                            if reader.read_line(&mut size_line).await.unwrap_or(0) == 0 {
+                                break;
+                            }
+                            let size = usize::from_str_radix(
+                                size_line.trim().split(';').next().unwrap_or("0"),
+                                16,
+                            )
+                            .unwrap_or(0);
+                            if size == 0 {
+                                let mut crlf = String::new();
+                                let _ = reader.read_line(&mut crlf).await;
+                                break;
+                            }
+                            let mut chunk = vec![0u8; size];
+                            if reader.read_exact(&mut chunk).await.is_err() {
+                                return;
+                            }
+                            body_bytes.extend_from_slice(&chunk);
+                            let mut crlf = [0u8; 2];
+                            let _ = reader.read_exact(&mut crlf).await;
+                        }
+                    } else if content_length > 0 {
+                        body_bytes.resize(content_length, 0);
+                        if reader.read_exact(&mut body_bytes).await.is_err() {
+                            return;
+                        }
+                    }
+                    let req = builder.body(Body::from(body_bytes)).unwrap();
+                    let resp = service.call(req).await;
+                    let status = resp.status();
+                    let headers = resp.headers().clone();
+                    let resp_body = resp.into_body().collect().await.unwrap().to_bytes();
+                    let mut head = format!(
+                        "HTTP/1.1 {} {}\r\ncontent-length: {}\r\nconnection: close\r\n",
+                        status.as_u16(),
+                        status.canonical_reason().unwrap_or(""),
+                        resp_body.len()
+                    );
+                    for (name, value) in &headers {
+                        if !name.as_str().eq_ignore_ascii_case("content-length")
+                            && !name.as_str().eq_ignore_ascii_case("connection")
+                            && !name.as_str().eq_ignore_ascii_case("transfer-encoding")
+                            && let Ok(val) = value.to_str()
+                        {
+                            head.push_str(&format!("{name}: {val}\r\n"));
+                        }
+                    }
+                    head.push_str("\r\n");
+                    if writer.write_all(head.as_bytes()).await.is_err() {
+                        break;
+                    }
+                    if writer.write_all(&resp_body).await.is_err() {
+                        break;
+                    }
+                    let _ = writer.flush().await;
+                    break;
+                }
+            });
+        }
     });
     format!("http://{address}")
 }

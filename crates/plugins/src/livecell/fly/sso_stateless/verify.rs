@@ -8,7 +8,7 @@ use super::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::auth::{
     AuthKind, StatelessCookieOutcome, StatelessCookieVerifier, VerifiedStatelessCookie,
 };
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use std::future::Future;
 use std::pin::Pin;
 

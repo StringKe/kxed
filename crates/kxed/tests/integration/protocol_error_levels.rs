@@ -171,10 +171,7 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
             "main",
             UdpService::new(|datagram: Udp| async move {
                 match datagram.bytes().as_ref() {
-                    b"client" => Err(AppErr::new(
-                        kxed::axum::http::StatusCode::BAD_REQUEST,
-                        "client",
-                    )),
+                    b"client" => Err(AppErr::new(kxed::http::StatusCode::BAD_REQUEST, "client")),
                     b"internal" => Err(AppErr::internal("internal")),
                     _ => {
                         explode(true);

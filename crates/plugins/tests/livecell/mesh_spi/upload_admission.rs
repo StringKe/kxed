@@ -1,8 +1,8 @@
 //! forward 开启时上传只在字节预留成功之前占准入名额：挂在慢 handler 里的上传不挤掉命令。
 
 use crate::scripted::{ScriptedMesh, plugin};
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{
     LivecellForward, MountedPage, PROTOCOL_VERSION, UploadHandler, UploadedFile, Viewer,
@@ -10,7 +10,6 @@ use kxed_plugins::livecell::{
 use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::{Semaphore, mpsc};
-use tower::ServiceExt;
 
 fn upload(page: &MountedPage, name: &str) -> Request<Body> {
     Request::post("/_livecell/upload")
@@ -52,7 +51,7 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
         .state(ScriptedMesh::clustered().installed())
         .config_override("livecell.forward.max_in_flight", json!(2))
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     running
@@ -65,8 +64,9 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
         .expect("mount the probe page");
 
     let uploads = ["a.txt", "b.txt"].map(|name| {
+        let router = router.clone();
         let request = upload(&page, name);
-        tokio::spawn(router.clone().oneshot(request))
+        tokio::spawn(async move { router.call_oneshot(request).await })
     });
     for _ in 0..2 {
         tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, parked.recv())
@@ -88,12 +88,12 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(event.to_string()))
         .unwrap();
-    let response = router.clone().oneshot(command).await.unwrap();
+    let response = router.clone().call_oneshot(command).await;
     assert_ne!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
     release.add_permits(2);
     for upload in uploads {
-        let response = upload.await.unwrap().unwrap();
+        let response = upload.await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
     }
     running.shutdown().await.expect("shutdown livecell");

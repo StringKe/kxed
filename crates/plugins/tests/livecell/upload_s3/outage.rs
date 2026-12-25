@@ -9,7 +9,6 @@ use kxed_plugins::object_store::{ObjectStoreClient, ObjectStorePlugin};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
-use tower::ServiceExt;
 
 /// 轮次 compose 里 rustfs 服务固定的容器名。
 const CONTAINER: &str = "kxed-test-rustfs";
@@ -76,7 +75,7 @@ async fn a_paused_endpoint_bounds_the_upload_and_keeps_no_object() {
         .config_override("livecell.uploads.timeout", UPLOAD_TIMEOUT)
         .plugin(ObjectStorePlugin::new())
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot against the S3 endpoint");
     let router = running.http().expect("http router");
@@ -88,34 +87,36 @@ async fn a_paused_endpoint_bounds_the_upload_and_keeps_no_object() {
 
     let stalled = runtime.mount("/probe", None, viewer.clone()).await.unwrap();
     let paused = Paused::new();
-    let response = tokio::time::timeout(EVENT_LIMIT, router.clone().oneshot(upload(&stalled)))
+    let response = tokio::time::timeout(EVENT_LIMIT, router.call_oneshot(upload(&stalled)))
         .await
-        .expect("the upload to a paused store ends on its own")
-        .unwrap();
+        .expect("the upload to a paused store ends on its own");
     drop(paused);
     assert_eq!(
         response.status(),
-        axum::http::StatusCode::SERVICE_UNAVAILABLE
+        kxed_core::http::StatusCode::SERVICE_UNAVAILABLE
     );
     assert!(
         response
             .headers()
-            .contains_key(axum::http::header::RETRY_AFTER),
+            .contains_key(kxed_core::http::header::RETRY_AFTER),
         "the 503 carries Retry-After"
     );
 
     let brief = runtime.mount("/probe", None, viewer.clone()).await.unwrap();
     let paused = Paused::new();
-    let pending = tokio::spawn(router.clone().oneshot(upload(&brief)));
+    let pending = {
+        let router = router.clone();
+        let req = upload(&brief);
+        tokio::spawn(async move { router.call_oneshot(req).await })
+    };
     tokio::time::sleep(BRIEF_PAUSE).await;
     drop(paused);
     let response = tokio::time::timeout(EVENT_LIMIT, pending)
         .await
         .expect("the upload resumes once the store does")
-        .unwrap()
         .unwrap();
-    assert_eq!(response.status(), axum::http::StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    assert_eq!(response.status(), kxed_core::http::StatusCode::OK);
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let file: UploadedFile = serde_json::from_slice(&body).unwrap();
@@ -140,8 +141,8 @@ async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     .unwrap_or_else(|_| panic!("{what} did not settle within STORAGE_SETTLE"));
 }
 
-fn upload(page: &MountedPage) -> axum::http::Request<axum::body::Body> {
-    axum::http::Request::post("/_livecell/upload")
+fn upload(page: &MountedPage) -> kxed_core::http::Request<kxed_core::http::body::Body> {
+    kxed_core::http::Request::post("/_livecell/upload")
         .header("content-type", "application/octet-stream")
         .header("content-length", BODY_BYTES)
         .header("x-kxed-page", &page.page)
@@ -151,7 +152,7 @@ fn upload(page: &MountedPage) -> axum::http::Request<axum::body::Body> {
         .header("x-kxed-upload-field", "field%3Aattachment")
         .header("x-kxed-upload-name", "paused.bin")
         .header("x-kxed-upload-type", "application%2Foctet-stream")
-        .body(axum::body::Body::from(vec![b'k'; BODY_BYTES]))
+        .body(kxed_core::http::body::Body::from(vec![b'k'; BODY_BYTES]))
         .unwrap()
 }
 

@@ -18,11 +18,10 @@ use crate::identity::middleware::{
 use crate::identity::model::{IdentityStatus, SessionKind};
 use crate::identity::normalize::normalize_identifier;
 use crate::identity::types::{DeleteAccountRequest, IssueSessionOptions};
-use axum::extract::Path;
-use axum::http::header::SET_COOKIE;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::Response;
-use axum::{Extension, Json};
+use kxed_core::http::extract::{Extension, Json, Path};
+use kxed_core::http::header::SET_COOKIE;
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderValue, StatusCode};
 use kxed_core::{ExposeSecret, SecretString};
 use serde_json::json;
 

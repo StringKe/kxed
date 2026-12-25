@@ -1,7 +1,7 @@
 use super::super::PluginHarness;
+use crate::http::Router;
+use crate::http::router::get;
 use crate::plugin::{HttpStage, Plugin, PluginResult, PluginRun, PluginStop};
-use axum::Router;
-use axum::routing::get;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 

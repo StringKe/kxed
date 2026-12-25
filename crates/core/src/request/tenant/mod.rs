@@ -5,9 +5,9 @@ mod route;
 pub use route::{TenantRoute, TenantRouteService, tenant_route};
 
 use super::{Identity, IdentityError, RequestContext, TaskIdentity};
+use crate::http::extract::FromRequestParts;
+use crate::http::{StatusCode, request::Parts};
 use crate::{AppCtx, AppErr, Ws};
-use axum::extract::FromRequestParts;
-use axum::http::{StatusCode, request::Parts};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Deref;
 use std::sync::Arc;
@@ -139,7 +139,7 @@ fn tenant_required() -> AppErr {
 /// async fn show(tenant: CurrentTenant) -> String {
 ///     tenant.as_str().to_owned()
 /// }
-/// let _: axum::Router = axum::Router::new().route("/orders", axum::routing::get(show));
+/// let _: kxed_core::http::Router = kxed_core::http::Router::new().route("/orders", kxed_core::http::get(show));
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CurrentTenant(TenantId);

@@ -1,13 +1,12 @@
 use super::support::{body, counter, request};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
 use kxed_core::crypto::slugify_app_name;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 fn cookie_name_of(set_cookie: &str) -> &str {
     set_cookie
@@ -27,7 +26,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = legacy.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = legacy.http().unwrap().call_oneshot(request(None)).await;
     assert_eq!(
         cookie_name_of(res.headers()[SET_COOKIE].to_str().unwrap()),
         "id"
@@ -41,16 +40,15 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = ascii.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = ascii.http().unwrap().call_oneshot(request(None)).await;
     let set_cookie = res.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     assert_eq!(cookie_name_of(&set_cookie), "acme_shop_session");
     let cookie = set_cookie.split(';').next().unwrap();
     let res2 = ascii
         .http()
         .unwrap()
-        .oneshot(request(Some(cookie)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(cookie)))
+        .await;
     assert_eq!(body(res2.into_body()).await, "1");
     ascii.shutdown().await.unwrap();
 
@@ -63,7 +61,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = zh.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = zh.http().unwrap().call_oneshot(request(None)).await;
     assert_eq!(
         cookie_name_of(res.headers()[SET_COOKIE].to_str().unwrap()),
         expected_zh
@@ -78,7 +76,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = slug.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = slug.http().unwrap().call_oneshot(request(None)).await;
     assert_eq!(
         cookie_name_of(res.headers()[SET_COOKIE].to_str().unwrap()),
         "custom_portal_session"
@@ -95,12 +93,7 @@ async fn explicit_session_cookie_name_is_used_verbatim_without_prefixing() {
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = running
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let res = running.http().unwrap().call_oneshot(request(None)).await;
     assert_eq!(
         cookie_name_of(res.headers()[SET_COOKIE].to_str().unwrap()),
         "__Host-sid"
@@ -127,7 +120,7 @@ async fn site_policy_override_inherits_or_replaces_derived_cookie_name() {
         ..Default::default()
     };
     req_inherit.extensions_mut().insert(Arc::new(policy));
-    let res = router.clone().oneshot(req_inherit).await.unwrap();
+    let res = router.call_oneshot(req_inherit).await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert_eq!(cookie_name_of(header), "acme_shop_session");
     assert!(header.contains("Path=/admin"), "{header}");
@@ -141,7 +134,7 @@ async fn site_policy_override_inherits_or_replaces_derived_cookie_name() {
         ..Default::default()
     };
     req_replace.extensions_mut().insert(Arc::new(policy));
-    let res = router.oneshot(req_replace).await.unwrap();
+    let res = router.call_oneshot(req_replace).await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert_eq!(cookie_name_of(header), "tenant_sid");
     running.shutdown().await.unwrap();
@@ -155,12 +148,7 @@ async fn session_cookie_secure_follows_http_app_url_unless_explicit_or_rfc_requi
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = http_app
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let res = http_app.http().unwrap().call_oneshot(request(None)).await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert!(!header.contains("Secure"), "plain http app.url: {header}");
     http_app.shutdown().await.unwrap();
@@ -172,12 +160,7 @@ async fn session_cookie_secure_follows_http_app_url_unless_explicit_or_rfc_requi
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
-    let res = explicit
-        .http()
-        .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+    let res = explicit.http().unwrap().call_oneshot(request(None)).await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert!(header.contains("Secure"), "explicit secure=true: {header}");
     explicit.shutdown().await.unwrap();
@@ -192,9 +175,8 @@ async fn session_cookie_secure_follows_http_app_url_unless_explicit_or_rfc_requi
     let res = host_prefix
         .http()
         .unwrap()
-        .oneshot(request(None))
-        .await
-        .unwrap();
+        .call_oneshot(request(None))
+        .await;
     let header = res.headers()[SET_COOKIE].to_str().unwrap();
     assert!(header.contains("Secure"), "__Host- keeps Secure: {header}");
     host_prefix.shutdown().await.unwrap();

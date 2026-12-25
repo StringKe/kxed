@@ -4,8 +4,8 @@ use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::{Browser, Reply};
 use crate::auth::{LoginStep, TOTP_STEP_SECONDS, TotpSecret};
 use crate::livecell::{AppCtxLivecell, FlyAccounts, FlyTwoFactor};
-use axum::http::StatusCode;
 use kxed_core::SecretString;
+use kxed_core::http::StatusCode;
 use kxed_livecell::fly::account::NewAccount;
 use std::time::UNIX_EPOCH;
 
@@ -46,7 +46,7 @@ async fn web_and_json_two_factor_failures_share_one_count() {
         .config_override("app.key", app_key.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .bundle(plugin())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let accounts = running.require_state::<FlyAccounts>().unwrap();

@@ -3,8 +3,8 @@
 
 #![cfg(feature = "livecell-object-store")]
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountedPage,
@@ -16,7 +16,6 @@ use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::object_store::{ObjectStore, ObjectStoreExt, PutPayload};
 use serde_json::Value;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct Probe;
 
@@ -64,10 +63,10 @@ fn request(path: &str, page: &MountedPage, csrf: &str, extra: &[(&str, &str)]) -
     builder.body(Body::empty()).unwrap()
 }
 
-async fn send(router: &axum::Router, request: Request<Body>) -> (StatusCode, Value) {
-    let response = router.clone().oneshot(request).await.unwrap();
+async fn send(router: &kxed_core::http::Router, request: Request<Body>) -> (StatusCode, Value) {
+    let response = router.clone().call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
@@ -81,7 +80,7 @@ async fn a_direct_grant_needs_page_credentials_and_completes_only_for_its_own_ob
     let mut running = PluginHarness::new()
         .state(uploads(store.clone()))
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
@@ -207,7 +206,7 @@ async fn without_object_store_uploads_the_direct_endpoints_are_unavailable() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");

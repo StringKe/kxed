@@ -1,8 +1,8 @@
 use super::{FieldViolation, VALIDATION_FAILED, ValidationMessages};
 use crate::RequestContext;
 use crate::handler::AppErr;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::http::{Extensions, HeaderMap, StatusCode};
+use crate::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use crate::http::{Extensions, HeaderMap, StatusCode};
 use std::sync::Arc;
 
 const VALIDATION_MESSAGE: &str = "request validation failed";
@@ -16,7 +16,7 @@ pub(crate) fn validation_failed(violations: Vec<FieldViolation>) -> AppErr {
     )
 }
 
-/// 应用装了 [`ValidationMessages`] 时，按本次请求的头改写文案；裸 axum 路由没有 `RequestContext`，保持英文。
+/// 应用装了 [`ValidationMessages`] 时，按本次请求的头改写文案；裸路由没有 `RequestContext`，保持英文。
 #[derive(Debug)]
 pub(crate) struct Localizer {
     messages: Arc<ValidationMessages>,

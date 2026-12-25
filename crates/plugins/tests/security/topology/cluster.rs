@@ -3,7 +3,7 @@ use super::{
     Limits, global_key, peers, process, rejects, rides_out_failover, rides_out_partition, send,
     shares_global_and_route_tiers, shares_handler_counters,
 };
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_plugins::redis::RedisPool;
 use kxed_plugins::redis::fred::prelude::Server;
 use kxed_plugins::security::{RateBudget, RateLimitError, RateLimiter, SecurityRejectReason};

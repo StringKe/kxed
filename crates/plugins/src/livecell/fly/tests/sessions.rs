@@ -7,13 +7,12 @@ use crate::auth::{
     AppCtxAuth, AuthAudit, AuthKind, AuthPrincipal, AuthSessionInfo, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, StoredAuthSession,
 };
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use kxed_core::audit::{Actor, ActorIdKind};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
-use tower::ServiceExt;
 
 async fn login_with_ua(browser: &mut Browser, ua: &str) {
     let login_page = browser.get("/account/login").await;
@@ -34,9 +33,8 @@ async fn login_with_ua(browser: &mut Browser, ua: &str) {
     let response = browser
         .router
         .clone()
-        .oneshot(request.body(Body::from(body)).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::from(body)).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     for set in response.headers().get_all(header::SET_COOKIE) {
         let pair = set.to_str().unwrap().split(';').next().unwrap();

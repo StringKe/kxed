@@ -13,7 +13,7 @@ categories = ["web-programming", "template-engine"]
 
 [features]
 default = []
-axum = ["kxed-view-core/axum"]
+http = ["kxed-view-core/http"]
 
 [dependencies]
 kxed-view-core = { workspace = true }

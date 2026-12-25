@@ -1,8 +1,8 @@
-use axum::extract::Path;
 use futures_util::{SinkExt, StreamExt};
 use kxed::audit::{Actor, current_actor};
 use kxed::config::ConfigLoader;
 use kxed::http::RequestContext;
+use kxed::http::extract::Path;
 use kxed::plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr,

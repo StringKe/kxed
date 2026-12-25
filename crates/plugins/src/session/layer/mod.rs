@@ -1,11 +1,10 @@
 pub(crate) use crate::announce;
 pub(crate) mod class;
 pub(crate) mod failure;
-pub(crate) mod partitioned;
 pub(crate) mod rotation;
 pub(crate) mod stack;
 
-use self::stack::{PlaintextMode, PrivateMode, SessionTemplate, SignedMode};
+use self::stack::SessionTemplate;
 use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::CookieKeys;
 use crate::session::metrics::EvictionCounters;
@@ -36,48 +35,15 @@ pub(crate) fn build_transform(
         .expiry
         .into_tower()
         .map_err(|error| PluginError::message(error.to_string()))?;
-    let always_save = config.always_save;
-
-    let transform: HttpTransform = match keys {
-        None => {
-            let template = SessionTemplate {
-                store,
-                expiry,
-                always_save,
-                base_cookie,
-                mode: PlaintextMode,
-                keys: None,
-                leases,
-            };
-            Box::new(move |graphs| stack::around(graphs, template))
-        }
-        Some(keys) if keys.private => {
-            let mode = PrivateMode(keys.current.clone());
-            let template = SessionTemplate {
-                store,
-                expiry,
-                always_save,
-                base_cookie,
-                mode,
-                keys: Some(keys),
-                leases,
-            };
-            Box::new(move |graphs| stack::around(graphs, template))
-        }
-        Some(keys) => {
-            let mode = SignedMode(keys.current.clone());
-            let template = SessionTemplate {
-                store,
-                expiry,
-                always_save,
-                base_cookie,
-                mode,
-                keys: Some(keys),
-                leases,
-            };
-            Box::new(move |graphs| stack::around(graphs, template))
-        }
+    let template = SessionTemplate {
+        store,
+        expiry,
+        always_save: config.always_save,
+        base_cookie,
+        keys,
+        leases,
     };
+    let transform: HttpTransform = Box::new(move |graphs| stack::around(graphs, template));
     Ok(InstalledStore {
         transform,
         handle,

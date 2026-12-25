@@ -7,9 +7,9 @@ use crate::livecell::fly::{
     FlyAccounts, OverrideHookMode,
 };
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::RenderCtx;
 use kxed_livecell::hooks::{

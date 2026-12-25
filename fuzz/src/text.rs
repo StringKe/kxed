@@ -204,7 +204,7 @@ pub fn http_page_query(data: &[u8]) -> bool {
         }
         accepted = true;
     }
-    let Ok(uri) = format!("/items?{text}").parse::<kxed::axum::http::Uri>() else {
+    let Ok(uri) = format!("/items?{text}").parse::<kxed_core::http::Uri>() else {
         return accepted;
     };
     if let Ok(page) = kxed_core::PageQuery::from_uri(&uri) {

@@ -3,11 +3,10 @@
 
 use super::support::Fixture;
 use crate::auth::{AppCtxAuth, RevokeScope};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header, request::Builder};
-use axum::response::Response;
-use tower::ServiceExt;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Request, StatusCode, header, request::Builder};
 
 async fn signed_in_to_alpha() -> Fixture {
     let mut fixture = Fixture::boot().await;
@@ -23,9 +22,8 @@ async fn signed_in_to_alpha() -> Fixture {
 async fn send_get(router: &Router, request: Builder) -> Response {
     router
         .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
+        .call_oneshot(request.body(Body::empty()).unwrap())
         .await
-        .unwrap()
 }
 
 fn navigation(path: &str) -> Builder {
@@ -166,7 +164,7 @@ async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_
         .header(header::COOKIE, &cookie_with_tz);
     let resp = send_get(&fixture.browser.router, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+    let body = kxed_core::http::body::to_bytes(resp.into_body(), 1024 * 1024)
         .await
         .unwrap();
     let html = String::from_utf8(body.to_vec()).unwrap();
@@ -223,7 +221,7 @@ async fn sign_in_again_restricts_next_to_same_host_relative_path_and_falls_back_
     use crate::auth::{AuthPlugin, MemoryAuthStore};
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
     use crate::session::SessionPlugin;
-    use axum::routing::get;
+    use kxed_core::http::router::get;
     use kxed_core::testing::PluginHarness;
     use serde_json::json;
     use std::sync::Arc;

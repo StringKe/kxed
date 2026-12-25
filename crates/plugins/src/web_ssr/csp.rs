@@ -1,5 +1,5 @@
-use axum::http::header::{CONTENT_SECURITY_POLICY, Entry};
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::header::{CONTENT_SECURITY_POLICY, Entry};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::plugin::PluginRun;
 
 /// 当未配置 `web_ssr.csp_policy` 且未注册 `SecurityPlugin` 时，自动 CSP nonce 响应头使用的默认 SSR 策略模板。

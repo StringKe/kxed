@@ -3,9 +3,9 @@
 use crate::support::{
     EventRollupSpec, ManualClock, Migrator, corrupt_cell, insert_event, open_sqlite_db,
 };
-use axum::http::StatusCode;
-use axum::http::header::RETRY_AFTER;
 use kxed_core::command::{Output, ParsedArgs, command_registrations};
+use kxed_core::http::StatusCode;
+use kxed_core::http::header::RETRY_AFTER;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rollups::{

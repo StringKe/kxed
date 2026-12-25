@@ -14,7 +14,7 @@ const HOLD: Duration = Duration::from_millis(20);
 const REJECT_BACKOFF: Duration = Duration::from_millis(100);
 
 fn configure(router: &mut Router) {
-    router.post("/hold", |body: kxed::axum::body::Bytes| async move {
+    router.post("/hold", |body: bytes::Bytes| async move {
         tokio::time::sleep(HOLD).await;
         body.len().to_string()
     });

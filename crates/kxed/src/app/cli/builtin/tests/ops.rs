@@ -3,11 +3,11 @@ use super::super::probe::{LIVE, READY};
 use super::call;
 use crate::App;
 use crate::app::cli::exit::{UNAVAILABLE, USAGE, code_of};
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::{get, post};
 use kxed_core::ConfigLoader;
 use kxed_core::command::ParsedArgs;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::{get, post};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -18,7 +18,7 @@ async fn spawn_mock_ops(router: Router) -> (SocketAddr, AbortOnDropHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
-        let _ = axum::serve(listener, router).await;
+        let _ = crate::protocol::http::serve_router(listener, router).await;
     });
     (addr, AbortOnDropHandle::new(handle))
 }
@@ -169,7 +169,7 @@ async fn drain_wait_polls_until_in_flight_reaches_zero_and_errors_without_manage
             let in_flight = f_post.clone();
             async move {
                 draining.store(true, Ordering::Release);
-                axum::Json(serde_json::json!({
+                kxed_core::http::extract::Json(serde_json::json!({
                     "draining": true,
                     "in_flight": in_flight.load(Ordering::Acquire)
                 }))
@@ -183,7 +183,7 @@ async fn drain_wait_polls_until_in_flight_reaches_zero_and_errors_without_manage
                 if current > 0 {
                     in_flight.fetch_sub(1, Ordering::AcqRel);
                 }
-                axum::Json(serde_json::json!({
+                kxed_core::http::extract::Json(serde_json::json!({
                     "draining": draining.load(Ordering::Acquire),
                     "in_flight": current.saturating_sub(1)
                 }))
@@ -224,14 +224,14 @@ async fn drain_wait_polls_until_in_flight_reaches_zero_and_errors_without_manage
 #[tokio::test]
 async fn drain_resume_409_keeps_default_69_and_allow_shutting_down_returns_zero() {
     use crate::app::cli::exit::UNAVAILABLE;
-    use axum::routing::delete;
+    use kxed_core::http::delete;
 
     let router = Router::new().route(
         "/drain/tasks",
         delete(|| async {
             (
                 StatusCode::CONFLICT,
-                axum::Json(serde_json::json!({
+                kxed_core::http::extract::Json(serde_json::json!({
                     "draining": true,
                     "in_flight": 1
                 })),

@@ -1,16 +1,15 @@
 //! forward 关闭时首屏 mount 与重挂的来源准入，以及首屏失败按请求方给结果页或 JSON。
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
     Catalog, ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
     RenderSsr,
 };
 use serde_json::json;
-use tower::ServiceExt;
 
 struct Plain;
 
@@ -43,9 +42,8 @@ async fn cookieless_first_screens_are_rate_limited_per_source_without_forward() 
     for _ in 0..3 {
         let response = router
             .clone()
-            .oneshot(Request::get("/p").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/p").body(Body::empty()).unwrap())
+            .await;
         statuses.push(response.status());
         retry_after = response.headers().get(header::RETRY_AFTER).cloned();
     }
@@ -96,20 +94,19 @@ async fn a_component_declaring_404_answers_the_first_screen_with_404_and_its_own
         let router = router.clone();
         async move {
             router
-                .oneshot(
+                .call_oneshot(
                     Request::get(path)
                         .header(header::ACCEPT, "text/html")
                         .body(Body::empty())
                         .unwrap(),
                 )
                 .await
-                .unwrap()
         }
     };
     let gone = get("/gone").await;
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
     assert!(gone.headers().contains_key(header::SET_COOKIE));
-    let body = axum::body::to_bytes(gone.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(gone.into_body(), usize::MAX)
         .await
         .unwrap();
     assert!(String::from_utf8_lossy(&body).contains("gone page body"));
@@ -161,15 +158,14 @@ async fn open_denied_with(
     let response = running
         .http()
         .unwrap()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let status = response.status();
     let content_type = response.headers()[header::CONTENT_TYPE]
         .to_str()
         .unwrap()
         .to_string();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     running.shutdown().await.unwrap();
@@ -283,7 +279,7 @@ async fn cookieless_remounts_are_rate_limited_per_source_without_forward() {
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap();
-        statuses.push(router.clone().oneshot(request).await.unwrap().status());
+        statuses.push(router.clone().call_oneshot(request).await.status());
     }
     // 重挂 POST 不带 cookie 也会在本机铸造 page：第三个在读 body 之前被拒，不占 page 名额。
     assert_eq!(

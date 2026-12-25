@@ -7,17 +7,16 @@ use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::security::SecurityPlugin;
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{LiveComponent, REQUIRED_CSP, RenderCtx, RenderSsr};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct SsoPanelPage;
 
@@ -34,9 +33,8 @@ async fn csp_of(router: &Router, path: &str, cookie: Option<&str>, expected: Sta
     }
     let res = router
         .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::empty()).unwrap())
+        .await;
     assert_eq!(res.status(), expected, "{path}");
     res.headers()
         .get(header::CONTENT_SECURITY_POLICY)
@@ -271,9 +269,8 @@ async fn account_page_form_action_matches_the_configured_sso_destinations() {
         )
         .await;
         let response = router
-            .oneshot(Request::get("/account/login").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/account/login").body(Body::empty()).unwrap())
+            .await;
         app.shutdown().await.unwrap();
         assert!(matches!(
             response.status(),
@@ -299,13 +296,12 @@ async fn request_with_host(
     router: &Router,
     path: &str,
     host: &str,
-) -> (StatusCode, axum::http::HeaderMap, Vec<String>) {
+) -> (StatusCode, kxed_core::http::HeaderMap, Vec<String>) {
     let req = Request::get(path).header(header::HOST, host);
     let res = router
         .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::empty()).unwrap())
+        .await;
     let status = res.status();
     let headers = res.headers().clone();
     let cookies = headers
@@ -406,9 +402,8 @@ async fn sso_csp_redirect_and_cookies_stay_on_livecell_admin_hosts() {
             .header(header::ACCEPT, "text/html");
         let res = router
             .clone()
-            .oneshot(req.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(req.body(Body::empty()).unwrap())
+            .await;
         let loc = res
             .headers()
             .get(header::LOCATION)

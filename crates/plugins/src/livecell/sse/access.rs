@@ -1,7 +1,7 @@
 //! SSE 推送流的身份复查：复用 `kxed_core::stream_guard::Credential`，与 WS 保持同一套会话吊销与过期语义。
 
 use super::writer::SseWriter;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::stream_guard::Credential;
 use kxed_core::{AppCtx, AppErr, Identity};
 use kxed_livecell::Viewer;

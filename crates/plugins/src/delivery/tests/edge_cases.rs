@@ -3,13 +3,12 @@ use crate::delivery::{
     MemoryDeliveryStore, NewBundleRelease, NewPackRelease, NewRuntimeRelease, RevocationList,
     RuntimePatchAsset, RuntimePlatformAsset, http, sha256_hex,
 };
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
-use axum::http::{Request, StatusCode};
 use bytes::Bytes;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
+use kxed_core::http::{Request, StatusCode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 #[tokio::test]
 async fn rollback_rejection_preserves_existing_blob_and_validates_runtime_urls() {
@@ -216,62 +215,52 @@ async fn notes_pack_aliases_asset_304_key_revocation_and_tauri_404_work() {
 
     // 无 platforms 时 tauri.json 返回 404
     let tauri_404 = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.edge.app/beta/tauri.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(tauri_404.status(), StatusCode::NOT_FOUND);
 
     // 多语言 notes.en-US.md 与 packs/<pack-id>/latest.json 别名
     let notes_ok = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.edge.app/beta/notes.en-US.md")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(notes_ok.status(), StatusCode::OK);
     assert_eq!(notes_ok.headers()[CACHE_CONTROL], "no-cache");
 
     let pack_alias = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.edge.app/beta/packs/voice/latest.json")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(pack_alias.status(), StatusCode::OK);
 
     // 资产 ETag 304 Not Modified
     let asset_ok = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.edge.app/beta/assets/b1.kxpkg.zip")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(asset_ok.status(), StatusCode::OK);
     let asset_etag = asset_ok.headers()[ETAG].to_str().unwrap().to_owned();
     let asset_304 = app
-        .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/_delivery/updates/com.edge.app/beta/assets/b1.kxpkg.zip")
                 .header(IF_NONE_MATCH, asset_etag)
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(asset_304.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(
         asset_304.headers()[CACHE_CONTROL],

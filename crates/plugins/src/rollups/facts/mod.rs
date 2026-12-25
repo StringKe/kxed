@@ -15,9 +15,10 @@ use crate::rollups::clock::UtcDay;
 use crate::rollups::cutoff::ReportCutoff;
 use crate::rollups::error::RollupError;
 use async_trait::async_trait;
-use axum::http::StatusCode;
-use axum::http::header::RETRY_AFTER;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::RETRY_AFTER;
+use kxed_core::http::response::{IntoResponse, Response};
 use sea_orm::DatabaseConnection;
 use sea_orm::prelude::DateTimeUtc;
 use serde::{Deserialize, Serialize};
@@ -85,7 +86,7 @@ pub fn require_published_cutoff(cutoff: &ReportCutoff) -> Result<DateTimeUtc, Ro
 /// 将 `FactFeed` 执行结果转换为带 `Retry-After: 60`（503）语义的 HTTP 响应。
 pub fn into_fact_http_response<T: Serialize>(result: Result<T, RollupError>) -> Response {
     match result {
-        Ok(payload) => (StatusCode::OK, axum::Json(payload)).into_response(),
+        Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
         Err(RollupError::CutoffNotPublished) => cutoff_not_published_response(),
         Err(error) => {
             let app_err = kxed_core::AppErr::from(error);
@@ -97,7 +98,7 @@ pub fn into_fact_http_response<T: Serialize>(result: Result<T, RollupError>) -> 
                     "message": app_err.to_string(),
                 }
             });
-            (status, axum::Json(body)).into_response()
+            (status, Json(body)).into_response()
         }
     }
 }
@@ -114,7 +115,7 @@ pub fn cutoff_not_published_response() -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         [(RETRY_AFTER, FACT_RETRY_AFTER_SECS.to_string())],
-        axum::Json(body),
+        Json(body),
     )
         .into_response()
 }

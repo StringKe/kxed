@@ -3,9 +3,8 @@
 use super::origin_secret::OriginSecretVerified;
 use super::{Guard, forwarded};
 use crate::security::{SecurityMetrics, TrustedProxyConfig};
-use axum::extract::{ConnectInfo, Request};
-use axum::http::{HeaderMap, HeaderName};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{ConnectInfo, HeaderMap, HeaderName, Request, Response};
 use kxed_core::{ClientIp, RequestScheme, TrustedForwardedHost, resolve_forwarded_client};
 use kxed_utils::net::CidrSet;
 use std::net::{IpAddr, SocketAddr};
@@ -34,7 +33,7 @@ impl ForwardedClient {
 
     /// 未配置 `cidrs` 时将连接对端视作唯一代理；配置 `cidrs` 时对端不在网段内直接取对端地址。
     /// 回环对端且完全无转发头时按本机直连放行；配置了 `client_ip_header` 时严格只读该头中的单个合法 IP。
-    pub(crate) fn resolve<T>(&self, request: &axum::http::Request<T>) -> Option<IpAddr> {
+    pub(crate) fn resolve<T>(&self, request: &Request<T>) -> Option<IpAddr> {
         let peer = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
@@ -58,7 +57,7 @@ impl ForwardedClient {
         self.trust_forwarded_host && headers.contains_key(&X_FORWARDED_HOST)
     }
 
-    pub(crate) fn trusts_peer<T>(&self, request: &axum::http::Request<T>) -> bool {
+    pub(crate) fn trusts_peer<T>(&self, request: &Request<T>) -> bool {
         self.proxies.is_empty()
             || request
                 .extensions()
@@ -67,7 +66,7 @@ impl ForwardedClient {
     }
 
     /// 连接对端可信且携带 `X-Forwarded-Proto` 时采用其协议声明，否则回退至监听器 TLS 扩展。
-    pub(crate) fn scheme<T>(&self, request: &axum::http::Request<T>) -> RequestScheme {
+    pub(crate) fn scheme<T>(&self, request: &Request<T>) -> RequestScheme {
         if self.trusts_peer(request)
             && let Some(proto) = forwarded::forwarded_proto(request.headers())
         {
@@ -80,7 +79,7 @@ impl ForwardedClient {
         RequestScheme::from_extensions(request.extensions())
     }
 
-    fn ignores_peer<T>(&self, request: &axum::http::Request<T>) -> bool {
+    fn ignores_peer<T>(&self, request: &Request<T>) -> bool {
         let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
         !self.proxies.is_empty() && peer.is_some_and(|ConnectInfo(peer)| !self.trusts(peer.ip()))
     }

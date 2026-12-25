@@ -1,13 +1,12 @@
 use super::support::{repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{CONTENT_SECURITY_POLICY, HOST};
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::Body;
+use kxed_core::http::Router;
+use kxed_core::http::header::{CONTENT_SECURITY_POLICY, HOST};
+use kxed_core::http::{Method, Request, StatusCode};
+use kxed_core::http::{get, post};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const HOST_NAME: &str = "app.example:8080";
 
@@ -65,7 +64,7 @@ async fn edge_merges_site_frame_ancestors_into_default_and_custom_csp() {
         async move {
             let mut request = Request::builder().uri(path).body(Body::empty()).unwrap();
             request.extensions_mut().insert(policy);
-            let response = http.oneshot(request).await.unwrap();
+            let response = http.call_oneshot(request).await;
             assert_eq!(response.status(), StatusCode::OK);
             response.headers()[CONTENT_SECURITY_POLICY]
                 .to_str()
@@ -102,7 +101,7 @@ async fn csrf_respects_site_policy_and_fails_closed_without_session_plugin() {
         ],
         SitePolicy::new().with_csrf(SiteCsrfPolicy::Disabled),
     );
-    let response = app.http.clone().oneshot(disabled).await.unwrap();
+    let response = app.http.call_oneshot(disabled).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(metrics.reject_total(SecurityRejectReason::Csrf), 0);
 
@@ -113,12 +112,7 @@ async fn csrf_respects_site_policy_and_fails_closed_without_session_plugin() {
         ],
         SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken),
     );
-    let response = app
-        .http
-        .clone()
-        .oneshot(sync_without_session)
-        .await
-        .unwrap();
+    let response = app.http.call_oneshot(sync_without_session).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(metrics.reject_total(SecurityRejectReason::Csrf), 1);
 
@@ -149,7 +143,7 @@ async fn csrf_synchronizer_token_detects_registered_session_plugin() {
         ],
         SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken),
     );
-    let _ = http.clone().oneshot(same_origin_cross_site).await.unwrap();
+    let _ = http.call_oneshot(same_origin_cross_site).await;
     assert_eq!(metrics.reject_total(SecurityRejectReason::Csrf), 0);
 
     let cross_origin = post_with_policy(
@@ -159,7 +153,7 @@ async fn csrf_synchronizer_token_detects_registered_session_plugin() {
         ],
         SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken),
     );
-    let rejected = http.clone().oneshot(cross_origin).await.unwrap();
+    let rejected = http.call_oneshot(cross_origin).await;
     assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
     assert_eq!(metrics.reject_total(SecurityRejectReason::Csrf), 1);
 
@@ -171,7 +165,7 @@ async fn csrf_synchronizer_token_detects_registered_session_plugin() {
         ],
         SitePolicy::new().with_csrf(SiteCsrfPolicy::SynchronizerToken),
     );
-    let rejected = http.clone().oneshot(duplicate_origin).await.unwrap();
+    let rejected = http.call_oneshot(duplicate_origin).await;
     assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
     assert_eq!(metrics.reject_total(SecurityRejectReason::Csrf), 2);
 
@@ -180,8 +174,8 @@ async fn csrf_synchronizer_token_detects_registered_session_plugin() {
 
 #[tokio::test]
 async fn body_limit_honors_site_policy_override_without_relaxing_global_default() {
-    use axum::body::Bytes;
-    use axum::http::header::CONTENT_LENGTH;
+    use kxed_core::http::Bytes;
+    use kxed_core::http::header::CONTENT_LENGTH;
 
     const GLOBAL_LIMIT: usize = 2 * 1024 * 1024;
     const UPLOAD_LIMIT: usize = 4 * 1024 * 1024;
@@ -216,10 +210,8 @@ async fn body_limit_honors_site_policy_override_without_relaxing_global_default(
     // 未命中 SitePolicy 的 /admin 路由保持全局 2 MiB 上限：超限被 413 拦截。
     let admin_over = app
         .http
-        .clone()
-        .oneshot(make_post("/admin/save", OVER_GLOBAL, None))
-        .await
-        .unwrap();
+        .call_oneshot(make_post("/admin/save", OVER_GLOBAL, None))
+        .await;
     assert_eq!(admin_over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
 
@@ -227,42 +219,36 @@ async fn body_limit_honors_site_policy_override_without_relaxing_global_default(
     let upload_policy = SitePolicy::new().with_max_body_bytes(UPLOAD_LIMIT);
     let upload_ok = app
         .http
-        .clone()
-        .oneshot(make_post(
+        .call_oneshot(make_post(
             "/upload/media",
             OVER_GLOBAL,
             Some(upload_policy.clone()),
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(upload_ok.status(), StatusCode::OK);
     assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
 
     // 上传路由自身超过 4 MiB 时仍按覆写上限拦截。
     let upload_over = app
         .http
-        .clone()
-        .oneshot(make_post(
+        .call_oneshot(make_post(
             "/upload/media",
             UPLOAD_LIMIT + 1,
             Some(upload_policy),
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(upload_over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 2);
 
     // 未命中覆写的路由不受影响，依旧按全局 2 MiB 拦截。
     let admin_still_limited = app
         .http
-        .clone()
-        .oneshot(make_post(
+        .call_oneshot(make_post(
             "/admin/save",
             OVER_GLOBAL,
             Some(SitePolicy::new()),
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(admin_still_limited.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 3);
 

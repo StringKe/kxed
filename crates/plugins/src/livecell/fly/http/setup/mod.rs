@@ -13,9 +13,9 @@ use super::words::Words;
 use super::{Failure, session};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::http::{HeaderMap, HeaderValue};
-use axum::response::Response;
 use kxed_core::RequestScheme;
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, HeaderValue};
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]

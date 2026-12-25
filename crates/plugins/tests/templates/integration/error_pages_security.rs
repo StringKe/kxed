@@ -1,17 +1,13 @@
 //! 真实 `SecurityPlugin` 在 `Security` stage 拒绝的 429、CSRF 403 与请求体超限 413，经外层 `ErrorPages` 换成模板页，`Retry-After` 保留。
 
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ACCEPT, CONTENT_TYPE, HOST, ORIGIN, RETRY_AFTER};
-use axum::http::{Method, Request, Response, StatusCode};
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::header::{ACCEPT, CONTENT_TYPE, HOST, ORIGIN, RETRY_AFTER};
+use kxed_core::http::{Body, Method, Request, Response, Router, StatusCode, get};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_plugins::security::SecurityPlugin;
 use kxed_plugins::templates::TemplatesPlugin;
 use serde_json::json;
-use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
@@ -40,10 +36,10 @@ async fn boot(overrides: &[(&str, serde_json::Value)]) -> (Fixture, RunningPlugi
 }
 
 async fn send(running: &RunningPluginHarness, request: Request<Body>) -> Response<Body> {
-    running.http().unwrap().oneshot(request).await.unwrap()
+    running.http().unwrap().call_oneshot(request).await
 }
 
-fn browser(method: Method) -> axum::http::request::Builder {
+fn browser(method: Method) -> kxed_core::http::request::Builder {
     Request::builder()
         .method(method)
         .uri("/")

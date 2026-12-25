@@ -8,10 +8,11 @@ use crate::auth::provider::service::{
 use crate::auth::provider::{
     DynamicClientRegistrationRequest, OAuthErrorCode, OAuthProviderError, OAuthProviderService,
 };
-use axum::extract::{Form, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::AppErr;
+use kxed_core::http::extract::{Form, Json, State};
+use kxed_core::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use std::sync::Arc;
 
 pub(super) async fn discovery(State(service): State<Arc<OAuthProviderService>>) -> Response {
@@ -98,16 +99,13 @@ pub(super) async fn introspect(
 pub(super) async fn register(
     State(service): State<Arc<OAuthProviderService>>,
     headers: HeaderMap,
-    body: Result<
-        axum::Json<DynamicClientRegistrationRequest>,
-        axum::extract::rejection::JsonRejection,
-    >,
+    body: Result<Json<DynamicClientRegistrationRequest>, AppErr>,
 ) -> Response {
     if let Err(err) = check_rate_limit(&service, &headers, "register", &MANAGE_QUOTA).await {
         return err.into_oauth_response();
     }
     let req = match body {
-        Ok(axum::Json(payload)) => payload,
+        Ok(Json(payload)) => payload,
         Err(_) => {
             return OAuthProviderError::protocol(
                 OAuthErrorCode::InvalidClientMetadata,
@@ -126,7 +124,7 @@ pub(super) async fn register(
 pub(super) async fn revocation_status(
     State(service): State<Arc<OAuthProviderService>>,
     headers: HeaderMap,
-    body: Result<axum::Json<RevocationStatusRequest>, axum::extract::rejection::JsonRejection>,
+    body: Result<Json<RevocationStatusRequest>, AppErr>,
 ) -> Response {
     if let Err(err) = check_rate_limit(
         &service,
@@ -144,7 +142,7 @@ pub(super) async fn revocation_status(
         Err(err) => return err.into_oauth_response(),
     };
     let req = match body {
-        Ok(axum::Json(payload)) => payload,
+        Ok(Json(payload)) => payload,
         Err(_) => {
             return OAuthProviderError::protocol(
                 OAuthErrorCode::InvalidRequest,

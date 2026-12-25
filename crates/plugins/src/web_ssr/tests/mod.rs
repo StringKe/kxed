@@ -1,12 +1,8 @@
 use crate::web_ssr::{WebSsrPlugin, sha256_hex};
-use axum::Router;
-use axum::body::to_bytes;
-use axum::http::Request;
-use axum::response::Response;
+use kxed_core::http::{Body, Request, Response, Router, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::fs;
 use tempfile::TempDir;
-use tower::ServiceExt;
 
 mod bench;
 mod bridge;
@@ -80,8 +76,8 @@ pub(crate) async fn boot_web_ssr(plugin: WebSsrPlugin) -> (RunningPluginHarness,
     (running, router)
 }
 
-pub(crate) async fn get_response(router: &Router, req: Request<axum::body::Body>) -> Response {
-    router.clone().oneshot(req).await.expect("oneshot response")
+pub(crate) async fn get_response(router: &Router, req: Request<Body>) -> Response {
+    router.call_oneshot(req).await
 }
 
 pub(crate) async fn read_body_string(resp: Response) -> String {

@@ -1,4 +1,4 @@
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::object_store::object_store::ObjectStoreExt;

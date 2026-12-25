@@ -1,6 +1,6 @@
 use super::support::*;
-use axum::http::{Method, StatusCode};
 use kxed_core::ConfigLoader;
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_plugins::site_mount::{
     SiteMountArtifact, SiteMountError, SiteMountPlugin, SiteMountRegistry,
@@ -40,7 +40,7 @@ async fn path_traversal_and_encoded_segments_are_rejected() {
         )
         .unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
 
     for uri in [
@@ -144,7 +144,7 @@ async fn config_check_and_start_agree_on_invalid_values() {
         stores.clone(),
         site_plugin(&registry, &cache),
         &[("site_mount.fallback_host", "bad host")],
-        axum::Router::new(),
+        Router::new(),
     )
     .await
     {
@@ -168,7 +168,7 @@ async fn config_check_and_start_agree_on_invalid_values() {
         stores,
         site_plugin(&registry, &cache),
         &[("site_mount.cache_dir", "")],
-        axum::Router::new(),
+        Router::new(),
     )
     .await
     {

@@ -1,8 +1,8 @@
 //! 在首屏、WebSocket 复验与跨节点转发入口为 `Viewer` 注入请求来源与统一 `core::auth` 句柄。
 
-use axum::http::HeaderMap;
-use axum::http::header::HOST;
 use kxed_core::auth::{AuthContext, Authorizer, PrincipalUid};
+use kxed_core::http::HeaderMap;
+use kxed_core::http::header::HOST;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, Identity};
 use kxed_livecell::Viewer;
@@ -30,7 +30,7 @@ pub(crate) async fn ctx_enriched_viewer(
 /// 为已认证 `Viewer` 注入当前会话的 CSRF 令牌（供顶栏「退出登录」一键 POST 表单提交）；匿名访问不触碰会话。
 pub(crate) async fn attach_session_csrf(
     viewer: Viewer,
-    extensions: &axum::http::Extensions,
+    extensions: &kxed_core::http::Extensions,
 ) -> Viewer {
     #[cfg(feature = "session")]
     if viewer.is_authenticated()

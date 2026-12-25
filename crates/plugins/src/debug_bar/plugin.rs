@@ -7,10 +7,10 @@ use crate::debug_bar::http::router;
 use crate::debug_bar::layer::{arm, disarm, is_installed};
 use crate::debug_bar::panels::CorePanelsContributor;
 use crate::debug_bar::store::DebugStore;
-use axum::http::Method;
 use kxed_core::auth::Authorizer;
 use kxed_core::command::RouteInfo;
 use kxed_core::debug_trace::TraceRegistry;
+use kxed_core::http::Method;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,

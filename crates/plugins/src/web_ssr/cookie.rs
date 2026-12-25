@@ -1,6 +1,6 @@
-use axum::http::header::{CACHE_CONTROL, COOKIE, SET_COOKIE, VARY};
-use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::crypto::{Cookie, SameSite};
+use kxed_core::http::header::{CACHE_CONTROL, COOKIE, SET_COOKIE, VARY};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

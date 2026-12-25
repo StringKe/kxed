@@ -15,7 +15,15 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("kxed-view", &["kxed-view-core", "kxed-view-macros"]),
     ("kxed-utils", &["kxed-duration", "kxed-view-core"]),
     ("kxed-macros", &["kxed-duration", "kxed-utils"]),
-    ("kxed-core", &["kxed-macros", "kxed-duration", "kxed-utils"]),
+    (
+        "kxed-core",
+        &[
+            "kxed-macros",
+            "kxed-duration",
+            "kxed-utils",
+            "kxed-view-core",
+        ],
+    ),
     ("kxed-web-site", &["kxed-core", "kxed-utils"]),
     ("kxed-cli-ops", &["kxed-core", "kxed-utils"]),
     (

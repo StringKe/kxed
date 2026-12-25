@@ -2,9 +2,9 @@
 //! 每个用例安装一次进程级 subscriber，只在 nextest 的单测试单进程模式下成立。
 
 use crate::transport_limits::{http_get, transport_config};
-use kxed::axum::body::Bytes;
-use kxed::axum::extract::State;
-use kxed::axum::http::{HeaderMap, Uri};
+use kxed::http::Bytes;
+use kxed::http::extract::State;
+use kxed::http::{HeaderMap, Uri};
 use kxed::logging::Logging;
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
@@ -31,7 +31,7 @@ impl Received {
 
 async fn collector() -> (SocketAddr, Received) {
     let received = Received::default();
-    let router = kxed::axum::Router::new()
+    let router = kxed::http::CoreRouter::new()
         .fallback(|State(received): State<Received>, uri: Uri, headers: HeaderMap, body: Bytes| async move {
             let content_type = headers
                 .get("content-type")
@@ -44,7 +44,7 @@ async fn collector() -> (SocketAddr, Received) {
         .with_state(received.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { kxed::axum::serve(listener, router).await });
+    tokio::spawn(async move { kxed::http::serve(listener, router).await });
     (addr, received)
 }
 

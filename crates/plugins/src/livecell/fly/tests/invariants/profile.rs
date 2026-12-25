@@ -3,7 +3,7 @@ use super::super::sso::send;
 use crate::livecell::FlyAccounts;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, now_unix};
 use crate::proptest_support::Rng;
-use axum::http::{StatusCode, header};
+use kxed_core::http::{StatusCode, header};
 use kxed_livecell::fly::PanelAccess;
 
 #[tokio::test]

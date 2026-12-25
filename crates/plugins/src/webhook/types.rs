@@ -5,7 +5,7 @@ pub use super::store_trait::{WebhookOutboxStore, WebhookTransport};
 pub(super) use super::store_trait::sanitize_error_text;
 
 use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;

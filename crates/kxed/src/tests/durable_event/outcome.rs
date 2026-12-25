@@ -3,7 +3,7 @@
 
 use super::keyed::runtime;
 use crate::{App, AppCtx, AppErr, CallFailure, event, on};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::event::Event;
 use kxed_runtime::event::durable::testing_support::{

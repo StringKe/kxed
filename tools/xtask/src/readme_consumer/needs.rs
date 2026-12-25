@@ -23,6 +23,35 @@ pub(crate) fn pulls_crate(features: &[String], names: &[&str]) -> Result<bool> {
     Ok(tree_uses(&kxed_tree(features)?, &names))
 }
 
+/// `package` 在 `--all-features` 下的 normal 依赖树（含间接依赖）中命中的禁止包名。
+pub(crate) fn forbidden_crates_all_features(
+    package: &str,
+    forbidden: &[&str],
+) -> Result<Vec<String>> {
+    let mut command = Command::new("cargo");
+    command.current_dir(support::workspace_root()).args([
+        "tree",
+        "--locked",
+        "-p",
+        package,
+        "--all-features",
+        "-e",
+        "normal",
+        "--prefix",
+        "none",
+    ]);
+    let output = support::output(&mut command)?;
+    let tree = String::from_utf8_lossy(&output.stdout);
+    let wanted: BTreeSet<&str> = forbidden.iter().copied().collect();
+    let found: BTreeSet<String> = tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|name| wanted.contains(name))
+        .map(str::to_owned)
+        .collect();
+    Ok(found.into_iter().collect())
+}
+
 fn kxed_tree(features: &[String]) -> Result<String> {
     let mut command = Command::new("cargo");
     command.current_dir(support::workspace_root()).args([

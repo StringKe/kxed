@@ -10,16 +10,14 @@ pub use claims::{SsoRevocationCheck, StatelessSsoClaims};
 
 use super::sso::FlySsoConfig;
 use crate::auth::{AuthSessions, EntityStore};
-use axum::http::HeaderValue;
 use claims::CLAIMS_VERSION;
 use kxed_core::auth::EntityUid;
-use kxed_core::crypto::{AppKey, Crypto};
+use kxed_core::crypto::{AppKey, Cookie, Crypto, SameSite};
+use kxed_core::http::HeaderValue;
 use kxed_core::{ExposeSecret, GuardName};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tower_cookies::Cookie;
-use tower_cookies::cookie::SameSite;
 
 const PURPOSE_PREFIX: &str = "kxed fly stateless sso v1:";
 const MAX_COOKIE_VALUE_BYTES: usize = 3_800;
@@ -258,7 +256,7 @@ async fn full_snapshots_preserve_only_the_current_local_role_sets() {
         .config_override("session.cookie.secure", false)
         .config_override("auth.sync.mode", "spoke")
         .plugin(fly)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let installed = running.state::<FlyAccounts>().unwrap().installed().unwrap();

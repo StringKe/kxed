@@ -1,7 +1,7 @@
 //! 无状态 SSO Cookie 滑动续期：剩余时间不超过空闲窗口一半时才滚动续签，并严格受绝对上限约束。
 
 use super::{StatelessSsoClaims, StatelessSsoRuntime};
-use axum::http::HeaderValue;
+use kxed_core::http::HeaderValue;
 use std::time::Duration;
 
 pub(crate) const DEFAULT_STATELESS_IDLE_TTL_SECS: u64 = 7 * 86_400;

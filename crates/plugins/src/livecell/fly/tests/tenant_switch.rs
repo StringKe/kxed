@@ -1,7 +1,7 @@
 //! Panel 顶栏的租户切换器链到 GET `{base}/tenant`：确认页只给 POST 表单，提交后经账户 service 进入所选租户；确认页写出当前租户，「返回」回到菜单带来的站内地址。
 
 use super::support::{Fixture, Reply};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::{AccountLinks, PanelAccess};
 

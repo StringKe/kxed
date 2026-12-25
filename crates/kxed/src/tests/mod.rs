@@ -23,9 +23,9 @@ use crate::topic::{
     UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS, broadcast_with_runtime, event_frame,
     event_json_bytes, event_websocket_text, fanout_local, websocket_event_frame,
 };
-use axum::Router as AxumRouter;
-use axum::http::StatusCode;
 use bytes::Bytes;
+use kxed_core::http::Router as AxumRouter;
+use kxed_core::http::StatusCode;
 use kxed_core::{ConfigLoader, ConfigRepository, GuardName, Identity, RequestContext};
 use kxed_runtime::event::{Event, EventJsonError, event_json_result};
 use kxed_runtime::fabric::{

@@ -3,18 +3,17 @@ use super::unavailable::FlakyBackend;
 use crate::session::{
     CSRF_HEADER, CsrfToken, RequireCsrfHeader, Session, SessionPlugin, verify_csrf,
 };
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
-use axum::routing::{get, post};
-use axum::{Form, Router};
 use kxed_core::AppErr;
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Form;
+use kxed_core::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use kxed_core::http::{Router, get, post};
 use kxed_core::testing::PluginHarness;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tower::ServiceExt;
 
 #[derive(Deserialize)]
 struct Submitted {
@@ -58,10 +57,8 @@ async fn issue(router: &Router, cookie: Option<&str>) -> (String, String) {
         request = request.header(COOKIE, cookie);
     }
     let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let cookie = match response.headers().get(SET_COOKIE) {
         Some(value) => value
@@ -82,7 +79,7 @@ async fn submit_form(router: &Router, cookie: &str, csrf: &str) -> (StatusCode, 
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(format!("csrf={csrf}")))
         .unwrap();
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     (response.status(), body(response.into_body()).await)
 }
 
@@ -92,10 +89,8 @@ async fn submit_header(router: &Router, cookie: &str, csrf: Option<&str>) -> (St
         request = request.header(CSRF_HEADER, csrf);
     }
     let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     (response.status(), body(response.into_body()).await)
 }
 
@@ -154,7 +149,7 @@ async fn a_session_without_a_token_and_another_sessions_token_are_rejected() {
         .header(CSRF_HEADER, &first)
         .body(Body::empty())
         .unwrap();
-    let response = router.clone().oneshot(fresh).await.unwrap();
+    let response = router.call_oneshot(fresh).await;
     rejected((response.status(), body(response.into_body()).await));
     running.shutdown().await.unwrap();
 }
@@ -176,7 +171,7 @@ async fn a_session_store_outage_is_503_instead_of_a_rejection() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        router.clone().oneshot(request).await.unwrap().status(),
+        router.call_oneshot(request).await.status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
     down.store(false, Ordering::SeqCst);

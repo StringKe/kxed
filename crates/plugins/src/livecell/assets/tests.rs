@@ -260,7 +260,7 @@ fn section_error(path: &str, value: &str) -> String {
 #[cfg(feature = "livecell-sdui")]
 #[tokio::test]
 async fn other_crates_render_time_assets_are_served_without_any_mount() {
-    use axum::http::StatusCode;
+    use kxed_core::http::StatusCode;
     let runtime = std::sync::Arc::new(kxed_livecell::LivecellRuntime::default());
     for (name, css) in [
         (
@@ -275,7 +275,7 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
         let url = format!("{:016x}/{name}", content_hash(css));
         let response = super::layout(Layout::new(), runtime.clone(), url).await;
         assert_eq!(response.status(), StatusCode::OK, "{name}");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .expect("asset body");
         assert_eq!(body, css.as_bytes(), "{name}");
@@ -283,7 +283,7 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
     let stale = format!("{:016x}/codeeditor.css", 1);
     let response = super::layout(Layout::new(), runtime, stale).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("asset 404 body");
     let json: serde_json::Value = serde_json::from_slice(&body).expect("asset 404 AppErr JSON");
@@ -292,7 +292,7 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
 
 #[tokio::test]
 async fn runtime_and_style_emit_etag_and_honor_if_none_match_304() {
-    use axum::http::{HeaderMap, StatusCode, header};
+    use kxed_core::http::{HeaderMap, StatusCode, header};
 
     let fresh_rt = super::runtime(HeaderMap::new()).await;
     assert_eq!(fresh_rt.status(), StatusCode::OK);

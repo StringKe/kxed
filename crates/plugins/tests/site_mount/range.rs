@@ -1,5 +1,5 @@
 use super::support::*;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, Router, StatusCode};
 use kxed_plugins::site_mount::{SiteMountArtifact, SiteMountRegistry};
 
 const DATA: &[u8] = b"0123456789abcdef";
@@ -28,7 +28,7 @@ async fn ranges_conditional_requests_and_method_rejection() {
         )
         .unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let mut running = boot(stores, site_plugin(&registry, &cache), axum::Router::new()).await;
+    let mut running = boot(stores, site_plugin(&registry, &cache), Router::new()).await;
     let http = running.http().unwrap();
     let etag = format!("\"{}\"", sha256_hex(DATA));
 

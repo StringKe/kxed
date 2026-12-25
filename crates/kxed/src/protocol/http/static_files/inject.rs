@@ -1,4 +1,5 @@
-use axum::extract::Request;
+use kxed_core::http::Request;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_web_site::{PageHead, escape_json_ld_raw};
 use std::future::Future;
@@ -74,9 +75,26 @@ impl SpaHeadInjector {
         (self.resolver)(request)
     }
 
-    /// 转为可直接挂在 Axum `Router::layer` 上的扩展层。
-    pub fn layer(self) -> axum::Extension<Self> {
-        axum::Extension(self)
+    /// 转为可直接挂在 `Router::layer` 上的原生中间件。
+    pub fn layer(self) -> SpaHeadInjectorLayer {
+        SpaHeadInjectorLayer(self)
+    }
+}
+
+#[derive(Clone)]
+pub struct SpaHeadInjectorLayer(SpaHeadInjector);
+
+impl Middleware for SpaHeadInjectorLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let injector = self.0.clone();
+        BoxHttpService::from_fn(move |mut req: Request| {
+            let injector = injector.clone();
+            let next = next.clone();
+            async move {
+                req.extensions_mut().insert(injector);
+                next.call(req).await
+            }
+        })
     }
 }
 
@@ -85,7 +103,7 @@ impl Plugin for SpaHeadInjector {
         let injector = self.clone();
         async move {
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                graphs.map_main(|router| router.layer(axum::Extension(injector)))
+                graphs.map_main(|router| router.layer(injector.layer()))
             })
         }
     }
@@ -156,18 +174,19 @@ fn find_closing_head(html: &str) -> Option<usize> {
 #[cfg(feature = "static-files")]
 pub(super) async fn serve_injected_html(
     file_path: &std::path::Path,
-    method: &axum::http::Method,
-    request_headers: &axum::http::HeaderMap,
+    method: &kxed_core::http::Method,
+    request_headers: &kxed_core::http::HeaderMap,
     injection: &SpaInjection,
-    csp: &axum::http::HeaderValue,
+    csp: &kxed_core::http::HeaderValue,
     vary_accept: bool,
-) -> axum::response::Response {
+) -> kxed_core::http::Response {
     use super::spa_etag::{append_vary_accept, matches_if_none_match};
     use crate::protocol::http::seo::weak_blake3_etag_bytes;
-    use axum::body::Body;
-    use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG};
-    use axum::http::{HeaderValue, Method, StatusCode};
-    use axum::response::IntoResponse;
+    use kxed_core::http::header::{
+        CACHE_CONTROL, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG,
+    };
+    use kxed_core::http::response::IntoResponse;
+    use kxed_core::http::{Body, HeaderValue, Method, StatusCode};
 
     let Ok(template) = tokio::fs::read_to_string(file_path).await else {
         return StatusCode::NOT_FOUND.into_response();
@@ -183,7 +202,7 @@ pub(super) async fn serve_injected_html(
         let headers = response.headers_mut();
         headers.insert(ETAG, etag);
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-        headers.insert(axum::http::header::CONTENT_SECURITY_POLICY, csp.clone());
+        headers.insert(CONTENT_SECURITY_POLICY, csp.clone());
         if vary_accept {
             append_vary_accept(headers);
         }
@@ -204,7 +223,7 @@ pub(super) async fn serve_injected_html(
     headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
     headers.insert(ETAG, etag);
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    headers.insert(axum::http::header::CONTENT_SECURITY_POLICY, csp.clone());
+    headers.insert(CONTENT_SECURITY_POLICY, csp.clone());
     if vary_accept {
         append_vary_accept(headers);
     }

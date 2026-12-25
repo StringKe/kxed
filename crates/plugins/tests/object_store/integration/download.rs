@@ -1,18 +1,14 @@
 //! `download` 与 `inline` 经 handler 下发：分块流式、整段、单段 `Range`、`If-Range`、越界 416、内联白名单与 CSP `sandbox`，内存存储与本机目录同一结论。
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path as Key;
-use axum::http::{HeaderMap, Request, StatusCode};
-use axum::response::Response;
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::extract::Path as Key;
+use kxed_core::http::response::Response;
+use kxed_core::http::{Body, HeaderMap, Request, Router, StatusCode, get};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::object_store::{
     AppCtxObjectStore, ObjectPath, ObjectStoreClient, ObjectStorePlugin,
 };
-use tower::ServiceExt;
 
 const MIB: usize = 1024 * 1024;
 
@@ -49,10 +45,8 @@ async fn send(http: &Router, uri: &str, headers: &[(&str, &str)]) -> (Response, 
         request = request.header(*name, *value);
     }
     let response = http
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let (parts, body) = response.into_parts();
     let bytes = body.collect().await.unwrap().to_bytes().to_vec();
     (Response::from_parts(parts, Body::empty()), bytes)
@@ -94,12 +88,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     assert!(e_tag.starts_with('"') && e_tag.ends_with('"'), "{e_tag}");
 
     let request = Request::builder().uri("/files/report").body(Body::empty());
-    let mut streaming = http
-        .clone()
-        .oneshot(request.unwrap())
-        .await
-        .unwrap()
-        .into_body();
+    let mut streaming = http.call_oneshot(request.unwrap()).await.into_body();
     let first = streaming
         .frame()
         .await

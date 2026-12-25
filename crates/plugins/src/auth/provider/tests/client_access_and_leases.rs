@@ -13,9 +13,9 @@ use crate::auth::provider::{
     SubjectClaims, SubjectFuture, SubjectRevocationStatus, bearer_www_authenticate_header,
     oauth_provider_router, protected_resource_metadata_router,
 };
-use axum::http::header::LOCATION;
-use axum::http::{Extensions, HeaderMap, StatusCode};
 use kxed_core::ConfigLoader;
+use kxed_core::http::header::LOCATION;
+use kxed_core::http::{Extensions, HeaderMap, Router, StatusCode};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use parking_lot::Mutex;
@@ -76,11 +76,7 @@ impl OAuthSubjectSource for GatedSubjectSource {
 
 async fn gated_service(
     decision: ClientAccessDecision,
-) -> (
-    Arc<GatedSubjectSource>,
-    Arc<RecordingAuditSink>,
-    axum::Router,
-) {
+) -> (Arc<GatedSubjectSource>, Arc<RecordingAuditSink>, Router) {
     let subjects = Arc::new(GatedSubjectSource {
         inner: DemoSubjectSource::with_alice(),
         decision: Mutex::new(decision),
@@ -482,7 +478,7 @@ async fn plugin_registered_before_auth_still_publishes_anonymous_paths_and_check
         )
         .plugin(OAuthProviderPlugin::new(DemoSubjectSource::default()).with_signing_keys(keys))
         .plugin(crate::auth::AuthPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = running.http().unwrap();

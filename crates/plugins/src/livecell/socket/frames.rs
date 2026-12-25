@@ -32,7 +32,7 @@ pub(super) async fn send_bytes(
     }
     let frames = chunks::frames(json, max_chunks).map_err(|total| {
         AppErr::new(
-            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+            kxed_core::http::StatusCode::PAYLOAD_TOO_LARGE,
             format!("Livecell response requires {total} WebSocket chunks"),
         )
     })?;
@@ -59,7 +59,7 @@ pub(super) fn decode_frame_bytes(
 ) -> Result<DecodedMessage, AppErr> {
     runtime
         .decode_command(bytes)
-        .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
+        .map_err(|error| AppErr::new(kxed_core::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 
 /// 上传 handler 与 cleanup 各占至多 max_in_flight_uploads 个 plugin task；plugin task group 共 1024 个名额，两者合计不超过一半，命令始终有名额可用。

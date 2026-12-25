@@ -2,11 +2,11 @@ use super::cookie_store_broken;
 use crate::auth::stateful::store::timed::in_background;
 use crate::auth::stateful::{AuthSessions, AuthStore, RevokeScope, SharedAuthStore, now};
 use crate::session::SessionReader;
-use crate::session::tower_sessions::session::Id;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
+use tower_sessions_core::session::Id;
 
 const FIRST_DELAY: Duration = Duration::from_millis(100);
 const MAX_DELAY: Duration = Duration::from_secs(10);

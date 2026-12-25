@@ -42,7 +42,7 @@ pub use blind_index::{
 };
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;
-pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};
+pub use cookies::{Cookie, CookieLayer, CookieService, Cookies, SameSite};
 pub use key::{AppKey, AppKeyError, AppKeyRing, MIN_APP_KEY_BYTES, is_weak_key_bytes};
 pub use layer::{RequireSignature, RequireSignatureLayer, require_signature};
 pub use scoped_cookies::ScopedCookies;

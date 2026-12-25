@@ -1,21 +1,15 @@
 #[cfg(feature = "auth")]
 mod auth_bridge {
     use crate::support::Fixture;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::StatusCode;
-    use axum::http::header::AUTHORIZATION;
-    use axum::middleware::{Next, from_fn};
-    use axum::response::Response;
-    use axum::routing::get;
     use http_body_util::BodyExt;
+    use kxed_core::http::header::AUTHORIZATION;
+    use kxed_core::http::middleware::{Next, from_fn};
+    use kxed_core::http::{Body, Request, Response, Router, StatusCode, get};
     use kxed_core::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
     use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
     use kxed_plugins::auth::AuthCapability;
     use kxed_plugins::templates::{AppCtxTemplates, TemplatesPlugin};
     use std::sync::Arc;
-    use tower::ServiceExt;
 
     struct TestAuth;
 
@@ -70,10 +64,8 @@ mod auth_bridge {
         let http = running.http().unwrap();
 
         let anon = http
-            .clone()
-            .oneshot(Request::get("/profile").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/profile").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(anon.status(), StatusCode::OK);
         let anon_body = String::from_utf8(
             anon.into_body()
@@ -90,14 +82,13 @@ mod auth_bridge {
         );
 
         let authed = http
-            .oneshot(
+            .call_oneshot(
                 Request::get("/profile")
                     .header(AUTHORIZATION, "Bearer secret-token")
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(authed.status(), StatusCode::OK);
         let body = String::from_utf8(
             authed
@@ -123,17 +114,13 @@ mod auth_bridge {
 #[cfg(feature = "session")]
 mod session_bridge {
     use crate::support::Fixture;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::header::{COOKIE, SET_COOKIE};
-    use axum::http::{Request, StatusCode};
-    use axum::routing::get;
     use http_body_util::BodyExt;
+    use kxed_core::http::header::{COOKIE, SET_COOKIE};
+    use kxed_core::http::{Body, Request, Router, StatusCode, get};
     use kxed_core::{AppCtx, AppErr};
     use kxed_plugins::session::{Session, SessionPlugin, csrf_token};
     use kxed_plugins::templates::{AppCtxTemplates, TemplatesPlugin};
     use serde_json::json;
-    use tower::ServiceExt;
 
     #[tokio::test]
     async fn session_injects_csrf_flash_and_old_readonly_without_consuming() {
@@ -181,10 +168,8 @@ mod session_bridge {
         let http = running.http().unwrap();
 
         let seed = http
-            .clone()
-            .oneshot(Request::get("/seed").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/seed").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(seed.status(), StatusCode::OK);
         let cookie = seed
             .headers()
@@ -207,14 +192,13 @@ mod session_bridge {
         .unwrap();
 
         let rendered = http
-            .oneshot(
+            .call_oneshot(
                 Request::get("/render")
                     .header(COOKIE, cookie)
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(rendered.status(), StatusCode::OK);
         let body = String::from_utf8(
             rendered

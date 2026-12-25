@@ -1,9 +1,6 @@
+use futures_util::{SinkExt, StreamExt};
 use kxed::App;
 use kxed::app::Running;
-use kxed::axum;
-use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
-use kxed::axum::response::Response;
-use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
@@ -11,8 +8,11 @@ use kxed::plugins::livecell::{
 };
 use kxed::view::view;
 use std::net::SocketAddr;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 pub(crate) const PAGE_PATH: &str = "/counter";
 pub(crate) const FORM_PATH: &str = "/form";
@@ -96,14 +96,41 @@ impl Servers {
             .map_err(text)?;
         let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
         let echo = listener.local_addr().map_err(text)?;
-        let router = axum::Router::new()
-            .route(
-                "/echo-probe",
-                get(|| async { axum::response::Html("<!doctype html><title>Echo</title>") }),
-            )
-            .route("/echo", get(echo_socket));
         let echo_task = tokio::spawn(async move {
-            let _ = axum::serve(listener, router).await;
+            let ws_cfg =
+                WebSocketConfig::default().read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
+            while let Ok((mut stream, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut peek = [0u8; 20];
+                    let Ok(n) = stream.peek(&mut peek).await else {
+                        return;
+                    };
+                    if peek[..n].starts_with(b"GET /echo-probe") {
+                        let mut buf = [0u8; 1024];
+                        let _ = stream.read(&mut buf).await;
+                        let html = "<!doctype html><title>Echo</title>";
+                        let reply = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                            html.len(),
+                            html
+                        );
+                        let _ = stream.write_all(reply.as_bytes()).await;
+                        return;
+                    }
+                    let Ok(mut socket) =
+                        tokio_tungstenite::accept_async_with_config(stream, Some(ws_cfg)).await
+                    else {
+                        return;
+                    };
+                    while let Some(Ok(message)) = socket.next().await {
+                        if let Message::Text(_) | Message::Binary(_) = message
+                            && socket.send(message).await.is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
         });
         Ok(Self {
             livecell: running.http_addr(),
@@ -117,19 +144,6 @@ impl Servers {
         self.echo_task.abort();
         self.running.shutdown().await.map_err(text)
     }
-}
-
-async fn echo_socket(upgrade: WebSocketUpgrade) -> Response {
-    let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
-    upgrade.on_upgrade(|mut socket| async move {
-        while let Some(Ok(message)) = socket.recv().await {
-            if let Message::Text(_) | Message::Binary(_) = message
-                && socket.send(message).await.is_err()
-            {
-                break;
-            }
-        }
-    })
 }
 
 pub(crate) fn text(error: impl std::fmt::Display) -> String {

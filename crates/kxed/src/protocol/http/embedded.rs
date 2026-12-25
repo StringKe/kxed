@@ -1,9 +1,7 @@
 //! 编译期内嵌静态资产辅助（配合 `include_bytes!` 使用）：零磁盘依赖，内置 blake3 强 ETag、304 条件协商、HEAD 空体与常见 MIME 推断。
 
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::response::Response;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Method, Response, StatusCode};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -200,7 +198,7 @@ fn mime_from_path(path: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::to_bytes;
+    use kxed_core::http::to_bytes;
 
     #[tokio::test]
     async fn embedded_asset_supports_etag_304_head_and_mime_inference() {

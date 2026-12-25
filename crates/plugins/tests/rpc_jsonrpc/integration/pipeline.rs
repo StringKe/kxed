@@ -1,6 +1,6 @@
 use crate::IDEMPOTENT_EXECUTIONS;
 use crate::support::{boot, post_json, post_raw, with_test_context};
-use axum::http::StatusCode;
+use kxed_core::http::{Router, StatusCode};
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::rpc::jsonrpc::{
@@ -22,7 +22,7 @@ async fn explicit_api_versions_apply_to_single_and_batched_calls() {
     let mut running = PluginHarness::new()
         .config_override("rpc.min_api_version", 2)
         .plugin(JsonRpcPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = with_test_context(running.http().unwrap(), running.app_state());

@@ -4,9 +4,9 @@ use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::http::StatusCode;
 use base64::Engine;
 use kxed_core::SecretString;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::fly::ops::AuditLogResource;
@@ -71,7 +71,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
                 }),
         )
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot sso app");
 
@@ -226,7 +226,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
                 }),
         )
         .plugin(livecell2)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot restarted sso app");
 

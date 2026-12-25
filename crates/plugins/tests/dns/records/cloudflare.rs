@@ -1,8 +1,6 @@
 use super::support::{owner, serve};
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, put};
-use axum::{Json, Router};
+use kxed_core::http::extract::{Json, Path, Query, State};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get, put};
 use kxed_plugins::dns::{
     CloudflareConfig, DnsAlias, DnsConflictPolicy, DnsDeleteOutcome, DnsError, DnsRecordClient,
     DnsRecordData, DnsRecordKey, DnsRecordSpec, DnsRecordType, DnsTtl, DnsWriteOutcome,

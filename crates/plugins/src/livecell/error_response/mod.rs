@@ -1,6 +1,6 @@
 //! Livecell 运行期错误到 HTTP 响应与 `AppErr` 的映射。
 use super::http;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{AppErr, Reject};
 use kxed_livecell::{DocumentError, LiveError, LiveErrorKind, MountError, RuntimeError};
 
@@ -12,7 +12,7 @@ pub(crate) use failure::runtime_code;
 pub use failure::runtime_error_of;
 pub(crate) use page::{BrandView, Exits, FirstScreen};
 
-pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
+pub(super) fn runtime_error_response(error: RuntimeError) -> kxed_core::http::response::Response {
     let status = runtime_status(&error);
     let body = error_body(
         status,
@@ -84,10 +84,10 @@ fn mount_retryable(error: &MountError) -> bool {
     }
 }
 
-fn retry_after_header(response: &mut axum::response::Response) {
+fn retry_after_header(response: &mut kxed_core::http::response::Response) {
     response.headers_mut().insert(
-        axum::http::header::RETRY_AFTER,
-        axum::http::HeaderValue::from_static(crate::livecell::forward::RETRY_AFTER),
+        kxed_core::http::header::RETRY_AFTER,
+        kxed_core::http::HeaderValue::from_static(crate::livecell::forward::RETRY_AFTER),
     );
 }
 
@@ -95,7 +95,9 @@ pub(crate) const PAGE_GONE_CODE: &str = "page_gone";
 pub(crate) const REVISION_CONFLICT_CODE: &str = "revision_conflict";
 pub(crate) const TOPIC_LAGGED_CODE: &str = "topic_lagged";
 
-pub(super) fn document_error_response(error: &DocumentError) -> axum::response::Response {
+pub(super) fn document_error_response(
+    error: &DocumentError,
+) -> kxed_core::http::response::Response {
     let status = StatusCode::INTERNAL_SERVER_ERROR;
     http::json_bytes(
         status,
@@ -115,7 +117,7 @@ pub(crate) fn public_document_message_in(
     redact_in(warnings, "livecell document render failed", error)
 }
 
-pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
+pub(super) fn mount_error_response(error: MountError) -> kxed_core::http::response::Response {
     let status = mount_status(&error);
     let live = match &error {
         MountError::Component(live) => Some(live),

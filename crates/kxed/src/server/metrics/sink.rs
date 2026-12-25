@@ -3,7 +3,7 @@
 
 use super::http_latency::HttpLatency;
 use arc_swap::ArcSwapOption;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, StatusCode};
 use std::sync::Arc;
 use std::time::Duration;
 

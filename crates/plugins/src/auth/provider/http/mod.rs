@@ -4,15 +4,14 @@ mod oauth;
 
 use super::{OAuthPageResponse, OAuthProviderConfig, OAuthProviderError, OAuthProviderService};
 use crate::security::RateQuota;
-use axum::Router;
-use axum::http::header::{
+use kxed_core::command::RouteInfo;
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, PRAGMA, REFERRER_POLICY,
     X_FRAME_OPTIONS,
 };
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use kxed_core::command::RouteInfo;
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, Router, StatusCode, get, post};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -48,7 +47,7 @@ pub(crate) fn revocation_status_paths(
     paths
 }
 
-/// 构建 OAuth 2.1 / OIDC / Device Code 全部协议路由（可直接挂载到任意 `axum::Router` 或测试 harness）。
+/// 构建 OAuth 2.1 / OIDC / Device Code 全部协议路由（可直接挂载到任意 `kxed_core::http::Router` 或测试 harness）。
 pub fn router(service: Arc<OAuthProviderService>) -> Router {
     router_with_revocation_path(service, None)
 }
@@ -208,7 +207,7 @@ pub(super) fn extract_bearer(headers: &HeaderMap) -> Option<String> {
 }
 
 pub(super) fn json_no_store<T: serde::Serialize>(status: StatusCode, payload: &T) -> Response {
-    let mut resp = (status, axum::Json(payload)).into_response();
+    let mut resp = (status, Json(payload)).into_response();
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp.headers_mut()
@@ -217,7 +216,7 @@ pub(super) fn json_no_store<T: serde::Serialize>(status: StatusCode, payload: &T
 }
 
 pub(super) fn json_public_cache<T: serde::Serialize>(payload: &T) -> Response {
-    let mut resp = (StatusCode::OK, axum::Json(payload)).into_response();
+    let mut resp = (StatusCode::OK, Json(payload)).into_response();
     resp.headers_mut().insert(
         CACHE_CONTROL,
         HeaderValue::from_static("public, max-age=300"),
@@ -255,7 +254,7 @@ pub(super) fn secure_page_response(status: StatusCode, page: OAuthPageResponse) 
 }
 
 pub(super) fn redirect_no_store(target: &str) -> Response {
-    let mut resp = axum::response::Redirect::to(target).into_response();
+    let mut resp = Redirect::to(target).into_response();
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp.headers_mut()

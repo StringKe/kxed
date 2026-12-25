@@ -7,8 +7,8 @@
 //! 多域名同进程根路径后台端到端集成测试（独立二进制，承载全局 `#[query(public, get = "/{code}")]` 声明）。
 //! 验证 `SiteAuthPolicy` 按 Host 隔离、`LivecellPlugin::with_hosts` 主路由回退、登录静态资源匿名放行与未登录/无权限分流。
 
-use kxed::axum::http::header::LOCATION;
 use kxed::config::ConfigLoader;
+use kxed::http::header::LOCATION;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::fly::account::{
@@ -238,7 +238,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
                         "/{*key}",
                         |params: HostCaptures,
                          Path(key): Path<String>,
-                         headers: kxed::axum::http::HeaderMap| async move {
+                         headers: kxed::http::HeaderMap| async move {
                             let slug = params.get("slug").unwrap_or("-");
                             let auth = headers
                                 .get("authorization")

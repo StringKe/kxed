@@ -5,8 +5,8 @@ use super::{
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy, fly_access_schema_fragment};
-use axum::http::StatusCode;
 use kxed_core::auth::Authorizer;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::{AppLink, PanelAccess};
 use std::sync::Arc;
@@ -297,7 +297,7 @@ async fn spoke_account_tokens_route_and_menu_forward_to_hub() {
     );
 
     let router = running.http().unwrap();
-    let headers = [(axum::http::header::HOST, "spoke.example.com")];
+    let headers = [(kxed_core::http::header::HOST, "spoke.example.com")];
     for action in ["profile", "sessions", "tokens"] {
         let path = format!("/account/{action}?return_to=%2Fadmin%2Fwork");
         let (status, _, loc, _) = send(&router, "GET", &path, None, &headers, String::new()).await;

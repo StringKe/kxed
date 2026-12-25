@@ -1,6 +1,6 @@
 use super::wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, CallFailure};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{FailureClass, call_failure_error_of};
 use kxed_runtime::fabric::{AskError, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
@@ -220,8 +220,9 @@ mod tests {
                 (class, error.may_have_executed()),
                 "{error:?}"
             );
-            let response = axum::response::IntoResponse::into_response(AppErr::from(error));
-            let retry_after = response.headers().get(axum::http::header::RETRY_AFTER);
+            let response =
+                kxed_core::http::response::IntoResponse::into_response(AppErr::from(error));
+            let retry_after = response.headers().get(kxed_core::http::header::RETRY_AFTER);
             assert_eq!(
                 retry_after.map(|value| value.as_bytes()),
                 (status == 503).then_some(b"1".as_slice()),

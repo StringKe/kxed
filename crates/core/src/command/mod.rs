@@ -43,7 +43,7 @@ pub use stat::{StatFn, StatSections};
 
 use crate::AppCtx;
 use crate::handler::AppErr;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;

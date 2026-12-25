@@ -4,8 +4,7 @@ use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::IdentityConfig;
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::tests::SerialClock;
-use axum::Router;
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, Router, StatusCode};
 use serde_json::{Value, json};
 use std::time::Duration;
 

@@ -101,6 +101,8 @@
 | 400 | `invalid_redirect_host` | 登录或会话覆盖重定向目标 Host 不合法 |
 | 403 | `http_csrf_rejected` | 请求未通过 CSRF 来源或令牌校验 |
 | 403 | `http_websocket_origin_denied` | WebSocket 握手 `Origin` 未在允许列表内 |
+| 400 / 405 / 426 | `invalid_websocket_upgrade` | WebSocket 握手请求缺少或包含非法的 `Upgrade`、`Connection`、`Sec-WebSocket-Version`、`Sec-WebSocket-Key` 头，或未使用 `GET` 方法 |
+| 500 | `http_connect_info_missing`、`http_extension_missing`、`http_matched_path_missing` | 路由或中间件未向请求扩展注入 `ConnectInfo`、目标 `Extension` 或 `MatchedPath` |
 | 500 | `event_encode_failed` | 事件载荷编码失败 |
 | 500 | `event_exceeded` | 事件总线级联传播超过最大跳数上限 |
 | 500 | `event_max_hops_exceeded` | 运行时事件扇出触发防循环放大跳数上限 |

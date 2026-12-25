@@ -1,309 +1,254 @@
-use super::failure::BackendGuard;
-use super::partitioned::ensure_partitioned;
-use super::rotation::{Delivery, Protection, ResponseFuture, RotatedCookie};
+use super::failure::{FAILED, FAILED_LOADS};
+use super::rotation::{CookieCodec, single_csrf_header};
 use crate::session::SessionRecords;
 use crate::session::config::cookie::CookieSpec;
-use crate::session::cookie_keys::{CookieKeys, Reissue, Reissuer};
-use crate::session::lock::Leases;
-use axum::extract::Request;
-use axum::response::{IntoResponse, Response};
-use kxed_core::AppErr;
+use crate::session::cookie_keys::CookieKeys;
+use crate::session::lock::{HeldLease, Leases};
+use crate::session::{CsrfError, Session, verify_csrf};
+use kxed_core::http::header::{RETRY_AFTER, SET_COOKIE};
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Request, Response, StatusCode};
 use kxed_core::plugin::PublicHttpGraphs;
-use kxed_web_site::{SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
+use kxed_core::{AppErr, RequestContext, is_safe};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::convert::Infallible;
-use std::future::poll_fn;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
-use tower_cookies::{CookieManager, Key};
-use tower_sessions::service::{
-    CookieController, PlaintextCookie, PrivateCookie, SessionManager, SignedCookie,
-};
-use tower_sessions::{Expiry, SessionManagerLayer};
+use tower_sessions_core::Expiry;
 
 const MAX_OVERRIDE_CACHE_ENTRIES: usize = 64;
 
-pub(crate) trait CookieMode: Clone + Send + Sync + 'static {
-    type Controller: CookieController + Sync;
-
-    fn apply(
-        &self,
-        layer: SessionManagerLayer<SessionRecords>,
-    ) -> SessionManagerLayer<SessionRecords, Self::Controller>;
-
-    fn protection(&self) -> Protection;
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct PlaintextMode;
-
-impl CookieMode for PlaintextMode {
-    type Controller = PlaintextCookie;
-
-    fn apply(
-        &self,
-        layer: SessionManagerLayer<SessionRecords>,
-    ) -> SessionManagerLayer<SessionRecords, Self::Controller> {
-        layer
-    }
-
-    fn protection(&self) -> Protection {
-        Protection::Plaintext
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct SignedMode(pub(crate) Key);
-
-impl CookieMode for SignedMode {
-    type Controller = SignedCookie;
-
-    fn apply(
-        &self,
-        layer: SessionManagerLayer<SessionRecords>,
-    ) -> SessionManagerLayer<SessionRecords, Self::Controller> {
-        layer.with_signed(self.0.clone())
-    }
-
-    fn protection(&self) -> Protection {
-        Protection::Signed(self.0.clone())
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct PrivateMode(pub(crate) Key);
-
-impl CookieMode for PrivateMode {
-    type Controller = PrivateCookie;
-
-    fn apply(
-        &self,
-        layer: SessionManagerLayer<SessionRecords>,
-    ) -> SessionManagerLayer<SessionRecords, Self::Controller> {
-        layer.with_private(self.0.clone())
-    }
-
-    fn protection(&self) -> Protection {
-        Protection::Private(self.0.clone())
-    }
-}
-
-type SessionService<S, M> =
-    CookieManager<SessionManager<Delivery<S>, SessionRecords, <M as CookieMode>::Controller>>;
-type PipelineService<S, M> = Reissue<BackendGuard<SessionService<S, M>>>;
-
-pub(crate) struct SessionTemplate<M: CookieMode> {
+pub(crate) struct SessionTemplate {
     pub(crate) store: SessionRecords,
     pub(crate) expiry: Expiry,
     pub(crate) always_save: bool,
     pub(crate) base_cookie: CookieSpec,
-    pub(crate) mode: M,
     pub(crate) keys: Option<CookieKeys>,
     pub(crate) leases: Leases,
 }
 
-impl<M: CookieMode> SessionTemplate<M> {
-    fn build_pipeline<S>(&self, inner: S, spec: &CookieSpec) -> CachedPipeline<S, M> {
-        let mut layer = SessionManagerLayer::new(self.store.clone())
-            .with_name(spec.name.clone())
-            .with_path(spec.path.clone())
-            .with_same_site(spec.same_site.into_tower())
-            .with_secure(spec.secure)
-            .with_http_only(spec.http_only)
-            .with_expiry(self.expiry)
-            .with_always_save(self.always_save);
-        if let Some(domain) = &spec.domain {
-            layer = layer.with_domain(domain.clone());
-        }
-        let layer = self.mode.apply(layer);
-        let cookie = Arc::new(RotatedCookie::from_spec(
+impl SessionTemplate {
+    fn build_codec(&self, spec: &CookieSpec) -> Arc<CookieCodec> {
+        Arc::new(CookieCodec::from_spec(
             spec,
-            self.mode.protection(),
+            self.keys.clone(),
             self.always_save,
             self.expiry,
-        ));
-        let reissuer = self
-            .keys
-            .as_ref()
-            .and_then(|keys| Reissuer::new(&spec.name, keys.clone()));
-        let delivery = Delivery::new(inner, cookie, self.leases.clone());
-        let service = Reissue::new(BackendGuard::new(layer.layer(delivery)), reissuer);
-        CachedPipeline {
-            service,
-            cookie_name: Arc::from(spec.name.as_str()),
-            partitioned: spec.partitioned,
-        }
+        ))
     }
 }
 
-struct CachedPipeline<S, M: CookieMode> {
-    service: PipelineService<S, M>,
-    cookie_name: Arc<str>,
-    partitioned: bool,
-}
-
-impl<S: Clone, M: CookieMode> Clone for CachedPipeline<S, M> {
-    fn clone(&self) -> Self {
-        Self {
-            service: self.service.clone(),
-            cookie_name: Arc::clone(&self.cookie_name),
-            partitioned: self.partitioned,
-        }
-    }
-}
-
-/// 将无状态跳过、按站点 Cookie 覆写缓存、密钥轮换重签、后端故障收口与 CHIPS `Partitioned` 补齐合成为单层 `Layer`。
-pub(crate) fn around<M: CookieMode>(
-    graphs: PublicHttpGraphs,
-    template: SessionTemplate<M>,
-) -> PublicHttpGraphs {
+/// 将无状态跳过、按站点 Cookie 覆写缓存、多密钥轮换重签、同步器 CSRF、后端故障收口与 CHIPS `Partitioned` 合成为单层原生中间件。
+pub(crate) fn around(graphs: PublicHttpGraphs, template: SessionTemplate) -> PublicHttpGraphs {
     let graphs = crate::session::lock::reject_without_leases(graphs, &template.leases);
+    let default_codec = template.build_codec(&template.base_cookie);
     graphs.layer_all(SessionStack {
         template: Arc::new(template),
+        default_codec,
+        overrides: Arc::new(Mutex::new(HashMap::new())),
     })
 }
 
-struct SessionStack<M: CookieMode> {
-    template: Arc<SessionTemplate<M>>,
+#[derive(Clone)]
+struct SessionStack {
+    template: Arc<SessionTemplate>,
+    default_codec: Arc<CookieCodec>,
+    overrides: Arc<Mutex<HashMap<SiteSessionCookieOverride, Arc<CookieCodec>>>>,
 }
 
-impl<M: CookieMode> Clone for SessionStack<M> {
-    fn clone(&self) -> Self {
-        Self {
-            template: Arc::clone(&self.template),
-        }
-    }
-}
-
-impl<S: Clone, M: CookieMode> Layer<S> for SessionStack<M> {
-    type Service = SessionStackService<S, M>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        let default = self
-            .template
-            .build_pipeline(inner.clone(), &self.template.base_cookie);
-        SessionStackService {
-            inner,
-            default,
-            template: Arc::clone(&self.template),
-            overrides: Arc::new(Mutex::new(HashMap::new())),
-        }
-    }
-}
-
-struct SessionStackService<S, M: CookieMode> {
-    inner: S,
-    default: CachedPipeline<S, M>,
-    template: Arc<SessionTemplate<M>>,
-    overrides: Arc<Mutex<HashMap<SiteSessionCookieOverride, CachedPipeline<S, M>>>>,
-}
-
-impl<S: Clone, M: CookieMode> Clone for SessionStackService<S, M> {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            default: self.default.clone(),
-            template: Arc::clone(&self.template),
-            overrides: Arc::clone(&self.overrides),
-        }
-    }
-}
-
-enum Dispatch<S, M: CookieMode> {
-    Default,
-    Stateless,
-    Override(Box<CachedPipeline<S, M>>),
-    Invalid(AppErr),
-}
-
-impl<S: Clone, M: CookieMode> SessionStackService<S, M> {
+impl SessionStack {
     fn resolve_override(
         &self,
         override_cfg: &SiteSessionCookieOverride,
-    ) -> Result<CachedPipeline<S, M>, AppErr> {
+    ) -> Result<Arc<CookieCodec>, AppErr> {
         {
             let cache = self
                 .overrides
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             if let Some(cached) = cache.get(override_cfg) {
-                return Ok(cached.clone());
+                return Ok(Arc::clone(cached));
             }
         }
         let effective = self.template.base_cookie.apply_override(override_cfg);
         effective.validate().map_err(|error| {
             AppErr::wiring(format!("invalid site session cookie override: {error}"))
         })?;
-        let built = self.template.build_pipeline(self.inner.clone(), &effective);
+        let built = self.template.build_codec(&effective);
         let mut cache = self
             .overrides
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if let Some(cached) = cache.get(override_cfg) {
-            return Ok(cached.clone());
+            return Ok(Arc::clone(cached));
         }
         if cache.len() < MAX_OVERRIDE_CACHE_ENTRIES {
-            cache.insert(override_cfg.clone(), built.clone());
+            cache.insert(override_cfg.clone(), Arc::clone(&built));
         }
         Ok(built)
     }
-}
 
-impl<S, M> Service<Request> for SessionStackService<S, M>
-where
-    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + Sync + 'static,
-    S::Future: Send + 'static,
-    M: CookieMode,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = ResponseFuture;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.default.service.poll_ready(context)
-    }
-
-    fn call(&mut self, request: Request) -> Self::Future {
-        let dispatch = match SitePolicy::from_extensions(request.extensions()).map(|p| &p.session) {
-            Some(SiteSessionPolicy::Stateless) => Dispatch::Stateless,
+    async fn handle(&self, mut request: Request, next: BoxHttpService) -> Response {
+        let policy = SitePolicy::from_extensions(request.extensions()).cloned();
+        let codec = match policy.as_ref().map(|p| &p.session) {
+            Some(SiteSessionPolicy::Stateless) => return next.call(request).await,
             Some(SiteSessionPolicy::Override(override_cfg)) if !override_cfg.is_empty() => {
                 match self.resolve_override(override_cfg) {
-                    Ok(pipeline) => Dispatch::Override(Box::new(pipeline)),
-                    Err(error) => Dispatch::Invalid(error),
+                    Ok(codec) => codec,
+                    Err(error) => return error.into_response(),
                 }
             }
-            _ => Dispatch::Default,
+            _ => Arc::clone(&self.default_codec),
         };
-        match dispatch {
-            Dispatch::Default => {
-                let fut = self.default.service.call(request);
-                if !self.default.partitioned {
-                    return fut;
-                }
-                let cookie_name = Arc::clone(&self.default.cookie_name);
-                Box::pin(async move {
-                    let Ok(mut response) = fut.await;
-                    ensure_partitioned(&mut response, &cookie_name);
-                    Ok(response)
-                })
+
+        let incoming = codec.read_cookie(request.headers());
+        let session = tower_sessions_core::Session::new(
+            incoming.session_id,
+            Arc::new(self.template.store.clone()),
+            Some(self.template.expiry),
+        );
+        let before = session.id();
+        if let Some(context) = request.extensions().get::<RequestContext>() {
+            let session = session.clone();
+            let codec = Arc::clone(&codec);
+            context.register_deadline_set_cookie(move || {
+                let after = session.id().filter(|after| Some(*after) != before)?;
+                codec.encode_set_cookie(after, session.expiry())
+            });
+        }
+        request.extensions_mut().insert(session.clone());
+        request
+            .extensions_mut()
+            .insert(self.template.leases.clone());
+
+        let enforce_csrf = !is_safe(request.method())
+            && policy
+                .as_ref()
+                .is_some_and(|p| p.security.csrf == SiteCsrfPolicy::SynchronizerToken);
+        let submitted_csrf = if enforce_csrf {
+            let Some(token) = single_csrf_header(request.headers()) else {
+                return AppErr::from(CsrfError::Rejected).into_response();
+            };
+            Some(token)
+        } else {
+            None
+        };
+
+        let (mut response, failed) = FAILED_LOADS
+            .scope(RefCell::new(Vec::new()), async {
+                FAILED
+                    .scope(Cell::new(false), async {
+                        let response = crate::session::store::track_loads(async {
+                            if let Some(token) = submitted_csrf {
+                                let handle = Session::from(session.clone());
+                                if let Err(error) = verify_csrf(&handle, &token).await {
+                                    return AppErr::from(error).into_response();
+                                }
+                            }
+                            let response = next.call(request).await;
+                            let loaded = crate::session::store::loaded_session();
+                            finalize(response, loaded, &session, &codec, before, incoming).await
+                        })
+                        .await;
+                        (response, FAILED.with(Cell::get))
+                    })
+                    .await
+            })
+            .await;
+
+        if let Some(held) = response.extensions_mut().remove::<HeldLease>() {
+            held.release().await;
+        }
+        if failed && response.status() == StatusCode::INTERNAL_SERVER_ERROR {
+            *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+        }
+        response
+    }
+}
+
+impl Middleware for SessionStack {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let stack = self.clone();
+        BoxHttpService::from_fn(move |request| {
+            let stack = stack.clone();
+            let next = next.clone();
+            async move { stack.handle(request, next).await }
+        })
+    }
+}
+
+async fn finalize(
+    mut response: Response,
+    loaded: crate::session::store::LoadedSession,
+    session: &tower_sessions_core::Session,
+    codec: &CookieCodec,
+    before: Option<tower_sessions_core::session::Id>,
+    incoming: super::rotation::IncomingCookie,
+) -> Response {
+    if loaded.loaded || session.is_modified() {
+        crate::session::flash::age(session).await;
+    }
+    let sliding_renewed = super::class::maybe_renew_inactivity(
+        session,
+        loaded,
+        codec.default_expiry(),
+        codec.always_save(),
+    )
+    .await;
+    super::class::restore_persistence(session, incoming.reissued || codec.always_save()).await;
+
+    let rotated = session.id().filter(|after| Some(*after) != before);
+    let modified = session.is_modified();
+    let empty = session.is_empty().await;
+
+    if incoming.had_valid_cookie && empty {
+        if let Some(clear) = codec.encode_clear_cookie() {
+            response.headers_mut().append(SET_COOKIE, clear);
+        }
+        return response;
+    }
+
+    if (modified || codec.always_save()) && !empty && !response.status().is_server_error() {
+        if let Err(err) = session.save().await {
+            tracing::error!(error = %err, "failed to save session");
+            let mut err_response = StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            if let Some(after) = rotated
+                && let Some(header) = codec.encode_set_cookie(after, session.expiry())
+            {
+                err_response.headers_mut().append(SET_COOKIE, header);
             }
-            Dispatch::Stateless => {
-                let mut inner = self.inner.clone();
-                Box::pin(async move {
-                    let Ok(()) = poll_fn(|cx| inner.poll_ready(cx)).await;
-                    inner.call(request).await
-                })
-            }
-            Dispatch::Override(mut pipeline) => Box::pin(async move {
-                let Ok(()) = poll_fn(|cx| pipeline.service.poll_ready(cx)).await;
-                let Ok(mut response) = pipeline.service.call(request).await;
-                if pipeline.partitioned {
-                    ensure_partitioned(&mut response, &pipeline.cookie_name);
-                }
-                Ok(response)
-            }),
-            Dispatch::Invalid(error) => Box::pin(async move { Ok(error.into_response()) }),
+            return err_response;
+        }
+        let Some(id) = session.id() else {
+            tracing::error!("missing session id");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        if let Some(header) = codec.encode_set_cookie(id, session.expiry()) {
+            response.headers_mut().append(SET_COOKIE, header);
+        }
+        return response;
+    }
+
+    if let Some(after) = rotated {
+        if let Some(header) = codec.encode_set_cookie(after, session.expiry()) {
+            response.headers_mut().append(SET_COOKIE, header);
+        }
+        return response;
+    }
+
+    if (incoming.reissued || sliding_renewed)
+        && !empty
+        && let Some(id) = session.id()
+    {
+        let effective = session.expiry().or(Some(codec.default_expiry()));
+        if let Some(header) = codec.encode_set_cookie(id, effective) {
+            response.headers_mut().append(SET_COOKIE, header);
         }
     }
+
+    response
 }

@@ -68,7 +68,7 @@ impl FlyAccounts {
     /// 供 Hub 账户中心「返回后台」直接回到原业务子站。
     pub(in crate::livecell::fly) fn hub_account_redirect(
         &self,
-        headers: &axum::http::HeaderMap,
+        headers: &kxed_core::http::HeaderMap,
         action: &str,
         return_to: Option<&str>,
     ) -> Option<String> {
@@ -234,7 +234,7 @@ impl FlyAccounts {
     pub fn app_launcher_router(
         &self,
         config: crate::livecell::fly::AppLauncherConfig,
-    ) -> axum::Router {
+    ) -> kxed_core::http::Router {
         crate::livecell::fly::http::launcher::app_launcher_router(self.clone(), config)
     }
 

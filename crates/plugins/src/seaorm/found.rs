@@ -2,8 +2,8 @@
 
 use crate::seaorm::AppCtxDatabase;
 use crate::seaorm::audit::Audited;
-use axum::extract::{FromRequestParts, RawPathParams};
-use axum::http::request::Parts;
+use kxed_core::http::extract::{FromRequestParts, RawPathError, RawPathSegments};
+use kxed_core::http::request::Parts;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PrimaryKeyTrait, QueryFilter, Select};
 use std::any::type_name;
@@ -242,9 +242,15 @@ where
     S: Send + Sync,
     Key<E>: FromStr,
 {
-    let params = RawPathParams::from_request_parts(parts, state)
+    let params = RawPathSegments::from_request_parts(parts, state)
         .await
-        .map_err(|rejection| path_error(rejection.status(), rejection.body_text()))?;
+        .map_err(|rejection| {
+            let status = match &rejection {
+                RawPathError::MissingPathParams => StatusCode::INTERNAL_SERVER_ERROR,
+                RawPathError::InvalidUtf8InPathParam(_) => StatusCode::BAD_REQUEST,
+            };
+            path_error(status, rejection.to_string())
+        })?;
     let named = E::PARAM.and_then(|name| {
         params
             .iter()

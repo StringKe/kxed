@@ -1,11 +1,8 @@
 use super::AppCtxCrypto;
+use crate::http::middleware::{BoxHttpService, HttpService, Middleware};
+use crate::http::response::IntoResponse;
+use crate::http::{OriginalUri, Request, Response, Uri};
 use crate::{AppCtx, AppErr};
-use axum::extract::OriginalUri;
-use axum::http::{Request, Uri};
-use axum::response::{IntoResponse, Response};
-use futures_util::future::{Either, Ready, ready};
-use std::task::{Context, Poll};
-use tower::{Layer, Service};
 
 /// 只放行带有效签名的请求，签名由 [`super::Signer::sign_url`] 签发：无效或过期返回 403、code `signature_invalid`，`app.key` 未配置返回 500、code `app_key_missing`。挂在嵌套路由上时按原始 URI 校验，与签发时的地址一致。
 pub fn require_signature() -> RequireSignatureLayer {
@@ -15,40 +12,27 @@ pub fn require_signature() -> RequireSignatureLayer {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RequireSignatureLayer;
 
-impl<S> Layer<S> for RequireSignatureLayer {
-    type Service = RequireSignature<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        RequireSignature { inner }
+impl Middleware for RequireSignatureLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        BoxHttpService::new(RequireSignature { inner: next })
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct RequireSignature<S> {
+pub struct RequireSignature<S = BoxHttpService> {
     inner: S,
 }
 
-impl<S, B> Service<Request<B>> for RequireSignature<S>
-where
-    S: Service<Request<B>, Response = Response>,
-{
-    type Response = Response;
-    type Error = S::Error;
-    type Future = Either<S::Future, Ready<Result<Response, S::Error>>>;
-
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, request: Request<B>) -> Self::Future {
+impl<S: HttpService> HttpService for RequireSignature<S> {
+    async fn call(&self, request: Request) -> Response {
         match verify(&request) {
-            Ok(()) => Either::Left(self.inner.call(request)),
-            Err(rejection) => Either::Right(ready(Ok(rejection.into_response()))),
+            Ok(()) => self.inner.call(request).await,
+            Err(rejection) => rejection.into_response(),
         }
     }
 }
 
-fn verify<B>(request: &Request<B>) -> Result<(), AppErr> {
+fn verify(request: &Request) -> Result<(), AppErr> {
     let signer = AppCtx::from_extensions(request.extensions())?.signer()?;
     let uri: &Uri = request
         .extensions()

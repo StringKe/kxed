@@ -1,12 +1,11 @@
 use super::PluginHarness;
 use crate::audit::current_actor;
+use crate::http::Router;
+use crate::http::body::{Body, Bytes};
+use crate::http::router::get;
 use crate::{GuardName, Identity, RequestContext};
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::routing::get;
 use std::convert::Infallible;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 async fn streams_actor(context: RequestContext) -> Body {
     let guard = GuardName::new("admin").unwrap();
@@ -30,10 +29,9 @@ async fn a_streamed_response_body_is_polled_inside_the_request_actor_scope() {
     let response = running
         .http()
         .unwrap()
-        .oneshot(axum::http::Request::new(Body::empty()))
-        .await
-        .unwrap();
-    let body = axum::body::to_bytes(response.into_body(), 1_024)
+        .call_oneshot(crate::http::Request::new(Body::empty()))
+        .await;
+    let body = crate::http::body::to_bytes(response.into_body(), 1_024)
         .await
         .unwrap();
 

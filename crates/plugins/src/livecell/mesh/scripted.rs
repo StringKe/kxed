@@ -3,9 +3,9 @@
 
 use super::{LivecellMesh, MeshAskError, MeshAskFuture, MeshReply, OwnerId, PinnedTag};
 use crate::livecell::forward::LivecellForward;
-use axum::extract::ws::{Message, Utf8Bytes};
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
+use kxed_core::http::ws::{Utf8Bytes, WsMessage as Message};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConnectionSink, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{

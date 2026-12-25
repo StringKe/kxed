@@ -1,9 +1,9 @@
+use crate::http::Router;
 use crate::plugin::{
     AppState, LifecyclePhase, Plugin, PluginId, PluginLifecycle, PluginManager, PluginReadiness,
     PluginResult, PluginStatus,
 };
 use crate::{AppCtx, ConfigError, ConfigRepository, ConfigSection, WsRoute};
-use axum::Router;
 use std::sync::Arc;
 
 #[must_use = "a running plugin harness must be shut down explicitly"]

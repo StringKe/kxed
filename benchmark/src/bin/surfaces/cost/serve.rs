@@ -1,14 +1,12 @@
 use crate::targets::support::{config, text};
-use kxed::axum;
-use kxed::axum::extract::ws::WebSocketUpgrade;
-use kxed::axum::response::Response;
-use kxed::axum::routing::get;
+use futures_util::StreamExt;
 use kxed::net::Ws;
 use kxed::serde_json::json;
 use kxed::{App, AppErr};
 use std::time::Instant;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 pub(crate) const SERVE_ENV: &str = "KXED_BENCH_SURFACES_COST_SERVE";
 const DESCRIPTORS: u64 = 8_192;
@@ -35,11 +33,35 @@ pub(crate) async fn serve(mode: &str, entered: Instant) -> Result<(), String> {
         "axum" => {
             let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let app = axum::Router::new()
-                .route("/cost", get(usage))
-                .route("/ws", get(hold_axum));
             let server = tokio::spawn(async move {
-                let _ = axum::serve(listener, app).await;
+                let ws_cfg =
+                    WebSocketConfig::default().read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
+                while let Ok((mut stream, _)) = listener.accept().await {
+                    tokio::spawn(async move {
+                        let mut peek = [0u8; 16];
+                        let Ok(n) = stream.peek(&mut peek).await else {
+                            return;
+                        };
+                        if peek[..n].starts_with(b"GET /cost") {
+                            let mut buf = [0u8; 1024];
+                            let _ = stream.read(&mut buf).await;
+                            let body = usage().await;
+                            let reply = format!(
+                                "HTTP/1.1 200 OK\r\ncontent-type: text/plain; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                                body.len(),
+                                body
+                            );
+                            let _ = stream.write_all(reply.as_bytes()).await;
+                            return;
+                        }
+                        let Ok(mut socket) =
+                            tokio_tungstenite::accept_async_with_config(stream, Some(ws_cfg)).await
+                        else {
+                            return;
+                        };
+                        while let Some(Ok(_)) = socket.next().await {}
+                    });
+                }
             });
             ready(entered, addr, addr);
             wait_for_stdin_close().await;
@@ -74,14 +96,8 @@ async fn usage() -> String {
     }
 }
 
-/// 测量端直接丢弃连接而不发 close 帧，与 axum 对照一致按连接结束处理。
+/// 测量端直接丢弃连接而不发 close 帧，与基线对照一致按连接结束处理。
 async fn hold_kxed(mut ws: Ws) -> Result<(), AppErr> {
     while let Ok(Some(_)) = ws.recv().await {}
     Ok(())
-}
-
-async fn hold_axum(upgrade: WebSocketUpgrade) -> Response {
-    upgrade
-        .read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER)
-        .on_upgrade(|mut socket| async move { while let Some(Ok(_)) = socket.recv().await {} })
 }

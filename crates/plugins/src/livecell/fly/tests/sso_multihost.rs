@@ -2,8 +2,8 @@ use super::service::Directory;
 use super::sso::{b64_key, boot_cookie_app, cookie_pair, csrf_of, login_form, send};
 use crate::auth::MemoryAuthStore;
 use crate::livecell::FlySsoConfig;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use kxed_core::SecretString;
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use std::sync::Arc;
 
 #[test]

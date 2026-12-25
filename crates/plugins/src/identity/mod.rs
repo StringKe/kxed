@@ -38,7 +38,7 @@ pub use adapters::{FlyIdentityAdapter, IdentityApiTokenService};
 pub use adapters::{IdentityOAuthSubjectSource, IdentityOidcSubjects};
 pub use middleware::{
     AuthSession, CurrentIdentity, IdentitySessionExtractor, IdentitySessionMiddleware,
-    IdentitySessionMode, IdentitySessionService,
+    IdentitySessionMode,
 };
 #[cfg(feature = "settings")]
 pub use plugin::sync_runtime_overrides_from_settings;

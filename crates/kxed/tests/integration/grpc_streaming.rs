@@ -1,10 +1,10 @@
 //! `server.http.grpc.streaming`：客户端流式 RPC 的累计字节可以超过 `max_body_bytes`、时长可以超过 `handler_timeout`，单条消息超过 `max_message_bytes` 得到 RESOURCE_EXHAUSTED；停机时未结束的流以 CANCELLED 结束，停机不记退出错误。服务端与客户端都用 tonic，消息是不经 protobuf 的原始字节。
 
 use super::grpc_codec::Raw;
-use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt, stream};
 use kxed::app::Running;
+use kxed::http::uri::PathAndQuery;
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
@@ -71,15 +71,15 @@ fn app() -> App {
         .with_override("server.http.grpc.max_message_bytes", MESSAGE_LIMIT)
         .expect("override");
     App::new().config(loader).routes(|router| {
-        router.post(SUM, |request: axum::extract::Request| async move {
+        router.post(SUM, |request: kxed::http::Request| async move {
             let response = tonic::server::Grpc::new(Raw)
                 .client_streaming(Sum, request)
                 .await;
-            response.map(axum::body::Body::new)
+            response.map(kxed::http::Body::new)
         });
-        router.post(ECHO, |request: axum::extract::Request| async move {
+        router.post(ECHO, |request: kxed::http::Request| async move {
             let response = tonic::server::Grpc::new(Raw).streaming(Echo, request).await;
-            response.map(axum::body::Body::new)
+            response.map(kxed::http::Body::new)
         });
     })
 }

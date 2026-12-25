@@ -11,8 +11,8 @@ pub(crate) use stall::render_outbound_metrics;
 
 use crate::AppErr;
 use crate::connection::ConnectionTermination;
-use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
+use kxed_core::http::ws::Utf8Bytes;
 use kxed_runtime::fabric::Reject;
 use kxed_runtime::presence::{CONNECTION_OUTBOUND_CAPACITY, ClientFrame};
 use std::sync::Arc;

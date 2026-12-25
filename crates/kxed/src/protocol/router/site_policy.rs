@@ -4,7 +4,7 @@ use super::Router;
 use super::host::HostBinding;
 use super::host_dispatch::normalize_host_binding;
 use super::host_pattern::HostPatternMatcher;
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{PathPrefixTable, canonical_path, matches_path_prefix};
 use kxed_web_site::{HostCaptures, SitePolicy};
 use std::cmp::Reverse;

@@ -1,6 +1,6 @@
 //! `Sec-CH-UA*` User-Agent Client Hints 结构化模型与 RFC 8941 Header 解析。
 
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use kxed_utils::text::truncate_bytes;
 use serde::{Deserialize, Serialize};
 

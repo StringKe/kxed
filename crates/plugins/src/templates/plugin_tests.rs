@@ -252,17 +252,13 @@ async fn templates_registers_trace_contributor_and_records_renders() {
 #[tokio::test]
 async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
     use crate::i18n::I18nPlugin;
-    use axum::body::Body;
-    use axum::extract::Request as AxumRequest;
-    use axum::http::header::{ACCEPT, ACCEPT_LANGUAGE};
-    use axum::http::{Request, StatusCode};
-    use axum::middleware::{Next, from_fn};
-    use axum::response::IntoResponse;
-    use axum::routing::get;
     use http_body_util::BodyExt as _;
     use kxed_core::AppErr;
+    use kxed_core::http::header::{ACCEPT, ACCEPT_LANGUAGE};
+    use kxed_core::http::middleware::{Next, from_fn};
+    use kxed_core::http::response::IntoResponse;
+    use kxed_core::http::{Body, Request, Router, StatusCode, get};
     use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
-    use tower::ServiceExt as _;
 
     struct OuterAuthReject;
 
@@ -270,7 +266,7 @@ async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
         async fn start(&mut self, ctx: PluginRun) -> PluginResult {
             ctx.http_transform(HttpStage::Authentication, |graphs| {
                 graphs.map_main(|router| {
-                    router.layer(from_fn(|_req: AxumRequest, _next: Next| async {
+                    router.layer(from_fn(|_req: Request, _next: Next| async {
                         AppErr::unauthorized().into_response()
                     }))
                 })
@@ -294,7 +290,7 @@ async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
                 .with_error_pages("errors"),
         )
         .boot_http(
-            axum::Router::new().route("/secret/orders", get(|| async { "ok" })),
+            Router::new().route("/secret/orders", get(|| async { "ok" })),
             None,
         )
         .await
@@ -303,15 +299,14 @@ async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
     let response = running
         .http()
         .unwrap()
-        .oneshot(
+        .call_oneshot(
             Request::get("/secret/orders")
                 .header(ACCEPT, "text/html")
                 .header(ACCEPT_LANGUAGE, "ar")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     let body = String::from_utf8(
         response

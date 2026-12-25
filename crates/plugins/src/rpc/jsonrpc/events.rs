@@ -3,10 +3,10 @@
 use super::flexible::PreparedAuth;
 use super::plugin::JsonRpcState;
 use super::types::{JsonRpcError, JsonRpcResponse};
-use axum::http::header::WWW_AUTHENTICATE;
-use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
+use kxed_core::http::header::WWW_AUTHENTICATE;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderValue, Response, StatusCode};
 use kxed_core::plugin::{PluginError, PluginResult};
 use serde_json::Value;
 use std::sync::Arc;
@@ -213,20 +213,18 @@ mod tests {
     use crate::rpc::jsonrpc::{
         JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCaller, JsonRpcRouter,
     };
-    use axum::body::Body;
-    use axum::http::Request;
+    use kxed_core::http::{Body, HeaderMap, Request};
     use kxed_core::plugin::AppState;
     use kxed_core::{AppCtx, RequestContext};
     use serde_json::json;
     use std::sync::Mutex;
-    use tower::ServiceExt;
 
     struct RejectAuth;
     impl JsonRpcAuthenticator for RejectAuth {
         fn authenticate<'a>(
             &'a self,
             _ctx: &'a AppCtx,
-            headers: &'a axum::http::HeaderMap,
+            headers: &'a HeaderMap,
         ) -> crate::rpc::jsonrpc::JsonRpcFuture<'a, Result<JsonRpcCaller, JsonRpcAuthFailure>>
         {
             let auth = headers
@@ -279,10 +277,8 @@ mod tests {
         };
 
         let resp = router
-            .clone()
-            .oneshot(make_req(Some("tok-expired-secret-999")))
-            .await
-            .unwrap();
+            .call_oneshot(make_req(Some("tok-expired-secret-999")))
+            .await;
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
         assert!(
             resp.headers()
@@ -292,10 +288,8 @@ mod tests {
         );
 
         let resp_ok = router
-            .clone()
-            .oneshot(make_req(Some("tok-ok-secret-111")))
-            .await
-            .unwrap();
+            .call_oneshot(make_req(Some("tok-ok-secret-111")))
+            .await;
         assert_eq!(resp_ok.status(), StatusCode::OK);
 
         let list = events.lock().unwrap().clone();

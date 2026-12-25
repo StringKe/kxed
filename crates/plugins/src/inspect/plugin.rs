@@ -4,11 +4,11 @@ use crate::inspect::layer::{arm, disarm, installed};
 use crate::inspect::mcp::MCP_PATH;
 use crate::inspect::panels::{InspectedPanels, trace_middleware};
 use crate::inspect::store::InspectedRequests;
-use axum::extract::Request;
-use axum::http::Method;
-use axum::middleware::{Next, from_fn};
 use kxed_core::command::RouteInfo;
 use kxed_core::debug_trace::TraceRegistry;
+use kxed_core::http::Method;
+use kxed_core::http::extract::Request;
+use kxed_core::http::middleware::{Next, from_fn};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };

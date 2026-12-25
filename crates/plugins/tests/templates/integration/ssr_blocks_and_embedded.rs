@@ -1,12 +1,9 @@
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use http_body_util::BodyExt;
 use kxed_core::command::{RouteInfo, RouteNames};
 use kxed_core::garde::Validate;
+use kxed_core::http::header::CONTENT_TYPE;
+use kxed_core::http::{Body, Request, Router, StatusCode, get};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{AppCtx, ConfigLoader};
 use kxed_plugins::templates::minijinja::{AutoEscape, Environment};
@@ -15,11 +12,10 @@ use kxed_plugins::templates::{
 };
 use serde_json::json;
 use std::time::Duration;
-use tower::ServiceExt;
 
 async fn read_response(router: Router, path: &str) -> (StatusCode, Option<String>, String) {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let content_type = response
         .headers()

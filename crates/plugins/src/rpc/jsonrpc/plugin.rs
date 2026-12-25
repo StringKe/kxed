@@ -6,8 +6,8 @@ use super::router::JsonRpcRouter;
 pub(crate) use super::state::JsonRpcState;
 use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
 use super::types::JsonRpcError;
-use axum::http::Method;
 use kxed_core::command::RouteInfo;
+use kxed_core::http::Method;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
@@ -329,7 +329,7 @@ impl Plugin for JsonRpcPlugin {
             .app_state()
             .get::<kxed_core::SharedErrorFormatter>()
             .map(|f| (*f).clone());
-        let mounted = self.router.build_axum_router(error_formatter)?;
+        let mounted = self.router.build_router(error_formatter)?;
         if let Some(listener) = self.dedicated.clone() {
             let mut service = HttpListenerService::new(mounted)
                 .with_loopback_only(listener.loopback_only)

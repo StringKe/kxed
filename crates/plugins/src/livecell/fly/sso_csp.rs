@@ -3,16 +3,15 @@
 //! 仅扩展 `form-action` 指令并拒绝任意通配域，避免业务手写底层中间件替换 CSP 头。
 
 use super::sso::{FlySsoConfig, valid_allowed_host};
+use crate::livecell::hardening::CspLayer;
 use crate::livecell::http::AdminHosts;
-use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::header::CONTENT_SECURITY_POLICY;
-use axum::http::{HeaderValue, Uri};
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::header::CONTENT_SECURITY_POLICY;
+use kxed_core::http::middleware::{Next, from_fn_with_state};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderValue, Router, Uri};
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::sync::Arc;
-use tower_http::set_header::SetResponseHeaderLayer;
 
 const UNSAFE_FORM_SOURCES: [&str; 6] = ["*", "http:", "https:", "data:", "blob:", "javascript:"];
 
@@ -93,13 +92,10 @@ pub(crate) fn extend_form_action(policy: &str, origins: &[String]) -> String {
 pub(crate) fn csp_layer(
     section: &crate::livecell::LivecellConfig,
     sso: &FlySsoConfig,
-) -> PluginResult<SetResponseHeaderLayer<HeaderValue>> {
+) -> PluginResult<CspLayer> {
     let policy = extend_form_action(section.content_security_policy(), &form_action_origins(sso));
     let value = HeaderValue::from_str(&policy).map_err(PluginError::config)?;
-    Ok(SetResponseHeaderLayer::if_not_present(
-        CONTENT_SECURITY_POLICY,
-        value,
-    ))
+    Ok(CspLayer::new(value))
 }
 
 /// 静态可知的来源与按请求展开的登录地址来源。
@@ -126,7 +122,7 @@ pub(crate) fn apply_form_action_middleware(
     if fixed.is_empty() && templated_login.is_none() {
         return router;
     }
-    router.layer(axum::middleware::from_fn_with_state(
+    router.layer(from_fn_with_state(
         Arc::new(FormActionSources {
             fixed,
             templated_login,
@@ -184,10 +180,7 @@ pub(crate) fn scope_to_admin_hosts(router: Router, admin_hosts: AdminHosts) -> R
     if admin_hosts.is_global() {
         return router;
     }
-    router.layer(axum::middleware::from_fn_with_state(
-        admin_hosts,
-        reject_non_admin_host,
-    ))
+    router.layer(from_fn_with_state(admin_hosts, reject_non_admin_host))
 }
 
 async fn reject_non_admin_host(

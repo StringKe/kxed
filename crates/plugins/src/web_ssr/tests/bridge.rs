@@ -3,11 +3,10 @@ use crate::web_ssr::{
     SsrContributeCtx, SsrContribution, SsrContributor, SsrDocumentHook, SsrDocumentHookCtx,
     SsrDocumentHookSlot, SsrHookOutput, WebSsrPlugin,
 };
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::LOCATION;
 use futures_util::future::BoxFuture;
 use garde::Validate;
+use kxed_core::http::header::LOCATION;
+use kxed_core::http::{Body, StatusCode};
 use kxed_core::utoipa::{self, ToSchema};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
 use serde::{Deserialize, Serialize};

@@ -3,18 +3,17 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionBackendOperation,
     SessionConfig, SessionKey, SessionMetrics, SessionPlugin, SessionReader, StoredRecord,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, geometric_midpoint};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use tower::ServiceExt;
-use tower_sessions::session::Id;
-use tower_sessions::session_store;
+use tower_sessions_core::session::Id;
+use tower_sessions_core::session_store;
 
 #[derive(Debug)]
 struct HangingBackend {
@@ -76,7 +75,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     let metrics = running.state::<SessionMetrics>().unwrap();
     let handle = running.state::<SessionReader>().unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     assert_eq!(first.status(), StatusCode::OK);
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
@@ -90,11 +89,10 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         (Some(cookie.as_str()), SessionBackendOperation::Load),
     ] {
         let started = Instant::now();
-        let pending = router.clone().oneshot(request(cookie));
+        let pending = router.call_oneshot(request(cookie));
         let response = tokio::time::timeout(EVENT_LIMIT, pending)
             .await
-            .expect("a hung backend must not hold the request past its timeout")
-            .unwrap();
+            .expect("a hung backend must not hold the request past its timeout");
         let elapsed = started.elapsed();
         assert_eq!(
             response.status(),
@@ -118,7 +116,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     );
 
     hung.store(false, Ordering::SeqCst);
-    let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();
+    let recovered = router.call_oneshot(request(Some(&cookie))).await;
     assert_eq!(recovered.status(), StatusCode::OK);
     running.shutdown().await.unwrap();
 }
@@ -194,18 +192,17 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
         .await
         .unwrap();
     let router = running.http().unwrap();
-    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let first = router.call_oneshot(request(None)).await;
     assert_eq!(first.status(), StatusCode::OK);
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
 
     oversized.store(true, Ordering::SeqCst);
     let (loaded, deleted) = (loads.load(Ordering::SeqCst), deletes.load(Ordering::SeqCst));
-    let pending = router.oneshot(request(Some(&cookie)));
+    let pending = router.call_oneshot(request(Some(&cookie)));
     let response = tokio::time::timeout(EVENT_LIMIT, pending)
         .await
-        .expect("a stuck delete must not hold the request past its timeout")
-        .unwrap();
+        .expect("a stuck delete must not hold the request past its timeout");
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(loads.load(Ordering::SeqCst) - loaded, 1);
     assert_eq!(deletes.load(Ordering::SeqCst) - deleted, 1);

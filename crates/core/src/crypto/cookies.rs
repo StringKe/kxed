@@ -3,21 +3,18 @@ use super::key::{AppKey, AppKeyRing, MacInput, mac_matches};
 use super::scoped_cookies::ScopedCookies;
 use super::signer::unix_now;
 use super::slug::format_cookie_name;
+use crate::http::extract::FromRequestParts;
+use crate::http::header::{COOKIE, SET_COOKIE};
+use crate::http::middleware::{BoxHttpService, HttpService, Middleware};
+use crate::http::request::Parts;
+use crate::http::{HeaderMap, HeaderValue, Request, Response};
 use crate::{AppCtx, AppErr};
-use axum::extract::FromRequestParts;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue, Request, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use cookie::CookieJar;
 pub use cookie::{Cookie, SameSite};
 use parking_lot::Mutex;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
-use std::task::{Context, Poll, ready};
-use tower::{Layer, Service};
 
 const SIGNED_DOMAIN: &str = "kxed signed cookie v2";
 const PRIVATE_CONTEXT: &[u8] = b"kxed private cookie v2:";
@@ -254,62 +251,26 @@ where
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CookieLayer;
 
-impl<S> Layer<S> for CookieLayer {
-    type Service = CookieService<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        CookieService { inner }
+impl Middleware for CookieLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        BoxHttpService::new(CookieService { inner: next })
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct CookieService<S> {
+pub struct CookieService<S = BoxHttpService> {
     inner: S,
 }
 
-impl<S, B, R> Service<Request<B>> for CookieService<S>
-where
-    S: Service<Request<B>, Response = Response<R>>,
-{
-    type Response = Response<R>;
-    type Error = S::Error;
-    type Future = CookieFuture<S::Future>;
-
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
-    }
-
-    fn call(&mut self, mut request: Request<B>) -> Self::Future {
+impl<S: HttpService> HttpService for CookieService<S> {
+    async fn call(&self, mut request: Request) -> Response {
         let jar = Arc::new(RequestJar::default());
         request.extensions_mut().insert(JarHandle(jar.clone()));
-        CookieFuture {
-            inner: self.inner.call(request),
-            jar,
-        }
-    }
-}
-
-pin_project_lite::pin_project! {
-    pub struct CookieFuture<F> {
-        #[pin]
-        inner: F,
-        jar: Arc<RequestJar>,
-    }
-}
-
-impl<F, R, E> Future for CookieFuture<F>
-where
-    F: Future<Output = Result<Response<R>, E>>,
-{
-    type Output = Result<Response<R>, E>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.project();
-        let mut response = ready!(this.inner.poll(cx))?;
-        if let Some(jar) = this.jar.0.get() {
+        let mut response = self.inner.call(request).await;
+        if let Some(jar) = jar.0.get() {
             write_delta(&jar.lock(), response.headers_mut());
         }
-        Poll::Ready(Ok(response))
+        response
     }
 }
 

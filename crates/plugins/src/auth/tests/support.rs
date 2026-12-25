@@ -1,16 +1,13 @@
 use crate::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use crate::auth::{AuthPlugin, AuthPolicy};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::{Path, Request};
-use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::Next;
-use axum::response::Response;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::BodyExt;
+use kxed_core::http::extract::{Path, Request};
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::Response;
+use kxed_core::http::{Body, HeaderValue, Router, StatusCode, get};
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
@@ -137,7 +134,7 @@ pub(super) async fn boot_with(
         .apply(PublicHttpGraphs::new(routes, None))
         .into_parts();
     assert!(websocket.is_none());
-    (router.layer(axum::middleware::from_fn(context)), manager)
+    (router.layer(from_fn(context)), manager)
 }
 
 pub(super) fn token(algorithm: Algorithm, key: &[u8], kid: Option<&str>) -> String {

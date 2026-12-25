@@ -1,7 +1,6 @@
 use crate::client_meta::ip::{IpDatabase, IpInfo, resolve_ip_info_with_edge_headers};
-use axum::extract::{FromRequestParts, OptionalFromRequestParts};
-use axum::http::HeaderMap;
-use axum::http::request::Parts;
+use kxed_core::http::extract::{FromRequestParts, OptionalFromRequestParts};
+use kxed_core::http::{HeaderMap, request::Parts};
 use kxed_core::{AppCtx, AppErr, ClientIp};
 use std::net::IpAddr;
 

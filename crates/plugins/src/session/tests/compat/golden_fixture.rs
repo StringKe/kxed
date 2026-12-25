@@ -8,6 +8,7 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     StoredRecord,
 };
+use cookie::SameSite;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -15,9 +16,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_cookies::cookie::SameSite;
-use tower_sessions::session::{Id, Record};
+use tower_sessions_core::session::{Id, Record};
 
 const GENERATED_BY_COMMIT: &str = "656f13987";
 const CURRENT_KEY_SEED: u8 = 71;
@@ -116,9 +115,8 @@ async fn capture_store_entry(mode: &str, seed: u8) -> StoreEntry {
     let res = running
         .http()
         .unwrap()
-        .oneshot(request_to("/set", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/set", None))
+        .await;
     let set_cookie = set_cookie_header(&res);
     let session_id = read_body(res).await.split_once('|').unwrap().1.to_owned();
     let key = SessionKey::of(&session_id.parse::<Id>().unwrap());
@@ -139,9 +137,8 @@ async fn capture_stateless_entry(seed: u8) -> (String, String) {
     let res = running
         .http()
         .unwrap()
-        .oneshot(request_to("/set", None))
-        .await
-        .unwrap();
+        .call_oneshot(request_to("/set", None))
+        .await;
     let set_cookie = set_cookie_header(&res);
     let session_id = read_body(res).await.split_once('|').unwrap().1.to_owned();
     running.shutdown().await.unwrap();
@@ -264,19 +261,16 @@ async fn golden_fixture_legacy_cookies_decode_and_rotate_with_current_plugin() {
         let router = running.http().unwrap();
 
         let cur_res = router
-            .clone()
-            .oneshot(request_to("/get", Some(&cur_pair)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&cur_pair)))
+            .await;
         assert_eq!(
             read_body(cur_res).await,
             format!("1|alice|{}", pair_fx.current.session_id)
         );
 
         let prev_res = router
-            .oneshot(request_to("/get", Some(&prev_pair)))
-            .await
-            .unwrap();
+            .call_oneshot(request_to("/get", Some(&prev_pair)))
+            .await;
         let rotated_sc = set_cookie_header(&prev_res);
         assert_cookie_attrs(&rotated_sc, mode);
         assert_eq!(
@@ -338,25 +332,22 @@ async fn golden_fixture_legacy_cookies_decode_and_rotate_with_current_plugin() {
     .await;
     let router = running.http().unwrap();
     let cur_res = router
-        .clone()
-        .oneshot(request_to(
+        .call_oneshot(request_to(
             "/get",
             Some(&cookie_pair(&st.current_set_cookie)),
         ))
-        .await
-        .unwrap();
+        .await;
     assert_eq!(
         read_body(cur_res).await,
         format!("1|alice|{}", st.current_session_id)
     );
 
     let prev_res = router
-        .oneshot(request_to(
+        .call_oneshot(request_to(
             "/get",
             Some(&cookie_pair(&st.previous_set_cookie)),
         ))
-        .await
-        .unwrap();
+        .await;
     let rotated_sc = set_cookie_header(&prev_res);
     assert_cookie_attrs(&rotated_sc, "stateless-rotated");
     assert_eq!(

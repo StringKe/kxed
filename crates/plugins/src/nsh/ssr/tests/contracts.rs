@@ -68,7 +68,7 @@ async fn only_relative_content_hashes_control_static_caching() {
                     let request = Request::get(format!("/app/{relative}"))
                         .body(Body::empty())
                         .unwrap();
-                    let response = router.clone().oneshot(request).await.unwrap();
+                    let response = router.call_oneshot(request).await;
                     assert_eq!(response.status(), StatusCode::OK);
                     let expected = if hashed {
                         "public, max-age=31536000, immutable"

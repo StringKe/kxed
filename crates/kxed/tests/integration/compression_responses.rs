@@ -1,8 +1,8 @@
 //! `server.http.compression`：按 Accept-Encoding、content-type 与大小阈值压缩业务响应，operations 端点与长度未知的流不压缩。
 
 use crate::transport_limits::transport_config;
-use kxed::axum::body::Body;
-use kxed::axum::http::header;
+use kxed::http::Body;
+use kxed::http::header;
 use kxed::net::{Ws, WsFrame};
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};

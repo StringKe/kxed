@@ -1,4 +1,4 @@
-use kxed::axum::response::IntoResponse;
+use kxed::http::response::IntoResponse;
 use kxed::plugins::i18n::{MessageArg, RequestLanguage};
 use kxed::prelude::*;
 

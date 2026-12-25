@@ -1,7 +1,7 @@
 use crate::web_ssr::context::KxedSsrContext;
 use crate::web_ssr::cookie::SsrSetCookie;
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use futures_util::future::BoxFuture;
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed_core::{AppCtx, AppErr};
 use serde_json::Value;
 use std::collections::BTreeMap;

@@ -3,9 +3,9 @@ mod limits;
 mod tickets;
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx,
@@ -15,7 +15,6 @@ use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 struct Plain;
 
@@ -111,8 +110,7 @@ impl Uploads {
     async fn drop_mid_handler(&self, page: &[String; 3]) {
         let stalled = self
             .router
-            .clone()
-            .oneshot(Self::request(page, "stall.txt", 3, "abc"));
+            .call_oneshot(Self::request(page, "stall.txt", 3, "abc"));
         tokio::select! {
             response = stalled => panic!("the handler must stay parked: {response:?}"),
             () = self.stalled.notified() => {}
@@ -123,11 +121,10 @@ impl Uploads {
         let response = self
             .router
             .clone()
-            .oneshot(Request::get("/upload").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+            .call_oneshot(Request::get("/upload").body(Body::empty()).unwrap())
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
-        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1024 * 1024)
             .await
             .unwrap();
         let html = String::from_utf8(bytes.to_vec()).unwrap();
@@ -164,7 +161,7 @@ impl Uploads {
     async fn upload(&self, name: &str, declared: usize, body: &'static str) -> StatusCode {
         let page = self.open().await;
         let request = Self::request(&page, name, declared, body);
-        self.router.clone().oneshot(request).await.unwrap().status()
+        self.router.clone().call_oneshot(request).await.status()
     }
 
     async fn shutdown(mut self) {

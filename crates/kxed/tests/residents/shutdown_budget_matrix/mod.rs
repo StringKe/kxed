@@ -89,11 +89,11 @@ async fn stall(_event: Stall) {
 }
 
 /// 先吐一个 chunk 让客户端确认响应已开始，之后永不结束（SSE、long-poll）。
-fn endless_events() -> kxed::axum::body::Body {
+fn endless_events() -> kxed::http::Body {
     let first = futures_util::stream::once(async {
         Ok::<_, std::io::Error>(bytes::Bytes::from_static(b"data: ready\n\n"))
     });
-    kxed::axum::body::Body::from_stream(futures_util::StreamExt::chain(
+    kxed::http::Body::from_stream(futures_util::StreamExt::chain(
         first,
         futures_util::stream::pending(),
     ))

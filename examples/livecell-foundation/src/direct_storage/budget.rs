@@ -127,9 +127,9 @@ impl Budget {
 mod tests {
     use super::Budget;
     use crate::direct_storage::{DemoStorage, MAX_OBJECT_BYTES};
-    use kxed::axum::body::Bytes;
-    use kxed::axum::http::header::CONTENT_TYPE;
-    use kxed::axum::http::{HeaderMap, HeaderValue, StatusCode};
+    use kxed::bytes::Bytes;
+    use kxed::http::header::CONTENT_TYPE;
+    use kxed::http::{HeaderMap, HeaderValue, StatusCode};
     use kxed::plugins::object_store::object_store::ObjectStoreExt;
     use kxed::plugins::object_store::object_store::path::Path;
     use kxed::plugins::object_store::object_store::signer::{Method, SignedUrlOptions, Url};

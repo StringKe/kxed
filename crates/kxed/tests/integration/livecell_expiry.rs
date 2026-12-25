@@ -1,8 +1,8 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::App;
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::Next;
+use kxed::http::Request;
 use kxed::http::RequestContext;
+use kxed::http::middleware::Next;
 use kxed::identity::Identity;
 use kxed::plugin::{HttpStage, Plugin, PluginRun};
 use kxed::plugins::livecell::{
@@ -194,7 +194,7 @@ impl Plugin for ExpiringCredential {
     async fn start(&mut self, ctx: PluginRun) -> kxed::plugin::PluginResult {
         let lifetime = self.0;
         ctx.http_transform(HttpStage::Authentication, move |graphs| {
-            graphs.layer_all(kxed::axum::middleware::from_fn(
+            graphs.layer_all(kxed::http::middleware::from_fn(
                 move |request: Request, next: Next| async move {
                     let context = request.extensions().get::<RequestContext>().cloned();
                     let guard = kxed::identity::GuardName::new("user").unwrap();

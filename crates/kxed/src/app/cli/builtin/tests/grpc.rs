@@ -1,4 +1,4 @@
-//! `App::axum_router(GrpcRoutes)` 让 `routes` 为每个 gRPC service 列出一行，合入的路由不接管未匹配的 HTTP 路径。
+//! `App::http_router(GrpcRoutes)` 让 `routes` 为每个 gRPC service 列出一行，合入的路由不接管未匹配的 HTTP 路径。
 
 use super::{json_of, rows_at};
 use crate::App;
@@ -6,9 +6,10 @@ use crate::app::cli::builtin::routes::ROUTES;
 use crate::app::config_check_tests::runtime_with;
 use crate::grpc::GrpcRoutes;
 use crate::protocol::get;
-use axum::http::{Method, Request, StatusCode};
-use axum::response::{IntoResponse, Response};
 use kxed_core::command::ParsedArgs;
+use kxed_core::http::Response;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Method, Request, StatusCode};
 use serde_json::json;
 use std::convert::Infallible;
 use std::future::{Ready, ready};
@@ -49,7 +50,7 @@ fn app() -> App {
         .routes(|router| {
             router.route("/", get(|| async { "home" }));
         })
-        .axum_router(GrpcRoutes::new(Greeter).add_service(Archive))
+        .http_router(GrpcRoutes::new(Greeter).add_service(Archive))
 }
 
 #[tokio::test]
@@ -80,17 +81,15 @@ async fn routes_lists_one_grpc_row_per_service() {
 }
 
 async fn call(app: &App, method: Method, path: &str) -> (StatusCode, String) {
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method(method)
         .uri(path)
-        .body(axum::body::Body::empty())
+        .body(kxed_core::http::Body::empty())
         .expect("request");
     let mut service = app.router.inner.clone();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, String::from_utf8_lossy(&body).into_owned())
@@ -122,7 +121,7 @@ async fn grpc_routes_serve_their_services_and_leave_other_paths_404() {
 /// tonic 对同一路径登记两次会 panic；`GrpcRoutes` 在构造时挡下第二次，交给应用后成为启动错误。
 #[tokio::test]
 async fn grpc_routes_report_a_service_added_twice_as_a_startup_error() {
-    let app = App::new().config(runtime_with(&[])).axum_router(
+    let app = App::new().config(runtime_with(&[])).http_router(
         GrpcRoutes::new(Greeter)
             .add_service(Archive)
             .add_service(Greeter),

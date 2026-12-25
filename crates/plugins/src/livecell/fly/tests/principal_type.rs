@@ -8,12 +8,12 @@ use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::Router;
-use axum::http::{HeaderMap, StatusCode};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, EntityUid,
     FilterPlan, FilterRequest, PrincipalUid,
 };
+use kxed_core::http::Router;
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
 use kxed_livecell::Viewer;

@@ -11,14 +11,12 @@ use crate::identity::model::{CredentialStatus, CredentialType, UserKind};
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
-use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
-use axum::http::{Method, Request, StatusCode};
 use kxed_core::SecretString;
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use kxed_core::http::{Body, Method, Request, Router, StatusCode, to_bytes};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 pub(super) fn test_handle_with_hooks(
     mut config: IdentityConfig,
@@ -44,7 +42,7 @@ pub(super) fn test_handle(config: IdentityConfig) -> IdentityHandle {
 }
 
 pub(super) async fn send_json(
-    app: &axum::Router,
+    app: &Router,
     method: Method,
     uri: &str,
     bearer: Option<&str>,
@@ -61,11 +59,9 @@ pub(super) async fn send_json(
             .unwrap(),
         None => builder.body(Body::empty()).unwrap(),
     };
-    let resp = app.clone().oneshot(req).await.unwrap();
+    let resp = app.call_oneshot(req).await;
     let status = resp.status();
-    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
-        .await
-        .unwrap();
+    let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),

@@ -8,7 +8,7 @@ use crate::livecell::fly::sso_stateless::mesh_revocation::{RevocationVerdict, Ss
 use crate::livecell::fly::sso_stateless::verify::TicketCheck;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::session::{Session, SessionConfig};
-use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::AccountError;

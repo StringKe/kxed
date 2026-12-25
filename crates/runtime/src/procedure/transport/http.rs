@@ -7,11 +7,11 @@ use crate::procedure::{
     CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, Delivery, Origin,
     ProcedureDescriptor, ProcedureLayers, ProcedureRegistration, Session, WireOutput,
 };
-use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, Method, StatusCode, Uri, header::CONTENT_TYPE};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
-use axum::{Json, Router};
+use bytes::Bytes;
+use kxed_core::http::extract::{Extension, Path, State};
+use kxed_core::http::response::{IntoResponse, Json, Response};
+use kxed_core::http::router::{Router, any, get};
+use kxed_core::http::{HeaderMap, Method, StatusCode, Uri, header::CONTENT_TYPE};
 use kxed_core::{
     AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme, TrustedForwardedHost,
     accepts_with_trusted_host, is_safe,
@@ -84,7 +84,7 @@ async fn call(
     headers: HeaderMap,
     uri: Uri,
     ctx: AppCtx,
-    body: axum::body::Bytes,
+    body: Bytes,
 ) -> Response {
     if method != Method::POST {
         return method_not_allowed();

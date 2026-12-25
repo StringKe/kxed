@@ -1,6 +1,6 @@
 use crate::openapi::OpenApiConfig;
-use axum::http::Method;
 use kxed_core::AppErr;
+use kxed_core::http::Method;
 use utoipa::openapi::path::{PathItem, Paths};
 use utoipa::openapi::schema::Schema;
 use utoipa::openapi::{Components, Info, OpenApi, RefOr, Server};

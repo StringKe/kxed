@@ -3,7 +3,7 @@
 use super::types::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JsonRpcError, METHOD_NOT_FOUND, PARSE_ERROR,
 };
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use kxed_core::{
     AppErr, ErrorFormatCtx, ErrorSurface, SharedErrorFormatter, StatusCode, resolve_operation_id,
 };

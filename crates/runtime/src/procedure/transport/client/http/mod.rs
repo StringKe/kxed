@@ -3,8 +3,8 @@
 use super::RpcRouter;
 use crate::procedure::transport::http::valid_epoch;
 use crate::procedure::{API_HEADER, CONFIRMATION_HEADER, WireItem, WireOutput};
-use axum::http::StatusCode;
 use futures_util::stream::{self, BoxStream, StreamExt};
+use kxed_core::http::StatusCode;
 use kxed_core::{AppErr, ExposeSecret};
 use serde_json::Value;
 

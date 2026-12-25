@@ -1,6 +1,6 @@
 use super::{Received, WsFrame, classify};
 use crate::handler::AppErr;
-use axum::extract::ws::Message;
+use crate::http::ws::{WsError, WsMessage};
 use futures_util::stream::BoxStream;
 use futures_util::{Stream, StreamExt};
 use std::future::Future;
@@ -21,16 +21,16 @@ pub enum ReadPumpExit {
     IdleTimeout,
 }
 
-/// tungstenite 只在读 socket 时排队并写出 pong 与 close 回复，所以读侧必须由连接 owner 持续驱动，不能依赖 handler 恰好停在 `recv` 里。
+/// 底层读侧必须由连接 owner 持续驱动，不能依赖 handler 恰好停在 `recv` 里。
 pub(super) struct ReadPump {
-    stream: BoxStream<'static, Result<Message, axum::Error>>,
+    stream: BoxStream<'static, Result<WsMessage, WsError>>,
     frames: mpsc::Sender<Item>,
     idle: Option<Duration>,
 }
 
 impl ReadPump {
     pub(super) fn new(
-        stream: impl Stream<Item = Result<Message, axum::Error>> + Send + 'static,
+        stream: impl Stream<Item = Result<WsMessage, WsError>> + Send + 'static,
         idle: Option<Duration>,
     ) -> (Self, PumpReceiver) {
         let (frames, receiver) = mpsc::channel(READ_AHEAD_FRAMES);
@@ -87,9 +87,9 @@ impl ReadPump {
 /// 只在等待 socket 时计时：预读帧未被取走、停在 reserve 上的时间不算对端空闲。
 /// 帧已在缓冲里时先 poll 一次直接取走，不读时钟也不建计时器；读不到才从此刻起算期限。
 async fn next_message(
-    stream: &mut BoxStream<'static, Result<Message, axum::Error>>,
+    stream: &mut BoxStream<'static, Result<WsMessage, WsError>>,
     idle: Option<Duration>,
-) -> Option<Option<Result<Message, axum::Error>>> {
+) -> Option<Option<Result<WsMessage, WsError>>> {
     let Some(idle) = idle else {
         return Some(stream.next().await);
     };

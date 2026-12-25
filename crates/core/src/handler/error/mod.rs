@@ -25,7 +25,7 @@ pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
 use super::{CallFailure, FailureClass, FieldViolation};
 use crate::Reject;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use kxed_utils::log_gate::KeyedLogWindow;
 use std::borrow::Cow;
 use std::io::ErrorKind;
@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 
 /// HTTP/application error。Fabric overload 会映射为 HTTP 503，不会在应用代码中混合这两个错误域。所有传输上的载荷都是 [`ErrorBody`]，HTTP 响应体是它的 JSON。
 /// ```
-/// use axum::http::StatusCode;
+/// use kxed_core::http::StatusCode;
 /// use kxed_core::AppErr;
 ///
 /// let error = AppErr::new(StatusCode::CONFLICT, "order is already paid")

@@ -10,7 +10,7 @@ use crate::session::overrides::{
     SessionOverrides, build_sso_login_redirect, expand_next_with_request_host,
     resolve_sso_login_url, validate_redirect_next,
 };
-use axum::http::HeaderMap;
+use kxed_core::http::HeaderMap;
 use kxed_core::{ConfigError, RequestScheme, SecretString};
 use serde::Deserialize;
 use std::fmt;

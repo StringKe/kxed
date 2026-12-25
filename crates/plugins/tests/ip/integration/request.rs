@@ -1,16 +1,13 @@
 //! 提取器与 `require_country` 读取当前请求的 `ClientIp`：可信代理还原地址优先于连接对端，名单外与未查到国家回 403 `ip_country_denied`，未注册插件回 500。
 
 use crate::support::{ENTERPRISE, serving};
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::extract::ConnectInfo;
-use axum::http::Request;
-use axum::routing::get;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::extract::ConnectInfo;
+use kxed_core::http::{Request, Router, get};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, ClientIp, RequestContext, StatusCode};
 use kxed_plugins::client_meta::{IpInfo, require_country};
 use std::net::SocketAddr;
-use tower::ServiceExt;
 
 async fn describe(info: IpInfo) -> String {
     format!("{:?}/{:?}/{:?}", info.country, info.region, info.asn)
@@ -48,7 +45,7 @@ async fn call(
             .extensions_mut()
             .insert(ClientIp(resolved.parse().unwrap()));
     }
-    let response = routes().oneshot(request).await.unwrap();
+    let response = routes().call_oneshot(request).await;
     let status = response.status();
     let code = response
         .extensions()

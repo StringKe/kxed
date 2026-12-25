@@ -49,7 +49,7 @@ pub trait FilePartStore {
     ///     }
     ///     Err(AppErr::bad_request("file is required"))
     /// }
-    /// # let _ = axum::Router::<()>::new().route("/", axum::routing::post(avatar));
+    /// # let _ = kxed_core::http::Router::<()>::new().route("/", kxed_core::http::post(avatar));
     /// ```
     fn store(
         self,

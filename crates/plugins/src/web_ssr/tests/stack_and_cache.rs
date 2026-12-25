@@ -5,9 +5,8 @@ use crate::web_ssr::{
     DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES, WebSsrConfig, WebSsrPlugin,
     apply_cache_and_vary_headers_with_default,
 };
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, SET_COOKIE, VARY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use kxed_core::http::header::{CACHE_CONTROL, SET_COOKIE, VARY};
+use kxed_core::http::{Body, HeaderMap, HeaderValue, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigSection, GuardName, Identity, RequestContext};
 use std::sync::Arc;

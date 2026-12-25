@@ -1,11 +1,7 @@
 use super::{DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL, IdempotencyConfig, idempotency};
 use crate::cache::{Cache, CachePlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
-use axum::response::IntoResponse;
-use axum::routing::post;
-use http_body_util::BodyExt;
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{Body, Method, Request, Router, StatusCode, post, to_bytes};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, Identity, RequestContext};
@@ -13,7 +9,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 async fn memory_cache() -> (Cache, kxed_core::testing::RunningPluginHarness) {
     let running = PluginHarness::new()
@@ -44,14 +39,14 @@ fn post_req(path: &str, key: Option<&str>, body: &str, subject: Option<&str>) ->
 }
 
 async fn send(router: &Router, req: Request<Body>) -> (StatusCode, Option<String>, String) {
-    let resp = router.clone().oneshot(req).await.unwrap();
+    let resp = router.call_oneshot(req).await;
     let status = resp.status();
     let replayed = resp
         .headers()
         .get("idempotency-replayed")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     (status, replayed, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
@@ -296,7 +291,7 @@ async fn releases_in_flight_on_5xx_and_on_cancelled_future() {
 
     let task = tokio::spawn(async move {
         slow_router
-            .oneshot(post_req("/slow", Some("drop-1"), "x", Some("alice")))
+            .call_oneshot(post_req("/slow", Some("drop-1"), "x", Some("alice")))
             .await
     });
     entered.notified().await;

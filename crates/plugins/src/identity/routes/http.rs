@@ -8,18 +8,19 @@ use crate::identity::hooks::RiskCtx;
 use crate::identity::routes::dto::AuthSessionResponse;
 use crate::identity::service::IdentityHandle;
 use crate::identity::types::IssuedSession;
-use axum::http::header::{
+use kxed_core::http::extract::Json;
+use kxed_core::http::header::{
     AUTHORIZATION, CACHE_CONTROL, COOKIE, RETRY_AFTER, SET_COOKIE, USER_AGENT,
 };
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed_core::{AppErr, ExposeSecret};
 use serde::Serialize;
 use serde_json::json;
 
 /// 附加强制防缓存响应头（`Cache-Control: private, no-store`）的 JSON 构造器。
 pub(crate) fn no_store_json<T: Serialize>(status: StatusCode, payload: T) -> Response {
-    let mut response = (status, axum::Json(payload)).into_response();
+    let mut response = (status, Json(payload)).into_response();
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
@@ -161,7 +162,7 @@ pub(crate) fn identity_error_response(error: IdentityError) -> Response {
             "i18n_args": i18n_args,
         }
     });
-    let mut response = (status, axum::Json(body)).into_response();
+    let mut response = (status, Json(body)).into_response();
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));

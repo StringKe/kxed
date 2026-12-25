@@ -2,8 +2,8 @@
 
 use super::subscription::{TopicMessage, TopicSubscription};
 use crate::AppErr;
-use axum::http::StatusCode;
 use futures_util::Stream;
+use kxed_core::http::StatusCode;
 use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 use std::pin::Pin;

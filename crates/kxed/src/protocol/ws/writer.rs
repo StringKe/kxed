@@ -3,8 +3,8 @@ use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;
 use crate::topic::{event_json_category, event_websocket_text};
-use axum::extract::ws::{CloseFrame, Message};
 use futures_util::{Sink, SinkExt};
+use kxed_core::http::ws::{CloseFrame, WsMessage};
 use kxed_runtime::presence::ClientFrame;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,7 +12,7 @@ use tokio::time::MissedTickBehavior;
 
 /// Ping 按固定节奏发出，出站繁忙时也不停：读泵的空闲期限靠对端回的 Pong 重置。
 /// 对端已关闭时第一次写换来 RST，下一次写失败，writer 结束后 owner 终止连接。
-pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
+pub(super) async fn ws_writer<S: Sink<WsMessage> + Unpin>(
     mut sink: S,
     mut receiver: ClientFrameReceiver,
     termination: Arc<ConnectionTermination>,
@@ -28,7 +28,7 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
                 None => break,
             },
             _ = ping.tick() => {
-                let ping = sink.send(Message::Ping(Default::default()));
+                let ping = sink.send(WsMessage::Ping(Default::default()));
                 if !matches!(write_before_deadline(ping, "websocket").await, Some(Ok(()))) {
                     return;
                 }
@@ -52,7 +52,7 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
                         continue;
                     }
                 };
-                Message::Text(text)
+                WsMessage::Text(text)
             }
             ConnectionFrame::Shared(frame @ ClientFrame::Bytes(_)) => {
                 if let Err(reject) = validate_binary_frame(&frame) {
@@ -62,9 +62,9 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
                 let ClientFrame::Bytes(bytes) = frame else {
                     unreachable!();
                 };
-                Message::Binary(bytes)
+                WsMessage::Binary(bytes)
             }
-            ConnectionFrame::LocalWebSocketText(text) => Message::Text(text),
+            ConnectionFrame::LocalWebSocketText(text) => WsMessage::Text(text),
         };
         if !matches!(
             write_before_deadline(sink.send(message), "websocket").await,
@@ -77,7 +77,7 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
         code,
         reason: reason.into(),
     });
-    let _ = write_before_deadline(sink.send(Message::Close(close)), "websocket").await;
+    let _ = write_before_deadline(sink.send(WsMessage::Close(close)), "websocket").await;
 }
 
 #[cfg(test)]
@@ -85,20 +85,20 @@ mod tests {
     use super::*;
     use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::{IDLE_LIVENESS_CHECK, PEER_UNRESPONSIVE_TIMEOUT};
-    use axum::extract::ws::Utf8Bytes;
+    use kxed_core::http::ws::Utf8Bytes;
     use std::pin::Pin;
     use std::task::{Context, Poll};
 
     struct StalledPeer;
 
-    impl Sink<Message> for StalledPeer {
+    impl Sink<WsMessage> for StalledPeer {
         type Error = std::convert::Infallible;
 
         fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
             Poll::Pending
         }
 
-        fn start_send(self: Pin<&mut Self>, _: Message) -> Result<(), Self::Error> {
+        fn start_send(self: Pin<&mut Self>, _: WsMessage) -> Result<(), Self::Error> {
             Ok(())
         }
 
@@ -171,16 +171,16 @@ mod tests {
         pings: usize,
     }
 
-    impl Sink<Message> for DepartedPeer {
+    impl Sink<WsMessage> for DepartedPeer {
         type Error = std::io::Error;
 
         fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
             Poll::Ready(Ok(()))
         }
 
-        fn start_send(mut self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
+        fn start_send(mut self: Pin<&mut Self>, message: WsMessage) -> Result<(), Self::Error> {
             assert!(
-                matches!(message, Message::Ping(_)),
+                matches!(message, WsMessage::Ping(_)),
                 "only liveness pings are written"
             );
             self.pings += 1;
@@ -224,15 +224,15 @@ mod tests {
     #[derive(Clone, Default)]
     struct RecordingPeer(Arc<std::sync::Mutex<Vec<&'static str>>>);
 
-    impl Sink<Message> for RecordingPeer {
+    impl Sink<WsMessage> for RecordingPeer {
         type Error = std::convert::Infallible;
 
         fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
             Poll::Ready(Ok(()))
         }
 
-        fn start_send(self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
-            let kind = if matches!(message, Message::Ping(_)) {
+        fn start_send(self: Pin<&mut Self>, message: WsMessage) -> Result<(), Self::Error> {
+            let kind = if matches!(message, WsMessage::Ping(_)) {
                 "ping"
             } else {
                 "data"

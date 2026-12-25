@@ -1,9 +1,9 @@
 //! 重挂与下线相关的跨进程合同：Retire 只能摘除发起方 session 的 page，drain 与满载是可重试的暂时状态，begin_drain 起拒绝新 page 与新连接，drain 回收全部远端 attachment。
 
 use crate::scripted::{ScriptedMesh, plugin};
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use bytes::Bytes;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginStop};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
@@ -12,7 +12,6 @@ use kxed_plugins::livecell::{LivecellForward, LivecellInbound, LivecellPlugin, V
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tower::ServiceExt;
 
 pub(crate) const PEER: OwnerId = OwnerId::new(9);
 const LOCAL: OwnerId = OwnerId::new(7);
@@ -130,7 +129,7 @@ async fn a_remount_on_a_draining_node_is_retryable() {
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot livecell with http");
     let router = running.http().expect("http router");
@@ -143,7 +142,7 @@ async fn a_remount_on_a_draining_node_is_retryable() {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(remount.to_string()))
         .unwrap();
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
     let forwarded = json!({"session": null, "body": remount});

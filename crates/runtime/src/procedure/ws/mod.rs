@@ -3,8 +3,9 @@
 mod frames;
 mod session;
 
-use axum::response::IntoResponse;
 use kxed_core::WsRoutes;
+use kxed_core::http::StatusCode;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::plugin::PluginResult;
 
 pub use frames::encode_value;
@@ -16,11 +17,7 @@ pub(crate) fn mount(routes: &WsRoutes) -> PluginResult {
         &["kxed-rpc"],
         |socket| session::serve(socket, CAPABILITIES),
         |_request| async move {
-            (
-                axum::http::StatusCode::UPGRADE_REQUIRED,
-                "WebSocket upgrade required",
-            )
-                .into_response()
+            (StatusCode::UPGRADE_REQUIRED, "WebSocket upgrade required").into_response()
         },
     )
 }

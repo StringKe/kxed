@@ -2,9 +2,9 @@
 
 use super::Router;
 use super::group::{GroupLayer, Grouped};
-use axum::Router as AxumRouter;
-use axum::http::{HeaderName, HeaderValue};
-use axum::response::Response;
+use kxed_core::http::Router as CoreRouter;
+use kxed_core::http::middleware::map_response;
+use kxed_core::http::{HeaderName, HeaderValue, Response};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -69,8 +69,8 @@ impl Deprecation {
             headers.push((SUNSET, header_value(httpdate::fmt_http_date(at))?));
         }
         let headers = Arc::new(headers);
-        Ok(Box::new(move |router: AxumRouter| {
-            router.route_layer(axum::middleware::map_response(move |response| {
+        Ok(Box::new(move |router: CoreRouter| {
+            router.route_layer(map_response(move |response| {
                 stamp(response, headers.clone())
             }))
         }))

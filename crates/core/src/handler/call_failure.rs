@@ -1,5 +1,5 @@
 use crate::handler::AppErr;
-use axum::http::StatusCode;
+use crate::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
 /// 一次失败调用对重发的含义；`CallRetry`、Task 重试、durable 订阅、HTTP 与 gRPC 映射都只按它判定。

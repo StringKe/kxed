@@ -1,12 +1,9 @@
 use super::*;
 use crate::redis::fred::prelude::{ClientLike, Config as FredConfig, Pool as FredPool};
 use crate::security::config::SecurityConfig;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
 use kxed_core::ConfigLoader;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, ConnectInfo, Request, Router, StatusCode, get};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +13,6 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tower::ServiceExt;
 
 const SHORT_CIRCUIT_SINGLE_BOUND: Duration = Duration::from_millis(25);
 const SHORT_CIRCUIT_BURST_BOUND: Duration = Duration::from_millis(35);
@@ -153,16 +149,16 @@ fn build_app(limits: Arc<SharedLimits>) -> Router {
     Router::new()
         .route("/", get(|| async { "ok" }))
         .route("/strict", get(|| async { "strict" }))
-        .layer(axum::middleware::from_fn(
-            move |req: Request<Body>, next: Next| guard(Arc::clone(&limits), req, next),
-        ))
+        .layer(from_fn(move |req: Request<Body>, next: Next| {
+            guard(Arc::clone(&limits), req, next)
+        }))
 }
 
 async fn call(app: &Router, path: &str, peer: [u8; 4]) -> StatusCode {
     let mut req = Request::get(path).body(Body::empty()).unwrap();
     req.extensions_mut()
         .insert(ConnectInfo(std::net::SocketAddr::from((peer, 40_000))));
-    app.clone().oneshot(req).await.unwrap().status()
+    app.call_oneshot(req).await.status()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

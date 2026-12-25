@@ -1,6 +1,6 @@
 use super::{SecurityConfig, section_error};
-use axum::http::{HeaderName, HeaderValue};
 use ipnet::IpNet;
+use kxed_core::http::{HeaderName, HeaderValue};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use kxed_utils::net::CidrSet;
 use serde::Deserialize;

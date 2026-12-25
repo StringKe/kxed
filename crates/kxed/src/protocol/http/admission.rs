@@ -11,37 +11,34 @@ use crate::AppErr;
 use crate::context::{HttpRequestGuard, HttpRequestLabels};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
 use crate::server::{ConnectionProtocol, ConnectionReject, HttpListener, HttpTimeouts, Runtime};
-use axum::Router as AxumRouter;
-use axum::body::{Body, HttpBody};
-use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use std::convert::Infallible;
+use http_body::Body as HttpBody;
+use kxed_core::http::middleware::{BoxHttpService, Middleware};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{
+    Body, BodyLimit, MatchedPath, Request, Response, Router, StatusCode, Version,
+};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower_layer::Layer;
-use tower_service::Service;
 
-/// 准入、request context 与 panic 收口直接写成 tower service：`from_fn` 每个请求都要克隆并装箱下游 service、再装箱两层 future，这里只装箱下游 future 与在途状态各一次。
-/// `DefaultBodyLimit` 由准入层写入，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
+/// 准入、request context 与 panic 收口直接写成原生中间件。
+/// `BodyLimit` 由准入层写入，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
 pub(crate) fn track_http_requests(
-    router: AxumRouter,
+    router: Router,
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
     listener: HttpListener,
-) -> AxumRouter {
+) -> Router {
     track_http_requests_with_body_limit(router, runtime, grpc, listener, None)
 }
 
 /// 独立 HTTP 监听可按监听单独覆写单请求体上限（`max_body_override`），未指定时沿用 `server.http.max_body_bytes`。
 pub(crate) fn track_http_requests_with_body_limit(
-    router: AxumRouter,
+    router: Router,
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
     listener: HttpListener,
     max_body_override: Option<usize>,
-) -> AxumRouter {
+) -> Router {
     // 准入层按请求类型逐个截断字节数，extractor 层的上限取两类请求的较大者，gRPC 消息才不被它先挡住。
     let max_body = max_body_override
         .unwrap_or(runtime.limits.http_max_body_bytes)
@@ -56,30 +53,22 @@ pub(crate) fn track_http_requests_with_body_limit(
             isolate_operations: matches!(listener, HttpListener::Business),
             operations_listener: matches!(listener, HttpListener::Operations),
             max_body_override,
-            body_limit: DefaultBodyLimit::max(max_body),
+            body_limit: BodyLimit(max_body),
         })))
 }
 
 #[derive(Clone)]
 struct HttpAdmissionLayer(Arc<Admission>);
 
-impl<S> Layer<S> for HttpAdmissionLayer {
-    type Service = HttpAdmission<S>;
-
-    fn layer(&self, inner: S) -> Self::Service {
-        HttpAdmission {
-            inner,
-            admission: self.0.clone(),
-        }
+impl Middleware for HttpAdmissionLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let admission = Arc::clone(&self.0);
+        BoxHttpService::from_fn(move |request: Request| {
+            let admission = Arc::clone(&admission);
+            let next = next.clone();
+            admit_request(admission, next, request)
+        })
     }
-}
-
-/// axum 每个请求克隆一次 route service：共享部分放进一个 Arc，克隆只增一次引用计数；
-/// `GrpcDrain` 里的 `CancellationToken` 克隆与析构各要加一次锁。
-#[derive(Clone)]
-struct HttpAdmission<S> {
-    inner: S,
-    admission: Arc<Admission>,
 }
 
 struct Admission {
@@ -93,130 +82,124 @@ struct Admission {
     operations_listener: bool,
     /// 独立 HTTP 监听单独指定的单请求体上限，未设置时沿用 `runtime.limits.http_max_body_bytes`。
     max_body_override: Option<usize>,
-    /// 单独一层 `DefaultBodyLimit` 每个请求要多装箱一次 route future；空请求体用不到这个上限，只给带 body 的请求写入。
-    body_limit: DefaultBodyLimit,
+    /// 写入请求扩展的单请求体字节上限，空请求体跳过。
+    body_limit: BodyLimit,
 }
 
-impl<S> Service<Request> for HttpAdmission<S>
-where
-    S: Service<Request, Response = Response, Error = Infallible>,
-{
-    type Response = Response;
-    type Error = Infallible;
-    type Future = AdmittedResponse<S::Future>;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-        self.inner.poll_ready(context)
+fn admit_request(
+    admission: Arc<Admission>,
+    inner: BoxHttpService,
+    mut request: Request,
+) -> AdmittedResponse<futures_util::future::BoxFuture<'static, Response>> {
+    let shared = &*admission;
+    let runtime = &shared.runtime;
+    let path = request.uri().path();
+    if shared.isolate_operations && is_operations_path(path) {
+        return AdmittedResponse::finished(operations_not_found());
     }
-
-    fn call(&mut self, mut request: Request) -> Self::Future {
-        let shared = &*self.admission;
-        let runtime = &shared.runtime;
-        let path = request.uri().path();
-        if shared.isolate_operations && is_operations_path(path) {
-            return AdmittedResponse::finished(operations_not_found());
-        }
-        let probe = matches!(path, "/healthz" | "/readyz");
-        let operations = shared.operations_listener || is_operations_path(path);
-        let browser_nav = (!operations)
-            .then(|| BrowserNav::extract(&request))
-            .flatten();
-        // 探针以外的运维请求（`/metrics`、`/stat`、`/inspect/*` 等）共用 scrape 通道，占不到留给探针的名额。
-        let admission = if probe {
-            runtime.try_admit_http_operations()
-        } else if operations {
-            runtime.try_admit_metrics_scrape()
-        } else {
-            runtime.try_admit_http_request()
-        };
-        let admission = match admission {
-            Ok(admission) => admission,
-            Err(reject) => {
-                if matches!(reject, kxed_runtime::fabric::Reject::Closed) && runtime.is_stopping() {
-                    runtime
-                        .shutdown_metrics
-                        .rejected(crate::server::metrics::shutdown::ShutdownSurface::Http);
-                }
-                return AdmittedResponse::finished(negotiate_direct(
-                    http_request_admission_rejection(),
-                    browser_nav.as_ref(),
-                ));
+    let probe = matches!(path, "/healthz" | "/readyz");
+    let operations = shared.operations_listener || is_operations_path(path);
+    let browser_nav = (!operations)
+        .then(|| BrowserNav::extract(&request))
+        .flatten();
+    // 探针以外的运维请求（`/metrics`、`/stat`、`/inspect/*` 等）共用 scrape 通道，占不到留给探针的名额。
+    let ticket = if probe {
+        runtime.try_admit_http_operations()
+    } else if operations {
+        runtime.try_admit_metrics_scrape()
+    } else {
+        runtime.try_admit_http_request()
+    };
+    let ticket = match ticket {
+        Ok(ticket) => ticket,
+        Err(reject) => {
+            if matches!(reject, kxed_runtime::fabric::Reject::Closed) && runtime.is_stopping() {
+                runtime
+                    .shutdown_metrics
+                    .rejected(crate::server::metrics::shutdown::ShutdownSurface::Http);
             }
-        };
-        // 准入时刻只读一次时钟：request context、耗时直方图与 handler 期限共用这个起点。
-        let admitted = tokio::time::Instant::now();
-        let request_id =
-            inbound_request_id(request.headers()).unwrap_or_else(|| runtime.next_request_id());
-        let source = (!operations).then(|| shared.sources.of(&request)).flatten();
-        let labels = HttpRequestLabels {
-            method: request.method().clone(),
-            route: request.extensions().get::<MatchedPath>().cloned(),
-            inner_route: kxed_core::MatchedRouteSlot::default(),
-            business: !operations,
-            client_ip: source,
-        };
-        request.extensions_mut().insert(labels.inner_route.clone());
-        let span = http_span(
-            &request_id,
-            labels.method.as_str(),
-            labels.route(),
-            request.headers(),
-        );
-        let bounds = request_bounds(runtime, &request, shared.max_body_override);
-        let guard = HttpRequestGuard::new(
-            runtime.clone(),
-            admission,
-            request_id,
-            span,
-            labels,
-            admitted.into_std(),
-            bounds.timeouts.handler,
-        );
-        let browser_nav = browser_nav.map(|mut nav| {
-            nav.request_id = Some(guard.request_id().to_owned());
-            nav
-        });
-        if !operations && let Some(response) = shared.reject_admitted(&request) {
-            let response = negotiate_direct(response, browser_nav.as_ref());
-            return AdmittedResponse::finished(attach_request_guard(response, guard));
+            return AdmittedResponse::finished(negotiate_direct(
+                http_request_admission_rejection(),
+                browser_nav.as_ref(),
+            ));
         }
-        let streaming = match bounds.message_limit {
-            None => None,
-            Some(_) => match runtime.try_admit_connection(ConnectionProtocol::GrpcStream, source) {
-                Ok(admission) => Some(admission),
-                Err(reject) => {
-                    let response = admission_rejected_response(reject);
-                    return AdmittedResponse::finished(attach_request_guard(response, guard));
-                }
-            },
-        };
-        let context = guard.request_context();
-        request.extensions_mut().insert(context.clone());
-        let budget = streaming.is_none().then_some(&runtime.http_body_bytes);
-        let (body_fault, clock) =
-            bound_request_body(&mut request, &bounds, shared.body_limit, budget);
-        let deadline = HandlerDeadline::new(bounds.timeouts.handler, admitted, clock, context);
-        let event_stream =
-            (streaming.is_none() && !operations).then(|| EventStreamGate::new(source));
-        let grpc = streaming.map(|admission| shared.grpc.stream(body_fault.clone(), admission));
-        let if_none_match = IfNoneMatch::of(&request);
-        let inner = &mut self.inner;
-        let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
-        }));
-        match called {
-            Ok(future) => AdmittedResponse::Running(Box::new(RunningRequest {
-                future: Some(Box::pin(future)),
-                guard: Some(guard),
-                body_fault,
-                deadline,
-                grpc,
-                event_stream,
-                if_none_match,
-                browser_nav,
-            })),
-            Err(_) => AdmittedResponse::finished(handler_panicked(guard, browser_nav.as_ref())),
-        }
+    };
+    // 准入时刻只读一次时钟：request context、耗时直方图与 handler 期限共用这个起点。
+    let admitted = tokio::time::Instant::now();
+    let request_id =
+        inbound_request_id(request.headers()).unwrap_or_else(|| runtime.next_request_id());
+    let source = (!operations).then(|| shared.sources.of(&request)).flatten();
+    let labels = HttpRequestLabels {
+        method: request.method().clone(),
+        route: request.extensions().get::<MatchedPath>().cloned(),
+        inner_route: kxed_core::MatchedRouteSlot::default(),
+        business: !operations,
+        client_ip: source,
+    };
+    request.extensions_mut().insert(labels.inner_route.clone());
+    let span = http_span(
+        &request_id,
+        labels.method.as_str(),
+        labels.route(),
+        request.headers(),
+    );
+    let bounds = request_bounds(runtime, &request, shared.max_body_override);
+    let guard = HttpRequestGuard::new(
+        runtime.clone(),
+        ticket,
+        request_id,
+        span,
+        labels,
+        admitted.into_std(),
+        bounds.timeouts.handler,
+    );
+    let browser_nav = browser_nav.map(|mut nav| {
+        nav.request_id = Some(guard.request_id().to_owned());
+        nav
+    });
+    if !operations && let Some(response) = shared.reject_admitted(&request) {
+        let response = negotiate_direct(response, browser_nav.as_ref());
+        return AdmittedResponse::finished(attach_request_guard(response, guard));
+    }
+    let streaming = match bounds.message_limit {
+        None => None,
+        Some(_) => match runtime.try_admit_connection(ConnectionProtocol::GrpcStream, source) {
+            Ok(ticket) => Some(ticket),
+            Err(reject) => {
+                let response = admission_rejected_response(reject);
+                return AdmittedResponse::finished(attach_request_guard(response, guard));
+            }
+        },
+    };
+    let context = guard.request_context();
+    request.extensions_mut().insert(context.clone());
+    let budget = streaming.is_none().then_some(&runtime.http_body_bytes);
+    let (body_fault, clock) = bound_request_body(&mut request, &bounds, shared.body_limit, budget);
+    let deadline = HandlerDeadline::new(bounds.timeouts.handler, admitted, clock, context);
+    let event_stream = (streaming.is_none() && !operations).then(|| EventStreamGate::new(source));
+    let grpc = streaming.map(|ticket| shared.grpc.stream(body_fault.clone(), ticket));
+    let if_none_match = IfNoneMatch::of(&request);
+    let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        guard.within_request(|| {
+            kxed_core::within_handler(|| {
+                let inner = inner.clone();
+                Box::pin(async move { inner.call(request).await })
+                    as futures_util::future::BoxFuture<'static, Response>
+            })
+        })
+    }));
+    match called {
+        Ok(future) => AdmittedResponse::Running(Box::new(RunningRequest {
+            future: Some(Box::pin(future)),
+            guard: Some(guard),
+            body_fault,
+            deadline,
+            grpc,
+            event_stream,
+            if_none_match,
+            browser_nav,
+        })),
+        Err(_) => AdmittedResponse::finished(handler_panicked(guard, browser_nav.as_ref())),
     }
 }
 
@@ -255,13 +238,13 @@ struct RequestBounds {
 fn bound_request_body(
     request: &mut Request,
     bounds: &RequestBounds,
-    body_limit: DefaultBodyLimit,
+    body_limit: BodyLimit,
     budget: Option<&Arc<super::BodyBudget>>,
 ) -> (Option<Arc<BodyFaultCell>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
         return (None, None);
     }
-    body_limit.apply(request);
+    request.extensions_mut().insert(body_limit);
     let fault = Arc::new(BodyFaultCell::default());
     let clock = HandlerClock::new();
     let body = std::mem::take(request.body_mut());
@@ -296,7 +279,7 @@ fn request_bounds(
             message_limit: None,
         };
     }
-    if !limits.grpc.streaming || request.version() != axum::http::Version::HTTP_2 {
+    if !limits.grpc.streaming || request.version() != Version::HTTP_2 {
         return RequestBounds {
             max_body: limits.grpc.max_message_bytes,
             timeouts,

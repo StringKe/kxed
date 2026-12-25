@@ -1,15 +1,12 @@
 //! `require_feature`：登录请求按 `<guard>:<subject>` 判定，匿名请求只看全局覆盖与 `all`、`none`，关闭时 404 `feature_denied`，认证存储不可用时 503，没有注册 plugin 时 500。
 
 use crate::support::{serving, sqlite};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::get;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, Router, get};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, GuardName, Identity, IdentitySet, RequestContext, StatusCode};
 use kxed_plugins::settings::{Features, require_feature};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 enum Who {
     Anonymous,
@@ -38,7 +35,7 @@ async fn call(state: &AppState, feature: &'static str, who: Who) -> (StatusCode,
     }
     let mut request = Request::get("/gated").body(Body::empty()).unwrap();
     request.extensions_mut().insert(context);
-    let response = routes.oneshot(request).await.unwrap();
+    let response = routes.call_oneshot(request).await;
     let code = response
         .extensions()
         .get::<AppErrCode>()
@@ -145,7 +142,7 @@ async fn full_width_321_byte_user_scope_round_trips_through_store_and_layer() {
     context.set_identity(Arc::new(identity)).unwrap();
     let mut request = Request::get("/gated").body(Body::empty()).unwrap();
     request.extensions_mut().insert(context);
-    let response = routes.oneshot(request).await.unwrap();
+    let response = routes.call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::OK);
 
     assert!(features.reset("dark", Some(&identity_scope)).await.unwrap());

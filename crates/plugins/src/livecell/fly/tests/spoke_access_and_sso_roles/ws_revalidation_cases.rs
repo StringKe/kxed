@@ -4,30 +4,22 @@ use crate::auth::MemoryEntityStore;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy, fly_access_schema_fragment};
-use axum::Router;
-use axum::extract::ws::{Message as AxumWsMessage, Utf8Bytes, WebSocketUpgrade};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::routing::get;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use futures_util::{SinkExt, StreamExt};
+use kxed_core::http::ws::{Utf8Bytes, WsError, WsMessage};
+use kxed_core::http::{Body, Request, Router, StatusCode, get, header};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
-use kxed_core::{AppErr, ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
+use kxed_core::{ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{mpsc, watch};
 
 const EXPIRY_WAIT: Duration = Duration::from_secs(3);
 
-type WsHandler = Arc<dyn Fn(Ws) -> BoxFuture<'static, Result<(), AppErr>> + Send + Sync>;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
-use tokio::net::TcpListener;
-use tokio::sync::{mpsc, watch};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-
 struct LoopbackWsSink {
     request: RequestContext,
-    tx: mpsc::UnboundedSender<AxumWsMessage>,
+    tx: mpsc::UnboundedSender<WsMessage>,
     terminated: AtomicBool,
 }
 
@@ -37,12 +29,12 @@ impl ConnectionSink for LoopbackWsSink {
     }
     fn send_bytes(&self, bytes: Bytes) -> Result<(), Reject> {
         self.tx
-            .send(AxumWsMessage::Binary(bytes))
+            .send(WsMessage::Binary(bytes))
             .map_err(|_| Reject::Closed)
     }
     fn send_text(&self, text: Utf8Bytes) -> Result<(), Reject> {
         self.tx
-            .send(AxumWsMessage::Text(text))
+            .send(WsMessage::Text(text))
             .map_err(|_| Reject::Closed)
     }
     fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>> {
@@ -62,50 +54,76 @@ impl ConnectionSink for LoopbackWsSink {
         Ok(())
     }
     fn close(&self) -> Result<(), Reject> {
-        let _ = self.tx.send(AxumWsMessage::Close(None));
+        let _ = self.tx.send(WsMessage::Close(None));
         Ok(())
     }
     fn terminate(&self) {
         self.terminated.store(true, Ordering::SeqCst);
-        let _ = self.tx.send(AxumWsMessage::Close(None));
+        let _ = self.tx.send(WsMessage::Close(None));
     }
     fn is_terminated(&self) -> bool {
         self.terminated.load(Ordering::SeqCst)
     }
 }
 
-fn ws_upgrade_router(handler_slot: Arc<OnceLock<WsHandler>>) -> Router {
+fn ws_ctx_capture_router(captured: Arc<Mutex<Option<RequestContext>>>) -> Router {
     Router::new().route(
-        "/_livecell",
-        get(move |request: RequestContext, upgrade: WebSocketUpgrade| {
-            let slot = handler_slot.clone();
+        "/_livecell_ws_ctx",
+        get(move |request: RequestContext| {
+            let captured = captured.clone();
             async move {
-                let handler = slot.get().expect("ws handler installed").clone();
-                upgrade.on_upgrade(move |socket| async move {
-                    let (mut sender, receiver) = socket.split();
-                    let (tx, mut rx) = mpsc::unbounded_channel();
-                    let writer = tokio::spawn(async move {
-                        while let Some(msg) = rx.recv().await {
-                            let is_close = matches!(msg, AxumWsMessage::Close(_));
-                            if sender.send(msg).await.is_err() || is_close {
-                                break;
-                            }
-                        }
-                    });
-                    let sink = Arc::new(LoopbackWsSink {
-                        request,
-                        tx,
-                        terminated: AtomicBool::new(false),
-                    });
-                    let (_shutdown_tx, shutdown_rx) = watch::channel(false);
-                    let ws = Ws::new(receiver, sink.clone(), shutdown_rx);
-                    let _ = handler(ws).await;
-                    let _ = sink.close();
-                    let _ = writer.await;
-                })
+                *captured.lock().unwrap() = Some(request);
+                StatusCode::OK
             }
         }),
     )
+}
+
+async fn capture_ws_request_context(
+    router: &Router,
+    captured: &Arc<Mutex<Option<RequestContext>>>,
+    cookie: &str,
+) -> RequestContext {
+    let req = Request::get("/_livecell_ws_ctx")
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let res = router.call_oneshot(req).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    captured
+        .lock()
+        .unwrap()
+        .take()
+        .expect("ws RequestContext captured")
+}
+
+fn spawn_loopback_ws(
+    request: RequestContext,
+    handler: kxed_core::WsHandlerFn,
+) -> (
+    mpsc::UnboundedSender<WsMessage>,
+    mpsc::UnboundedReceiver<WsMessage>,
+    tokio::task::JoinHandle<()>,
+) {
+    let (in_tx, in_rx) = mpsc::unbounded_channel::<WsMessage>();
+    let (out_tx, out_rx) = mpsc::unbounded_channel::<WsMessage>();
+    let sink = Arc::new(LoopbackWsSink {
+        request,
+        tx: out_tx,
+        terminated: AtomicBool::new(false),
+    });
+    let inbound = futures_util::stream::unfold(in_rx, |mut rx| async move {
+        rx.recv()
+            .await
+            .map(|msg| (Ok::<WsMessage, WsError>(msg), rx))
+    });
+    let task = tokio::spawn(async move {
+        let (_shutdown_tx, shutdown_rx) = watch::channel(false);
+        let ws = Ws::new(inbound, sink.clone(), shutdown_rx);
+        let _ = handler(ws).await;
+        let _ = sink.close();
+    });
+    (in_tx, out_rx, task)
 }
 
 const EMPLOYEE_POLICY: &str = r#"
@@ -157,16 +175,12 @@ fn attr(html: &str, name: &str) -> String {
     html[start..].split('"').next().unwrap().to_owned()
 }
 
-async fn next_json_frame(
-    ws: &mut tokio_tungstenite::WebSocketStream<
-        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-    >,
-) -> serde_json::Value {
-    let item = tokio::time::timeout(EVENT_LIMIT, ws.next())
+async fn next_json_frame(rx: &mut mpsc::UnboundedReceiver<WsMessage>) -> serde_json::Value {
+    let item = tokio::time::timeout(EVENT_LIMIT, rx.recv())
         .await
         .expect("timed out waiting for websocket frame");
     match item {
-        Some(Ok(Message::Text(text))) => serde_json::from_str(&text).unwrap(),
+        Some(WsMessage::Text(text)) => serde_json::from_str(&text).unwrap(),
         other => panic!("expected text JSON frame, got {other:?}"),
     }
 }
@@ -198,14 +212,14 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         .with_policies(EMPLOYEE_POLICY)
         .with_principal_type("Employee");
 
-    let ws_slot = Arc::new(OnceLock::new());
+    let captured = Arc::new(Mutex::new(None));
     let mut running = PluginHarness::new()
         .config_override("app.slug", "emp_livecell_ws")
         .config_override("app.key", b64_key(97).as_str())
         .config_override("session.cookie.secure", false)
         .plugin(livecell)
         .plugin(fly)
-        .boot_http(ws_upgrade_router(ws_slot.clone()), Some(Router::new()))
+        .boot_http(ws_ctx_capture_router(captured.clone()), Some(Router::new()))
         .await
         .unwrap();
     let livecell_ws = running
@@ -215,7 +229,6 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         .expect("livecell ws route registered")
         .handler
         .clone();
-    let _ = ws_slot.set(livecell_ws);
     let router = running.http().unwrap();
 
     let (status, _, _, html) = send(
@@ -234,22 +247,8 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
     let csrf = attr(&html, "data-livecell-csrf");
     let guard = attr(&html, "data-livecell-guard");
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, router).await.unwrap();
-    });
-
-    let mut request = format!("ws://{addr}/_livecell")
-        .into_client_request()
-        .unwrap();
-    request
-        .headers_mut()
-        .insert(header::COOKIE, HeaderValue::from_str(&cookie).unwrap());
-    let (mut ws, response) = tokio_tungstenite::connect_async(request)
-        .await
-        .expect("websocket upgrade must succeed");
-    assert_eq!(response.status(), StatusCode::SWITCHING_PROTOCOLS);
+    let ws_ctx = capture_ws_request_context(&router, &captured, &cookie).await;
+    let (in_tx, mut out_rx, server) = spawn_loopback_ws(ws_ctx, livecell_ws);
 
     let connect_payload = serde_json::json!({
         "version": 1,
@@ -262,10 +261,10 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         "kind": "connect",
         "target": "connect",
     });
-    ws.send(Message::Text(connect_payload.to_string().into()))
-        .await
+    in_tx
+        .send(WsMessage::Text(connect_payload.to_string().into()))
         .unwrap();
-    let connected = next_json_frame(&mut ws).await;
+    let connected = next_json_frame(&mut out_rx).await;
     assert_eq!(connected["event_id"], "connect-1", "{connected}");
     assert!(connected["error"].is_null(), "{connected}");
     let rev = connected["revision"].as_u64().unwrap();
@@ -282,10 +281,10 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         "target": "click",
         "calls": [{"method": "click", "params": []}],
     });
-    ws.send(Message::Text(event_payload.to_string().into()))
-        .await
+    in_tx
+        .send(WsMessage::Text(event_payload.to_string().into()))
         .unwrap();
-    let updated = next_json_frame(&mut ws).await;
+    let updated = next_json_frame(&mut out_rx).await;
     assert_eq!(updated["event_id"], "evt-ws-1", "{updated}");
     assert!(updated["error"].is_null(), "{updated}");
     let rev = updated["revision"].as_u64().unwrap();
@@ -303,20 +302,20 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
         "target": "click",
         "calls": [{"method": "click", "params": []}],
     });
-    ws.send(Message::Text(after_revoke.to_string().into()))
-        .await
+    in_tx
+        .send(WsMessage::Text(after_revoke.to_string().into()))
         .unwrap();
-    let rejected = next_json_frame(&mut ws).await;
+    let rejected = next_json_frame(&mut out_rx).await;
     assert_eq!(rejected["event_id"], "evt-ws-revoked", "{rejected}");
     assert_eq!(
         rejected["error"]["code"], "unauthorized",
         "revoked stateless identity must return unauthorized frame, not silent 503 drop: {rejected}"
     );
-    let closed = tokio::time::timeout(EVENT_LIMIT, ws.next())
+    let closed = tokio::time::timeout(EVENT_LIMIT, out_rx.recv())
         .await
         .expect("socket should close after unauthorized frame");
     assert!(
-        matches!(closed, None | Some(Ok(Message::Close(_))) | Some(Err(_))),
+        matches!(closed, None | Some(WsMessage::Close(_))),
         "expected socket close after unauthorized frame, got {closed:?}"
     );
 
@@ -346,14 +345,14 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
         .with_policies(EMPLOYEE_POLICY)
         .with_principal_type("Employee");
 
-    let ws_slot = Arc::new(OnceLock::new());
+    let captured = Arc::new(Mutex::new(None));
     let mut running = PluginHarness::new()
         .config_override("app.slug", "emp_livecell_ws_exp")
         .config_override("app.key", b64_key(98).as_str())
         .config_override("session.cookie.secure", false)
         .plugin(livecell)
         .plugin(fly)
-        .boot_http(ws_upgrade_router(ws_slot.clone()), Some(Router::new()))
+        .boot_http(ws_ctx_capture_router(captured.clone()), Some(Router::new()))
         .await
         .unwrap();
     let livecell_ws = running
@@ -363,7 +362,6 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
         .expect("livecell ws route registered")
         .handler
         .clone();
-    let _ = ws_slot.set(livecell_ws);
     let router = running.http().unwrap();
 
     let (status, _, _, html) = send(
@@ -382,19 +380,8 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
     let csrf = attr(&html, "data-livecell-csrf");
     let guard = attr(&html, "data-livecell-guard");
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, router).await.unwrap();
-    });
-
-    let mut request = format!("ws://{addr}/_livecell")
-        .into_client_request()
-        .unwrap();
-    request
-        .headers_mut()
-        .insert(header::COOKIE, HeaderValue::from_str(&cookie).unwrap());
-    let (mut ws, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    let ws_ctx = capture_ws_request_context(&router, &captured, &cookie).await;
+    let (in_tx, mut out_rx, server) = spawn_loopback_ws(ws_ctx, livecell_ws);
 
     let connect_payload = serde_json::json!({
         "version": 1,
@@ -407,10 +394,10 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
         "kind": "connect",
         "target": "connect",
     });
-    ws.send(Message::Text(connect_payload.to_string().into()))
-        .await
+    in_tx
+        .send(WsMessage::Text(connect_payload.to_string().into()))
         .unwrap();
-    let connected = next_json_frame(&mut ws).await;
+    let connected = next_json_frame(&mut out_rx).await;
     assert_eq!(connected["event_id"], "connect-exp", "{connected}");
     let rev = connected["revision"].as_u64().unwrap();
 
@@ -427,10 +414,10 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
         "target": "click",
         "calls": [{"method": "click", "params": []}],
     });
-    ws.send(Message::Text(after_exp.to_string().into()))
-        .await
+    in_tx
+        .send(WsMessage::Text(after_exp.to_string().into()))
         .unwrap();
-    let rejected = next_json_frame(&mut ws).await;
+    let rejected = next_json_frame(&mut out_rx).await;
     assert_eq!(rejected["event_id"], "evt-ws-expired", "{rejected}");
     assert_eq!(
         rejected["error"]["code"], "unauthorized",

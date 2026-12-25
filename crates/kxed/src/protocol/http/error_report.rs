@@ -5,14 +5,14 @@ use kxed_core::report::{ErrorEvent, ErrorOrigin, report_error};
 
 /// 响应头产生时读到的 5xx 事实；`origin` 是 `AppErr::internal` 与 `?` 转换记下的源码位置。
 pub(crate) struct ServerError<'a> {
-    pub(crate) status: axum::http::StatusCode,
+    pub(crate) status: kxed_core::http::StatusCode,
     pub(crate) code: Option<&'a str>,
     pub(crate) origin: Option<kxed_core::AppErrOrigin>,
 }
 
 /// handler panic 产生的 500 已由 [`handler_panicked`] 上报一次，调用方据此跳过这一条。
 pub(crate) fn server_error(
-    method: &axum::http::Method,
+    method: &kxed_core::http::Method,
     route: &str,
     error: &ServerError<'_>,
     request_id: &str,

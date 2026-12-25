@@ -1,7 +1,7 @@
 use crate::support::{boot, serve_router, with_test_context};
 use crate::{AddInput, EchoInput, NOTIFY_HITS};
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use kxed_plugins::http_client::{
     FakeResponse, HttpClient, HttpClientConfig, HttpClientError, HttpFake, Method,
 };

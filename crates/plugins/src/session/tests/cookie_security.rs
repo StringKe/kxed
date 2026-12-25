@@ -2,17 +2,16 @@ use super::support::{body, counter_with_id, request};
 use crate::session::SessionPlugin;
 use crate::session::cookie_keys::CookieSessionKeys;
 use crate::session::store::cookie::cipher::{CookiePayload, CookieSessionCipher};
-use axum::Router;
-use axum::http::header::SET_COOKIE;
-use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kxed_core::crypto::AppKey;
+use kxed_core::http::Router;
+use kxed_core::http::get;
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::testing::PluginHarness;
 use std::collections::HashMap;
 use time::OffsetDateTime;
-use tower::ServiceExt;
-use tower_sessions::session::Id;
+use tower_sessions_core::session::Id;
 
 fn key_b64(byte: u8) -> String {
     let bytes: [u8; 64] =
@@ -20,7 +19,7 @@ fn key_b64(byte: u8) -> String {
     STANDARD.encode(bytes)
 }
 
-fn cookie_pair(response: &axum::response::Response) -> Option<String> {
+fn cookie_pair(response: &kxed_core::http::Response) -> Option<String> {
     let header = response.headers().get(SET_COOKIE)?.to_str().ok()?;
     Some(header.split(';').next()?.to_owned())
 }
@@ -36,7 +35,7 @@ async fn cookie_backend_rejects_tampering_wrong_cookie_name_and_expired_replay()
         .unwrap();
     let http = running.http().unwrap();
 
-    let res = http.clone().oneshot(request(None)).await.unwrap();
+    let res = http.call_oneshot(request(None)).await;
     let valid = cookie_pair(&res).unwrap();
 
     // 篡改密文被拒
@@ -44,11 +43,7 @@ async fn cookie_backend_rejects_tampering_wrong_cookie_name_and_expired_replay()
     let mut bytes = value.as_bytes().to_vec();
     bytes[0] = if bytes[0] == b'A' { b'B' } else { b'A' };
     let tampered = format!("{name}={}", String::from_utf8(bytes).unwrap());
-    let res = http
-        .clone()
-        .oneshot(request(Some(&tampered)))
-        .await
-        .unwrap();
+    let res = http.call_oneshot(request(Some(&tampered))).await;
     assert!(body(res.into_body()).await.starts_with("0|"));
 
     // 换 Cookie 名（AAD 绑定）解封失败
@@ -68,10 +63,8 @@ async fn cookie_backend_rejects_tampering_wrong_cookie_name_and_expired_replay()
         )
         .unwrap();
     let res = http
-        .clone()
-        .oneshot(request(Some(&format!("id={other_name_token}"))))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&format!("id={other_name_token}"))))
+        .await;
     assert!(body(res.into_body()).await.starts_with("0|"));
 
     // 过期重放被拒
@@ -83,9 +76,8 @@ async fn cookie_backend_rejects_tampering_wrong_cookie_name_and_expired_replay()
         )
         .unwrap();
     let res = http
-        .oneshot(request(Some(&format!("id={expired_token}"))))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&format!("id={expired_token}"))))
+        .await;
     assert!(body(res.into_body()).await.starts_with("0|"));
     running.shutdown().await.unwrap();
 }
@@ -100,7 +92,7 @@ async fn cookie_backend_supports_explicit_protection_key_rotation() {
         .boot_http(Router::new().route("/", get(counter_with_id)), None)
         .await
         .unwrap();
-    let res = before.http().unwrap().oneshot(request(None)).await.unwrap();
+    let res = before.http().unwrap().call_oneshot(request(None)).await;
     let old = cookie_pair(&res).unwrap();
     before.shutdown().await.unwrap();
 
@@ -116,9 +108,8 @@ async fn cookie_backend_supports_explicit_protection_key_rotation() {
     let res = rotated
         .http()
         .unwrap()
-        .oneshot(request(Some(&old)))
-        .await
-        .unwrap();
+        .call_oneshot(request(Some(&old)))
+        .await;
     let fresh = cookie_pair(&res).expect("re-encrypted cookie must be issued");
     assert_ne!(fresh, old);
     assert!(body(res.into_body()).await.starts_with("1|"));

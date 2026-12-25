@@ -6,8 +6,8 @@ use crate::topic::{
     bounded_websocket_text, event_frame, event_json_reject, event_websocket_text,
     validated_websocket_text,
 };
-use axum::extract::ws::Utf8Bytes;
 use kxed_core::RequestContext;
+use kxed_core::http::ws::Utf8Bytes;
 use kxed_runtime::event::{Event, EventJsonError, event_json_result};
 use kxed_runtime::fabric::{ConnId, Reject, Uid};
 use kxed_runtime::presence::{ClientFrame, PresenceRuntime};

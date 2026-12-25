@@ -1,5 +1,5 @@
 use super::{metric_label, write_family};
-use axum::http::{Method, StatusCode};
+use kxed_core::http::{Method, StatusCode};
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::fmt::Write as _;

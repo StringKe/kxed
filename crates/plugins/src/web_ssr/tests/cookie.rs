@@ -3,11 +3,10 @@ use crate::web_ssr::{
     SsrContributeCtx, SsrContribution, SsrContributor, SsrCookiePolicy, SsrSetCookie, WebSsrPlugin,
     push_response_cookie,
 };
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, COOKIE, SET_COOKIE, VARY};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
 use futures_util::future::BoxFuture;
 use garde::Validate;
+use kxed_core::http::header::{CACHE_CONTROL, COOKIE, SET_COOKIE, VARY};
+use kxed_core::http::{Body, HeaderName, HeaderValue, StatusCode};
 use kxed_core::utoipa::{self, ToSchema};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
 use serde::{Deserialize, Serialize};
@@ -50,7 +49,7 @@ impl SsrContributor for CookieContributor {
 
 #[test]
 fn cookie_policy_strips_auth_cookies_and_respects_allow_deny_expose_all() {
-    let mut headers = axum::http::HeaderMap::new();
+    let mut headers = kxed_core::http::HeaderMap::new();
     headers.insert(
         COOKIE,
         HeaderValue::from_static(

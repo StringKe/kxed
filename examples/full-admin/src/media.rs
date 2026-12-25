@@ -2,9 +2,9 @@
 //! 图片匿名可读，不经认证；编号越界是 404。
 
 use crate::seed::catalog::IMAGES;
-use kxed::axum::extract::Path;
-use kxed::axum::http::{StatusCode, header};
-use kxed::axum::response::{IntoResponse, Response};
+use kxed::http::extract::Path;
+use kxed::http::response::{IntoResponse, Response};
+use kxed::http::{StatusCode, header};
 
 pub const ROUTE: &str = "/media/products/{file}";
 

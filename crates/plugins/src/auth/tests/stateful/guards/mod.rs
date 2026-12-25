@@ -5,18 +5,12 @@ use crate::auth::{
     AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
 };
 use crate::session::{Session, SessionPlugin};
-use axum::{
-    Router,
-    body::Body,
-    http::{Request, StatusCode, header},
-    routing::get,
-};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use kxed_core::http::{Body, Request, Router, StatusCode, get, header, to_bytes};
 use kxed_core::{Authenticated, ExposeSecret, Guard, RequestContext};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 struct Admin;
 
@@ -116,18 +110,14 @@ async fn send(router: &Router, path: &str, cookie: Option<&str>, token: Option<&
         request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
     let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let cookie = response.headers().get(header::SET_COOKIE).map(|value| {
         let value = value.to_str().unwrap();
         value.split(';').next().unwrap().to_owned()
     });
     let status = response.status();
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), 1024).await.unwrap();
     Reply {
         status,
         body: String::from_utf8(body.to_vec()).unwrap(),

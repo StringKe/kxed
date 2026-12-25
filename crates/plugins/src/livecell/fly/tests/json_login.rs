@@ -6,8 +6,8 @@ use crate::auth::{AppCtxAuth, AuthError, LoginOptions, LoginStep, TOTP_STEP_SECO
 use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyIdentityService};
 use crate::seaorm::sea_orm::Database;
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-use axum::http::StatusCode;
 use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::NewAccount;

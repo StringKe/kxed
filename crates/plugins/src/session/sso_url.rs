@@ -1,6 +1,6 @@
-use axum::http::header::HOST;
-use axum::http::{HeaderMap, Uri};
 use kxed_core::RequestScheme;
+use kxed_core::http::header::HOST;
+use kxed_core::http::{HeaderMap, Uri};
 use kxed_utils::codec::encode_url_component;
 #[cfg(feature = "livecell-fly")]
 use kxed_utils::net::format_host_port;

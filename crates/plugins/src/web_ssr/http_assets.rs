@@ -4,9 +4,9 @@ use crate::web_ssr::hook::{
     SsrContributeCtx, SsrContributor, SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot,
 };
 use crate::web_ssr::smoke::sha256_hex;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use std::collections::BTreeMap;
 use std::path::{Component, Path as StdPath, PathBuf};

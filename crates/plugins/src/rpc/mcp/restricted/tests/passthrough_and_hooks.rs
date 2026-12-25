@@ -1,14 +1,12 @@
 use super::{HubListApps, StubAuthenticator, StubAuthorizer, boot_restricted, post_mcp};
 use crate::rpc::mcp::{McpAuditOutcome, McpEvent, McpPlugin};
-use axum::body::Body;
-use axum::http::header::WWW_AUTHENTICATE;
-use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use kxed_core::auth::Authorizer;
+use kxed_core::http::header::WWW_AUTHENTICATE;
+use kxed_core::http::{Body, Request, Router, StatusCode};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 fn allow_apps_read() -> Arc<dyn Authorizer> {
     Arc::new(StubAuthorizer {
@@ -37,7 +35,7 @@ async fn restricted_mcp_emits_desensitized_events_and_rfc9728_401_header() {
             json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }).to_string(),
         ))
         .unwrap();
-    let resp = http.clone().oneshot(req).await.unwrap();
+    let resp = http.call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     let www = resp
         .headers()
@@ -92,7 +90,7 @@ async fn restricted_mcp_registers_passthrough_so_outer_auth_layer_does_not_rejec
         .config_override("auth.default_policy", "required")
         .plugin(plugin)
         .plugin(crate::auth::AuthPlugin::new().with_authorizer(allow_apps_read()))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .expect("restricted mcp with outer auth plugin must boot");
     let http = running.http().unwrap();
@@ -107,7 +105,7 @@ async fn restricted_mcp_registers_passthrough_so_outer_auth_layer_does_not_rejec
             json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }).to_string(),
         ))
         .unwrap();
-    let resp = http.clone().oneshot(req).await.unwrap();
+    let resp = http.call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     let parsed: Value = serde_json::from_slice(&body).unwrap();
@@ -123,7 +121,7 @@ async fn restricted_mcp_registers_passthrough_so_outer_auth_layer_does_not_rejec
             json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string(),
         ))
         .unwrap();
-    let resp = http.clone().oneshot(req).await.unwrap();
+    let resp = http.call_oneshot(req).await;
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     assert!(
         resp.headers()

@@ -1,6 +1,6 @@
 //! 本机目录的权限、写满与上传中断必须正确分类，且不残留对象或暂存文件。
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::object_store::object_store::path::Path;
@@ -237,7 +237,7 @@ mod full_volume {
             let (status, body) = super::upload::send(&stores, super::upload::whole(9 * MIB)).await;
             assert_eq!(
                 status,
-                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                kxed_core::http::StatusCode::SERVICE_UNAVAILABLE,
                 "{body}"
             );
             assert!(

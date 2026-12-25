@@ -2,16 +2,11 @@
 
 use crate::session::config::cookie::decode_key;
 use crate::session::{CookieProtection, SessionConfig};
-use axum::extract::Request;
-use axum::http::HeaderValue;
-use axum::http::header::COOKIE;
+use cookie::{Cookie, CookieJar, Key};
 use kxed_core::crypto::{AppConfig, AppKey};
+use kxed_core::http::header::COOKIE;
+use kxed_core::http::{HeaderValue, Request};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
-use std::sync::Arc;
-use std::task::{Context, Poll};
-use tower::Service;
-use tower_cookies::Key;
-use tower_cookies::cookie::{Cookie, CookieJar};
 use zeroize::Zeroizing;
 
 #[cfg(feature = "fuzz")]
@@ -134,25 +129,18 @@ fn derived(key: &AppKey) -> Key {
     Key::from(bytes.as_slice())
 }
 
-/// 当请求携带由 `previous` 密钥保护的 Cookie 时，在进入会话层前将其重签为 `current` 密钥并标记 [`Reissued`]，使响应平滑下发新值。
+#[cfg(feature = "fuzz")]
 pub(crate) struct Reissuer {
-    name: String,
-    keys: CookieKeys,
+    pub(crate) name: String,
+    pub(crate) keys: CookieKeys,
 }
 
+#[cfg(feature = "fuzz")]
 #[derive(Clone, Copy)]
 pub(crate) struct Reissued;
 
+#[cfg(feature = "fuzz")]
 impl Reissuer {
-    pub(crate) fn new(name: &str, keys: CookieKeys) -> Option<Arc<Self>> {
-        (!keys.previous.is_empty()).then(|| {
-            Arc::new(Self {
-                name: name.to_owned(),
-                keys,
-            })
-        })
-    }
-
     pub(crate) fn rewrite(&self, request: &mut Request) {
         let mut changed = false;
         let values: Vec<HeaderValue> = request
@@ -228,34 +216,5 @@ impl Reissuer {
             jar.signed(key).get(&self.name)
         };
         opened.map(|cookie| cookie.value().to_owned())
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct Reissue<S> {
-    inner: S,
-    reissuer: Option<Arc<Reissuer>>,
-}
-
-impl<S> Reissue<S> {
-    pub(crate) fn new(inner: S, reissuer: Option<Arc<Reissuer>>) -> Self {
-        Self { inner, reissuer }
-    }
-}
-
-impl<S: Service<Request>> Service<Request> for Reissue<S> {
-    type Response = S::Response;
-    type Error = S::Error;
-    type Future = S::Future;
-
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), S::Error>> {
-        self.inner.poll_ready(context)
-    }
-
-    fn call(&mut self, mut request: Request) -> S::Future {
-        if let Some(reissuer) = &self.reissuer {
-            reissuer.rewrite(&mut request);
-        }
-        self.inner.call(request)
     }
 }

@@ -1,7 +1,7 @@
 //! 首屏结果页的外观：全部经 `Layout::static_document` 共享 `title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与 `theme.js`；
 //! 开了 SDUI 时与 Fly 账户结论页共用 `AccountPage` 壳加 `ResultView`（有 Fly 时再挂后台主题）；只用 runtime 层时按同一份 token 与按钮样式输出最小页面。
 
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 
 /// 结果页的一个出口；第一个是主操作。
 pub(super) struct Exit<'a> {

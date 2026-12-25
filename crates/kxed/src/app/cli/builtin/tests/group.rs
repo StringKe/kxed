@@ -1,4 +1,4 @@
-//! 路由分组：组内路由逐条进路由表，组级中间件只包组内匹配到的 HTTP 路由，`routes` 对 axum 挂载行说明它没有展开。
+//! 路由分组：组内路由逐条进路由表，组级中间件只包组内匹配到的 HTTP 路由，`routes` 对挂载行说明它没有展开。
 
 use super::super::routes::ROUTES;
 use super::{call, json_of};
@@ -6,12 +6,13 @@ use crate::app::config_check_tests::runtime_with;
 use crate::http::Router;
 use crate::protocol::{Ws, get};
 use crate::{App, AppErr};
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::{Next, from_fn};
-use axum::response::{IntoResponse, Response};
 use kxed_core::command::{Output, ParsedArgs, RouteKind};
+use kxed_core::http::Body;
+use kxed_core::http::Request;
+use kxed_core::http::Response;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::response::IntoResponse;
+use kxed_core::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use serde_json::json;
 
 async fn deny(_request: Request, _next: Next) -> Response {
@@ -47,17 +48,15 @@ async fn accept(_socket: Ws) -> Result<(), AppErr> {
 }
 
 async fn send(router: &Router, method: Method, path: &str) -> (u16, String) {
-    let request = axum::http::Request::builder()
+    let request = kxed_core::http::Request::builder()
         .method(method)
         .uri(path)
         .body(Body::empty())
         .expect("request");
     let mut service = router.inner.clone();
-    let response = tower_service::Service::call(&mut service, request)
-        .await
-        .expect("infallible");
+    let response = service.call_oneshot(request).await;
     let status = response.status().as_u16();
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+    let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     (status, String::from_utf8_lossy(&body).into_owned())
@@ -200,7 +199,7 @@ fn invalid_groups_become_startup_errors_instead_of_panics() {
             "route group /admin: path \"api\" must start with '/'",
             |router| {
                 router.group("/admin", |admin| {
-                    admin.nest_axum("api", axum::Router::new());
+                    admin.nest_http("api", kxed_core::http::Router::new());
                 });
             },
         ),
@@ -266,7 +265,7 @@ fn a_path_without_a_leading_slash_reads_the_same_everywhere() {
     router
         .get("users", || async {})
         .ws("live", accept)
-        .nest_axum("api", axum::Router::new())
+        .nest_http("api", kxed_core::http::Router::new())
         .get("", || async {})
         .group("", |root| {
             root.get("orders", || async {});
@@ -288,7 +287,7 @@ fn a_path_without_a_leading_slash_reads_the_same_everywhere() {
     assert!(listed(&router).is_empty());
 }
 
-/// `--path` 落在 axum 挂载之下时保留那一行挂载：其下的路由没有展开，要找的可能正在里面。
+/// `--path` 落在挂载之下时保留那一行挂载：其下的路由没有展开，要找的可能正在里面。
 #[tokio::test]
 async fn routes_keeps_the_mount_that_may_serve_a_path_and_says_it_is_not_expanded() {
     let app = || {
@@ -297,9 +296,10 @@ async fn routes_keeps_the_mount_that_may_serve_a_path_and_says_it_is_not_expande
                 .group("/admin", |admin| {
                     admin.get("/users", || async { "users" });
                 })
-                .nest_axum(
+                .nest_http(
                     "/legacy",
-                    axum::Router::new().route("/orders", axum::routing::get(|| async { "orders" })),
+                    kxed_core::http::Router::new()
+                        .route("/orders", kxed_core::http::get(|| async { "orders" })),
                 );
         })
     };

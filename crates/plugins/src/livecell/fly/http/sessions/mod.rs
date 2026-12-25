@@ -13,13 +13,13 @@ use super::{Failure, authenticated_with_headers, forms, protected, rejected, ses
 use crate::auth::{AuthKind, RevokeScope};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::body::Bytes;
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_revoke_form, parse_revoke_others_form};
 use format::{list_active_sessions, map_auth_err, require_current_session, verify_csrf};
 use kxed_core::audit::{Actor, within_actor};
+use kxed_core::http::body::Bytes;
+use kxed_core::http::extract::{Query, State};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::{HeaderMap, StatusCode};
 use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::{ACCOUNT_SESSIONS_STYLE, AccountError};
 use serde::Deserialize;
@@ -63,7 +63,7 @@ pub(super) async fn page(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
-    headers: axum::http::HeaderMap,
+    headers: kxed_core::http::HeaderMap,
     Query(query): Query<SessionsQuery>,
 ) -> Result<Response, Failure> {
     if let Some(target) =

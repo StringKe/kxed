@@ -1,8 +1,7 @@
 use super::*;
 use crate::web_ssr::{WebSsrError, WebSsrPlugin, verify_dist_artifacts};
-use axum::body::Body;
-use axum::http::StatusCode;
-use axum::http::header::CACHE_CONTROL;
+use kxed_core::http::header::CACHE_CONTROL;
+use kxed_core::http::{Body, StatusCode};
 use std::fs;
 use std::time::Duration;
 

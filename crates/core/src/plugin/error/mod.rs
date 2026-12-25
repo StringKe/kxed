@@ -264,7 +264,7 @@ mod tests {
     #[test]
     fn a_rejected_configuration_keeps_its_app_err_through_the_lifecycle() {
         let conflict = crate::AppErr::new(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            crate::http::StatusCode::INTERNAL_SERVER_ERROR,
             "prefix `fs.` matches nothing",
         )
         .with_code("rpc_placement_conflict");

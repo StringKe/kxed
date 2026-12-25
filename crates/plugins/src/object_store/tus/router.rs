@@ -6,15 +6,12 @@ use super::protocol::{
     parse_upload_metadata, parse_upload_offset, verify_sha256_checksum,
 };
 use super::{TusError, TusService};
-use axum::Router;
-use axum::body::Body;
-use axum::extract::{OriginalUri, Path, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, LOCATION};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
-use axum::routing::{head, options};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Limited};
+use kxed_core::http::extract::{OriginalUri, Path, State};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_LENGTH, LOCATION};
+use kxed_core::http::response::Response;
+use kxed_core::http::{Body, HeaderMap, HeaderValue, Router, StatusCode, head, options};
 
 pub(crate) fn build(service: TusService) -> Router {
     Router::new()

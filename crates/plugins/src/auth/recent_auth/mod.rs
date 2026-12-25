@@ -2,7 +2,7 @@
 
 mod layer;
 
-pub use layer::{RequireRecentAuth, RequireRecentAuthService, require_recent_auth};
+pub use layer::{RequireRecentAuth, require_recent_auth};
 
 use crate::auth::PasswordVerifier;
 use crate::security::{RateLimiter, RateQuota};

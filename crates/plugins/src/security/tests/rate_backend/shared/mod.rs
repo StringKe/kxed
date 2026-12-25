@@ -6,9 +6,9 @@ use crate::redis::RedisPlugin;
 use crate::security::{
     RateLimitError, RateLimiter, SecurityMetrics, SecurityPlugin, SecurityRejectReason,
 };
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::post;
+use kxed_core::http::Router;
+use kxed_core::http::StatusCode;
+use kxed_core::http::post;
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -177,12 +177,11 @@ async fn shared_redis_backend_outage_fails_closed_and_recovers_without_restart()
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn shared_redis_default_local_fallback_keeps_traffic_up_and_preserves_reject_route() {
     use crate::security::tests::support::from_peer;
-    use axum::body::Body;
-    use axum::http::Request;
-    use axum::routing::get;
+    use kxed_core::http::Body;
+    use kxed_core::http::Request;
+    use kxed_core::http::get;
     use serde_json::json;
     use std::time::Instant;
-    use tower::ServiceExt;
 
     let url = redis_url();
     let upstream = authority(&url);
@@ -223,7 +222,7 @@ async fn shared_redis_default_local_fallback_keeps_traffic_up_and_preserves_reje
         let app = running.http().unwrap();
         async move {
             let req = from_peer(Request::get(path).body(Body::empty()).unwrap(), ip);
-            app.oneshot(req).await.unwrap().status()
+            app.call_oneshot(req).await.status()
         }
     };
 

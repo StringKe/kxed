@@ -1,6 +1,6 @@
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use std::fmt::Write as _;
 
 const MARKDOWN_CONTENT_TYPE: &str = "text/markdown; charset=utf-8";

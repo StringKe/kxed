@@ -1,7 +1,7 @@
 //! `only_public_targets()` 与 `http_client.only_public_targets`：解析到回环的域名、内网 IP 字面量都在发出前被拒，分类是 `Settled`；显式调用被拒转 422 `http_client_private_target_denied`，只由配置打开时转 500 `http_client_private_upstream_denied`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
 
 use crate::{Upstream, client};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass};
 use kxed_plugins::http_client::{

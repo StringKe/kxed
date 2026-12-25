@@ -114,8 +114,8 @@ pub use crate::{
     procedure::AppCtxPublish as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
 };
 pub use ::tokio;
-pub use axum::http::StatusCode;
 pub use bytes::Bytes;
+pub use kxed_core::http::StatusCode;
 pub use kxed_core::{
     ClientIp, Collection, CursorQuery, Form, Json, PageQuery, Path, PeerAddr, Query, RawRequestUri,
     RequestOrigin, RequestScheme,

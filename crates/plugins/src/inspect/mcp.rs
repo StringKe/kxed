@@ -2,11 +2,10 @@
 
 use crate::inspect::http::{InspectHttpState, entry, entry_with_panels, milliseconds};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
-use axum::Json;
-use axum::body::to_bytes;
-use axum::extract::{Request, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::StatusCode;
+use kxed_core::http::body::to_bytes;
+use kxed_core::http::extract::{Request, State};
+use kxed_core::http::response::{IntoResponse, Json, Response};
 use serde_json::{Value, json};
 use std::time::Duration;
 

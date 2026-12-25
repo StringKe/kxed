@@ -1,13 +1,12 @@
 //! 首屏结果页没有 runtime，靠 Layout 的同步配色脚本跟随访客选过的明暗方案；脚本地址必须能取到。
 
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr};
 use serde_json::json;
-use tower::ServiceExt;
 
 struct Missing;
 
@@ -49,9 +48,9 @@ async fn the_first_screen_result_page_loads_the_theme_script() {
                 .header(header::ACCEPT, accept)
                 .body(Body::empty())
                 .unwrap();
-            let response = router.oneshot(request).await.unwrap();
+            let response = router.call_oneshot(request).await;
             let status = response.status();
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             (status, String::from_utf8_lossy(&body).into_owned())

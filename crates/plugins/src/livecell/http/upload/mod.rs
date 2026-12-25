@@ -18,13 +18,13 @@ use super::{
     Caller, admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
 };
 use crate::livecell::mesh::OwnerId;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
 pub(super) use cleanup::UploadTasks;
 use cleanup::{Ticket, UploadCleanup};
 use handler::{HandlerRun, MAX_IMPORT_BODY_BYTES, Payload, import_url, receive, run_handler};
 use headers::{declared_length, import_credentials, upload_credentials};
+use kxed_core::http::StatusCode;
+use kxed_core::http::extract::Request;
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
@@ -44,7 +44,7 @@ pub(super) async fn upload(
     ctx: AppCtx,
     request: Request,
     incoming: Incoming,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let headers = request.headers().clone();
     let peer = peer_addr(request.extensions());
     let parsed = match incoming {
@@ -144,7 +144,7 @@ async fn forwarded_upload(
     tasks: &UploadTasks,
     (node, body): (OwnerId, Body),
     viewer: &Viewer,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let Ok(nonce) = runtime.upload_nonce() else {
         return retry_after(StatusCode::SERVICE_UNAVAILABLE);
     };
@@ -207,7 +207,7 @@ async fn written(
     cleanup: &UploadCleanup,
     body: Body,
     viewer: &Viewer,
-) -> Result<UploadedFile, Box<axum::response::Response>> {
+) -> Result<UploadedFile, Box<kxed_core::http::response::Response>> {
     let Body {
         credentials,
         declared,
@@ -246,7 +246,7 @@ async fn commit(
     uploaded: UploadedFile,
     viewer: &Viewer,
     mut cleanup: UploadCleanup,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let commit = match serde_json::to_vec(&LcUploadCommit {
         ticket,
         uploaded: uploaded.clone(),
@@ -269,7 +269,7 @@ async fn commit(
             _,
         )) => {
             cleanup.delivered();
-            (StatusCode::OK, axum::Json(uploaded)).into_response()
+            (StatusCode::OK, kxed_core::http::extract::Json(uploaded)).into_response()
         }
         // 票据已随 TTL 或 page 回收消失，而 handler 已写完字节：返回 raced，不诱导重试上传。
         Ok((LcReply::Missing, _)) => runtime_error_response(RuntimeError::UploadRaced),
@@ -286,7 +286,7 @@ async fn local_upload(
     tasks: &UploadTasks,
     body: Body,
     request_viewer: &Viewer,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     let authorized = match body.incoming {
         Incoming::File => {
             runtime
@@ -317,7 +317,7 @@ async fn local_upload(
     {
         Ok(()) => {
             cleanup.delivered();
-            (StatusCode::OK, axum::Json(uploaded)).into_response()
+            (StatusCode::OK, kxed_core::http::extract::Json(uploaded)).into_response()
         }
         Err(error) => runtime_error_response(error),
     }
@@ -328,7 +328,7 @@ async fn local_upload(
 pub(super) fn upload_gone_response(
     runtime: &LivecellRuntime,
     credentials: &UploadCredentials,
-) -> axum::response::Response {
+) -> kxed_core::http::response::Response {
     if runtime.is_recovery_enabled() {
         return remount_reply(
             StatusCode::OK,

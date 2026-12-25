@@ -1,9 +1,8 @@
 use super::support::Fixture;
-use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, SET_COOKIE};
-use axum::http::{Request, StatusCode};
+use kxed_core::http::body::Body;
+use kxed_core::http::header::{CACHE_CONTROL, SET_COOKIE};
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
-use tower::ServiceExt;
 
 async fn issued_cookie(harness: PluginHarness) -> String {
     let mut fixture = Fixture::boot(harness).await;
@@ -11,9 +10,8 @@ async fn issued_cookie(harness: PluginHarness) -> String {
         .running
         .http()
         .unwrap()
-        .oneshot(Request::get("/desk").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/desk").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let cookie = response
         .headers()
@@ -37,9 +35,8 @@ async fn the_first_screen_page_is_never_stored_by_the_browser() {
         .running
         .http()
         .unwrap()
-        .oneshot(Request::get("/desk").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/desk").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
     fixture.running.shutdown().await.unwrap();

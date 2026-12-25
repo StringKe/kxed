@@ -81,11 +81,14 @@ pub(super) fn install(app: App) -> App {
 }
 
 pub(super) async fn require_operator(
-    ctx: AppCtx,
-    request: kxed::axum::extract::Request,
-    next: kxed::axum::middleware::Next,
-) -> Result<kxed::axum::response::Response, AppErr> {
-    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    request: kxed::http::Request,
+    next: kxed::http::middleware::Next,
+) -> Result<kxed::http::Response, AppErr> {
+    let identity = request
+        .extensions()
+        .get::<kxed::http::RequestContext>()
+        .and_then(|ctx| ctx.identity())
+        .ok_or_else(AppErr::unauthorized)?;
     if identity.metadata(ROLE_CLAIM) != Some(OPERATOR_ROLE) {
         return Err(AppErr::forbidden());
     }

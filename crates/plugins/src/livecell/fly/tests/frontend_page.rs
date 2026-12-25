@@ -2,9 +2,9 @@
 
 use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use crate::livecell::LivecellPlugin;
-use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderMap, Request, StatusCode, header};
+use kxed_core::http::Router;
+use kxed_core::http::body::Body;
+use kxed_core::http::{HeaderMap, Request, StatusCode, header};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::account::NewAccount;
@@ -14,7 +14,6 @@ use kxed_livecell::fly::{
 use kxed_livecell::sdui::{PageLanguage, Viewer};
 use kxed_runtime::procedure::query;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const INDEX: &[u8] = b"<!doctype html><script src=\"app.js\"></script>";
 const APP: &[u8] = b"console.log('editor')";
@@ -109,12 +108,11 @@ async fn send(
     }
     let response = router
         .clone()
-        .oneshot(request.body(Body::from(body.to_string())).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await;
     let status = response.status();
     let headers = response.headers().clone();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+    let bytes = kxed_core::http::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();
     Reply {

@@ -1,6 +1,6 @@
 use super::run;
 use crate::openapi::PATH;
-use kxed::axum::http::Method;
+use kxed::http::Method;
 use kxed::serde_json::Value;
 use std::collections::BTreeSet;
 

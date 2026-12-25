@@ -1,15 +1,12 @@
 //! 请求里多条 Cookie 头、账户偏好不可用与带参数文案的协商结局。
 
 use crate::support::Fixture;
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Path;
-use axum::http::Request;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
-use axum::routing::get;
 use http_body_util::BodyExt;
+use kxed_core::http::body::Body;
+use kxed_core::http::extract::Path;
+use kxed_core::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use kxed_core::http::{Request, Router, get};
 use kxed_plugins::i18n::{I18nPlugin, MessageArg, RequestLanguage};
-use tower::ServiceExt;
 
 async fn current(locale: RequestLanguage) -> String {
     format!("{} {}", locale.locale(), locale.t("greeting"))
@@ -37,10 +34,8 @@ async fn fetch(http: &Router, path: &str, headers: &[(&str, &str)]) -> String {
         request = request.header(*name, *value);
     }
     let response = http
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::empty()).unwrap())
+        .await;
     let body = response.into_body().collect().await.unwrap().to_bytes();
     String::from_utf8(body.to_vec()).unwrap()
 }

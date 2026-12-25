@@ -6,11 +6,9 @@ use crate::i18n::{AppCtxI18n, I18nPlugin, RequestLanguage};
 use crate::seaorm::sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
 use crate::seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
-use axum::Router;
-use axum::body::Body;
-use axum::http::Request;
-use axum::http::header::ACCEPT_LANGUAGE;
-use axum::routing::get;
+use kxed_core::http::body::Body;
+use kxed_core::http::header::ACCEPT_LANGUAGE;
+use kxed_core::http::{Request, Router, get};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_i18n::{Catalog, I18n, I18nError, Locale, MessageArg};
@@ -19,7 +17,6 @@ use kxed_runtime::fabric::{CountingHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 struct TestMigrator;
 
@@ -180,15 +177,14 @@ async fn translation_updated_event_triggers_every_process_reload() {
 
     let http = running.http().expect("http");
     let response = http
-        .oneshot(
+        .call_oneshot(
             Request::get("/greet")
                 .header(ACCEPT_LANGUAGE, "zh-CN")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .expect("response");
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await;
+    let body = kxed_core::http::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     assert_eq!(String::from_utf8(body.to_vec()).unwrap(), "集群广播热更新");

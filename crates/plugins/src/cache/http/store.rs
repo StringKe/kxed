@@ -1,13 +1,11 @@
 use crate::cache::http::policy::{compute_strong_etag, matches_if_none_match};
-use axum::body::Body;
-use axum::http::header::{
+use bytes::Bytes;
+use kxed_core::http::header::{
     CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG, HeaderName, HeaderValue, SET_COOKIE,
     TRANSFER_ENCODING,
 };
-use axum::http::response::Parts;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
-use bytes::Bytes;
+use kxed_core::http::response::Parts;
+use kxed_core::http::{Body, HeaderMap, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

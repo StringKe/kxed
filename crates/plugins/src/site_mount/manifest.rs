@@ -1,8 +1,8 @@
 use crate::object_store::ObjectPath;
 use crate::site_mount::SiteMountState;
 use crate::site_mount::path::valid_manifest_key;
-use axum::http::StatusCode;
 use kxed_core::AppErr;
+use kxed_core::http::StatusCode;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;

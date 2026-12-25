@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
-use tower_sessions::session_store;
+use tower_sessions_core::session_store;
 
 const LOCK_STRIPES: usize = 64;
 

@@ -2,11 +2,10 @@
 
 use super::support::{Browser, Fixture};
 use crate::auth::{MemoryPasskeyStore, PasskeyCredential, PasskeyStore};
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 async fn post_json(
     browser: &mut Browser,
@@ -27,9 +26,8 @@ async fn post_json(
     let response = browser
         .router
         .clone()
-        .oneshot(req.body(Body::from(body.to_string())).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(req.body(Body::from(body.to_string())).unwrap())
+        .await;
     let status = response.status();
     for set in response.headers().get_all(header::SET_COOKIE) {
         let pair = set.to_str().unwrap().split(';').next().unwrap();
@@ -65,7 +63,7 @@ async fn disabled_passkeys_render_nothing_and_return_404() {
         .uri("/account/passkeys")
         .body(Body::empty())
         .unwrap();
-    let missing = fixture.browser.router.clone().oneshot(req).await.unwrap();
+    let missing = fixture.browser.router.clone().call_oneshot(req).await;
     assert_ne!(missing.status(), StatusCode::OK);
     fixture.running.shutdown().await.unwrap();
 }

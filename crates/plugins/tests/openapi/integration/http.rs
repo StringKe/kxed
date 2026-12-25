@@ -1,6 +1,6 @@
 use crate::support::{documented, fetch};
-use axum::http::StatusCode;
-use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
+use kxed_core::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
+use kxed_core::http::{Router, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::openapi::OpenApiPlugin;
 use kxed_plugins::openapi::utoipa::openapi::security::{
@@ -85,7 +85,7 @@ async fn the_reference_page_loads_its_own_script_under_its_own_policy() {
         .config_override("openapi.path", "/api/openapi.json")
         .config_override("openapi.docs_path", "/api/docs")
         .plugin(OpenApiPlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let http = running.http().unwrap();

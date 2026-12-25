@@ -1,9 +1,8 @@
 use super::support::*;
 use crate::auth::AuthPolicy;
 use crate::auth::jsonwebtoken::{EncodingKey, Header, encode};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 fn signed(tenant: Option<Value>) -> String {
     signed_with("tenant", tenant)
@@ -36,13 +35,11 @@ async fn a_string_jti_becomes_the_credential_id_and_other_shapes_are_ignored() {
     ];
     for (jti, expected) in cases {
         let response = router
-            .clone()
-            .oneshot(request(
+            .call_oneshot(request(
                 "/private/credential",
                 Some(&signed_with("jti", jti.clone())),
             ))
-            .await
-            .unwrap();
+            .await;
         assert_eq!(
             response_body(response).await,
             (StatusCode::OK, expected.to_owned()),
@@ -57,20 +54,16 @@ async fn a_string_jti_becomes_the_credential_id_and_other_shapes_are_ignored() {
 async fn configured_tenant_claim_is_optional_but_must_be_well_formed_when_present() {
     let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
     let response = router
-        .clone()
-        .oneshot(request("/private", Some(&signed(None))))
-        .await
-        .unwrap();
+        .call_oneshot(request("/private", Some(&signed(None))))
+        .await;
     assert_eq!(
         response_body(response).await,
         (StatusCode::OK, "alice||admin".to_owned())
     );
     for tenant in [json!(""), json!(7), json!(null), json!(["tenant-a"])] {
         let response = router
-            .clone()
-            .oneshot(request("/private", Some(&signed(Some(tenant.clone())))))
-            .await
-            .unwrap();
+            .call_oneshot(request("/private", Some(&signed(Some(tenant.clone())))))
+            .await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{tenant}");
     }
     manager.shutdown().await.unwrap();

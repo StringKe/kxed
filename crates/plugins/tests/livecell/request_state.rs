@@ -1,17 +1,16 @@
 //! handler 参数 `RequestViewer` 与 `RequestLanguage` 在没有安装 `LivecellPlugin`（也没有 `I18nPlugin`）的应用里的结论。
 
-use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use kxed_core::http::Router;
+use kxed_core::http::body::{Body, to_bytes};
+use kxed_core::http::router::get;
+use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{RequestLanguage, RequestViewer};
 use serde_json::Value;
-use tower::ServiceExt;
 
 async fn get_body(router: &Router, path: &str) -> (StatusCode, String) {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.clone().call_oneshot(request).await;
     let status = response.status();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, String::from_utf8(body.to_vec()).unwrap())

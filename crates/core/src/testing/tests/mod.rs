@@ -195,12 +195,12 @@ impl Plugin for HttpHookPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(crate::plugin::HttpStage::ApplicationHooks, |graphs| {
-            graphs.layer_all(axum::middleware::from_fn(
-                |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            graphs.layer_all(crate::http::middleware::from_fn(
+                |request: crate::http::extract::Request, next: crate::http::middleware::Next| async move {
                     let mut response = next.run(request).await;
                     response.headers_mut().insert(
                         "x-plugin-hook",
-                        axum::http::HeaderValue::from_static("active"),
+                        crate::http::HeaderValue::from_static("active"),
                     );
                     response
                 },
@@ -219,10 +219,9 @@ async fn harness_context(context: crate::RequestContext) -> String {
 
 #[tokio::test]
 async fn http_harness_applies_plugin_hooks_and_shared_request_context() {
-    use axum::Router;
-    use axum::body::Body;
-    use axum::routing::get;
-    use tower::ServiceExt;
+    use crate::http::Router;
+    use crate::http::body::Body;
+    use crate::http::router::get;
 
     let routes = || Router::new().route("/", get(harness_context));
     let mut running = PluginHarness::new()
@@ -233,11 +232,10 @@ async fn http_harness_applies_plugin_hooks_and_shared_request_context() {
 
     for router in [running.http().unwrap(), running.websocket().unwrap()] {
         let response = router
-            .oneshot(axum::http::Request::new(Body::empty()))
-            .await
-            .unwrap();
+            .call_oneshot(crate::http::Request::new(Body::empty()))
+            .await;
         assert_eq!(response.headers()["x-plugin-hook"], "active");
-        let body = axum::body::to_bytes(response.into_body(), 1_024)
+        let body = crate::http::body::to_bytes(response.into_body(), 1_024)
             .await
             .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
@@ -269,7 +267,7 @@ async fn http_harness_cleans_up_when_a_plugin_preseals_the_pipeline() {
     let stopped = Arc::new(AtomicBool::new(false));
     let error = PluginHarness::new()
         .plugin(PresealedPipeline(stopped.clone()))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(crate::http::Router::new(), None)
         .await
         .err()
         .expect("a presealed pipeline must fail HTTP harness assembly");

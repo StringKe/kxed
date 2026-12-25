@@ -15,11 +15,11 @@ use crate::identity::model::{RequiredAction, UserKind};
 use crate::identity::types::{
     IssueSessionOptions, LoginOutcome, PasswordLoginRequest, RegisterRequest,
 };
-use axum::http::header::{SET_COOKIE, USER_AGENT};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
-use axum::{Extension, Json};
 use kxed_core::SecretString;
+use kxed_core::http::extract::{Extension, Json};
+use kxed_core::http::header::{SET_COOKIE, USER_AGENT};
+use kxed_core::http::response::Response;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::json;
 
 pub(super) async fn register(

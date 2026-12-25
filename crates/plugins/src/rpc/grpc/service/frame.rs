@@ -1,6 +1,6 @@
-use axum::http::{HeaderMap, HeaderValue};
 use bytes::Bytes;
 use kxed_core::AppErr;
+use kxed_core::http::{HeaderMap, HeaderValue, StatusCode};
 
 const TRAILER: &str = "grpc-status";
 
@@ -29,7 +29,7 @@ pub(super) fn write_error_headers(headers: &mut HeaderMap, error: &AppErr) {
     let retry_after = error
         .retry_after()
         .map(|after| after.as_secs())
-        .or((error.status() == axum::http::StatusCode::SERVICE_UNAVAILABLE).then_some(1));
+        .or((error.status() == StatusCode::SERVICE_UNAVAILABLE).then_some(1));
     if let Some(secs) = retry_after
         && let Ok(val) = HeaderValue::from_str(&secs.to_string())
     {

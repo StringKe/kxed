@@ -1,11 +1,9 @@
 //! 覆盖 H1：按请求覆写重定向策略、动态代理池 fail-closed、multipart 上传、`parse_retry_after`、多维 `OutboundPacer` 与 `TargetCircuitBreaker`。
 
 use super::{Upstream, client, serve};
-use axum::Router;
-use axum::body::Bytes;
-use axum::http::header::{CONTENT_TYPE, LOCATION};
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, post};
+use kxed_core::http::body::Bytes;
+use kxed_core::http::header::{CONTENT_TYPE, LOCATION};
+use kxed_core::http::{HeaderMap, Router, StatusCode, get, post};
 use kxed_plugins::http_client::{
     AimdConfig, CircuitBreakerConfig, CircuitState, FakeResponse, HttpClient, HttpClientError,
     HttpFake, Method, MultipartForm, OutboundPacer, PacerConstraint, PacerDecision, PacerPriority,

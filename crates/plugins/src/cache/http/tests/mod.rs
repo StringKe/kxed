@@ -1,18 +1,13 @@
 mod poisoning;
 
 use crate::cache::{Cache, CachePlugin, ResponseCache, ResponseCacheConfig, response_cache};
-use axum::Router;
-use axum::body::Body;
-use axum::http::header::{ETAG, HOST, IF_NONE_MATCH};
-use axum::http::{Method, Request, StatusCode};
-use axum::routing::{get, post};
-use http_body_util::BodyExt;
+use kxed_core::http::header::{ETAG, HOST, IF_NONE_MATCH};
+use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode, get, post, to_bytes};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tower::ServiceExt;
 
 pub(super) async fn boot_cache() -> (kxed_core::testing::RunningPluginHarness, Cache) {
     let running = PluginHarness::new()
@@ -29,24 +24,19 @@ pub(super) async fn send(
     method: Method,
     uri: &str,
     headers: &[(&str, &str)],
-) -> (StatusCode, axum::http::HeaderMap, String) {
+) -> (StatusCode, HeaderMap, String) {
     let mut builder = Request::builder().method(method).uri(uri);
     for (name, value) in headers {
         builder = builder.header(*name, *value);
     }
     let response = router
-        .clone()
-        .oneshot(builder.body(Body::empty()).expect("request"))
-        .await
-        .expect("service call");
+        .call_oneshot(builder.body(Body::empty()).expect("request"))
+        .await;
     let status = response.status();
     let map = response.headers().clone();
-    let bytes = response
-        .into_body()
-        .collect()
+    let bytes = to_bytes(response.into_body(), usize::MAX)
         .await
-        .expect("body")
-        .to_bytes();
+        .expect("body");
     (
         status,
         map,

@@ -1,10 +1,7 @@
 use super::*;
-use axum::Router as AxumRouter;
-use axum::body::{Body, to_bytes};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::{HeaderMap, Request, StatusCode};
-use axum::routing::get;
-use tower_service::Service;
+use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use kxed_core::http::router::{Router, get};
+use kxed_core::http::{Body, HeaderMap, Request, StatusCode, to_bytes};
 
 #[test]
 fn robots_txt_renders_groups_ai_presets_and_strips_crlf_injection() {
@@ -110,14 +107,14 @@ async fn x_robots_tag_layer_attaches_header_to_responses() {
     assert_eq!(XRobotsTag::none().as_header_value(), "none");
     assert!(XRobotsTag::new("bad\r\nheader").is_err());
 
-    let mut router = AxumRouter::new()
+    let router = Router::new()
         .route("/internal", get(|| async { "ok" }))
         .layer(XRobotsTag::noindex_nofollow().layer());
     let req = Request::builder()
         .uri("/internal")
         .body(Body::empty())
         .unwrap();
-    let res = router.call(req).await.unwrap();
+    let res = router.call_oneshot(req).await;
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.headers()["x-robots-tag"], "noindex, nofollow");
 }

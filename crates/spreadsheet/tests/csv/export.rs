@@ -1,5 +1,5 @@
-use axum::http::header;
 use kxed_core::ConfigSection;
+use kxed_core::http::{header, to_bytes};
 use kxed_core::testing::PluginHarness;
 use kxed_spreadsheet::{
     CellValue, ColumnSpec, CursorPage, ExportAuditEvent, ExportOptions, SpreadsheetConfig,
@@ -53,9 +53,7 @@ async fn streaming_csv_export_paginates_by_cursor_enforces_limit_and_fires_audit
         response.headers().get(header::CONTENT_DISPOSITION).unwrap(),
         "attachment; filename=\"metrics.csv\""
     );
-    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .unwrap();
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     let text = String::from_utf8(body.to_vec()).unwrap();
     assert_eq!(
         text,

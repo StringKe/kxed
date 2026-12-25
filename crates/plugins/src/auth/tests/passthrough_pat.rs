@@ -1,14 +1,11 @@
 use crate::auth::{
     AlwaysValidSession, AuthConfig, AuthError, AuthGuard, AuthGuards, AuthPlugin, TokenScope,
 };
-use axum::Router;
-use axum::body::Body;
-#[cfg(feature = "auth-session")]
-use axum::http::Method;
-use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderMap, Request, StatusCode};
-use axum::routing::get;
 use http_body_util::BodyExt;
+#[cfg(feature = "auth-session")]
+use kxed_core::http::Method;
+use kxed_core::http::header::AUTHORIZATION;
+use kxed_core::http::{Body, HeaderMap, Request, Router, StatusCode, get};
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
@@ -18,7 +15,6 @@ use kxed_core::{ConfigSection, ExposeSecret, RequestContext};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tower::ServiceExt;
 
 type PipelineSlot = Arc<Mutex<Option<SealedHttpPipeline>>>;
 
@@ -70,7 +66,7 @@ fn make_request(path: &str, auth_header: Option<&str>) -> Request<Body> {
 }
 
 async fn send(router: &Router, request: Request<Body>) -> (StatusCode, String) {
-    let response = router.clone().oneshot(request).await.unwrap();
+    let response = router.call_oneshot(request).await;
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(bytes.to_vec()).unwrap())

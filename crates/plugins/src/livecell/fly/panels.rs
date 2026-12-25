@@ -84,7 +84,7 @@ fn mount_frontend(
     let csp = crate::livecell::hardening::csp_layer(
         &*context.config::<crate::livecell::LivecellConfig>()?,
     )?;
-    let router = super::frontend::mount(axum::Router::new(), routes, runtime).layer(csp);
+    let router = super::frontend::mount(kxed_core::http::Router::new(), routes, runtime).layer(csp);
     *plugin
         .transfers
         .lock()

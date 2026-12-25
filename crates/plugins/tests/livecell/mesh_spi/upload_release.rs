@@ -1,10 +1,10 @@
 //! 转发上传的票据申请送达 owner、回复却没回到接入节点：接入节点按 nonce 归还票据，owner 不留下要等满载淘汰的孤儿票据。
 
 use crate::scripted::plugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
 use bytes::Bytes;
 use kxed_core::Reject;
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LiveError, UploadCredentials};
 use kxed_plugins::livecell::mesh::{
@@ -20,7 +20,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
-use tower::ServiceExt;
 
 const ACCESS: (PinnedTag, OwnerId) = ([0x31; 8], OwnerId::new(21));
 const OWNER: (PinnedTag, OwnerId) = ([0x32; 8], OwnerId::new(22));
@@ -136,7 +135,7 @@ async fn a_ticket_whose_grant_was_lost_in_transit_is_released_by_its_nonce() {
     let mut access = PluginHarness::new()
         .state(InstalledLivecellMesh::new(access_mesh.clone()))
         .plugin(plugin())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot the access node");
     let request = Request::post("/_livecell/upload")
@@ -149,7 +148,7 @@ async fn a_ticket_whose_grant_was_lost_in_transit_is_released_by_its_nonce() {
         .header(header::CONTENT_LENGTH, "3")
         .body(Body::from("abc"))
         .unwrap();
-    let response = access.http().unwrap().oneshot(request).await.unwrap();
+    let response = access.http().unwrap().call_oneshot(request).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(access_mesh.delivered.load(Ordering::SeqCst) >= 1);
 
@@ -230,7 +229,7 @@ async fn a_forwarded_import_is_granted_only_for_a_field_the_owner_rendered_for_i
     let mut access = PluginHarness::new()
         .state(InstalledLivecellMesh::new(access_mesh))
         .plugin(plugin().with_upload_handler(handler))
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot the access node");
     let router = access.http().unwrap();
@@ -249,7 +248,7 @@ async fn a_forwarded_import_is_granted_only_for_a_field_the_owner_rendered_for_i
             .header(header::CONTENT_LENGTH, body.len().to_string())
             .body(Body::from(body))
             .unwrap();
-        let response = router.clone().oneshot(request).await.unwrap();
+        let response = router.clone().call_oneshot(request).await;
         assert_eq!(response.status(), status, "{field}");
     }
 

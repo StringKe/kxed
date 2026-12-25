@@ -1,7 +1,7 @@
 //! `json()` 也能用在非 2xx 回包上：对方拒绝的 4xx 没有执行，5xx 仍是结果未知，只有 2xx 解不开才算已执行。
 
 use crate::{Upstream, client};
-use axum::http::StatusCode;
+use kxed_core::http::StatusCode;
 use kxed_core::{CallFailure, FailureClass};
 use kxed_plugins::http_client::HttpClientError;
 use serde_json::Value;

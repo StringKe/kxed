@@ -1,18 +1,14 @@
 #[cfg(feature = "i18n")]
 mod i18n_bridge {
     use crate::support::Fixture;
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::header::ACCEPT_LANGUAGE;
-    use axum::http::{Request, StatusCode};
-    use axum::routing::get;
     use http_body_util::BodyExt;
     use kxed_core::AppCtx;
+    use kxed_core::http::header::ACCEPT_LANGUAGE;
+    use kxed_core::http::{Body, Request, Router, StatusCode, get};
     use kxed_plugins::i18n::{I18n, I18nPlugin, Locale, OverlayCatalog};
     use kxed_plugins::templates::{AppCtxTemplates, TemplatesPlugin};
     use serde_json::json;
     use std::sync::Arc;
-    use tower::ServiceExt;
 
     fn i18n_dir() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -42,7 +38,7 @@ mod i18n_bridge {
             .header(ACCEPT_LANGUAGE, lang)
             .body(Body::empty())
             .unwrap();
-        let response = router.oneshot(request).await.unwrap();
+        let response = router.call_oneshot(request).await;
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, String::from_utf8(body.to_vec()).unwrap())

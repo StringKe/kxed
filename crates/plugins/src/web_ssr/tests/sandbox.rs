@@ -3,8 +3,7 @@ use crate::web_ssr::{
     SmokeOptions, WebSsrError, WebSsrPlugin, scan_ssr_bundle_blacklisted_imports,
     smoke_check_ssr_bundle, verify_ssr_bundle_file,
 };
-use axum::body::Body;
-use axum::http::StatusCode;
+use kxed_core::http::{Body, StatusCode};
 
 #[test]
 fn static_scanner_blocks_blacklisted_node_and_llrt_imports() {

@@ -1,8 +1,8 @@
 use super::AppErr;
 use crate::Reject;
-use axum::http::StatusCode;
-use axum::http::header::RETRY_AFTER;
-use axum::response::IntoResponse;
+use crate::http::StatusCode;
+use crate::http::header::RETRY_AFTER;
+use crate::http::response::IntoResponse;
 use std::io::ErrorKind;
 
 #[test]
@@ -244,7 +244,7 @@ fn a_repeated_detail_key_keeps_only_the_last_value() {
 
 #[test]
 fn every_401_carries_the_bearer_challenge_and_framework_rejections_carry_codes() {
-    use axum::http::header::WWW_AUTHENTICATE;
+    use crate::http::header::WWW_AUTHENTICATE;
     let business = AppErr::new(StatusCode::UNAUTHORIZED, "sign in first").into_response();
     assert_eq!(
         business.headers()[WWW_AUTHENTICATE],
@@ -336,7 +336,7 @@ async fn error_response_body_includes_request_id_only_inside_request_scope() {
     let req = crate::RequestContext::new("req-err-77", crate::plugin::AppState::default());
     let inside = crate::audit::within_request(req, async {
         let resp = err.into_response();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        let bytes = crate::http::body::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap();
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()

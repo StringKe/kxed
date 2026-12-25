@@ -2,12 +2,11 @@
 //! 内部传输（Livecell、`/_rpc`、Fabric、HTML 错误页）不受影响，仍走标准 [`ErrorBody`]。
 
 use super::ErrorBody;
-use axum::body::Body;
-use axum::extract::{Request, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
-use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::Next;
-use axum::response::Response;
+use crate::http::body::{Body, Request, Response};
+use crate::http::extract::State;
+use crate::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use crate::http::middleware::{Next, from_fn_with_state};
+use crate::http::{Extensions, HeaderMap, HeaderValue, Method, Router, StatusCode};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ops::Deref;
@@ -124,11 +123,8 @@ pub fn resolve_operation_id<'a>(
         .filter(|s| !s.is_empty())
 }
 
-/// 将 [`SharedErrorFormatter`] 应用到指定 axum `Router`：拦截 4xx/5xx 非 HTML 响应（含 `AppErr`、extractor 与 404/405）。
-pub fn apply_http_error_formatter(
-    router: axum::Router,
-    formatter: SharedErrorFormatter,
-) -> axum::Router {
+/// 将 [`SharedErrorFormatter`] 应用到指定 `Router`：拦截 4xx/5xx 非 HTML 响应（含 `AppErr`、extractor 与 404/405）。
+pub fn apply_http_error_formatter(router: Router, formatter: SharedErrorFormatter) -> Router {
     apply_scoped_http_error_formatter(router, None, formatter)
 }
 
@@ -138,21 +134,18 @@ struct ScopedErrorFormatter {
     formatter: SharedErrorFormatter,
 }
 
-/// 将 [`SharedErrorFormatter`] 按可选路径前缀应用到 axum `Router`：
+/// 将 [`SharedErrorFormatter`] 按可选路径前缀应用到 `Router`：
 /// 命中 `prefix`（按段边界匹配）或无前缀时拦截 4xx/5xx 非 HTML 响应（含 404/405、认证 401/403 与限流 429）。
 pub fn apply_scoped_http_error_formatter(
-    router: axum::Router,
+    router: Router,
     prefix: Option<String>,
     formatter: SharedErrorFormatter,
-) -> axum::Router {
+) -> Router {
     let state = ScopedErrorFormatter {
         prefix: prefix.filter(|p| !p.is_empty()).map(Arc::from),
         formatter,
     };
-    router.layer(axum::middleware::from_fn_with_state(
-        state,
-        format_http_errors,
-    ))
+    router.layer(from_fn_with_state(state, format_http_errors))
 }
 
 async fn format_http_errors(

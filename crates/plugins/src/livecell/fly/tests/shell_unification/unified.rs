@@ -4,15 +4,14 @@ use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use kxed_core::http::body::Body;
+use kxed_core::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
 use kxed_livecell::{HeadTag, Layout};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 /// 统一壳层回归：验证 `/account` 重定向透传 query、登录与账户页自动继承宿主 Brand/Head 且无重复资源，
 /// 以及登录态 `/account/*` 使用 AppLayout 渲染（保留 SubNavigation 且仅高亮一项）。
@@ -66,7 +65,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
                 }),
         )
         .plugin(livecell)
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .expect("boot unified shell app");
 
@@ -75,9 +74,8 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
     // 1) GET /account 与带 query 均 302 到 /account/profile 并保留 query
     let root_resp = router
         .clone()
-        .oneshot(Request::get("/account").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(Request::get("/account").body(Body::empty()).unwrap())
+        .await;
     assert_eq!(root_resp.status(), StatusCode::FOUND);
     assert_eq!(
         root_resp
@@ -89,13 +87,12 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
 
     let root_query_resp = router
         .clone()
-        .oneshot(
+        .call_oneshot(
             Request::get("/account?return_to=%2Fadmin")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
     assert_eq!(root_query_resp.status(), StatusCode::FOUND);
     assert_eq!(
         root_query_resp
@@ -143,7 +140,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         )
         .body(Body::empty())
         .unwrap();
-    let slash_reply = router.clone().oneshot(slash_req).await.unwrap();
+    let slash_reply = router.clone().call_oneshot(slash_req).await;
     assert!(
         slash_reply.status().is_redirection(),
         "trailing slash should redirect: {}",
