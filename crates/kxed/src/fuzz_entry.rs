@@ -75,11 +75,11 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
     let Some(raw_uri) = lines.next() else {
         return false;
     };
-    if let Ok(path_str) = std::str::from_utf8(raw_uri) {
-        if let Some(canonical) = kxed_core::canonical_path(path_str) {
-            assert!(canonical.starts_with('/'));
-            assert!(!canonical.split('/').any(|seg| matches!(seg, "." | "..")));
-        }
+    if let Ok(path_str) = std::str::from_utf8(raw_uri)
+        && let Some(canonical) = kxed_core::canonical_path(path_str)
+    {
+        assert!(canonical.starts_with('/'));
+        assert!(!canonical.split('/').any(|seg| matches!(seg, "." | "..")));
     }
     let Ok(uri) = Uri::try_from(raw_uri) else {
         return false;
@@ -91,21 +91,21 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
             "open redirect location: {text:?}"
         );
     }
-    if let Some(host_bytes) = lines.next().filter(|bytes| !bytes.is_empty()) {
-        if let Ok(host_val) = HeaderValue::from_bytes(host_bytes) {
-            let mut req = Request::builder()
-                .uri(uri.clone())
-                .body(())
-                .expect("fuzz request");
-            req.headers_mut().insert(HOST, host_val);
-            if let Ok(Some(host)) = crate::protocol::extract_request_host(&req) {
-                assert!(!host.is_empty());
-                assert!(
-                    !host
-                        .bytes()
-                        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
-                );
-            }
+    if let Some(host_bytes) = lines.next().filter(|bytes| !bytes.is_empty())
+        && let Ok(host_val) = HeaderValue::from_bytes(host_bytes)
+    {
+        let mut req = Request::builder()
+            .uri(uri.clone())
+            .body(())
+            .expect("fuzz request");
+        req.headers_mut().insert(HOST, host_val);
+        if let Ok(Some(host)) = crate::protocol::extract_request_host(&req) {
+            assert!(!host.is_empty());
+            assert!(
+                !host
+                    .bytes()
+                    .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+            );
         }
     }
     let matched = dispatch_router().at(uri.path());

@@ -76,6 +76,19 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
     );
     assert!(html.contains("value=\"application/json\""), "{html}");
 
+    let removed_header = page
+        .call(FIELD_REMOVE, [json!("headers"), json!(0)])
+        .await
+        .unwrap();
+    let html = morph_html(removed_header);
+    assert_eq!(
+        html.matches("data-livecell-key=\"key-value:headers:")
+            .count(),
+        1,
+        "{html}"
+    );
+    assert!(!html.contains("value=\"application/json\""), "{html}");
+
     let dropped = page
         .call(FIELD_REMOVE, [json!("members"), json!(0)])
         .await
@@ -87,6 +100,39 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
         "{html}"
     );
     assert!(html.contains("name=\"members.0.email\""), "{html}");
+}
+
+#[tokio::test]
+async fn declared_key_value_and_repeater_remove_first_still_morph() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/defaults-rm", || DefaultsPage).unwrap();
+    let mut page = runtime
+        .test("/defaults-rm", Viewer::anonymous())
+        .await
+        .unwrap();
+
+    let removed_kv = page
+        .call(FIELD_REMOVE, [json!("headers"), json!(0)])
+        .await
+        .unwrap();
+    let html = morph_html(removed_kv);
+    assert_eq!(
+        html.matches("data-livecell-key=\"key-value:headers:")
+            .count(),
+        0,
+        "{html}"
+    );
+
+    let removed_rep = page
+        .call(FIELD_REMOVE, [json!("members"), json!(1)])
+        .await
+        .unwrap();
+    let html = morph_html(removed_rep);
+    assert!(
+        html.contains("data-livecell-key=\"repeater:members:alice\""),
+        "{html}"
+    );
+    assert!(!html.contains("repeater:members:bob"), "{html}");
 }
 
 /// 只有声明值的 KeyValue 表单：保存时记下 `FormState` 的提交面。

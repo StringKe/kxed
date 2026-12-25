@@ -25,6 +25,22 @@ impl<'a> ClosureCtx<'a> {
         ctx
     }
 
+    /// 检查未合并声明默认值前的原始 `schema_state` 或回退 `record` 中是否已有数组，避免 `resolve_defaults` 补齐的值让集合字段误登记为 `View`。
+    pub(crate) fn has_raw_array(&self, name: &str) -> bool {
+        let raw_hit = self
+            .raw_schema_state
+            .and_then(|root| super::lookup(root, name))
+            .is_some_and(Value::is_array);
+        if raw_hit {
+            return true;
+        }
+        self.record_fallback
+            && self
+                .record
+                .and_then(|root| super::lookup(root, name))
+                .is_some_and(Value::is_array)
+    }
+
     pub(crate) const fn defaults_merged(&self) -> bool {
         self.defaults_merged
     }
@@ -43,6 +59,7 @@ impl<'a> ClosureCtx<'a> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.scope = "";
         ctx.schema_state = Some(record);
+        ctx.raw_schema_state = Some(record);
         ctx.has_record_root = true;
         ctx.defaults_merged = false;
         ctx

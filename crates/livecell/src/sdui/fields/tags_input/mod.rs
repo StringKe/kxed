@@ -145,14 +145,21 @@ impl TagsInput {
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
         // 标签带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
         let (tags, rendered): (Vec<(usize, String)>, _) = match ctx.get(&prepared.name) {
-            Some(Value::Array(items)) => (
-                items
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, item)| Some((index, item.as_str()?.to_string())))
-                    .collect(),
-                Some(RenderedCollection::View),
-            ),
+            Some(Value::Array(items)) => {
+                let rendered = if ctx.has_raw_array(&prepared.name) {
+                    Some(RenderedCollection::View)
+                } else {
+                    (!items.is_empty()).then(|| RenderedCollection::Declared(items.clone()))
+                };
+                (
+                    items
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, item)| Some((index, item.as_str()?.to_string())))
+                        .collect(),
+                    rendered,
+                )
+            }
             _ => {
                 let values = self.values.get(&ctx);
                 let items = values.iter().map(|value| Value::from(value.as_str()));

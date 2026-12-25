@@ -26,6 +26,7 @@ pub struct ClosureCtx<'a> {
     state: Option<&'a str>,
     validation_errors: Option<&'a BTreeMap<String, Vec<String>>>,
     schema_state: Option<&'a Value>,
+    raw_schema_state: Option<&'a Value>,
     page_state: Option<&'a Value>,
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
@@ -55,6 +56,7 @@ impl<'a> ClosureCtx<'a> {
             state: None,
             validation_errors: None,
             schema_state: None,
+            raw_schema_state: None,
             page_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
@@ -107,6 +109,7 @@ impl<'a> ClosureCtx<'a> {
         Self {
             validation_errors: Some(validation_errors),
             schema_state: Some(schema_state),
+            raw_schema_state: Some(schema_state),
             page_state: Some(schema_state),
             viewer: Some(viewer),
             operation,

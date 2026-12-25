@@ -177,6 +177,8 @@ impl WorkerPool {
 pub(crate) struct QuickJsSsrPool {
     workers: WorkerPool,
     bundle: RwLock<CompiledBundle>,
+    #[cfg(test)]
+    compile_thread: std::thread::ThreadId,
 }
 
 impl QuickJsSsrPool {
@@ -204,15 +206,21 @@ impl QuickJsSsrPool {
         let init = async move {
             let mut workers = Vec::with_capacity(count);
             let first_rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
+            #[cfg(test)]
+            let compile_thread = std::thread::current().id();
             let bundle = compile_bundle(&first_rt, &source).await?;
             workers.push(Worker::new(first_rt, max_memory_bytes, max_stack_bytes));
             for _ in 1..count {
                 let rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
                 workers.push(Worker::new(rt, max_memory_bytes, max_stack_bytes));
             }
-            Ok::<_, WebSsrError>((workers, bundle))
+            #[cfg(test)]
+            let out = (workers, bundle, compile_thread);
+            #[cfg(not(test))]
+            let out = (workers, bundle);
+            Ok::<_, WebSsrError>(out)
         };
-        let (workers, bundle) = match &stack_exec {
+        let init_out = match &stack_exec {
             Some(exec) => exec.run(init).await??,
             None => {
                 let handle = tokio::runtime::Handle::current();
@@ -223,10 +231,21 @@ impl QuickJsSsrPool {
                     })??
             }
         };
+        #[cfg(test)]
+        let (workers, bundle, compile_thread) = init_out;
+        #[cfg(not(test))]
+        let (workers, bundle) = init_out;
         Ok(Self {
             workers: WorkerPool::new(workers, max_memory_bytes, max_stack_bytes, stack_exec),
             bundle: RwLock::new(bundle),
+            #[cfg(test)]
+            compile_thread,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn compile_thread_id(&self) -> std::thread::ThreadId {
+        self.compile_thread
     }
 
     async fn run_on_executor<F, T>(&self, fut: F) -> Result<T, WebSsrError>

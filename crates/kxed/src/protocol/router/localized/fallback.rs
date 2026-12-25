@@ -9,10 +9,10 @@ pub(super) fn negotiate_without_i18n(
     supported: &[String],
     default: &str,
 ) -> String {
-    if let Some(tag) = cookie.and_then(canonicalize_bcp47_tag) {
-        if let Some(matched) = match_locale(&tag, supported) {
-            return matched.to_owned();
-        }
+    if let Some(tag) = cookie.and_then(canonicalize_bcp47_tag)
+        && let Some(matched) = match_locale(&tag, supported)
+    {
+        return matched.to_owned();
     }
     let Some(header) = accept_language.filter(|header| header.len() <= MAX_ACCEPT_LANGUAGE_BYTES)
     else {

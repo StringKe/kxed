@@ -303,12 +303,17 @@ async fn anonymous_cache_control_applies_selectively_across_ssr_responses() {
     cfg_running.shutdown().await.expect("shutdown");
 }
 
-/// 不用独立大栈线程时，脚本编译曾在启动线程上一次 poll 做完；第一次 poll 必须让出线程。
+/// 不用独立大栈线程时，脚本编译必须切到阻塞线程池，不得在当前 async 线程上执行。
 #[tokio::test]
 async fn starting_the_pool_does_not_compile_on_the_async_thread() {
+    let caller = std::thread::current().id();
     let source = String::from("export async function render() { return {}; }");
-    let start = QuickJsSsrPool::new_with_stack_mode(source, 1, 64 << 20, 512 << 10, false);
-    let mut start = std::pin::pin!(start);
-    assert!(futures_util::poll!(start.as_mut()).is_pending());
-    start.await.unwrap();
+    let pool = QuickJsSsrPool::new_with_stack_mode(source, 1, 64 << 20, 512 << 10, false)
+        .await
+        .unwrap();
+    assert_ne!(
+        pool.compile_thread_id(),
+        caller,
+        "SSR 脚本编译不应在调用 async 线程上运行"
+    );
 }
