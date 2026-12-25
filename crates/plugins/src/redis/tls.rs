@@ -63,7 +63,7 @@ fn provider() -> fred::rustls::crypto::CryptoProvider {
 }
 
 #[cfg(all(feature = "redis-tls-ring", not(feature = "redis-tls")))]
-#[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
+#[allow(deprecated)] // rustls 0.23.48 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
 fn provider() -> fred::rustls::crypto::CryptoProvider {
     fred::rustls::crypto::ring::default_provider()
 }

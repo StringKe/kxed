@@ -217,13 +217,13 @@ mod tenant_scope;
 mod tenant_scope_fly;
 #[cfg(feature = "testing")]
 mod testing_harness;
-#[cfg(feature = "tls")]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod tls_http;
 #[cfg(feature = "tls")]
 mod tls_key_exchange;
-#[cfg(feature = "tls")]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod tls_support;
-#[cfg(feature = "tls")]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod tls_tcp;
 mod topic_members;
 mod transport_begin_drain;

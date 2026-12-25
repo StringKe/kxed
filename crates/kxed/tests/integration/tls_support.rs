@@ -78,12 +78,19 @@ pub(crate) fn tls_config(files: &CertFiles, overrides: &[(&str, &str)]) -> Confi
     loader
 }
 
+#[cfg(feature = "tls")]
+fn default_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
+#[cfg(all(feature = "tls-ring", not(feature = "tls")))]
+#[allow(deprecated)] // rustls 0.23.48 起将 ring provider 标为 deprecated，保留作为显式 tls-ring 回退特性
+fn default_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 pub(crate) fn client_config(trusted: &[&Identity], alpn: &[&[u8]]) -> rustls::ClientConfig {
-    client_config_with_kx(
-        trusted,
-        alpn,
-        rustls::crypto::aws_lc_rs::default_provider().kx_groups,
-    )
+    client_config_with_kx(trusted, alpn, default_provider().kx_groups)
 }
 
 pub(crate) fn client_config_with_kx(
@@ -95,7 +102,7 @@ pub(crate) fn client_config_with_kx(
     for identity in trusted {
         roots.add(identity.der.clone()).expect("trust anchor");
     }
-    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    let mut provider = default_provider();
     provider.kx_groups = kx_groups;
     let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()

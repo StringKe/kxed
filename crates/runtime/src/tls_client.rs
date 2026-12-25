@@ -152,7 +152,7 @@ pub fn default_crypto_provider() -> Arc<CryptoProvider> {
 
 /// 显式返回当前编译启用的 rustls `CryptoProvider`，不依赖或抢占进程全局 provider。
 #[cfg(all(feature = "tls-client-ring", not(feature = "tls-client-aws-lc-rs")))]
-#[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
+#[allow(deprecated)] // rustls 0.23.48 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
 pub fn default_crypto_provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
