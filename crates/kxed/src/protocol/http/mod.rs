@@ -42,6 +42,8 @@ pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]
 pub(crate) use trace::{inbound_request_id, trace_parent};
+#[cfg(feature = "fuzz")]
+pub(crate) use trailing_slash::safe_redirect_location;
 pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 
 use axum::extract::State;

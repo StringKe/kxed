@@ -74,6 +74,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ),
     ("http_multipart", upload::http_multipart),
     ("http_page_query", text::http_page_query),
+    ("http_route_dispatch", kxed::fuzz_entry::http_route_dispatch),
     ("i18n_locale", text::i18n_locale),
     ("id_codec", id::id_codec),
     ("livecell_client_message", wire::livecell_client_message),
@@ -133,6 +134,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_plugins::search::fuzz_entry::filter_literal,
     ),
     (
+        "session_cookie_parse",
+        kxed_plugins::session::fuzz_entry::parse,
+    ),
+    (
         "session_cookie_reissue",
         kxed_plugins::session::fuzz_entry::reissue,
     ),
@@ -165,6 +170,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("tcp_length_prefix", edge::tcp_length_prefix),
     ("totp_input", auth::totp_input),
     ("webhook_signature", kxed_core::crypto::fuzz_entry::webhook),
+    ("ws_handshake_parse", kxed::fuzz_entry::ws_handshake_parse),
 ];
 
 /// 全部 target 的合法样本，按 target 名分组写入初始语料。
@@ -210,6 +216,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_core::crypto::fuzz_entry::webhook_seeds()
             .into_iter()
             .map(|seed| ("webhook_signature", seed)),
+    );
+    seeds.extend(
+        kxed_plugins::session::fuzz_entry::parse_seeds()
+            .into_iter()
+            .map(|seed| ("session_cookie_parse", seed)),
     );
     seeds.extend(
         kxed_plugins::session::fuzz_entry::seeds()

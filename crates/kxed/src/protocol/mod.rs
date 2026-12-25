@@ -16,7 +16,7 @@ mod ws;
 pub use methods::{
     any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
 };
-#[cfg(feature = "static-files")]
+#[cfg(any(feature = "static-files", feature = "fuzz"))]
 pub(crate) use router::extract_request_host;
 pub(crate) use router::{normalize_host_binding, AxumMount, HostDispatch, HostDispatchSlot};
 pub use router::{Grouped, ResourceRoutes, RouteGroup, Router, TopLevel};
@@ -47,4 +47,6 @@ pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 pub(crate) use write_timeout::render_write_timeout_metrics;
 #[cfg(feature = "fuzz")]
 pub(crate) use ws::socket::fuzz_request as fuzz_channel_request;
+#[cfg(feature = "fuzz")]
+pub(crate) use ws::{derive_accept_key, is_websocket_upgrade, negotiate_deflate};
 pub(crate) use ws::{mount_ws_routes, MAX_WEBSOCKET_PAYLOAD};

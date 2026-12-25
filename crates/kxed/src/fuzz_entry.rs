@@ -1,8 +1,13 @@
 //! `fuzz/` 的入口：只转调 facade 私有的入站请求头解析与 dispatch 信封解码，不变式由 fuzz target 断言。
 
-use axum::http::HeaderMap;
+use axum::http::header::{
+    CONNECTION, HOST, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
+};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, Uri};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use bytes::{Bytes, BytesMut};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// 业务 TCP 默认分帧 `u32le payload_length | payload` 的解码：每次至多切出一帧，`Ok(None)` 表示需要更多字节。
 pub fn tcp_frame(buffer: &mut BytesMut) -> Result<Option<Bytes>, crate::AppErr> {
@@ -43,4 +48,127 @@ pub fn maintenance_bypass(data: &[u8]) -> bool {
 /// 流式 gRPC 请求方向的单条消息上限：按 chunks 依次喂入，返回整条流是否放行。
 pub fn grpc_message_limit<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a [u8]>) -> bool {
     crate::protocol::http::grpc_stream::admits_chunks(limit, chunks)
+}
+
+fn dispatch_router() -> &'static matchit::Router<&'static str> {
+    static ROUTER: OnceLock<matchit::Router<&'static str>> = OnceLock::new();
+    ROUTER.get_or_init(|| {
+        let mut router = matchit::Router::new();
+        for (pattern, tag) in [
+            ("/", "root"),
+            ("/api/users", "users"),
+            ("/api/items/{id}", "item"),
+            ("/bot{token}/send", "bot"),
+            ("/files/{*rest}", "files"),
+            ("/admin", "admin_no_slash"),
+            ("/admin/", "admin_slash"),
+        ] {
+            router.insert(pattern, tag).expect("static fuzz route");
+        }
+        router
+    })
+}
+
+/// 路由分发、尾斜杠重定向防开放跳转、路径规范化与 Host 提取；按 `\n` 拆成 `raw_uri\nhost`。
+pub fn http_route_dispatch(data: &[u8]) -> bool {
+    let mut lines = data.split(|byte| *byte == b'\n');
+    let Some(raw_uri) = lines.next() else {
+        return false;
+    };
+    if let Ok(path_str) = std::str::from_utf8(raw_uri) {
+        if let Some(canonical) = kxed_core::canonical_path(path_str) {
+            assert!(canonical.starts_with('/'));
+            assert!(!canonical.split('/').any(|seg| matches!(seg, "." | "..")));
+        }
+    }
+    let Ok(uri) = Uri::try_from(raw_uri) else {
+        return false;
+    };
+    if let Some(location) = crate::protocol::http::safe_redirect_location(&uri) {
+        let bytes = location.as_bytes();
+        assert!(
+            bytes.starts_with(b"/")
+                && !bytes.starts_with(b"//")
+                && !bytes.contains(&b'\r')
+                && !bytes.contains(&b'\n'),
+            "open or malformed redirect location: {bytes:?}"
+        );
+    }
+    if let Some(host_bytes) = lines.next().filter(|bytes| !bytes.is_empty()) {
+        if let Ok(host_val) = HeaderValue::from_bytes(host_bytes) {
+            let mut req = Request::builder()
+                .uri(uri.clone())
+                .body(())
+                .expect("fuzz request");
+            req.headers_mut().insert(HOST, host_val);
+            if let Ok(Some(host)) = crate::protocol::extract_request_host(&req) {
+                assert!(!host.is_empty());
+                assert!(!host
+                    .bytes()
+                    .any(|b| b.is_ascii_whitespace() || b.is_ascii_control()));
+            }
+        }
+    }
+    let matched = dispatch_router().at(uri.path());
+    if let Ok(found) = matched {
+        if uri.path() == "/admin" {
+            assert_eq!(*found.value, "admin_no_slash");
+        } else if uri.path() == "/admin/" {
+            assert_eq!(*found.value, "admin_slash");
+        }
+        let _params_count = found.params.iter().count();
+        return true;
+    }
+    false
+}
+
+const WS_HEADERS: [HeaderName; 6] = [
+    UPGRADE,
+    CONNECTION,
+    SEC_WEBSOCKET_KEY,
+    SEC_WEBSOCKET_VERSION,
+    HeaderName::from_static("sec-websocket-extensions"),
+    SEC_WEBSOCKET_PROTOCOL,
+];
+
+/// WebSocket 握手头校验、permessage-deflate 协商与 RFC 6455 Key 派生；每行首字节选头名，其余为头值。
+pub fn ws_handshake_parse(data: &[u8]) -> bool {
+    let mut headers = HeaderMap::new();
+    for line in data.split(|byte| *byte == b'\n') {
+        let Some((kind, value)) = line.split_first() else {
+            continue;
+        };
+        let name = WS_HEADERS[usize::from(*kind) % WS_HEADERS.len()].clone();
+        if let Ok(value) = HeaderValue::from_bytes(value) {
+            headers.append(name, value);
+        }
+    }
+    let is_upgrade = crate::protocol::is_websocket_upgrade(&headers);
+    let _deflate = crate::protocol::negotiate_deflate(&headers);
+    let key_valid = headers
+        .get(&SEC_WEBSOCKET_KEY)
+        .filter(|value| !value.is_empty())
+        .is_some_and(|key| {
+            let accept = crate::protocol::derive_accept_key(key.as_bytes());
+            assert_eq!(accept.len(), 28, "SHA-1 base64 accept key is 28 bytes");
+            assert_eq!(
+                accept,
+                crate::protocol::derive_accept_key(key.as_bytes()),
+                "derive_accept_key must be deterministic"
+            );
+            assert!(HeaderValue::from_str(&accept).is_ok());
+            STANDARD
+                .decode(key.as_bytes())
+                .is_ok_and(|decoded| decoded.len() == 16)
+        });
+    let has_conn_upgrade = headers
+        .get_all(&CONNECTION)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|token| token.trim().eq_ignore_ascii_case("upgrade"));
+    let version_13 = headers
+        .get(&SEC_WEBSOCKET_VERSION)
+        .is_some_and(|v| v.as_bytes() == b"13");
+    is_upgrade && has_conn_upgrade && version_13 && key_valid
 }

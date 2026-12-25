@@ -41,11 +41,40 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     }
     let mut oversized = vec![16u8, 0, 0, 1];
     oversized.extend_from_slice(&17u32.to_be_bytes());
+    let mut ws_plain = Vec::new();
+    for (kind, value) in [
+        (0u8, "websocket"),
+        (1, "Upgrade"),
+        (2, "dGhlIHNhbXBsZSBub25jZQ=="),
+        (3, "13"),
+    ] {
+        ws_plain.push(kind);
+        ws_plain.extend_from_slice(value.as_bytes());
+        ws_plain.push(b'\n');
+    }
+    let mut ws_deflate = ws_plain.clone();
+    for (kind, value) in [
+        (4u8, "permessage-deflate; client_max_window_bits"),
+        (5, "kxed.v1"),
+    ] {
+        ws_deflate.push(kind);
+        ws_deflate.extend_from_slice(value.as_bytes());
+        ws_deflate.push(b'\n');
+    }
     vec![
         ("tcp_length_prefix", stream),
         ("grpc_message_limit", grpc),
         ("grpc_message_limit", oversized),
         ("http_headers", http),
+        (
+            "http_route_dispatch",
+            b"/api/items/42\napi.example.com".to_vec(),
+        ),
+        (
+            "http_route_dispatch",
+            b"/bot123%3Aabc/send\nINGEST.EXAMPLE.COM:8443".to_vec(),
+        ),
+        ("http_route_dispatch", b"/admin/\nexample.com".to_vec()),
         ("canonical_path", b"/a/b%20c".to_vec()),
         ("canonical_path", b"/static/app.js".to_vec()),
         (
@@ -74,5 +103,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             "maintenance_bypass",
             b"/_kxed/maintenance/fuzz-maintenance-secret".to_vec(),
         ),
+        ("ws_handshake_parse", ws_plain),
+        ("ws_handshake_parse", ws_deflate),
     ]
 }

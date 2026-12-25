@@ -1,0 +1,45 @@
+{
+  "generated_by_commit": "656f13987",
+  "notice": "只允许由 axum 0.8.9 版本产出，不得用新实现重新生成",
+  "current_key_seed": 71,
+  "previous_key_seed": 70,
+  "cookie_name": "kxed_sid",
+  "cookie_domain": "example.com",
+  "cookie_path": "/app",
+  "expiry_duration": "365d",
+  "signed": {
+    "current": {
+      "set_cookie": "kxed_sid=UDDhiKDXhLeyC1kMLdkyAjAL2SixHdS62mMae3o6bT8=4Tth0tQ0AQm9iQVFio5p_g; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31536000",
+      "session_id": "4Tth0tQ0AQm9iQVFio5p_g",
+      "storage_key": "46019b576b1ab6236633c7b35c9fea42efb97f40ceb33ceb3e22d0d87f05a60a",
+      "stored_record_json": "{\"id\":0,\"data\":{\"user\":\"alice\",\"counter\":1},\"expiry_date\":[2027,359,15,51,54,190519000,0,0,0]}"
+    },
+    "previous": {
+      "set_cookie": "kxed_sid=DmT8/df/Z1GJRu7veqjLu/GvGK/RZkB21r2uB0nhM88=BajlEptfH3AqYoN9CDZNeA; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31536000",
+      "session_id": "BajlEptfH3AqYoN9CDZNeA",
+      "storage_key": "f198c6133dc809e4d7e1ad5f76cd7778e96f4b788fc3867c58a90f029c3a8915",
+      "stored_record_json": "{\"id\":0,\"data\":{\"user\":\"alice\",\"counter\":1},\"expiry_date\":[2027,359,15,51,54,192175000,0,0,0]}"
+    }
+  },
+  "private": {
+    "current": {
+      "set_cookie": "kxed_sid=YsOEIFCfKh2br1qDroO5sqQFhSR2MLqWtmAziaSEmdvgXLz/lUXK2HWDmMVx1Oe1dhk=; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31536000",
+      "session_id": "ktC2oa3WRyvvpwUPBS35Bw",
+      "storage_key": "1473627300c8781821bcdfacb62868999234264c26c5982a3ce2b245a9fcbd62",
+      "stored_record_json": "{\"id\":0,\"data\":{\"user\":\"alice\",\"counter\":1},\"expiry_date\":[2027,359,15,51,54,193665000,0,0,0]}"
+    },
+    "previous": {
+      "set_cookie": "kxed_sid=FeAiBxCGJThOKIG+aaIBYAGM8F7Ij1edS3lQQGqLUSlgaJkvGknn+DjzhVGa8ldKIjo=; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31536000",
+      "session_id": "GlcQ31AdmX_lmABmNT4WXQ",
+      "storage_key": "335bf86e67c9a7e7bb37971686f84a9a06e3e1a7d030f758c4999176702c4c65",
+      "stored_record_json": "{\"id\":0,\"data\":{\"counter\":1,\"user\":\"alice\"},\"expiry_date\":[2027,359,15,51,54,195026000,0,0,0]}"
+    }
+  },
+  "stateless": {
+    "current_set_cookie": "kxed_sid=AQ5xj_hSJ0Hk3Xh1ExJQlv9uBxt6AM-zg8tsIwqln1DBzNsngpVsZfTJd_bpJsEnuhs2szV0p7Ir6pFRtkqUW8CDgBWomzjErHeD-b9ngN6016Cz1WibQTEmYxZlQUCDoV9t8kl48DtNHhwbWuDzq9yB7wU9oK5QFUz55r3o5C2NxSsLeYCIVBif7srUsBfpaxJ0ePLLmPjBuECyDx2c5g; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31535999",
+    "previous_set_cookie": "kxed_sid=ATyMKaBlxa5vcZa3gbkTBZOMhMM9TVXXQqF8ia-8zmXq1qVmoeJeGTYqntA7ng-dkFCOlV1iat-LO69ZKA9UlFT2XVS_bMH2-kNLh0uCC0P0b7VdML-9F9q0EQ581dkJTtCK1bggRF6RdFoe7GVwCDBje37shLtw8ynh3JcKo15nLQx_o_xgrWMR2_hFATsxDPH_4dwvuGBKW7BTHgeMXw; HttpOnly; SameSite=Lax; Secure; Path=/app; Domain=example.com; Max-Age=31535999",
+    "current_session_id": "Weljcyg6UBq8tl9TyuttmQ",
+    "previous_session_id": "wpvZoVcTrdYo0A-7DPZblA",
+    "captured_at_unix": 1798213914
+  }
+}

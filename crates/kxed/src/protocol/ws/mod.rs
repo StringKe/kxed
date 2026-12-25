@@ -3,6 +3,8 @@ mod runtime;
 pub(crate) mod socket;
 mod writer;
 
+#[cfg(feature = "fuzz")]
+pub(crate) use deflate::{derive_accept_key, negotiate_deflate};
 pub(crate) use runtime::mount_ws_routes;
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 /// tungstenite 每次读 socket 前把读缓冲清零到这个长度；默认 128 KiB 让每个入站帧多一次 128 KiB 的 memset。

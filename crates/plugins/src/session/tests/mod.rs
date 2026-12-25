@@ -1,6 +1,7 @@
 mod anonymous;
 mod backend;
 mod bounded;
+mod compat;
 mod config;
 mod cookie;
 mod cookie_backend;

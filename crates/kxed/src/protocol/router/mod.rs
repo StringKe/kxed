@@ -27,7 +27,7 @@ use axum::Router as AxumRouter;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
-#[cfg(feature = "static-files")]
+#[cfg(any(feature = "static-files", feature = "fuzz"))]
 pub(crate) use host_dispatch::extract_request_host;
 pub(crate) use host_dispatch::{normalize_host_binding, HostDispatch, HostDispatchSlot};
 use kxed_core::auth::RouteAuthDecl;
