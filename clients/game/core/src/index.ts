@@ -73,6 +73,7 @@ export {
   type GameShareResult,
   type GameStorageAdapter,
   type GameStorageLike,
+  type GameStorageLoadResult,
   type GameViewportLike,
   type GameWindowErrorHost,
   type HostShareInvokeResponse,

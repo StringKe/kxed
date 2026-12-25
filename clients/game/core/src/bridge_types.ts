@@ -148,11 +148,22 @@ export interface GameStorageLike {
   readonly length?: number
 }
 
+/** `unavailable` 表示云端读取失败，`local` 是可能过期的本地副本；重新 `load` 成功之前，对该键的写入只留在本地。 */
+export type GameStorageLoadResult<T = unknown> =
+  | { status: 'found'; value: T }
+  | { status: 'missing' }
+  | { status: 'unavailable'; local: T | null }
+
+/** `set`、`remove`、`clear`、`flush` 返回 `false` 表示还有内容没同步到云端；只用本地存储时返回 `true`。 */
 export interface GameStorageAdapter {
+  load<T = unknown>(key: string): Promise<GameStorageLoadResult<T>>
+  /** 云端读取失败时返回本地副本或 `null`，要区分失败与没有存档时用 `load`。 */
   get<T = unknown>(key: string): Promise<T | null>
-  set(key: string, value: unknown): Promise<void>
-  remove(key: string): Promise<void>
-  clear(): Promise<void>
+  set(key: string, value: unknown): Promise<boolean>
+  remove(key: string): Promise<boolean>
+  clear(): Promise<boolean>
+  /** 补推当前账号全部待同步内容。 */
+  flush(): Promise<boolean>
 }
 
 export interface GameAnalyticsAdapter {

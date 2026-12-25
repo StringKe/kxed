@@ -85,9 +85,27 @@ export const i18n = createGameI18n({
 | 任务 | 调用和边界 |
 | --- | --- |
 | 加载与对局 | `reportLoadingProgress` 只推进进度。`loadingFinished`、`gameplayStart`、`gameplayStop` 和 `quit` 记录阶段，重复调用可能返回 `false`。`loadingFinished` 不等待加载进度上报 |
-| 玩家存储 | `storage` 隔离游戏和账号，持久化不可用时退回内存。云端写入失败的键记入待同步，下次读写同一个键时以本地值为准补推，删除和清空同理，不在后台自动重试。`getSessionTicket` 只在内存缓存，按 `mode` 与 `periodId` 隔离并默认提前 30 秒刷新。切换账号时，在途的票据请求返回后不写入新账号的缓存。独立运行或获取失败返回 `null` |
+| 玩家存储 | `storage` 隔离游戏和账号，持久化不可用时退回内存。读写云端的规则见[云端存档](#云端存档)。`getSessionTicket` 只在内存缓存，按 `mode` 与 `periodId` 隔离并默认提前 30 秒刷新。切换账号时，在途的票据请求返回后不写入新账号的缓存。独立运行或获取失败返回 `null` |
 | 成绩和事件 | `submitScore` 与 `reportMilestone` 提交客户端声明并解析服务端返回的名次、个人最佳、解锁项与邦战队增量。独立运行返回 `accepted: false`。收到宿主回复也不能据此自行发奖，服务端仍需校验。`trackEvent` 放行默认生命周期与社交营销事件白名单 |
 | 榜单与激励 | `getDailyConfig`、`queryLeaderboard`（区分真实玩家 `kind: 'player'` 与不占名次的系统目标分 `kind: 'system'`）、`setRegionState`、`getRewardPolicy`、`requestReward`（`idempotencyKey` 必填且仅认后端返回的 `grantToken`）、`checkRewardStatus`、`openAuth` 与 `onRewardGranted` 均在独立运行模式下安全降级 |
 | 分享和反馈 | `share` 严格核对宿主返回，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回值按未分享处理（`method: 'none'`），且不透传发放凭证；`openLocalePicker` 请求宿主切换语言，`reportError` 对重复错误限频。退出时调用 `dispose` |
+
+### 云端存档
+
+登录玩家的 `storage` 经宿主同步到云端。游客、独立运行和宿主没有开放存储能力（403）时只用本地存储。启动读档用 `load`，它能分清没有存档和读取失败：
+
+```ts
+const save = await bridge.storage.load<{ level: number }>('progress')
+if (save.status === 'unavailable') {
+  // 提示玩家重试，再次调用 load；save.local 是可能过期的本地副本
+} else {
+  start(save.status === 'found' ? save.value.level : 1)
+}
+```
+
+- `get` 在读取失败时返回本地副本或 `null`，不报告失败。
+- 某个键读取失败后，对它的写入只留在本地，直到 `load` 或 `get` 重新读到云端。云端有值时以云端为准，期间的本地写入作废。云端没有值时补推本地写入。
+- `set`、`remove`、`clear` 返回是否已同步到云端。宿主抛错或返回 `{ ok: false }` 都算失败，内容记入待同步，下次读写同一个键时补推。`flush()` 补推当前账号的全部待同步内容，适合在一局结束或暂停时调用。SDK 不自动重试。
+- 待同步记录只在内存里。重新打开游戏后，云端有值就用云端的，云端没有值时补推本地副本。曾经同步过、后来在别处删除的键返回没有存档，不再读出本地旧副本。
 
 故障排查可复用[音频中断](tests/audio_unlock_recovery.test.ts)、[手势去重](tests/audio_gesture_dedupe.test.ts)、[语言加载](tests/i18n.test.ts)、[宿主桥](tests/bridge.test.ts)、[分享回归](tests/bridge_share.test.ts)和[社交协议](tests/bridge_social.test.ts)用例。

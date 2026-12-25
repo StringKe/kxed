@@ -1483,6 +1483,10 @@
 
 #### 浏览器、游戏与渲染
 
+- **云端读写失败不再让小游戏玩家丢进度（`@kxed/game-core`：`bridge.storage`）**。
+  - 原先云端读取失败与没有存档都返回 `null`，下一次 `set` 会把云端进度盖掉。现在读取失败过的键在重新读到之前只写本地，重新读到后以云端为准，云端没有时才补推。`get` 用法不变，新增 `load(key)` 返回 `found`、`missing` 或 `unavailable`，用来提示玩家重试。
+  - 宿主返回 `{ ok: false }` 按失败处理。`set`、`remove`、`clear` 改为返回是否已同步到云端，新增 `flush()` 补推全部待同步内容。自己实现 `GameStorageAdapter` 的代码要补上 `load`、`flush` 与返回值。
+  - 在别的设备上删除的存档不再从本地副本里重新出现。没传上去的本地进度仍会保留并补推。用法见[云端存档](clients/game/core/README.md#云端存档)。
 - **iOS 中断音频后可重新解锁**（`@kxed/game-core@0.0.19-alpha.3`）。`AudioBackendAdapter` 可提供 `resume`、`isUnlocked` 和 `subscribeInterruption`。`AudioController` 收到 `notifyInterrupted()` 或恢复失败时回到 `locked`，重新等待有效手势。`dispose()` 清除手势、中断和可见性订阅，迟到的结果不会重新挂载监听器。
 
 - **首次音频解锁悬挂时可以用新手势重新尝试**（`@kxed/game-core@0.0.19-alpha.4`）。`unlock({ restartIfPending: true })` 忽略旧尝试的迟到结果。`bindGestureUnlock` 和 `gestureUnlock` 支持配置 `pointerTriggers`、`capture`、`requireTrusted`、`dedupeWindowMs` 和 `now`。默认鼠标按下时触发，触屏和笔抬起时触发。同一次冒泡或兼容事件只处理一次。
