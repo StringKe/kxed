@@ -27,22 +27,30 @@ export const affordancesPlugin: KxedPlugin = {
     ]
     document.addEventListener('error', hideBroken, true)
     document.addEventListener('focusin', handleTableFocus)
-    document.addEventListener('submit', guardNativeSubmit)
+    const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
+    const ownSubmitGuard = !win.__kxedSubmitGuardInstalled
+    if (ownSubmitGuard) {
+      win.__kxedSubmitGuardInstalled = true
+      document.addEventListener('submit', guardNativeSubmit)
+      window.addEventListener('pageshow', resetNativeSubmitGuards)
+    }
     document.addEventListener('click', handlePatGroupToggle)
     document.addEventListener('click', handleDismissTarget)
     document.addEventListener('change', syncPatGroupToggleFromEvent)
-    window.addEventListener('pageshow', resetNativeSubmitGuards)
     window.addEventListener('keydown', shortcut)
     settle(document)
     return () => {
       for (const dispose of disposers) dispose()
       document.removeEventListener('error', hideBroken, true)
       document.removeEventListener('focusin', handleTableFocus)
-      document.removeEventListener('submit', guardNativeSubmit)
+      if (ownSubmitGuard) {
+        delete win.__kxedSubmitGuardInstalled
+        document.removeEventListener('submit', guardNativeSubmit)
+        window.removeEventListener('pageshow', resetNativeSubmitGuards)
+      }
       document.removeEventListener('click', handlePatGroupToggle)
       document.removeEventListener('click', handleDismissTarget)
       document.removeEventListener('change', syncPatGroupToggleFromEvent)
-      window.removeEventListener('pageshow', resetNativeSubmitGuards)
       window.removeEventListener('keydown', shortcut)
     }
   },

@@ -16,5 +16,8 @@ mod tests {
         assert!(script.contains(&format!("'{THEME_ATTRIBUTE}'")));
         assert!(script.contains(&format!("'{THEME_STORAGE_KEY}'")));
         assert!(script.contains("prefers-color-scheme: dark"));
+        assert!(script.contains("data-kxed-submit-guard"));
+        assert!(script.contains("data-kxed-submitting"));
+        assert!(script.contains("pageshow"));
     }
 }

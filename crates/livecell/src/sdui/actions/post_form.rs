@@ -67,7 +67,10 @@ impl PostForm {
                 .aria("disabled", "true")
                 .data("kxed-disabled", "");
         }
-        let mut form_attrs = AttrBag::new().attr("method", "post").attr("role", "none");
+        let mut form_attrs = AttrBag::new()
+            .attr("method", "post")
+            .attr("role", "none")
+            .data("kxed-submit-guard", "true");
         if let Some(class) = &self.form_class {
             form_attrs = form_attrs.class(class.clone());
         }

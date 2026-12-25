@@ -102,7 +102,7 @@ impl TenantSubmit {
         let aria_current = tenant.is_current().then_some("true");
         let name = tenant.name();
         view! {
-            <form method="post" action={self.action.as_str()} class={form_class} role="none">
+            <form method="post" action={self.action.as_str()} class={form_class} role="none" data-kxed-submit-guard="true">
                 <input type="hidden" name={self.csrf_field.as_str()} value={self.csrf.as_str()}>
                 <input type="hidden" name={self.tenant_field.as_str()} value={tenant.id()}>
                 <button type="submit" class={classes} role="menuitem" tabindex="-1" aria-current={aria_current}>

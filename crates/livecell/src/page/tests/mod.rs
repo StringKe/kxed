@@ -373,6 +373,11 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
         .expect("asset prefix");
     let script_body = layout.file(asset_rel).expect("dark theme.js served");
     assert!(script_body.contains("var mode = 'dark'"), "{script_body}");
+    assert!(
+        script_body.contains("data-kxed-submit-guard")
+            && script_body.contains("data-kxed-submitting"),
+        "{script_body}"
+    );
 
     let hex_css = PanelTheme::new()
         .primary("#4f46e5")

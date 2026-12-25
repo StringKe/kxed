@@ -71,16 +71,32 @@ async fn a_rejected_sign_in_keeps_the_form_under_one_error_alert() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 账户页与 Panel 页同一份同步配色脚本：访客在后台选过的明暗方案在登录页也生效。
+/// 账户页与 Panel 页同一份同步配色脚本：访客在后台选过的明暗方案在登录页也生效，且在不加载 Livecell runtime 时仍由该脚本执行原生表单防重复提交。
 #[tokio::test]
 async fn the_sign_in_page_loads_the_theme_script() {
     let mut fixture = Fixture::boot().await;
     let page = fixture.browser.get("/account/login").await;
+    assert!(
+        page.html.contains(r#"data-kxed-submit-guard="true""#),
+        "{}",
+        page.html
+    );
+    assert!(
+        !page.html.contains("runtime.js") && !page.html.contains("kxed-ui-extras.js"),
+        "login page should stay without full runtime scripts: {}",
+        page.html
+    );
     let src = crate::livecell::tests::theme_script::theme_src(&page.html)
         .unwrap_or_else(|| panic!("no theme script in {}", page.html));
     let script = fixture.browser.get(&src).await;
     assert_eq!(script.status, StatusCode::OK);
     assert!(script.html.contains("data-kxed-theme"), "{}", script.html);
+    assert!(
+        script.html.contains("data-kxed-submit-guard")
+            && script.html.contains("data-kxed-submitting"),
+        "{}",
+        script.html
+    );
     fixture.running.shutdown().await.unwrap();
 }
 

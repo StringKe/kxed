@@ -233,6 +233,7 @@ fn user_menu_and_menu_support_post_form_items_and_reject_unsafe_actions() {
         .render_to_string();
     assert!(html.contains("class=\"kxed-user-menu-form\""), "{html}");
     assert!(html.contains("method=\"post\""), "{html}");
+    assert!(html.contains("data-kxed-submit-guard=\"true\""), "{html}");
     assert!(html.contains("action=\"/account/logout\""), "{html}");
     assert!(html.contains("name=\"csrf\""), "{html}");
     assert!(html.contains("value=\"csrf-abc\""), "{html}");

@@ -163,7 +163,7 @@ fn issue_form(
         impersonating,
     );
     RenderedFragment::render(kxed_view::view! {
-        <form method="post" action={action.as_str()} class="kxed-fly-pat-form">
+        <form method="post" action={action.as_str()} class="kxed-fly-pat-form" data-kxed-submit-guard="true">
             <h2>{heading.as_str()}</h2>
             <input type="hidden" name="csrf" value={csrf}>
             @match return_to_str {
