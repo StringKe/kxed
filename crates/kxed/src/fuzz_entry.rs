@@ -85,13 +85,10 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
         return false;
     };
     if let Some(location) = crate::protocol::http::safe_redirect_location(&uri) {
-        let bytes = location.as_bytes();
+        let text = location.to_str().expect("redirect location is ASCII");
         assert!(
-            bytes.starts_with(b"/")
-                && !bytes.starts_with(b"//")
-                && !bytes.contains(&b'\r')
-                && !bytes.contains(&b'\n'),
-            "open or malformed redirect location: {bytes:?}"
+            text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\"),
+            "open redirect location: {text:?}"
         );
     }
     if let Some(host_bytes) = lines.next().filter(|bytes| !bytes.is_empty()) {

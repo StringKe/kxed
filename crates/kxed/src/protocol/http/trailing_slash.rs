@@ -135,17 +135,39 @@ fn trimmed_uri(uri: &Uri) -> Option<Uri> {
     Uri::from_parts(parts).ok()
 }
 
-/// 构造防开放重定向的相对 Location：折叠全部前导 `/` 为单个 `/`，杜绝 `//evil.com/` 跨站跳转。
+/// 构造防开放重定向的相对 Location：折叠前导 `/` 与 `\`，并对非可见 ASCII 字节做百分号编码。
 pub(crate) fn safe_redirect_location(uri: &Uri) -> Option<HeaderValue> {
-    let stripped = uri.path().trim_end_matches('/').trim_start_matches('/');
+    let stripped = uri
+        .path()
+        .trim_end_matches('/')
+        .trim_start_matches(['/', '\\']);
     if stripped.is_empty() {
         return None;
     }
+    let encoded_path = percent_encode_non_ascii(stripped);
     let target = match uri.query() {
-        Some(q) => format!("/{stripped}?{q}"),
-        None => format!("/{stripped}"),
+        Some(q) => format!("/{encoded_path}?{}", percent_encode_non_ascii(q)),
+        None => format!("/{encoded_path}"),
     };
     HeaderValue::from_str(&target).ok()
+}
+
+fn percent_encode_non_ascii(input: &str) -> String {
+    if input.bytes().all(|b| (0x21..=0x7E).contains(&b)) {
+        return input.to_owned();
+    }
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len() + 8);
+    for byte in input.bytes() {
+        if (0x21..=0x7E).contains(&byte) {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0F) as usize] as char);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -228,19 +250,32 @@ mod tests {
         assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
         assert_eq!(r.headers().get(LOCATION).unwrap(), "/users?p=2");
 
-        // Property check：多前导斜杠伪装目标主机绝不产生协议相对 `//evil.com`。
+        // Property check：多前导斜杠与反斜杠伪装目标主机绝不产生协议相对 `//evil.com` 或 `/\evil.com`。
         for raw in [
             "//evil.com/",
             "///evil.com/a/",
             "////attacker.example/x/?q=1",
+            "/\\evil.com/",
+            "//\\\\evil.com/a/",
         ] {
             let uri: Uri = raw.parse().unwrap();
             let loc = safe_redirect_location(&uri).unwrap();
             let s = loc.to_str().unwrap();
             assert!(
-                s.starts_with('/') && !s.starts_with("//"),
+                s.starts_with('/') && !s.starts_with("//") && !s.starts_with("/\\"),
                 "open redirect for {raw}: {s}"
             );
         }
+
+        // 非 ASCII 字节必须百分号编码为合法可见 ASCII（覆盖 fuzz 崩溃样本 L2FwIsWWfS8jKA==）。
+        let raw_non_ascii = b"/ap\"\xc5\x96}/#(";
+        let uri = Uri::try_from(&raw_non_ascii[..]).unwrap();
+        let loc = safe_redirect_location(&uri).unwrap();
+        let s = loc.to_str().expect("encoded location must be ASCII");
+        assert!(s.starts_with('/') && !s.starts_with("//") && !s.starts_with("/\\"));
+        assert!(
+            s.contains("%C5%96"),
+            "non-ascii must be percent-encoded: {s}"
+        );
     }
 }
