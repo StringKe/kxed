@@ -220,24 +220,29 @@ impl ImapClient {
         cancel: Option<ImapIdleCancel>,
     ) -> Result<ImapIdleEvent, MailError> {
         let guard = ImapOpMetricGuard::start("idle");
-        let budget = match self.apply_deadline(timeout.unwrap_or(self.account().idle_timeout)) {
-            Ok(budget) => budget,
-            Err(err) => {
-                guard.finish_err(&err);
-                return Err(err);
-            }
-        };
-        let result = match &self.backend {
-            ImapBackend::Fake { fake, .. } => fake.idle(mailbox, budget, cancel).await,
-            ImapBackend::Real(account) => {
-                let connect_budget = account.connect_timeout.min(budget);
-                match transport::open_session(account, connect_budget).await {
-                    Ok(session) => idle::idle_once(session, mailbox, budget, cancel).await,
-                    Err(err) => Err(err),
-                }
-            }
-        };
+        let window = timeout.unwrap_or(self.account().idle_timeout);
+        let result = self.idle_within(mailbox, window, cancel).await;
         guard.finish_result(result)
+    }
+
+    /// `window` 只管等推送的时长，建连仍按 `connect_timeout`；两段都不超过调用方的总期限。
+    async fn idle_within(
+        &self,
+        mailbox: &str,
+        window: Duration,
+        cancel: Option<ImapIdleCancel>,
+    ) -> Result<ImapIdleEvent, MailError> {
+        match &self.backend {
+            ImapBackend::Fake { fake, .. } => {
+                fake.idle(mailbox, self.apply_deadline(window)?, cancel)
+                    .await
+            }
+            ImapBackend::Real(account) => {
+                let connect_budget = self.apply_deadline(account.connect_timeout)?;
+                let session = transport::open_session(account, connect_budget).await?;
+                idle::idle_once(session, mailbox, self.apply_deadline(window)?, cancel).await
+            }
+        }
     }
 
     /// 发起一次建连、认证与 `NOOP` 连通性检查。

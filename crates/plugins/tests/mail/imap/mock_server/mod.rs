@@ -1,16 +1,19 @@
 mod commands;
+mod idle;
 
 use crate::tls_fixture::server_tls_acceptor;
 use commands::{
-    check_login, handle_expunge, handle_idle, handle_list, handle_select, handle_uid_fetch,
-    handle_uid_move, handle_uid_search, handle_uid_store, should_drop, unquote,
+    check_login, handle_expunge, handle_list, handle_select, handle_uid_fetch, handle_uid_move,
+    handle_uid_search, handle_uid_store, should_drop, unquote,
 };
+pub use idle::IdlePushPoint;
+use idle::{IdleSignals, handle_idle};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 use tokio_rustls::TlsAcceptor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +45,14 @@ impl MockMailbox {
             messages: BTreeMap::new(),
         }
     }
+
+    fn push(&mut self, raw: Vec<u8>, flags: &[&str]) -> u32 {
+        let uid = self.next_uid;
+        self.next_uid += 1;
+        let flags = flags.iter().map(ToString::to_string).collect();
+        self.messages.insert(uid, MockMsg { uid, flags, raw });
+        uid
+    }
 }
 
 pub(super) struct MockState {
@@ -50,12 +61,14 @@ pub(super) struct MockState {
     pub(super) expected_pass: String,
     pub(super) expected_xoauth2_b64: String,
     pub(super) drop_on_command: Option<String>,
+    pub(super) scripted_push: Option<(IdlePushPoint, Vec<u8>)>,
+    greeting_delay: Duration,
 }
 
 pub struct MockImapServer {
     pub port: u16,
     state: Arc<Mutex<MockState>>,
-    idle_notify: Arc<Notify>,
+    idle_signals: Arc<IdleSignals>,
     body_fetch_count: Arc<AtomicUsize>,
     _task: tokio::task::JoinHandle<()>,
 }
@@ -76,22 +89,24 @@ impl MockImapServer {
             expected_xoauth2_b64: "dXNlcj1hZGFAZXhhbXBsZS5jb20BYXV0aD1CZWFyZXIgdG9rX3ZhbGlkAQE="
                 .to_owned(),
             drop_on_command: None,
+            scripted_push: None,
+            greeting_delay: Duration::ZERO,
         }));
-        let idle_notify = Arc::new(Notify::new());
+        let idle_signals = Arc::new(IdleSignals::default());
         let body_fetch_count = Arc::new(AtomicUsize::new(0));
         let acceptor = server_tls_acceptor();
 
         let state_bg = Arc::clone(&state);
-        let notify_bg = Arc::clone(&idle_notify);
+        let signals_bg = Arc::clone(&idle_signals);
         let fetches_bg = Arc::clone(&body_fetch_count);
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let st = Arc::clone(&state_bg);
-                let notify = Arc::clone(&notify_bg);
+                let signals = Arc::clone(&signals_bg);
                 let fetches = Arc::clone(&fetches_bg);
                 let acc = acceptor.clone();
                 tokio::spawn(async move {
-                    let _ = handle_conn(stream, mode, acc, st, notify, fetches).await;
+                    let _ = handle_conn(stream, mode, acc, st, signals, fetches).await;
                 });
             }
         });
@@ -99,7 +114,7 @@ impl MockImapServer {
         Self {
             port,
             state,
-            idle_notify,
+            idle_signals,
             body_fetch_count,
             _task: task,
         }
@@ -111,19 +126,23 @@ impl MockImapServer {
             .mailboxes
             .entry(mailbox.to_owned())
             .or_insert_with(|| MockMailbox::new(1));
-        let uid = folder.next_uid;
-        folder.next_uid += 1;
-        folder.messages.insert(
-            uid,
-            MockMsg {
-                uid,
-                flags: flags.iter().map(|s| (*s).to_owned()).collect(),
-                raw,
-            },
-        );
+        let uid = folder.push(raw, flags);
         drop(st);
-        self.idle_notify.notify_waiters();
+        self.idle_signals.mailbox_changed.notify_waiters();
         uid
+    }
+
+    /// 等到有一条连接进入 `IDLE` 并开始监听邮箱变化。
+    pub async fn wait_until_idling(&self) {
+        self.idle_signals.listening.notified().await;
+    }
+
+    pub fn push_during_next_idle(&self, at: IdlePushPoint, raw: Vec<u8>) {
+        self.state.lock().unwrap().scripted_push = Some((at, raw));
+    }
+
+    pub fn delay_greeting(&self, delay: Duration) {
+        self.state.lock().unwrap().greeting_delay = delay;
     }
 
     pub fn bump_uid_validity(&self, mailbox: &str, new_val: u32) {
@@ -157,15 +176,15 @@ async fn handle_conn(
     mode: MockTlsMode,
     acceptor: TlsAcceptor,
     state: Arc<Mutex<MockState>>,
-    idle_notify: Arc<Notify>,
+    idle_signals: Arc<IdleSignals>,
     body_fetches: Arc<AtomicUsize>,
 ) -> std::io::Result<()> {
     match mode {
         MockTlsMode::Implicit => {
             let tls = acceptor.accept(tcp).await?;
-            serve_session(tls, false, state, idle_notify, body_fetches).await
+            serve_session(tls, false, state, idle_signals, body_fetches).await
         }
-        MockTlsMode::Plain => serve_session(tcp, false, state, idle_notify, body_fetches).await,
+        MockTlsMode::Plain => serve_session(tcp, false, state, idle_signals, body_fetches).await,
         MockTlsMode::StartTls => {
             let mut reader = BufReader::new(tcp);
             reader
@@ -186,7 +205,7 @@ async fn handle_conn(
                     .await?;
                 reader.get_mut().flush().await?;
                 let tls = acceptor.accept(reader.into_inner()).await?;
-                serve_session(tls, true, state, idle_notify, body_fetches).await
+                serve_session(tls, true, state, idle_signals, body_fetches).await
             } else {
                 reader
                     .get_mut()
@@ -201,11 +220,13 @@ async fn serve_session<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     skip_greeting: bool,
     state: Arc<Mutex<MockState>>,
-    idle_notify: Arc<Notify>,
+    idle_signals: Arc<IdleSignals>,
     body_fetches: Arc<AtomicUsize>,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
     if !skip_greeting {
+        let delay = state.lock().unwrap().greeting_delay;
+        tokio::time::sleep(delay).await;
         reader
             .get_mut()
             .write_all(b"* OK [CAPABILITY IMAP4rev1 AUTH=XOAUTH2 IDLE MOVE] Mock IMAP ready\r\n")
@@ -270,7 +291,7 @@ async fn serve_session<S: AsyncRead + AsyncWrite + Unpin>(
             let resp = handle_expunge(&state, tag, selected.as_deref());
             reader.get_mut().write_all(resp.as_bytes()).await?;
         } else if upper == "IDLE" {
-            handle_idle(&mut reader, tag, &state, selected.as_deref(), &idle_notify).await?;
+            handle_idle(&mut reader, tag, &state, selected.as_deref(), &idle_signals).await?;
         } else if upper == "NOOP" {
             reader
                 .get_mut()

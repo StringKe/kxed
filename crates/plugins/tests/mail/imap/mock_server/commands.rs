@@ -1,8 +1,6 @@
 use super::{MockMsg, MockState};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::Notify;
 
 pub(super) fn should_drop(state: &Arc<Mutex<MockState>>, upper: &str) -> bool {
     state
@@ -221,47 +219,6 @@ pub(super) fn handle_expunge(
             .retain(|_, msg| !msg.flags.contains("\\Deleted"));
     }
     format!("{tag} OK EXPUNGE completed\r\n")
-}
-
-pub(super) async fn handle_idle<S: AsyncRead + AsyncWrite + Unpin>(
-    reader: &mut BufReader<S>,
-    tag: &str,
-    state: &Arc<Mutex<MockState>>,
-    selected: Option<&str>,
-    idle_notify: &Arc<Notify>,
-) -> std::io::Result<()> {
-    reader.get_mut().write_all(b"+ idling\r\n").await?;
-    reader.get_mut().flush().await?;
-    let mut done_line = String::new();
-    loop {
-        tokio::select! {
-            _ = idle_notify.notified() => {
-                let exists = {
-                    let st = state.lock().unwrap();
-                    selected
-                        .and_then(|name| st.mailboxes.get(name))
-                        .map_or(1, |f| f.messages.len())
-                };
-                reader
-                    .get_mut()
-                    .write_all(format!("* {exists} EXISTS\r\n").as_bytes())
-                    .await?;
-                reader.get_mut().flush().await?;
-            }
-            read = reader.read_line(&mut done_line) => {
-                if read? == 0 || done_line.trim().eq_ignore_ascii_case("DONE") {
-                    reader
-                        .get_mut()
-                        .write_all(format!("{tag} OK IDLE terminated\r\n").as_bytes())
-                        .await?;
-                    reader.get_mut().flush().await?;
-                    break;
-                }
-                done_line.clear();
-            }
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn unquote(raw: &str) -> String {

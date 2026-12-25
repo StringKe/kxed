@@ -1,4 +1,4 @@
-use crate::mock_server::{MockImapServer, MockTlsMode};
+use crate::mock_server::{IdlePushPoint, MockImapServer, MockTlsMode};
 use crate::tls_fixture::client_tls_config;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, SecretString};
@@ -167,7 +167,7 @@ async fn idle_receives_realtime_push_and_supports_cancel_and_timeout() {
                 .await
         }
     });
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    server.wait_until_idling().await;
     server.inject_message("INBOX", gb18030_chinese_mail(), &[]);
     let event = idle_task.await.unwrap().unwrap();
     assert!(matches!(
@@ -195,6 +195,55 @@ async fn idle_receives_realtime_push_and_supports_cancel_and_timeout() {
         .await
         .unwrap();
     assert_eq!(timed_out, ImapIdleEvent::Timeout);
+}
+
+#[tokio::test]
+async fn idle_reports_mail_pushed_outside_the_listening_window() {
+    for (at, window) in [
+        (IdlePushPoint::BeforeContinuation, Duration::from_secs(5)),
+        (IdlePushPoint::BeforeDoneOk, Duration::from_millis(50)),
+    ] {
+        let server = MockImapServer::start(MockTlsMode::Implicit).await;
+        server.push_during_next_idle(at, gb18030_chinese_mail());
+        let account = ImapAccountConfig::new("127.0.0.1", server.port)
+            .with_tls_mode(MailTlsMode::Implicit)
+            .with_tls_config(client_tls_config())
+            .with_auth(MailAuth::password(
+                "ada@example.com",
+                SecretString::from("s3cr3t"),
+            ));
+        let client = ImapClient::connect(&account).unwrap();
+        let event = client.idle("INBOX", Some(window), None).await.unwrap();
+        assert_eq!(
+            event,
+            ImapIdleEvent::MailboxChanged {
+                exists: Some(1),
+                recent: None,
+                expunged: None,
+                raw: None,
+            },
+            "{at:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn idle_window_shorter_than_connecting_still_ends_in_timeout() {
+    let server = MockImapServer::start(MockTlsMode::Implicit).await;
+    server.delay_greeting(Duration::from_millis(200));
+    let account = ImapAccountConfig::new("127.0.0.1", server.port)
+        .with_tls_mode(MailTlsMode::Implicit)
+        .with_tls_config(client_tls_config())
+        .with_auth(MailAuth::password(
+            "ada@example.com",
+            SecretString::from("s3cr3t"),
+        ));
+    let client = ImapClient::connect(&account).unwrap();
+    let event = client
+        .idle("INBOX", Some(Duration::from_millis(50)), None)
+        .await
+        .unwrap();
+    assert_eq!(event, ImapIdleEvent::Timeout);
 }
 
 #[tokio::test]
