@@ -27,7 +27,7 @@ fn manifests() -> Vec<(String, String)> {
     ]
 }
 
-const ORDER: &str = "没有 `publish = false` 的 5 个 crate 一起发版。\n\n| 顺序 | crate |\n|---|---|\n| 0 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration` |\n| 1 | `kxed-core` |\n| 2 | `kxed-livecell`、`kxed-plugin-redis` |\n| 3 | `kxed-plugin-cache`、`kxed-unix` |\n";
+const ORDER: &str = "没有 `publish = false` 的 5 个 crate 一起发版。\n\n| 顺序 | crate |\n|---|---|\n| 0 | `kxed-chitchat`、`kxed-fred`、`kxed-llrt`、`kxed-sea-orm`、`kxed-sea-orm-migration` |\n| 1 | `kxed-core` |\n| 2 | `kxed-livecell`、`kxed-plugin-redis` |\n| 3 | `kxed-plugin-cache`、`kxed-unix` |\n";
 
 #[test]
 fn rows_follow_normal_optional_dev_target_and_renamed_dependencies() {

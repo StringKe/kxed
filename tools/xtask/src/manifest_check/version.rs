@@ -16,6 +16,7 @@ pub const STAGE_GATE_ENV: &str = "KXED_RELEASE_STAGE_GATE";
 pub const LAYER_ZERO_DIRS: &[(&str, &str)] = &[
     ("kxed-chitchat", "third_party/chitchat"),
     ("kxed-fred", "third_party/fred"),
+    ("kxed-llrt", "third_party/llrt"),
     ("kxed-sea-orm", "third_party/sea-orm"),
     ("kxed-sea-orm-migration", "third_party/sea-orm-migration"),
 ];

@@ -20,8 +20,9 @@ pub fn run() -> Result<()> {
     package_all(&root, &packages)?;
     check_external_consumers(&root, &metadata, &all_packages)?;
     println!(
-        "PASS: packaged {} crates (4 layer-0 + {} workspace) and verified external consumers without third_party patches",
+        "PASS: packaged {} crates ({} layer-0 + {} workspace) and verified external consumers without third_party patches",
         all_packages.len(),
+        LAYER_ZERO_DIRS.len(),
         packages.len()
     );
     Ok(())

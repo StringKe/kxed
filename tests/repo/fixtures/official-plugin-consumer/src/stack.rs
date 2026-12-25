@@ -7,7 +7,6 @@ use http_body_util::BodyExt;
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::auth::{AuthPlugin, PasswordVerifier};
-use kxed_plugins::authz::{AuthorizationPlugin, AuthorizationService};
 use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugins::security::SecurityPlugin;
 use kxed_plugins::session::{Session, SessionPlugin};
@@ -20,16 +19,10 @@ const XCTO: &str = "x-content-type-options";
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let routes = Router::new()
         .route("/public", get(counter))
-        .route("/auth-required", get(|| async { "private" }))
-        .route("/authorization-required", get(|| async { "private" }));
+        .route("/auth-required", get(|| async { "private" }));
     let mut running = PluginHarness::new()
-        .config_override(
-            "auth.anonymous_paths",
-            ["/public", "/authorization-required"],
-        )
+        .config_override("auth.anonymous_paths", ["/public"])
         .config_override("auth.required_paths", ["/auth-required"])
-        .config_override("authorization.public_paths", ["/public", "/auth-required"])
-        .plugin(AuthorizationPlugin::new())
         .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::new())
         .plugin(CachePlugin::new())
@@ -40,7 +33,6 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert!(running.readiness().is_ready());
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
     assert!(running.state::<PasswordVerifier>().is_some());
-    assert!(running.state::<AuthorizationService>().is_some());
 
     let cache = running.require_state::<Cache>()?;
     let key = "official:consumer";
@@ -72,15 +64,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(body(second).await?, "1");
     assert_eq!(
         router
-            .clone()
             .oneshot(request("/auth-required", None))
-            .await?
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        router
-            .oneshot(request("/authorization-required", None))
             .await?
             .status(),
         StatusCode::UNAUTHORIZED

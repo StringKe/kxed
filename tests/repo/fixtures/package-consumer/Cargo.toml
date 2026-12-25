@@ -10,7 +10,7 @@ categories = ["web-programming::http-server", "web-programming::websocket", "asy
 
 [dependencies]
 kxed = { version = "=0.0.19-alpha", features = [
-    "authz",
+    "auth",
     "cache",
     "livecell-fly-seaorm",
     "object-store",

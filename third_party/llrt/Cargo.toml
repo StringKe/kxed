@@ -2,13 +2,26 @@
 name = "kxed-llrt"
 version = "0.0.19-alpha"
 edition = "2021"
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
 license = "Apache-2.0"
-repository = "https://github.com/awslabs/llrt"
+homepage = "https://github.com/StringKe/kxed"
+documentation = "https://docs.rs/kxed-llrt"
+readme = "README.md"
+repository = "https://github.com/StringKe/kxed"
+keywords = ["llrt", "quickjs", "ssr", "web-api", "javascript"]
+categories = ["web-programming", "asynchronous"]
 description = "Vendored LLRT modules and libs merged into a single crate for kxed web-ssr"
 
 [package.metadata.kxed] # kxed patch
 upstream = "llrt"
 commit = "b46af928ce82401125a2247ddc185372074c8a4e"
+
+[workspace]
 
 [lib]
 name = "kxed_llrt"

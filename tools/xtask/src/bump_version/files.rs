@@ -7,6 +7,7 @@ const STATIC_TARGETS: &[&str] = &[
     "Cargo.toml",
     "third_party/chitchat/Cargo.toml",
     "third_party/fred/Cargo.toml",
+    "third_party/llrt/Cargo.toml",
     "third_party/sea-orm/Cargo.toml",
     "third_party/sea-orm-migration/Cargo.toml",
     "crates/plugins/assets/rpc-ts/client/package.json",

@@ -36,11 +36,11 @@ Rust 框架当前只发布 `0.0.<N>-alpha`。Git 标签必须与工作区版本�
 
 ## 打包依赖顺序
 
-发布计划包含 4 个改名的上游包，以及工作区中没有 `publish = false` 的 16 个 crate。先发布第 0 层，其余按层号递增。同层的 `kxed-sea-orm` 先于 `kxed-sea-orm-migration` 发布。
+发布计划包含 5 个改名的上游包，以及工作区中没有 `publish = false` 的 16 个 crate。先发布第 0 层，其余按层号递增。同层的 `kxed-sea-orm` 先于 `kxed-sea-orm-migration` 发布。
 
 | 顺序 | crate |
 |---|---|
-| 0 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration` |
+| 0 | `kxed-chitchat`、`kxed-fred`、`kxed-llrt`、`kxed-sea-orm`、`kxed-sea-orm-migration` |
 | 1 | `kxed-duration`、`kxed-i18n`、`kxed-view-core`、`kxed-view-macros` |
 | 2 | `kxed-macros`、`kxed-utils`、`kxed-view` |
 | 3 | `kxed-core` |

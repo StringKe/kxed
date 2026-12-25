@@ -4,7 +4,7 @@
 
 ## 哪些包随框架发布
 
-- chitchat、fred、sea-orm 和 sea-orm-migration 使用 `kxed-` 包名前缀，保留上游库名。四个包随框架发布为 `0.0.19-alpha`。根清单通过 `[workspace.dependencies]` 引用，原名记录在 `[package.metadata.kxed]` 的 `upstream` 字段。
+- chitchat、fred、llrt、sea-orm 和 sea-orm-migration 使用 `kxed-` 包名前缀，除 llrt（库名 `kxed_llrt`）外其余保留上游库名。五个包随框架发布为 `0.0.19-alpha`。根清单通过 `[workspace.dependencies]` 引用，原名记录在 `[package.metadata.kxed]` 的 `upstream` 字段。
 - sqlx-core、sqlx-sqlite、object_store 和 rquickjs-sys 由[根清单](../Cargo.toml)的 `[patch.crates-io]` 替换。库使用者的工作区不会继承这些替换。独立的[客户端工作区](../clients/Cargo.toml)只声明了两个 sqlx 补丁。
 
 排查仓库内外表现不一致时，先比较调用方和仓库的 `cargo tree --locked` 输出。检查包名、版本和来源，再对照下表确认补丁影响。按[发布流程](../docs/maintainers/RELEASING.md)分别试用仓库源码与已发布的包。

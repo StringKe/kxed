@@ -5,12 +5,13 @@ use crate::readme_consumer::{pulls_crate, pulls_patched_crate};
 use anyhow::Result;
 
 /// 改名成 `kxed-*` 的可选层与驱动副本不在补丁表里，仍要挡在缺省依赖树之外。
-const FORBIDDEN_DEFAULT_CRATES: [&str; 5] = [
+const FORBIDDEN_DEFAULT_CRATES: [&str; 6] = [
     "kxed-plugins",
     "kxed-livecell",
     "kxed-sea-orm",
     "kxed-sea-orm-migration",
     "kxed-fred",
+    "kxed-llrt",
 ];
 
 pub(crate) fn violations() -> Result<Vec<String>> {
