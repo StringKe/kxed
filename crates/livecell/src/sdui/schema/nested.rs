@@ -78,6 +78,11 @@ pub(crate) fn collecting(ctx: &ClosureCtx<'_>) -> bool {
     ctx.collector().is_some()
 }
 
+/// 收集渲染与骨架形状推导都会丢弃 HTML，因此一并抑制对 thread-local 渲染登记表的副作用。
+pub(crate) fn suppress_side_effects(ctx: &ClosureCtx<'_>) -> bool {
+    collecting(ctx) || ctx.is_shaping()
+}
+
 /// 静态全量收集时，条件隐藏的布局容器也要向下遍历子 schema（仅收集字段，不输出 DOM 也不影响校验与提交面）。
 pub(crate) fn collecting_hidden(ctx: &ClosureCtx<'_>) -> bool {
     ctx.includes_hidden_containers()
@@ -85,21 +90,21 @@ pub(crate) fn collecting_hidden(ctx: &ClosureCtx<'_>) -> bool {
 
 /// 向 runtime 登记集合的渲染方式。收集渲染的 HTML 会被丢弃，其中的集合（例如预览块里的）并没有出现在页面上，登记了就等于为未渲染的 state 开放客户端引用。
 pub(crate) fn register_rendered(ctx: &ClosureCtx<'_>, name: &str, collection: RenderedCollection) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::register(name, collection);
     }
 }
 
 /// 上传目标 `target` 渲染成可用的直传选择框，host 只为它签发直传授权。收集渲染不登记，理由同上。
 pub(crate) fn register_direct_upload(ctx: &ClosureCtx<'_>, target: &str) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::direct_upload(target);
     }
 }
 
 /// 上传目标 `target` 开启了外部图片转存，host 只为它授权转存。收集渲染不登记，理由同上。
 pub(crate) fn register_import_upload(ctx: &ClosureCtx<'_>, target: &str) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::import_upload(target);
     }
 }
@@ -110,7 +115,7 @@ pub(crate) fn register_upload_context(
     target: &str,
     entries: &[(Closure<String>, Closure<String>)],
 ) {
-    if collecting(ctx) {
+    if suppress_side_effects(ctx) {
         return;
     }
     let metadata: BTreeMap<String, String> = entries
@@ -125,28 +130,28 @@ pub(crate) fn register_upload_context(
 
 /// 字段 `name` 按禁用或只读渲染：runtime 丢弃浏览器发来的、落在这条路径上或其下的写入。收集渲染不登记，理由同上。
 pub(crate) fn register_locked(ctx: &ClosureCtx<'_>, name: &str) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::locked(name);
     }
 }
 
 /// 字段 `name` 按整组选项渲染，`values` 是渲染出的全部选项取值。收集渲染不登记，理由同上。
 pub(crate) fn register_options(ctx: &ClosureCtx<'_>, name: &str, values: Vec<serde_json::Value>) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::options(name, values);
     }
 }
 
 /// 字段 `name` 的取值可以分片送达，长度不超过 `max_bytes`。收集渲染不登记，理由同上。
 pub(crate) fn register_long_value(ctx: &ClosureCtx<'_>, name: &str, max_bytes: usize) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::long_value(name, max_bytes);
     }
 }
 
 /// 条目 `key` 可以经 `$field.duplicate` 复制，只复制 `fields` 这些相对路径。收集渲染不登记，理由同上。
 pub(crate) fn register_copies(ctx: &ClosureCtx<'_>, name: &str, key: &str, fields: Vec<String>) {
-    if !collecting(ctx) {
+    if !suppress_side_effects(ctx) {
         crate::sdui::store::rendered::copyable(name, key, fields);
     }
 }

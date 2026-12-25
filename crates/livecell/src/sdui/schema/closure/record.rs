@@ -34,6 +34,10 @@ impl<'a> ClosureCtx<'a> {
         self
     }
 
+    pub(crate) const fn is_shaping(&self) -> bool {
+        self.shape.is_some()
+    }
+
     /// 以整条记录为求值根派生上下文：表格按行渲染时，列闭包的路径要相对记录本身，而不是 schema state。scope 是 schema state 的路径前缀，换根后不指向记录内部，保留它只会命中记录里的同名子对象。
     pub const fn for_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
         let mut ctx: ClosureCtx<'b> = *self;

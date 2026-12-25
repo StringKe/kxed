@@ -129,7 +129,7 @@ impl Wizard {
         let progress = self.progress(ctx);
         let block = shape::Block::Steps(self.steps.len());
         let _shape = shape::open(ctx, block, &GridColumns::default(), &self.span);
-        if !collecting(ctx) {
+        if !crate::sdui::schema::nested::suppress_side_effects(ctx) {
             position::report(WizardPosition {
                 step: progress.active,
                 last: progress.last,

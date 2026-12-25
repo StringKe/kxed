@@ -219,10 +219,10 @@ fn steps<T: ToString>(steps: [&Option<Closure<T>>; 4], ctx: &ClosureCtx<'_>) -> 
 #[cfg(feature = "fly")]
 pub(crate) fn of(schema: &crate::sdui::Schema, state: &serde_json::Value) -> String {
     let (errors, viewer) = Default::default();
-    let (collector, sink) = (super::Collector::default(), ShapeSink::default());
+    let sink = ShapeSink::default();
     let operation = crate::sdui::RenderOperation::Direct;
-    let ctx = ClosureCtx::for_render(&errors, state, &viewer, operation, false);
-    let mut ctx = ctx.collecting_into(&collector);
+    let mut ctx =
+        ClosureCtx::for_render(&errors, state, &viewer, operation, false).with_defaults_merged();
     ctx.shape = Some(&sink);
     crate::sdui::render_to_string(|html| schema.render(&ctx, html));
     sink.into_inner()

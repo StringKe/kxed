@@ -134,7 +134,8 @@ pub(in crate::task::storage::sql) fn connect_options(
 #[cfg(feature = "task-sqlite")]
 pub(in crate::task::storage::sql) type Keepalive = sea_orm::sqlx::SqliteConnection;
 #[cfg(not(feature = "task-sqlite"))]
-pub(in crate::task::storage::sql) type Keepalive = std::convert::Infallible;
+#[derive(Debug)]
+pub(in crate::task::storage::sql) struct Keepalive;
 
 fn memory_source(url: &str) -> Option<(&str, &str)> {
     let rest = url.strip_prefix("sqlite:")?;

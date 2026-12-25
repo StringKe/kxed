@@ -6,7 +6,8 @@ use std::time::Duration;
 #[cfg(feature = "seaorm-sqlite")]
 pub(crate) type Keepalive = sea_orm::sqlx::SqliteConnection;
 #[cfg(not(feature = "seaorm-sqlite"))]
-pub(crate) type Keepalive = std::convert::Infallible;
+#[derive(Debug)]
+pub(crate) struct Keepalive;
 
 /// 与 sqlx 解析规则一致：库名为 `:memory:` 或带 `mode=memory` 参数。
 pub(crate) fn is_sqlite_memory(url: &str) -> bool {
