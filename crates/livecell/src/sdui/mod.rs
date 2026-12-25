@@ -278,11 +278,11 @@ pub(crate) fn strip_kx_anchors(html: &str) -> String {
     while let Some(pos) = rest.find("<!--") {
         no_comments.push_str(&rest[..pos]);
         let after = &rest[pos + 4..];
-        if after.starts_with("kx:") || after.starts_with("/kx:") {
-            if let Some(end) = after.find("-->") {
-                rest = &after[end + 3..];
-                continue;
-            }
+        if (after.starts_with("kx:") || after.starts_with("/kx:"))
+            && let Some(end) = after.find("-->")
+        {
+            rest = &after[end + 3..];
+            continue;
         }
         no_comments.push_str("<!--");
         rest = after;

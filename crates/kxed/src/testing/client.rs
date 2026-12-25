@@ -160,12 +160,12 @@ impl TestRequest {
         let (client, built) = self.builder.build_split();
         let mut request =
             built.unwrap_or_else(|error| panic!("the test request is invalid: {error}"));
-        if let Some(token) = &self.default_token {
-            if !request.headers().contains_key(AUTHORIZATION) {
-                let value = HeaderValue::from_str(&format!("Bearer {token}"))
-                    .unwrap_or_else(|error| panic!("invalid test bearer token: {error}"));
-                request.headers_mut().insert(AUTHORIZATION, value);
-            }
+        if let Some(token) = &self.default_token
+            && !request.headers().contains_key(AUTHORIZATION)
+        {
+            let value = HeaderValue::from_str(&format!("Bearer {token}"))
+                .unwrap_or_else(|error| panic!("invalid test bearer token: {error}"));
+            request.headers_mut().insert(AUTHORIZATION, value);
         }
         for (name, value) in &self.defaults {
             if !request.headers().contains_key(name) {

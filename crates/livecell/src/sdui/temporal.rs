@@ -49,12 +49,11 @@ pub(crate) fn normalize_temporal_value(
                 TimestampUnit::Auto => is_auto_unix_string(trimmed),
                 TimestampUnit::Seconds | TimestampUnit::Milliseconds => is_signed_digits(trimmed),
             };
-            if should_parse {
-                if let Ok(n) = trimmed.parse::<i64>() {
-                    if let Some(iso) = unix_to_utc_iso(n, unit) {
-                        return iso;
-                    }
-                }
+            if should_parse
+                && let Ok(n) = trimmed.parse::<i64>()
+                && let Some(iso) = unix_to_utc_iso(n, unit)
+            {
+                return iso;
             }
             text.clone()
         }

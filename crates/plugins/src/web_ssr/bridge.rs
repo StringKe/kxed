@@ -187,12 +187,12 @@ impl SsrRequestBridge {
                 })?
             };
 
-        if let Some(reg) = find_procedure(&name) {
-            if !reg.descriptor.public {
-                self.inner
-                    .requires_private_no_store
-                    .store(true, Ordering::Release);
-            }
+        if let Some(reg) = find_procedure(&name)
+            && !reg.descriptor.public
+        {
+            self.inner
+                .requires_private_no_store
+                .store(true, Ordering::Release);
         }
 
         let app_ctx = self.inner.app_ctx.clone();

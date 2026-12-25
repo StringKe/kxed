@@ -44,10 +44,10 @@ pub(crate) fn parse_call_object(
         Ok(id) => id,
         Err(message) => return Err(invalid_request_box(JsonRpcId::Null, message)),
     };
-    if let Some(strict) = strict {
-        if let Err(message) = validate_strict_id(id.as_ref(), strict) {
-            return Err(invalid_request_box(JsonRpcId::Null, message));
-        }
+    if let Some(strict) = strict
+        && let Err(message) = validate_strict_id(id.as_ref(), strict)
+    {
+        return Err(invalid_request_box(JsonRpcId::Null, message));
     }
     let reply_id = id.clone().unwrap_or(JsonRpcId::Null);
     let version = object.remove("jsonrpc");
@@ -79,13 +79,13 @@ pub(crate) fn parse_call_object(
             ));
         }
     };
-    if strict.is_some_and(JsonRpcStrictSingleOptions::should_reject_unknown_fields) {
-        if let Some((unknown, _)) = object.into_iter().next() {
-            return Err(invalid_request_box(
-                reply_id,
-                &format!("Invalid Request: unknown field `{unknown}`"),
-            ));
-        }
+    if strict.is_some_and(JsonRpcStrictSingleOptions::should_reject_unknown_fields)
+        && let Some((unknown, _)) = object.into_iter().next()
+    {
+        return Err(invalid_request_box(
+            reply_id,
+            &format!("Invalid Request: unknown field `{unknown}`"),
+        ));
     }
     Ok(ParsedCall { id, method, params })
 }
@@ -100,12 +100,11 @@ fn validate_strict_id(
             _ => return Err("Invalid Request: id must be a non-empty string"),
         }
     }
-    if let Some(limit) = strict.max_id_bytes() {
-        if let Some(JsonRpcId::Text(text)) = id {
-            if text.len() > limit {
-                return Err("Invalid Request: id exceeds max length");
-            }
-        }
+    if let Some(limit) = strict.max_id_bytes()
+        && let Some(JsonRpcId::Text(text)) = id
+        && text.len() > limit
+    {
+        return Err("Invalid Request: id exceeds max length");
     }
     Ok(())
 }

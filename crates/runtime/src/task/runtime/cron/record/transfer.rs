@@ -65,15 +65,15 @@ impl CronRecord {
             state.seen.pop_front();
         }
         // 本地正在 admit 的 occurrence 以 `next_system == scheduled` 为 commit 前提，此时移动 cursor 会让该次 commit 静默失败；seen 与 revision 照常合并，cursor 等下一轮。
-        if let Some(cursor) = system_time_from_millis(cursor_unix_ms).filter(|_| !state.admitting) {
-            if state.next_system.is_none_or(|local| cursor > local) {
-                let due = match cursor.duration_since(SystemTime::now()) {
-                    Ok(delay) => Instant::now().checked_add(delay),
-                    Err(_) => Some(Instant::now()),
-                };
-                state.next_system = Some(cursor);
-                state.next_due = due;
-            }
+        if let Some(cursor) = system_time_from_millis(cursor_unix_ms).filter(|_| !state.admitting)
+            && state.next_system.is_none_or(|local| cursor > local)
+        {
+            let due = match cursor.duration_since(SystemTime::now()) {
+                Ok(delay) => Instant::now().checked_add(delay),
+                Err(_) => Some(Instant::now()),
+            };
+            state.next_system = Some(cursor);
+            state.next_due = due;
         }
         SeenHandoffReply::Applied
     }

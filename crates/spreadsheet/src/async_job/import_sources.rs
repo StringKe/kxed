@@ -228,10 +228,10 @@ pub(super) async fn open_xlsx_row_stream(
                 Ok(())
             },
         );
-        if let Err(error) = result {
-            if !canceled.get() {
-                let _ = row_tx.blocking_send(Err(error));
-            }
+        if let Err(error) = result
+            && !canceled.get()
+        {
+            let _ = row_tx.blocking_send(Err(error));
         }
     });
     Ok(RowStream {

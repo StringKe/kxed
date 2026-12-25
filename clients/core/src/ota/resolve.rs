@@ -27,21 +27,21 @@ impl OtaManager {
                         .map(|sha| (sha.clone(), rec.build))
                 })
         };
-        if let Some((sha, build)) = active_lookup {
-            if let Some(bytes) = self.cas.get(&sha)? {
-                let cache_control = if is_entry_or_manifest(&rel) {
-                    "no-store"
-                } else {
-                    "public, max-age=31536000, immutable"
-                };
-                return Ok(Some(ResolvedAsset {
-                    bytes,
-                    content_type: content_type_for_path(&rel),
-                    cache_control,
-                    etag: format!("\"b-{build}-{}\"", &sha[..12.min(sha.len())]),
-                    csp: self.config.csp.clone(),
-                }));
-            }
+        if let Some((sha, build)) = active_lookup
+            && let Some(bytes) = self.cas.get(&sha)?
+        {
+            let cache_control = if is_entry_or_manifest(&rel) {
+                "no-store"
+            } else {
+                "public, max-age=31536000, immutable"
+            };
+            return Ok(Some(ResolvedAsset {
+                bytes,
+                content_type: content_type_for_path(&rel),
+                cache_control,
+                etag: format!("\"b-{build}-{}\"", &sha[..12.min(sha.len())]),
+                csp: self.config.csp.clone(),
+            }));
         }
         let builtin = self
             .builtin

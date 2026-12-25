@@ -82,16 +82,16 @@ pub fn check_app_route_conflicts(app_routes: &[RouteInfo]) -> Result<(), String>
                 route.path
             ));
         }
-        if !app_exact_paths.contains(route.path) {
-            if let Err(error) = app_shared_tree.clone().insert(route.path, descriptor.name) {
-                return Err(format!(
-                    "procedure `{}` ({}) binds {} {}, whose path parameter names conflict with App::routes: {error}",
-                    descriptor.name,
-                    descriptor.source,
-                    route.method.as_str(),
-                    route.path
-                ));
-            }
+        if !app_exact_paths.contains(route.path)
+            && let Err(error) = app_shared_tree.clone().insert(route.path, descriptor.name)
+        {
+            return Err(format!(
+                "procedure `{}` ({}) binds {} {}, whose path parameter names conflict with App::routes: {error}",
+                descriptor.name,
+                descriptor.source,
+                route.method.as_str(),
+                route.path
+            ));
         }
     }
     Ok(())
@@ -139,16 +139,16 @@ pub(super) fn check_http_routes<'a>(
                 route.path
             ));
         }
-        if exact_paths.insert(route.path) {
-            if let Err(error) = unified_tree.insert(route.path, descriptor.name) {
-                return Err(format!(
-                    "procedure `{}` ({}) binds {} {}, which conflicts with another procedure route on the same segment with a different parameter name: {error}",
-                    descriptor.name,
-                    descriptor.source,
-                    route.method.as_str(),
-                    route.path
-                ));
-            }
+        if exact_paths.insert(route.path)
+            && let Err(error) = unified_tree.insert(route.path, descriptor.name)
+        {
+            return Err(format!(
+                "procedure `{}` ({}) binds {} {}, which conflicts with another procedure route on the same segment with a different parameter name: {error}",
+                descriptor.name,
+                descriptor.source,
+                route.method.as_str(),
+                route.path
+            ));
         }
     }
     Ok(())
@@ -188,18 +188,18 @@ pub(super) fn check_http_input_alignment(descriptor: &ProcedureDescriptor) -> Re
             ));
         }
     }
-    if route.method == HttpMethod::Get {
-        if let Some(props) = properties {
-            for (field, prop) in props {
-                if placeholders.contains(&field.as_str()) {
-                    continue;
-                }
-                if !is_query_decodable(prop, &set.types) {
-                    return Err(format!(
-                        "procedure `{}` ({}) binds `GET {}`, but input field `{field}` is a nested object or map that cannot be decoded from a URL query string; use scalar/array-of-scalar fields or call it over POST /_rpc/{}",
-                        descriptor.name, descriptor.source, route.path, descriptor.name
-                    ));
-                }
+    if route.method == HttpMethod::Get
+        && let Some(props) = properties
+    {
+        for (field, prop) in props {
+            if placeholders.contains(&field.as_str()) {
+                continue;
+            }
+            if !is_query_decodable(prop, &set.types) {
+                return Err(format!(
+                    "procedure `{}` ({}) binds `GET {}`, but input field `{field}` is a nested object or map that cannot be decoded from a URL query string; use scalar/array-of-scalar fields or call it over POST /_rpc/{}",
+                    descriptor.name, descriptor.source, route.path, descriptor.name
+                ));
             }
         }
     }

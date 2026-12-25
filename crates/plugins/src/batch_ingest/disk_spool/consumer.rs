@@ -131,10 +131,10 @@ pub(super) async fn run_consumer<T: Clone + Send + 'static>(args: ConsumerArgs<T
             .collect();
         acked.extend(corrupt_seqs);
 
-        if !acked.is_empty() {
-            if let Err(error) = args.backend.settle(&acked).await {
-                tracing::warn!(pipeline = %args.name, error = %error, "disk spool settle failed");
-            }
+        if !acked.is_empty()
+            && let Err(error) = args.backend.settle(&acked).await
+        {
+            tracing::warn!(pipeline = %args.name, error = %error, "disk spool settle failed");
         }
 
         let (after_items, after_bytes) = args.backend.pending_stats().await;

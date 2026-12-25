@@ -193,8 +193,8 @@ pub(crate) fn number_text(
     let options = DecimalFormatterOptions::from(strategy);
     let formatter = DecimalFormatter::try_new(locale.into(), options)
         .expect("compiled decimal data covers every locale through root");
-    let text = formatter.format(&decimal).to_string();
-    text
+
+    formatter.format(&decimal).to_string()
 }
 
 /// 四舍五入到 `max_fraction` 位再补零到 `min_fraction` 位；非有限数返回 `None`。

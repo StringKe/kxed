@@ -114,10 +114,10 @@ fn rewrite(mut set: SchemaSet) -> Value {
         .and_then(Value::as_str)
         .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
         .map(str::to_owned);
-    if let Some(name) = &inlined {
-        if let Some(definition) = set.types.remove(name) {
-            root = definition;
-        }
+    if let Some(name) = &inlined
+        && let Some(definition) = set.types.remove(name)
+    {
+        root = definition;
     }
     rewrite_refs(&mut root);
     for definition in set.types.values_mut() {
@@ -138,10 +138,10 @@ fn rewrite(mut set: SchemaSet) -> Value {
 fn rewrite_refs(value: &mut Value) {
     match value {
         Value::Object(entries) => {
-            if let Some(Value::String(reference)) = entries.get_mut("$ref") {
-                if let Some(name) = reference.strip_prefix("#/components/schemas/") {
-                    *reference = format!("#/$defs/{name}");
-                }
+            if let Some(Value::String(reference)) = entries.get_mut("$ref")
+                && let Some(name) = reference.strip_prefix("#/components/schemas/")
+            {
+                *reference = format!("#/$defs/{name}");
             }
             for nested in entries.values_mut() {
                 rewrite_refs(nested);

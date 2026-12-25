@@ -243,10 +243,10 @@ pub(crate) fn is_content_hashed(path: &StdPath) -> bool {
 
 fn strip_packaging_ext(file_name: &str) -> &str {
     for suffix in [".map", ".gz", ".br"] {
-        if let Some(stripped) = file_name.strip_suffix(suffix) {
-            if stripped.contains('.') {
-                return stripped;
-            }
+        if let Some(stripped) = file_name.strip_suffix(suffix)
+            && stripped.contains('.')
+        {
+            return stripped;
         }
     }
     file_name

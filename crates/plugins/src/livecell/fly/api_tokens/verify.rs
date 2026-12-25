@@ -58,26 +58,25 @@ impl FlyAccounts {
                 },
             ));
         }
-        if let Some(rt) = installed.stateless_sso.as_ref() {
-            if viewer.guard() == Some(rt.guard().as_str())
-                && self.is_session_valid(viewer).await.unwrap_or(false)
-            {
-                let mut principal = AuthPrincipal::new(subject.to_owned());
-                if let Some(tenant) = viewer.tenant() {
-                    principal = principal.with_tenant(tenant.to_owned());
-                }
-                let stamp = self.resolve_security_stamp(&installed, subject).await?;
-                if let Some(stamp) = stamp {
-                    principal = principal.with_security_stamp(stamp);
-                }
-                return Ok((
-                    installed,
-                    VerifiedCookieSession {
-                        principal,
-                        impersonator: viewer.impersonator().map(str::to_owned),
-                    },
-                ));
+        if let Some(rt) = installed.stateless_sso.as_ref()
+            && viewer.guard() == Some(rt.guard().as_str())
+            && self.is_session_valid(viewer).await.unwrap_or(false)
+        {
+            let mut principal = AuthPrincipal::new(subject.to_owned());
+            if let Some(tenant) = viewer.tenant() {
+                principal = principal.with_tenant(tenant.to_owned());
             }
+            let stamp = self.resolve_security_stamp(&installed, subject).await?;
+            if let Some(stamp) = stamp {
+                principal = principal.with_security_stamp(stamp);
+            }
+            return Ok((
+                installed,
+                VerifiedCookieSession {
+                    principal,
+                    impersonator: viewer.impersonator().map(str::to_owned),
+                },
+            ));
         }
         Err(ApiTokenError::Denied)
     }
@@ -90,19 +89,18 @@ impl FlyAccounts {
         installed: &Installed,
         subject: &str,
     ) -> Result<Option<String>, ApiTokenError> {
-        if let Ok(service) = self.service() {
-            if let Some(admin) = service.admin_ref() {
-                if let Some(user_id) = kxed_livecell::fly::account::account_id(subject) {
-                    let found = admin
-                        .find_security_stamp(user_id)
-                        .await
-                        .map_err(|_| ApiTokenError::Unavailable)?;
-                    return match found {
-                        Some(stamp) => Ok(Some(stamp)),
-                        None => Err(ApiTokenError::SignedOut),
-                    };
-                }
-            }
+        if let Ok(service) = self.service()
+            && let Some(admin) = service.admin_ref()
+            && let Some(user_id) = kxed_livecell::fly::account::account_id(subject)
+        {
+            let found = admin
+                .find_security_stamp(user_id)
+                .await
+                .map_err(|_| ApiTokenError::Unavailable)?;
+            return match found {
+                Some(stamp) => Ok(Some(stamp)),
+                None => Err(ApiTokenError::SignedOut),
+            };
         }
         let sessions = installed
             .auth
@@ -118,10 +116,9 @@ impl FlyAccounts {
                 .load_record(&info.id)
                 .await
                 .map_err(map_auth_error)?
+                && let Some(stamp) = record.principal.security_stamp
             {
-                if let Some(stamp) = record.principal.security_stamp {
-                    return Ok(Some(stamp));
-                }
+                return Ok(Some(stamp));
             }
         }
         Ok(None)

@@ -144,10 +144,10 @@ fn resolve_viewer_principal(
         .as_deref()
         .or(cached_type.as_deref());
     if let Some(principal) = viewer.principal() {
-        if principal.entity_type.as_ref() == guard {
-            if let Some(entity_type) = configured_type {
-                return PrincipalUid::new(entity_type, principal.id.as_ref()).ok();
-            }
+        if principal.entity_type.as_ref() == guard
+            && let Some(entity_type) = configured_type
+        {
+            return PrincipalUid::new(entity_type, principal.id.as_ref()).ok();
         }
         return Some(principal.clone());
     }
@@ -158,10 +158,10 @@ fn resolve_viewer_principal(
 
 fn resolve_viewer_auth_context(viewer: &Viewer) -> AuthContext {
     let mut ctx = viewer.auth_context().clone();
-    if ctx.tenant.is_none() {
-        if let Some(tenant) = viewer.tenant() {
-            ctx = ctx.with_tenant(tenant);
-        }
+    if ctx.tenant.is_none()
+        && let Some(tenant) = viewer.tenant()
+    {
+        ctx = ctx.with_tenant(tenant);
     }
     ctx
 }

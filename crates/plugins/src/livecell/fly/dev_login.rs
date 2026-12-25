@@ -45,12 +45,12 @@ impl FlyDevLoginConfig {
 pub(crate) fn validate_min_password_chars(
     min_password_chars: Option<usize>,
 ) -> Result<(), ConfigError> {
-    if let Some(min) = min_password_chars {
-        if !(1..=MAX_MIN_PASSWORD_CHARS).contains(&min) {
-            return Err(section_error(
-                "min_password_chars must be between 1 and 256",
-            ));
-        }
+    if let Some(min) = min_password_chars
+        && !(1..=MAX_MIN_PASSWORD_CHARS).contains(&min)
+    {
+        return Err(section_error(
+            "min_password_chars must be between 1 and 256",
+        ));
     }
     Ok(())
 }

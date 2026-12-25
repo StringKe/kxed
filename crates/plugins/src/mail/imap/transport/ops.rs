@@ -213,15 +213,15 @@ async fn fetch_uid_in_selected(
             });
         }
     };
-    if let Some(size) = meta.size {
-        if size as usize > limits.max_message_bytes {
-            return Err(MailError::InvalidRequest {
-                reason: format!(
-                    "imap message uid {uid} size ({size} bytes) exceeds max_message_bytes ({} bytes)",
-                    limits.max_message_bytes
-                ),
-            });
-        }
+    if let Some(size) = meta.size
+        && size as usize > limits.max_message_bytes
+    {
+        return Err(MailError::InvalidRequest {
+            reason: format!(
+                "imap message uid {uid} size ({size} bytes) exceeds max_message_bytes ({} bytes)",
+                limits.max_message_bytes
+            ),
+        });
     }
 
     let body_stream = session

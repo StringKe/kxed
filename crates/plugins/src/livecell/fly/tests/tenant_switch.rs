@@ -89,10 +89,10 @@ fn back_href(reply: &Reply) -> &str {
     }
     if let Some((_, brand_tag)) = reply.html.split_once("class=\"kxed-brand\"") {
         let tag = brand_tag.split_once('>').map_or(brand_tag, |(t, _)| t);
-        if let Some((_, rest)) = tag.split_once("href=\"") {
-            if let Some((href, _)) = rest.split_once('"') {
-                return href;
-            }
+        if let Some((_, rest)) = tag.split_once("href=\"")
+            && let Some((href, _)) = rest.split_once('"')
+        {
+            return href;
         }
     }
     panic!("back link: {}", reply.html)

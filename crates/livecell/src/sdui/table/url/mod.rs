@@ -125,34 +125,34 @@ impl TableUrl {
         let pairs = parse_pairs(query);
         let mut result = defaults.clone();
         let allowed = &self.capabilities;
-        if let Some(per_page) = pairs.get(&self.key(KEY_PER_PAGE)) {
-            if let Ok(per_page) = per_page.parse::<u32>() {
-                result.set_per_page(per_page);
-            }
+        if let Some(per_page) = pairs.get(&self.key(KEY_PER_PAGE))
+            && let Ok(per_page) = per_page.parse::<u32>()
+        {
+            result.set_per_page(per_page);
         }
-        if let Some(search) = pairs.get(&self.key(KEY_SEARCH)) {
-            if allowed.allows_global_search() {
-                result.set_search(search.clone());
-            }
+        if let Some(search) = pairs.get(&self.key(KEY_SEARCH))
+            && allowed.allows_global_search()
+        {
+            result.set_search(search.clone());
         }
-        if let Some(raw) = pairs.get(&self.key(KEY_SORT)) {
-            if let Some(sorts) = self.decode_sorts(raw, &pairs, defaults) {
-                result.set_sorts(sorts);
-            }
+        if let Some(raw) = pairs.get(&self.key(KEY_SORT))
+            && let Some(sorts) = self.decode_sorts(raw, &pairs, defaults)
+        {
+            result.set_sorts(sorts);
         }
-        if let Some(column) = pairs.get(&self.key(KEY_GROUP)) {
-            if column.is_empty() || allowed.allows_group_in(column, defaults) {
-                result.set_group(self.decode_group(column, &pairs));
-            }
+        if let Some(column) = pairs.get(&self.key(KEY_GROUP))
+            && (column.is_empty() || allowed.allows_group_in(column, defaults))
+        {
+            result.set_group(self.decode_group(column, &pairs));
         }
         self.decode_view(&pairs, &mut result);
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
         let missing_ref = self.decode_filter_ref(&pairs, &mut result);
-        if let Some(tab) = pairs.get(&self.key(KEY_TAB)).or_else(|| pairs.get(KEY_TAB)) {
-            if tab.is_empty() || allowed.allows_tab_in(tab, defaults) {
-                result.set_tab((!tab.is_empty()).then(|| tab.clone()));
-            }
+        if let Some(tab) = pairs.get(&self.key(KEY_TAB)).or_else(|| pairs.get(KEY_TAB))
+            && (tab.is_empty() || allowed.allows_tab_in(tab, defaults))
+        {
+            result.set_tab((!tab.is_empty()).then(|| tab.clone()));
         }
         if defaults.uses_cursor() {
             let cursor = pairs

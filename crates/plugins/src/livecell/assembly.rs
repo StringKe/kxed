@@ -131,12 +131,11 @@ pub(crate) fn viewer_for_request(
         }
         _ => false,
     };
-    if same_primary {
-        if let Some(principal) = request.principal() {
-            if viewer.subject() == Some(principal.id()) {
-                viewer = viewer.with_principal(principal);
-            }
-        }
+    if same_primary
+        && let Some(principal) = request.principal()
+        && viewer.subject() == Some(principal.id())
+    {
+        viewer = viewer.with_principal(principal);
     }
     let auth_ctx = if same_primary {
         let mut ctx = request.auth_context();

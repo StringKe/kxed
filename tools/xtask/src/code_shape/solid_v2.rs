@@ -105,13 +105,12 @@ fn is_v2_range_branch(branch: &str) -> bool {
 fn find_json_key_line(lines: &[&str], section: &str, key: &str) -> usize {
     let section_token = format!("\"{section}\"");
     let key_token = format!("\"{key}\"");
-    if let Some(section_idx) = lines.iter().position(|line| line.contains(&section_token)) {
-        if let Some(offset) = lines[section_idx..]
+    if let Some(section_idx) = lines.iter().position(|line| line.contains(&section_token))
+        && let Some(offset) = lines[section_idx..]
             .iter()
             .position(|line| line.contains(&key_token))
-        {
-            return section_idx + offset + 1;
-        }
+    {
+        return section_idx + offset + 1;
     }
     lines
         .iter()

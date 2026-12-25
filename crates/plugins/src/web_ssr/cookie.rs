@@ -277,10 +277,10 @@ pub fn apply_cache_and_vary_headers_with_default(
     }
     if force_private_no_store {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
-    } else if !headers.contains_key(CACHE_CONTROL) {
-        if let Some(default_value) = anonymous_default {
-            headers.insert(CACHE_CONTROL, default_value.clone());
-        }
+    } else if !headers.contains_key(CACHE_CONTROL)
+        && let Some(default_value) = anonymous_default
+    {
+        headers.insert(CACHE_CONTROL, default_value.clone());
     }
 }
 

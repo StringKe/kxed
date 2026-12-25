@@ -94,14 +94,13 @@ impl Drop for RestoreSignalGuard {
     fn drop(&mut self) {
         if let Some(val) = self.boxed.take() {
             let subs = ACTIVE_RT.with(|cell| {
-                if let Ok(mut borrow) = cell.try_borrow_mut() {
-                    if let Some(rt) = borrow.as_mut() {
-                        if let Some(slot) = rt.signals.get_mut(self.id) {
-                            slot.value = Some(val);
-                            if !self.notified {
-                                return slot.subscribers.clone();
-                            }
-                        }
+                if let Ok(mut borrow) = cell.try_borrow_mut()
+                    && let Some(rt) = borrow.as_mut()
+                    && let Some(slot) = rt.signals.get_mut(self.id)
+                {
+                    slot.value = Some(val);
+                    if !self.notified {
+                        return slot.subscribers.clone();
                     }
                 }
                 SmallVec::new()
@@ -123,36 +122,36 @@ pub(super) struct EffectRunGuard {
 impl Drop for EffectRunGuard {
     fn drop(&mut self) {
         ACTIVE_RT.with(|cell| {
-            if let Ok(mut borrow) = cell.try_borrow_mut() {
-                if let Some(rt) = borrow.as_mut() {
-                    rt.active_stack.pop();
-                    if self.succeeded {
-                        let new_deps = rt
-                            .effects
-                            .get(self.eid)
-                            .map(|e| e.deps.clone())
-                            .unwrap_or_default();
-                        for old_dep in &self.old_deps {
-                            if !new_deps.contains(old_dep) {
-                                remove_subscriber(rt, *old_dep, Subscriber::Effect(self.eid));
-                            }
+            if let Ok(mut borrow) = cell.try_borrow_mut()
+                && let Some(rt) = borrow.as_mut()
+            {
+                rt.active_stack.pop();
+                if self.succeeded {
+                    let new_deps = rt
+                        .effects
+                        .get(self.eid)
+                        .map(|e| e.deps.clone())
+                        .unwrap_or_default();
+                    for old_dep in &self.old_deps {
+                        if !new_deps.contains(old_dep) {
+                            remove_subscriber(rt, *old_dep, Subscriber::Effect(self.eid));
                         }
-                    } else {
-                        let old_deps = std::mem::take(&mut self.old_deps);
-                        for dep in &old_deps {
-                            add_subscriber(rt, *dep, Subscriber::Effect(self.eid));
-                        }
-                        if let Some(eff) = rt.effects.get_mut(self.eid) {
-                            for dep in old_deps {
-                                if !eff.deps.contains(&dep) {
-                                    eff.deps.push(dep);
-                                }
-                            }
-                        }
+                    }
+                } else {
+                    let old_deps = std::mem::take(&mut self.old_deps);
+                    for dep in &old_deps {
+                        add_subscriber(rt, *dep, Subscriber::Effect(self.eid));
                     }
                     if let Some(eff) = rt.effects.get_mut(self.eid) {
-                        eff.callback = self.cb.take();
+                        for dep in old_deps {
+                            if !eff.deps.contains(&dep) {
+                                eff.deps.push(dep);
+                            }
+                        }
                     }
+                }
+                if let Some(eff) = rt.effects.get_mut(self.eid) {
+                    eff.callback = self.cb.take();
                 }
             }
         });
@@ -169,37 +168,37 @@ pub(super) struct MemoRunGuard {
 impl Drop for MemoRunGuard {
     fn drop(&mut self) {
         ACTIVE_RT.with(|cell| {
-            if let Ok(mut borrow) = cell.try_borrow_mut() {
-                if let Some(rt) = borrow.as_mut() {
-                    rt.active_stack.pop();
-                    if self.succeeded {
-                        let new_deps = rt
-                            .memos
-                            .get(self.mid)
-                            .map(|m| m.deps.clone())
-                            .unwrap_or_default();
-                        for old_dep in &self.old_deps {
-                            if !new_deps.contains(old_dep) {
-                                remove_subscriber(rt, *old_dep, Subscriber::Memo(self.mid));
-                            }
+            if let Ok(mut borrow) = cell.try_borrow_mut()
+                && let Some(rt) = borrow.as_mut()
+            {
+                rt.active_stack.pop();
+                if self.succeeded {
+                    let new_deps = rt
+                        .memos
+                        .get(self.mid)
+                        .map(|m| m.deps.clone())
+                        .unwrap_or_default();
+                    for old_dep in &self.old_deps {
+                        if !new_deps.contains(old_dep) {
+                            remove_subscriber(rt, *old_dep, Subscriber::Memo(self.mid));
                         }
-                    } else {
-                        let old_deps = std::mem::take(&mut self.old_deps);
-                        for dep in &old_deps {
-                            add_subscriber(rt, *dep, Subscriber::Memo(self.mid));
-                        }
-                        if let Some(m) = rt.memos.get_mut(self.mid) {
-                            m.dirty = true;
-                            for dep in old_deps {
-                                if !m.deps.contains(&dep) {
-                                    m.deps.push(dep);
-                                }
-                            }
-                        }
+                    }
+                } else {
+                    let old_deps = std::mem::take(&mut self.old_deps);
+                    for dep in &old_deps {
+                        add_subscriber(rt, *dep, Subscriber::Memo(self.mid));
                     }
                     if let Some(m) = rt.memos.get_mut(self.mid) {
-                        m.compute = self.compute.take();
+                        m.dirty = true;
+                        for dep in old_deps {
+                            if !m.deps.contains(&dep) {
+                                m.deps.push(dep);
+                            }
+                        }
                     }
+                }
+                if let Some(m) = rt.memos.get_mut(self.mid) {
+                    m.compute = self.compute.take();
                 }
             }
         });

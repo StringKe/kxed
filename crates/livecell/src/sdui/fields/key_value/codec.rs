@@ -47,12 +47,11 @@ pub(super) fn format_display_value(
     let Some(raw) = raw else {
         return String::new();
     };
-    if let Some(money) = money {
-        if money.minor_units {
-            if let Some(minor) = raw.as_i64() {
-                return format_minor_ungrouped_i64(minor, resolve_scale(key, money.scale));
-            }
-        }
+    if let Some(money) = money
+        && money.minor_units
+        && let Some(minor) = raw.as_i64()
+    {
+        return format_minor_ungrouped_i64(minor, resolve_scale(key, money.scale));
     }
     match raw {
         Value::Null => String::new(),
@@ -121,10 +120,10 @@ pub(super) fn validate_key_value(
         if check_unique && !seen.insert(key.to_owned()) {
             return Err(ctx.sdui("sdui-rule-distinct-tags"));
         }
-        if let Some(allowed) = &allowed {
-            if !allowed.contains(key) {
-                return Err(ctx.sdui_with("sdui-rule-unknown-item", &[("item", key.into())]));
-            }
+        if let Some(allowed) = &allowed
+            && !allowed.contains(key)
+        {
+            return Err(ctx.sdui_with("sdui-rule-unknown-item", &[("item", key.into())]));
         }
         if let Some(money) = cfg.money {
             validate_money_cell(ctx, key, raw_val, money)?;

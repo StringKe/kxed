@@ -86,10 +86,10 @@ fn lang_from_cookie_header(header: &str) -> Option<render::ErrorLang> {
         let Some((name, value)) = part.split_once('=') else {
             continue;
         };
-        if name.trim() == "kxed_locale" {
-            if let Some(lang) = parse_lang_tag(value.trim()) {
-                return Some(lang);
-            }
+        if name.trim() == "kxed_locale"
+            && let Some(lang) = parse_lang_tag(value.trim())
+        {
+            return Some(lang);
         }
     }
     None
@@ -107,10 +107,10 @@ fn lang_from_accept_language(header: &str) -> Option<render::ErrorLang> {
             let Some((k, v)) = param.split_once('=') else {
                 continue;
             };
-            if k.trim().eq_ignore_ascii_case("q") {
-                if let Ok(parsed) = v.trim().parse::<f32>() {
-                    q = parsed;
-                }
+            if k.trim().eq_ignore_ascii_case("q")
+                && let Ok(parsed) = v.trim().parse::<f32>()
+            {
+                q = parsed;
             }
         }
         if q <= 0.0 || !q.is_finite() {

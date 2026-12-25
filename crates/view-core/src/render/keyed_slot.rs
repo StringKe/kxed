@@ -219,23 +219,22 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                 matches,
                 slot_id,
             } => {
-                if **matches <= 1 {
-                    if let Some(EventPathSegment::Keyed {
+                if **matches <= 1
+                    && let Some(EventPathSegment::Keyed {
                         slot_id: target_slot,
                         key: target_key,
                     }) = target_segments.get(*depth)
-                    {
-                        if *target_slot == *slot_id && key.matches_list_key(target_key) {
-                            let mut child_supported = false;
-                            item.eval(EvalMode::CountByPath {
-                                target_segments,
-                                depth: *depth + 1,
-                                target_local_id: *target_local_id,
-                                matches,
-                                supported: &mut child_supported,
-                            });
-                        }
-                    }
+                    && *target_slot == *slot_id
+                    && key.matches_list_key(target_key)
+                {
+                    let mut child_supported = false;
+                    item.eval(EvalMode::CountByPath {
+                        target_segments,
+                        depth: *depth + 1,
+                        target_local_id: *target_local_id,
+                        matches,
+                        supported: &mut child_supported,
+                    });
                 }
             }
             Self::DispatchByPath {
@@ -246,22 +245,21 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                 dispatched,
                 slot_id,
             } => {
-                if !**dispatched {
-                    if let Some(EventPathSegment::Keyed {
+                if !**dispatched
+                    && let Some(EventPathSegment::Keyed {
                         slot_id: target_slot,
                         key: target_key,
                     }) = target_segments.get(*depth)
-                    {
-                        if *target_slot == *slot_id && key.matches_list_key(target_key) {
-                            item.eval(EvalMode::DispatchByPath {
-                                target_segments,
-                                depth: *depth + 1,
-                                target_local_id: *target_local_id,
-                                event,
-                                dispatched,
-                            });
-                        }
-                    }
+                    && *target_slot == *slot_id
+                    && key.matches_list_key(target_key)
+                {
+                    item.eval(EvalMode::DispatchByPath {
+                        target_segments,
+                        depth: *depth + 1,
+                        target_local_id: *target_local_id,
+                        event,
+                        dispatched,
+                    });
                 }
             }
         }

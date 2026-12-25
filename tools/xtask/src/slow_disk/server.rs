@@ -96,10 +96,10 @@ impl Frozen<'_> {
 
 impl Drop for Frozen<'_> {
     fn drop(&mut self) {
-        if self.active {
-            if let Err(error) = self.freezer.thaw() {
-                eprintln!("could not thaw {}: {error:#}", self.freezer.mount());
-            }
+        if self.active
+            && let Err(error) = self.freezer.thaw()
+        {
+            eprintln!("could not thaw {}: {error:#}", self.freezer.mount());
         }
     }
 }

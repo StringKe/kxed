@@ -17,10 +17,10 @@ thread_local! {
 /// 只在收集期间有效，其余时候是空操作；同一个名字与用法只记一次。
 pub fn record_procedure_use(name: &'static str, usage: ProcedureUsage) {
     RECORDING.with(|cell| {
-        if let Some(uses) = cell.borrow_mut().as_mut() {
-            if !uses.contains(&(name, usage)) {
-                uses.push((name, usage));
-            }
+        if let Some(uses) = cell.borrow_mut().as_mut()
+            && !uses.contains(&(name, usage))
+        {
+            uses.push((name, usage));
         }
     });
 }

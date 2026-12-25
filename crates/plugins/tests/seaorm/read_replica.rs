@@ -225,10 +225,10 @@ async fn postgres_read_db_reads_the_streaming_replica() {
         loop {
             let statement = Statement::from_string(DbBackend::Postgres, probe.clone());
             let row = ctx.read_db().unwrap().query_one_raw(statement).await;
-            if let Ok(Some(row)) = row {
-                if row.try_get::<i64>("", "n").unwrap() == 1 {
-                    return;
-                }
+            if let Ok(Some(row)) = row
+                && row.try_get::<i64>("", "n").unwrap() == 1
+            {
+                return;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }

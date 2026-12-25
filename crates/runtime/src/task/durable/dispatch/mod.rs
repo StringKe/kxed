@@ -102,13 +102,13 @@ pub(super) async fn run(
             () = signals.admitted[1].notified() => { dispatcher.hinted(true); None },
             () = tokio::time::sleep_until(wake) => None,
         };
-        if let Some(completed) = completed {
-            if let Err(error) = dispatcher.complete(completed, stopping) {
-                let Dispatcher { pending, held, .. } = dispatcher;
-                drop(pending);
-                held.release().await;
-                return Err(error);
-            }
+        if let Some(completed) = completed
+            && let Err(error) = dispatcher.complete(completed, stopping)
+        {
+            let Dispatcher { pending, held, .. } = dispatcher;
+            drop(pending);
+            held.release().await;
+            return Err(error);
         }
     }
 }

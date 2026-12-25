@@ -63,8 +63,8 @@ pub(crate) fn currency_text(
         Default::default(),
     )
     .expect("compiled currency data covers every locale through root");
-    let text = formatter.format_fixed_decimal(&decimal).to_string();
-    text
+
+    formatter.format_fixed_decimal(&decimal).to_string()
 }
 
 /// 编译进二进制的货币数据。CLDR 没有符号的币种（en 的 `CHF`）按 ISO 代码输出是正常路径，符号查询因此以 silent 发出，否则 debug 构建的 ICU4X 会把这次未命中写进 stderr。

@@ -157,12 +157,12 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
         target: &ActionTarget<u64>,
         _: &Value,
     ) -> Result<(), ResourceError> {
-        if action == ACTION_APPROVE {
-            if let ActionTarget::Record(id) = target {
-                let mut rows = self.rows.lock().expect("rows lock");
-                if let Some(row) = rows.iter_mut().find(|r| r["id"] == json!(id)) {
-                    row["status"] = json!("approved");
-                }
+        if action == ACTION_APPROVE
+            && let ActionTarget::Record(id) = target
+        {
+            let mut rows = self.rows.lock().expect("rows lock");
+            if let Some(row) = rows.iter_mut().find(|r| r["id"] == json!(id)) {
+                row["status"] = json!("approved");
             }
         }
         Ok(())

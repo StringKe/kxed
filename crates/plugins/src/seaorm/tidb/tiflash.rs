@@ -156,10 +156,11 @@ fn is_tiflash_replica_count_exceeded_message(message: &str) -> bool {
 
 fn mysql_error_number(error: &dyn DatabaseError) -> Option<u16> {
     let code = error.code();
-    if let Some(code_str) = code.as_deref() {
-        if !code_str.is_empty() && code_str.bytes().all(|b| b.is_ascii_digit()) {
-            return code_str.parse::<u16>().ok();
-        }
+    if let Some(code_str) = code.as_deref()
+        && !code_str.is_empty()
+        && code_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return code_str.parse::<u16>().ok();
     }
     let text = error.to_string();
     let end = text.find(|c: char| !c.is_ascii_digit())?;

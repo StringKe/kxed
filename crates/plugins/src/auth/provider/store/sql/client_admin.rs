@@ -65,32 +65,31 @@ pub(super) async fn touch_client_used(
 ) -> Result<(), OAuthProviderError> {
     let backend = db.get_database_backend();
     let table = &tables.clients;
-    if let Some(target_secret_id) = secret_id {
-        if let Some(mut client) = find_client(db, tables, client_id).await? {
-            if !client.secrets.is_empty() {
-                for secret in &mut client.secrets {
-                    if secret.id == target_secret_id {
-                        secret.last_used_at = Some(now);
-                    }
-                }
-                let secrets_json = to_json(&client.secrets)?;
-                let stmt = statement(
-                    backend,
-                    &format!(
-                        "UPDATE {table} SET last_used_at = ?, secrets_json = ?, updated_at = ? \
-                         WHERE client_id = ? AND deleted_at IS NULL"
-                    ),
-                    vec![
-                        ts_val(now),
-                        Value::from(secrets_json),
-                        ts_val(now),
-                        Value::from(client_id.to_owned()),
-                    ],
-                );
-                db.execute_raw(stmt).await.map_err(unavailable)?;
-                return Ok(());
+    if let Some(target_secret_id) = secret_id
+        && let Some(mut client) = find_client(db, tables, client_id).await?
+        && !client.secrets.is_empty()
+    {
+        for secret in &mut client.secrets {
+            if secret.id == target_secret_id {
+                secret.last_used_at = Some(now);
             }
         }
+        let secrets_json = to_json(&client.secrets)?;
+        let stmt = statement(
+            backend,
+            &format!(
+                "UPDATE {table} SET last_used_at = ?, secrets_json = ?, updated_at = ? \
+                         WHERE client_id = ? AND deleted_at IS NULL"
+            ),
+            vec![
+                ts_val(now),
+                Value::from(secrets_json),
+                ts_val(now),
+                Value::from(client_id.to_owned()),
+            ],
+        );
+        db.execute_raw(stmt).await.map_err(unavailable)?;
+        return Ok(());
     }
     let stmt = statement(
         backend,

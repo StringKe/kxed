@@ -77,10 +77,10 @@ fn referenced(value: &Value) -> Vec<String> {
 fn collect_refs(value: &Value, found: &mut BTreeSet<String>) {
     match value {
         Value::Object(entries) => {
-            if let Some(reference) = entries.get("$ref").and_then(Value::as_str) {
-                if let Some(name) = ref_name(reference) {
-                    found.insert(name.to_owned());
-                }
+            if let Some(reference) = entries.get("$ref").and_then(Value::as_str)
+                && let Some(name) = ref_name(reference)
+            {
+                found.insert(name.to_owned());
             }
             for nested in entries.values() {
                 collect_refs(nested, found);
@@ -102,13 +102,12 @@ fn normalize_value(value: Value) -> Value {
                 .get("$ref")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
+                && let Some(name) = ref_name(&reference)
             {
-                if let Some(name) = ref_name(&reference) {
-                    entries.insert(
-                        "$ref".to_owned(),
-                        Value::String(format!("#/components/schemas/{}", identifier(name))),
-                    );
-                }
+                entries.insert(
+                    "$ref".to_owned(),
+                    Value::String(format!("#/components/schemas/{}", identifier(name))),
+                );
             }
             let normalized: Map<String, Value> = entries
                 .into_iter()

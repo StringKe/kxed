@@ -117,26 +117,26 @@ fn collect_loaders(
         let async_loader = queue[idx].field.async_options.clone();
         let template = queue[idx].field.template_nested.clone();
         idx += 1;
-        if let Some(loader) = async_loader {
-            if seen_loaders.insert(name.clone()) {
-                loaders.push((name.clone(), loader));
-            }
+        if let Some(loader) = async_loader
+            && seen_loaders.insert(name.clone())
+        {
+            loaders.push((name.clone(), loader));
         }
-        if let Some(template_render) = template {
-            if seen_templates.insert(name) {
-                let collector = Collector::default();
-                let scoped = if scope.is_empty() {
-                    *ctx
-                } else {
-                    ctx.for_scope(&scope)
-                };
-                let scope_ctx = scoped.collecting_all_into(&collector);
-                template_render(&scope_ctx);
-                let nested = collector
-                    .into_inner()
-                    .unwrap_or_else(PoisonError::into_inner);
-                queue.extend(nested);
-            }
+        if let Some(template_render) = template
+            && seen_templates.insert(name)
+        {
+            let collector = Collector::default();
+            let scoped = if scope.is_empty() {
+                *ctx
+            } else {
+                ctx.for_scope(&scope)
+            };
+            let scope_ctx = scoped.collecting_all_into(&collector);
+            template_render(&scope_ctx);
+            let nested = collector
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner);
+            queue.extend(nested);
         }
     }
     loaders

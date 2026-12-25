@@ -185,15 +185,15 @@ where
                 if started_at.elapsed() >= options.stable_reset {
                     backoff_attempt = 0;
                 }
-                if let Some(max) = options.max_restarts {
-                    if restarts >= max {
-                        return Err(AppErr::new(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            format!(
-                                "child exited ({other:?}) and reached --max-restarts={max}; supervisor giving up"
-                            ),
-                        ));
-                    }
+                if let Some(max) = options.max_restarts
+                    && restarts >= max
+                {
+                    return Err(AppErr::new(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!(
+                            "child exited ({other:?}) and reached --max-restarts={max}; supervisor giving up"
+                        ),
+                    ));
                 }
                 restarts = restarts.saturating_add(1);
                 let current_backoff = backoff_policy.raw_delay(backoff_attempt);
@@ -281,10 +281,10 @@ struct PidFileGuard {
 
 impl PidFileGuard {
     fn create(path: &Path) -> Result<Self, AppErr> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
         }
         let pid = std::process::id();
         let pid_text = format!("{pid}\n");
@@ -298,10 +298,10 @@ impl PidFileGuard {
 
 impl Drop for PidFileGuard {
     fn drop(&mut self) {
-        if let Ok(content) = std::fs::read_to_string(&self.path) {
-            if content == self.pid_text {
-                let _ = std::fs::remove_file(&self.path);
-            }
+        if let Ok(content) = std::fs::read_to_string(&self.path)
+            && content == self.pid_text
+        {
+            let _ = std::fs::remove_file(&self.path);
         }
     }
 }

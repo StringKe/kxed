@@ -141,10 +141,10 @@ fn install(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
             if wait && !no_start {
                 wait_until_active(&name, user, Duration::from_secs(10));
             }
-            if let Some(hint) = options.scope.linger_hint() {
-                if cfg!(target_os = "linux") {
-                    table = table.note(hint);
-                }
+            if let Some(hint) = options.scope.linger_hint()
+                && cfg!(target_os = "linux")
+            {
+                table = table.note(hint);
             }
             Ok(BuiltinOutcome::ok(table))
         }
@@ -205,10 +205,10 @@ pub(super) fn prev_path(binary: &Path) -> PathBuf {
 }
 
 fn atomic_copy_executable(source: &Path, target: &Path) -> Result<(), AppErr> {
-    if let Some(parent) = target.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
-        }
+    if let Some(parent) = target.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
     }
     let name = target
         .file_name()

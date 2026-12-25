@@ -187,11 +187,11 @@ fn parse_sort_token(token: &str) -> Option<TableSort> {
     if token.is_empty() {
         return None;
     }
-    if let Some((column, dir)) = token.rsplit_once(':') {
-        if let Some(direction) = SortDirection::parse(dir) {
-            let column = column.trim();
-            return (!column.is_empty()).then(|| TableSort::new(column, direction));
-        }
+    if let Some((column, dir)) = token.rsplit_once(':')
+        && let Some(direction) = SortDirection::parse(dir)
+    {
+        let column = column.trim();
+        return (!column.is_empty()).then(|| TableSort::new(column, direction));
     }
     Some(TableSort::ascending(token))
 }

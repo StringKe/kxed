@@ -71,53 +71,53 @@ pub(super) async fn render_and_store(
     max_age: Duration,
 ) -> Option<Response> {
     #[cfg(feature = "cache")]
-    if let Some(cache) = ingress.page_cache.as_deref() {
-        if let Some(target) = cache_target(screen, path, query, max_age) {
-            let runtime = screen.runtime;
-            let mounted = match runtime
-                .mount_cacheable(path, query, screen.viewer.guard(), target.locale)
-                .await
-            {
-                Ok(mounted) => mounted,
-                Err(MountError::NotCacheable) => return None,
-                Err(error) => return Some(screen.mount_failure(error)),
-            };
-            let html = match layout
-                .document(mounted.chrome.title_or(path), &mounted)
-                .to_html()
-            {
-                Ok(html) => html,
-                Err(error) => return Some(screen.document_failure(&error)),
-            };
-            if let Err(error) = runtime.check_document_html(&html) {
-                return Some(screen.runtime_failure(error));
-            }
-            let status = mounted.chrome.status_or_ok();
-            let etag = format!(
-                "\"{:016x}-{:x}\"",
-                kxed_livecell::content_hash(&html),
-                html.len()
-            );
-            if status == StatusCode::OK.as_u16() {
-                let entry = CachedPage {
-                    status,
-                    html: html.clone(),
-                    etag: etag.clone(),
-                };
-                if let Ok(payload) = serde_json::to_vec(&entry) {
-                    if let Err(error) = cache.insert_with_ttl(target.key, payload, max_age).await {
-                        tracing::warn!(%error, "livecell: page cache write skipped");
-                    }
-                }
-            }
-            return Some(cached_response(
-                status,
-                html,
-                &etag,
-                max_age,
-                screen.headers,
-            ));
+    if let Some(cache) = ingress.page_cache.as_deref()
+        && let Some(target) = cache_target(screen, path, query, max_age)
+    {
+        let runtime = screen.runtime;
+        let mounted = match runtime
+            .mount_cacheable(path, query, screen.viewer.guard(), target.locale)
+            .await
+        {
+            Ok(mounted) => mounted,
+            Err(MountError::NotCacheable) => return None,
+            Err(error) => return Some(screen.mount_failure(error)),
+        };
+        let html = match layout
+            .document(mounted.chrome.title_or(path), &mounted)
+            .to_html()
+        {
+            Ok(html) => html,
+            Err(error) => return Some(screen.document_failure(&error)),
+        };
+        if let Err(error) = runtime.check_document_html(&html) {
+            return Some(screen.runtime_failure(error));
         }
+        let status = mounted.chrome.status_or_ok();
+        let etag = format!(
+            "\"{:016x}-{:x}\"",
+            kxed_livecell::content_hash(&html),
+            html.len()
+        );
+        if status == StatusCode::OK.as_u16() {
+            let entry = CachedPage {
+                status,
+                html: html.clone(),
+                etag: etag.clone(),
+            };
+            if let Ok(payload) = serde_json::to_vec(&entry)
+                && let Err(error) = cache.insert_with_ttl(target.key, payload, max_age).await
+            {
+                tracing::warn!(%error, "livecell: page cache write skipped");
+            }
+        }
+        return Some(cached_response(
+            status,
+            html,
+            &etag,
+            max_age,
+            screen.headers,
+        ));
     }
     let _ = ingress;
     super::cacheable::render(layout, path, query, screen, max_age).await

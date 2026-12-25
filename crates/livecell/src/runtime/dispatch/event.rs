@@ -129,105 +129,104 @@ impl LivecellRuntime {
             && !effects
                 .iter()
                 .any(|effect| matches!(effect, Effect::Validation { .. }))
+            && let Some(navigation) = output.navigation
         {
-            if let Some(navigation) = output.navigation {
-                let old_page = message.page.clone();
-                let session = state.session.clone();
-                let page_viewer = state.viewer.clone();
-                #[cfg(feature = "fly")]
-                let page_viewer = page_viewer.with_result_from(viewer);
-                match self
-                    .mount_navigation(
-                        &navigation.url,
-                        page_viewer.clone(),
-                        state.locale.clone(),
+            let old_page = message.page.clone();
+            let session = state.session.clone();
+            let page_viewer = state.viewer.clone();
+            #[cfg(feature = "fly")]
+            let page_viewer = page_viewer.with_result_from(viewer);
+            match self
+                .mount_navigation(
+                    &navigation.url,
+                    page_viewer.clone(),
+                    state.locale.clone(),
+                    &session,
+                    &old_page,
+                    deadline,
+                )
+                .await
+            {
+                Ok(None) => {
+                    let url = navigation.url.clone();
+                    #[cfg(feature = "fly")]
+                    let url = viewer.result_redirect(url);
+                    effects.push(Effect::Redirect { url });
+                }
+                Ok(Some(mounted)) => {
+                    let mut view_assets = crate::AssetCollector::new();
+                    view_assets.extend_assets(&output.view_assets);
+                    view_assets.extend_assets(&output.retained_view_assets);
+                    let payload = NavigationPayload {
+                        returns: returns.clone(),
+                        dispatches: output.dispatches.clone(),
+                        effects: effects.clone(),
+                        assets: output.assets.clone(),
+                        view_assets: view_assets.finish(),
+                        error: error.clone(),
+                    };
+                    let notification_effect = self.inner.finalize_navigation_notifications(
                         &session,
                         &old_page,
-                        deadline,
-                    )
-                    .await
-                {
-                    Ok(None) => {
-                        let url = navigation.url.clone();
-                        #[cfg(feature = "fly")]
-                        let url = viewer.result_redirect(url);
-                        effects.push(Effect::Redirect { url });
-                    }
-                    Ok(Some(mounted)) => {
-                        let mut view_assets = crate::AssetCollector::new();
-                        view_assets.extend_assets(&output.view_assets);
-                        view_assets.extend_assets(&output.retained_view_assets);
-                        let payload = NavigationPayload {
-                            returns: returns.clone(),
-                            dispatches: output.dispatches.clone(),
-                            effects: effects.clone(),
-                            assets: output.assets.clone(),
-                            view_assets: view_assets.finish(),
-                            error: error.clone(),
-                        };
-                        let notification_effect = self.inner.finalize_navigation_notifications(
-                            &session,
-                            &old_page,
-                            &mounted.page,
-                            &mounted.locale,
-                            drafts.clone(),
-                            |effect| {
-                                let response = navigation_response(
+                        &mounted.page,
+                        &mounted.locale,
+                        drafts.clone(),
+                        |effect| {
+                            let response = navigation_response(
+                                &old_page,
+                                &message.event_id,
+                                &navigation.url,
+                                &mounted,
+                                &payload,
+                                effect,
+                            );
+                            self.inner.check_navigation_response(&response)
+                        },
+                    );
+                    match notification_effect {
+                        Ok(notification_effect) => {
+                            let response = navigation_response(
+                                &old_page,
+                                &message.event_id,
+                                &navigation.url,
+                                &mounted,
+                                &payload,
+                                &notification_effect,
+                            );
+                            self.inner
+                                .assets
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .extend(&output.assets);
+                            let response = self
+                                .complete_navigation(
                                     &old_page,
-                                    &message.event_id,
-                                    &navigation.url,
-                                    &mounted,
-                                    &payload,
-                                    effect,
-                                );
-                                self.inner.check_navigation_response(&response)
-                            },
-                        );
-                        match notification_effect {
-                            Ok(notification_effect) => {
-                                let response = navigation_response(
-                                    &old_page,
-                                    &message.event_id,
-                                    &navigation.url,
-                                    &mounted,
-                                    &payload,
-                                    &notification_effect,
-                                );
-                                self.inner
-                                    .assets
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner())
-                                    .extend(&output.assets);
-                                let response = self
-                                    .complete_navigation(
-                                        &old_page,
-                                        state,
-                                        response,
-                                        operation_count,
-                                        deadline,
-                                    )
-                                    .await?;
-                                return Ok(self
-                                    .remember_retired(message, page_viewer, response)
-                                    .into());
-                            }
-                            Err(finalization_error) => {
-                                let _ = self.drop_page(&mounted.page).await;
-                                error = Some(runtime_command_error(
-                                    finalization_error,
+                                    state,
+                                    response,
                                     operation_count,
-                                    error,
-                                ));
-                            }
+                                    deadline,
+                                )
+                                .await?;
+                            return Ok(self
+                                .remember_retired(message, page_viewer, response)
+                                .into());
+                        }
+                        Err(finalization_error) => {
+                            let _ = self.drop_page(&mounted.page).await;
+                            error = Some(runtime_command_error(
+                                finalization_error,
+                                operation_count,
+                                error,
+                            ));
                         }
                     }
-                    Err(navigation_error) => {
-                        error = Some(runtime_command_error(
-                            navigation_error,
-                            operation_count,
-                            error,
-                        ));
-                    }
+                }
+                Err(navigation_error) => {
+                    error = Some(runtime_command_error(
+                        navigation_error,
+                        operation_count,
+                        error,
+                    ));
                 }
             }
         }

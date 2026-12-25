@@ -172,23 +172,24 @@ pub(super) async fn redirect_unauthenticated(
     #[cfg(feature = "auth-session")]
     let mut flushed_session = false;
     #[cfg(feature = "auth-session")]
-    if let Some(sess) = session {
-        if sess.id().is_some() && sess.flush().await.is_ok() {
-            flushed_session = true;
-        }
+    if let Some(sess) = session
+        && sess.id().is_some()
+        && sess.flush().await.is_ok()
+    {
+        flushed_session = true;
     }
 
     #[cfg(feature = "auth-session")]
-    if has_session_cookie && !flushed_session {
-        if let Some(clear) = runtime
+    if has_session_cookie
+        && !flushed_session
+        && let Some(clear) = runtime
             .session_cookie_clear
             .as_ref()
             .and_then(SessionCookieClear::clear_header)
-        {
-            response
-                .headers_mut()
-                .append(axum::http::header::SET_COOKIE, clear);
-        }
+    {
+        response
+            .headers_mut()
+            .append(axum::http::header::SET_COOKIE, clear);
     }
     if let Some(clear_sso) = clear_sso {
         response

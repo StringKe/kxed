@@ -50,10 +50,9 @@ fn map_version_mismatch(error: io::Error) -> io::Error {
     if let Some(mismatch) = error
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<VersionMismatchError>())
+        && let Err(mapped) = check_hello_version(mismatch.remote)
     {
-        if let Err(mapped) = check_hello_version(mismatch.remote) {
-            return mapped;
-        }
+        return mapped;
     }
     error
 }

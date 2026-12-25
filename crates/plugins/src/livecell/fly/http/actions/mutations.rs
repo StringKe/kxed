@@ -26,13 +26,12 @@ pub(in crate::livecell::fly::http) async fn account_action(
             .flatten();
         session.remove_value(session::PENDING_KEY).await?;
         accounts.installed()?.auth.logout(&session).await?;
-        if let Some(subject) = viewer.as_ref().and_then(kxed_livecell::Viewer::subject) {
-            if let Some(sid) = viewer
+        if let Some(subject) = viewer.as_ref().and_then(kxed_livecell::Viewer::subject)
+            && let Some(sid) = viewer
                 .as_ref()
                 .and_then(kxed_livecell::Viewer::auth_session)
-            {
-                accounts.notify_sso_session_revoked(subject, sid);
-            }
+        {
+            accounts.notify_sso_session_revoked(subject, sid);
         }
         let installed = accounts.installed()?;
         let hub = match installed.stateless_sso.as_ref() {

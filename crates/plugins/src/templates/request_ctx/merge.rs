@@ -133,18 +133,18 @@ pub(super) fn resolve_i18n_runtime(
     ctx: &AppCtx,
     request: Option<&RequestTemplateData>,
 ) -> Option<I18nRenderRuntime> {
-    if let Some(data) = request {
-        if let (Some(locale), Some(catalog)) = (&data.locale, &data.catalog) {
-            return Some(I18nRenderRuntime {
-                locale: locale.clone(),
-                fallback_locale: data
-                    .fallback_locale
-                    .clone()
-                    .unwrap_or_else(|| catalog.fallback().clone()),
-                catalog: Arc::clone(catalog),
-                site_catalog: data.site_catalog.clone(),
-            });
-        }
+    if let Some(data) = request
+        && let (Some(locale), Some(catalog)) = (&data.locale, &data.catalog)
+    {
+        return Some(I18nRenderRuntime {
+            locale: locale.clone(),
+            fallback_locale: data
+                .fallback_locale
+                .clone()
+                .unwrap_or_else(|| catalog.fallback().clone()),
+            catalog: Arc::clone(catalog),
+            site_catalog: data.site_catalog.clone(),
+        });
     }
     if let Some(i18n) = ctx.state::<kxed_i18n::I18n>() {
         use kxed_web_site::AppCtxSite as _;
@@ -179,9 +179,9 @@ fn insert_user_field(
             roles: Vec::new(),
         })
     });
-    if let Some(user) = user {
-        if let Ok(serialized) = serde_json::to_value(user) {
-            map.insert("user".to_owned(), serialized);
-        }
+    if let Some(user) = user
+        && let Ok(serialized) = serde_json::to_value(user)
+    {
+        map.insert("user".to_owned(), serialized);
     }
 }

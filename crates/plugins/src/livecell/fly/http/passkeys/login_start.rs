@@ -61,45 +61,40 @@ pub(in crate::livecell::fly::http) async fn login_start(
         .filter(|value| !value.is_empty());
 
     // 带用户名时尝试查该用户已绑定的 passkeys；查不到或未绑定时静默降级到 discoverable 模式，避免泄露账户是否存在。
-    if let Some(username) = username {
-        if let Some((subject, passkeys)) =
+    if let Some(username) = username
+        && let Some((subject, passkeys)) =
             lookup_user_passkeys(&accounts, &runtime.store, username).await
-        {
-            if !passkeys.is_empty() {
-                let (rcr, auth_state) = match runtime
-                    .webauthn
-                    .start_passkey_authentication(&passkeys)
-                {
-                    Ok(pair) => pair,
-                    Err(err) => {
-                        tracing::warn!(target: "kxed::livecell::auth", error = %err, "passkey auth start failed");
-                        return json_error(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "passkey_start_failed",
-                            words.t("fly-passkeys-login-failed"),
-                        );
-                    }
-                };
-                let pending = PendingPasskeyAuth::Known {
-                    subject,
-                    state: auth_state,
-                    expires_at: now_unix() + PASSKEY_CHALLENGE_TTL_SECS,
-                };
-                if session
-                    .insert(session::PASSKEY_AUTH_KEY, pending)
-                    .await
-                    .is_err()
-                    || session.save().await.is_err()
-                {
-                    return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "unavailable",
-                        words.error(AccountError::Unavailable),
-                    );
-                }
-                return protected((StatusCode::OK, Json(rcr)).into_response());
+        && !passkeys.is_empty()
+    {
+        let (rcr, auth_state) = match runtime.webauthn.start_passkey_authentication(&passkeys) {
+            Ok(pair) => pair,
+            Err(err) => {
+                tracing::warn!(target: "kxed::livecell::auth", error = %err, "passkey auth start failed");
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "passkey_start_failed",
+                    words.t("fly-passkeys-login-failed"),
+                );
             }
+        };
+        let pending = PendingPasskeyAuth::Known {
+            subject,
+            state: auth_state,
+            expires_at: now_unix() + PASSKEY_CHALLENGE_TTL_SECS,
+        };
+        if session
+            .insert(session::PASSKEY_AUTH_KEY, pending)
+            .await
+            .is_err()
+            || session.save().await.is_err()
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                words.error(AccountError::Unavailable),
+            );
         }
+        return protected((StatusCode::OK, Json(rcr)).into_response());
     }
 
     let (rcr, auth_state) = match runtime.webauthn.start_discoverable_authentication() {

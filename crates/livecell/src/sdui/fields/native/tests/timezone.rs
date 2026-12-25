@@ -143,14 +143,14 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
 
     impl LiveComponent for FormProbe {
         async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
-            if event.target == "submit" {
-                if let ComponentOperation::Call { params, .. } = event.operation {
-                    let field = DateTimePicker::make("at").viewer_time_zone();
-                    let out = Dehydrator::new().field(&field).apply(&json!({
-                        "at": params.first().and_then(|v| v.as_str()).unwrap_or("")
-                    }));
-                    self.saved_utc = out["at"].as_str().unwrap_or("").to_owned();
-                }
+            if event.target == "submit"
+                && let ComponentOperation::Call { params, .. } = event.operation
+            {
+                let field = DateTimePicker::make("at").viewer_time_zone();
+                let out = Dehydrator::new().field(&field).apply(&json!({
+                    "at": params.first().and_then(|v| v.as_str()).unwrap_or("")
+                }));
+                self.saved_utc = out["at"].as_str().unwrap_or("").to_owned();
             }
             Ok(())
         }

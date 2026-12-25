@@ -172,11 +172,11 @@ impl ClaimSet {
         expires_at: Instant,
     ) {
         let mut entries = self.entries.write();
-        if let Some(state) = entries.get_mut(key) {
-            if matches!(state, ClaimState::InFlight { round: current, .. } if *current == round) {
-                *state = ClaimState::Cleared { stamp, expires_at };
-                self.note_expiry(expires_at);
-            }
+        if let Some(state) = entries.get_mut(key)
+            && matches!(state, ClaimState::InFlight { round: current, .. } if *current == round)
+        {
+            *state = ClaimState::Cleared { stamp, expires_at };
+            self.note_expiry(expires_at);
         }
     }
 

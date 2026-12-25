@@ -226,10 +226,8 @@ impl AuthSessions {
         id: &str,
         touch: bool,
     ) -> Result<Option<AuthSessionInfo>, AuthError> {
-        if !touch {
-            if let Some(info) = request_cache::get_store_info(&self.guard, id) {
-                return Ok(Some(info));
-            }
+        if !touch && let Some(info) = request_cache::get_store_info(&self.guard, id) {
+            return Ok(Some(info));
         }
         let Some(record) = self.load_record(id).await? else {
             return Ok(None);

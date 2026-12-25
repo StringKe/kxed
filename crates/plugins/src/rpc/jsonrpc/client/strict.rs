@@ -200,12 +200,12 @@ fn validate_envelope(
     }
     let result_field = object.remove("result");
     let error_field = object.remove("error");
-    if options.should_reject_unknown_fields() {
-        if let Some((unknown, _)) = object.into_iter().next() {
-            return Err(JsonRpcClientError::Protocol {
-                reason: format!("unknown field `{unknown}` in JSON-RPC response"),
-            });
-        }
+    if options.should_reject_unknown_fields()
+        && let Some((unknown, _)) = object.into_iter().next()
+    {
+        return Err(JsonRpcClientError::Protocol {
+            reason: format!("unknown field `{unknown}` in JSON-RPC response"),
+        });
     }
     match (result_field, error_field) {
         (Some(result), None) => {
@@ -268,12 +268,11 @@ fn parse_error_object(
     let data = object.remove("data");
     if (options.should_reject_unknown_fields() || options.is_strict_error_envelope())
         && !object.is_empty()
+        && let Some((unknown, _)) = object.into_iter().next()
     {
-        if let Some((unknown, _)) = object.into_iter().next() {
-            return Err(JsonRpcClientError::Protocol {
-                reason: format!("unknown field `{unknown}` in JSON-RPC error object"),
-            });
-        }
+        return Err(JsonRpcClientError::Protocol {
+            reason: format!("unknown field `{unknown}` in JSON-RPC error object"),
+        });
     }
     let mut error = JsonRpcError::new(code, message);
     if let Some(data) = data {

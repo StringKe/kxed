@@ -235,14 +235,13 @@ async fn follower_restart_catches_up_via_snapshot_and_log_replay() {
             .handle
             .read(LedgerQuery::LookupAccount { id: 200 })
             .await
+            && a200.balance == 1_800
         {
-            if a200.balance == 1_800 {
-                let a100 = lookup_account_linearizable(&nodes[&follower_id].handle, 100)
-                    .await
-                    .unwrap();
-                assert_eq!(a100.balance, 98_200);
-                break;
-            }
+            let a100 = lookup_account_linearizable(&nodes[&follower_id].handle, 100)
+                .await
+                .unwrap();
+            assert_eq!(a100.balance, 98_200);
+            break;
         }
         assert!(
             tokio::time::Instant::now() < deadline,

@@ -182,19 +182,18 @@ pub(crate) fn evaluate_proxy_headers(
             "resolve ingress_http connectivity failure first",
         );
     };
-    if target.is_https() {
-        if let Some(location) = resp.header("location") {
-            let downgraded = format!("http://{}/", target.authority);
-            let downgraded_bare = format!("http://{}", target.authority);
-            if location.starts_with(&downgraded) || location.eq_ignore_ascii_case(&downgraded_bare)
-            {
-                return IngressCheck::fail(
-                    "ingress_proxy_headers",
-                    Layer::Proxy,
-                    format!("HTTPS entry redirected to plain HTTP Location: {location}"),
-                    "forward `X-Forwarded-Proto: https` from nginx and set `security.trusted_proxy.policy = \"forwarded_headers\"` with proxy cidrs",
-                );
-            }
+    if target.is_https()
+        && let Some(location) = resp.header("location")
+    {
+        let downgraded = format!("http://{}/", target.authority);
+        let downgraded_bare = format!("http://{}", target.authority);
+        if location.starts_with(&downgraded) || location.eq_ignore_ascii_case(&downgraded_bare) {
+            return IngressCheck::fail(
+                "ingress_proxy_headers",
+                Layer::Proxy,
+                format!("HTTPS entry redirected to plain HTTP Location: {location}"),
+                "forward `X-Forwarded-Proto: https` from nginx and set `security.trusted_proxy.policy = \"forwarded_headers\"` with proxy cidrs",
+            );
         }
     }
     let server = resp.header("server").unwrap_or("unknown");

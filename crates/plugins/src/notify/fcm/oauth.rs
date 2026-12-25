@@ -78,17 +78,17 @@ impl FcmTokenCache {
     /// 优先无锁命中 `ArcSwap` 缓存，未命中或临期时经异步互斥锁单飞刷新。
     pub(super) async fn access_token(&self, client: &HttpClient) -> Result<TokenOutcome, FcmError> {
         let now = Instant::now();
-        if let Some(entry) = self.cached.load().as_ref() {
-            if entry.is_fresh(now) {
-                return Ok(TokenOutcome::Token(entry.access_token.clone()));
-            }
+        if let Some(entry) = self.cached.load().as_ref()
+            && entry.is_fresh(now)
+        {
+            return Ok(TokenOutcome::Token(entry.access_token.clone()));
         }
         let _guard = self.refresh_lock.lock().await;
         let now = Instant::now();
-        if let Some(entry) = self.cached.load().as_ref() {
-            if entry.is_fresh(now) {
-                return Ok(TokenOutcome::Token(entry.access_token.clone()));
-            }
+        if let Some(entry) = self.cached.load().as_ref()
+            && entry.is_fresh(now)
+        {
+            return Ok(TokenOutcome::Token(entry.access_token.clone()));
         }
         self.fetch_and_store(client).await
     }
@@ -101,12 +101,11 @@ impl FcmTokenCache {
     ) -> Result<TokenOutcome, FcmError> {
         let _guard = self.refresh_lock.lock().await;
         let now = Instant::now();
-        if let Some(entry) = self.cached.load().as_ref() {
-            if entry.access_token.expose_secret() != stale_token.expose_secret()
-                && entry.is_fresh(now)
-            {
-                return Ok(TokenOutcome::Token(entry.access_token.clone()));
-            }
+        if let Some(entry) = self.cached.load().as_ref()
+            && entry.access_token.expose_secret() != stale_token.expose_secret()
+            && entry.is_fresh(now)
+        {
+            return Ok(TokenOutcome::Token(entry.access_token.clone()));
         }
         self.cached.store(Arc::new(None));
         self.fetch_and_store(client).await
@@ -161,13 +160,12 @@ impl FcmTokenCache {
             if matches!(
                 status,
                 StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
-            ) {
-                if let Some(delay) = response.retry_after() {
-                    return Ok(TokenOutcome::RetryAfter {
-                        delay,
-                        reason: format!("oauth2 token endpoint requested retry after ({status})"),
-                    });
-                }
+            ) && let Some(delay) = response.retry_after()
+            {
+                return Ok(TokenOutcome::RetryAfter {
+                    delay,
+                    reason: format!("oauth2 token endpoint requested retry after ({status})"),
+                });
             }
             if status == StatusCode::TOO_MANY_REQUESTS {
                 return Err(FcmError::RateLimited {

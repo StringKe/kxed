@@ -182,19 +182,19 @@ fn resolve_scoped_key(
     parts: &axum::http::request::Parts,
     raw_key: &str,
 ) -> Result<String, AppErr> {
-    if let Some(extractor) = &config.key_scope_extractor {
-        if let Some(scope) = extractor(parts) {
-            if scope.trim().is_empty()
-                || scope.len() > MAX_CUSTOM_SCOPE_BYTES
-                || scope.chars().any(char::is_control)
-            {
-                return Err(AppErr::bad_request(
-                    "custom idempotency key scope must be 1..=512 non-control bytes",
-                )
-                .with_code("cache_invalid_idempotency_scope"));
-            }
-            return Ok(format!("custom:{}:{scope}:{raw_key}", scope.len()));
+    if let Some(extractor) = &config.key_scope_extractor
+        && let Some(scope) = extractor(parts)
+    {
+        if scope.trim().is_empty()
+            || scope.len() > MAX_CUSTOM_SCOPE_BYTES
+            || scope.chars().any(char::is_control)
+        {
+            return Err(AppErr::bad_request(
+                "custom idempotency key scope must be 1..=512 non-control bytes",
+            )
+            .with_code("cache_invalid_idempotency_scope"));
         }
+        return Ok(format!("custom:{}:{scope}:{raw_key}", scope.len()));
     }
     IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), raw_key)
         .map(|scoped| scoped.as_str().to_owned())

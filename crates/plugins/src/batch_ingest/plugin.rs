@@ -176,16 +176,16 @@ impl Plugin for BatchIngestPlugin {
             pipelines.insert(factory.name().to_owned(), runtime);
         }
 
-        if !memory_pipelines.is_empty() {
-            if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                let joined = memory_pipelines.join(", ");
-                topology.when_clustered(move || {
+        if !memory_pipelines.is_empty()
+            && let Ok(topology) = ctx.require_state::<ProcessTopology>()
+        {
+            let joined = memory_pipelines.join(", ");
+            topology.when_clustered(move || {
                     tracing::warn!(
                         pipelines = %joined,
                         "batch_ingest: this process is part of a cluster while pipelines use in-memory buffers; buffered items are process-local and lost on abrupt kill -9; enable feature `batch-ingest-redis` or `cluster-backends` and set batch_ingest.backend = \"redis\" with RedisPlugin for crash takeover"
                     );
                 });
-            }
         }
 
         let service = BatchIngestService::new(pipelines);

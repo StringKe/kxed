@@ -113,12 +113,11 @@ fn walk<'a>(
                 if let Some((name, target)) = reference
                     .strip_prefix("#/components/schemas/")
                     .and_then(|name| set.types.get_key_value(name))
+                    && !entered.contains(&name.as_str())
                 {
-                    if !entered.contains(&name.as_str()) {
-                        entered.push(name);
-                        walk(target, path, set, entered, found);
-                        entered.pop();
-                    }
+                    entered.push(name);
+                    walk(target, path, set, entered, found);
+                    entered.pop();
                 }
                 return;
             }

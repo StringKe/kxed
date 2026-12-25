@@ -32,12 +32,11 @@ impl IdentityService {
                 ));
             }
         }
-        if let Some(ref tid) = options.tenant_id {
-            if let Some(tenant) = self.store.find_tenant(tid).await? {
-                if !is_tenant_active(&tenant) {
-                    return Err(IdentityError::TenantSuspended);
-                }
-            }
+        if let Some(ref tid) = options.tenant_id
+            && let Some(tenant) = self.store.find_tenant(tid).await?
+            && !is_tenant_active(&tenant)
+        {
+            return Err(IdentityError::TenantSuspended);
         }
 
         let policy = self.session_policy_for_realm(&user.realm_id);
@@ -242,15 +241,14 @@ impl IdentityService {
                     "impersonator account is no longer active".to_owned(),
                 ));
             }
-            if let Some(ref imp) = pair.impersonator {
-                if imp
+            if let Some(ref imp) = pair.impersonator
+                && imp
                     .revoked_before_at
                     .is_some_and(|w| pair.session.created_at < w)
-                {
-                    return Err(IdentityError::Unauthenticated(
-                        "impersonator sessions revoked".to_owned(),
-                    ));
-                }
+            {
+                return Err(IdentityError::Unauthenticated(
+                    "impersonator sessions revoked".to_owned(),
+                ));
             }
         }
         if pair.session.revoked_at.is_some() {
@@ -276,12 +274,11 @@ impl IdentityService {
                 ));
             }
         }
-        if let Some(ref tid) = pair.session.tenant_id {
-            if let Some(tenant) = self.store.find_tenant(tid).await? {
-                if !is_tenant_active(&tenant) {
-                    return Err(IdentityError::TenantSuspended);
-                }
-            }
+        if let Some(ref tid) = pair.session.tenant_id
+            && let Some(tenant) = self.store.find_tenant(tid).await?
+            && !is_tenant_active(&tenant)
+        {
+            return Err(IdentityError::TenantSuspended);
         }
 
         // 半程滑动续期（绝不越过 `absolute_expires_at`）+ `last_seen_at` 节流更新。

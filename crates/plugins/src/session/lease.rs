@@ -190,14 +190,14 @@ impl DeviceLease {
                 );
             }
         }
-        if let Some(control) = self.state.get::<SharedConnectionControl>() {
-            if let Err(reject) = control.disconnect_user(uid, CloseReason::PolicyViolation) {
-                tracing::warn!(
-                    device = previous,
-                    reason = ?reject,
-                    "device lease takeover could not disconnect the previous holder"
-                );
-            }
+        if let Some(control) = self.state.get::<SharedConnectionControl>()
+            && let Err(reject) = control.disconnect_user(uid, CloseReason::PolicyViolation)
+        {
+            tracing::warn!(
+                device = previous,
+                reason = ?reject,
+                "device lease takeover could not disconnect the previous holder"
+            );
         }
     }
 }

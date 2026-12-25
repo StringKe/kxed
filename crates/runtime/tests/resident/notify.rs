@@ -68,10 +68,10 @@ struct RecordingOwner {
 
 impl MailboxHandler for RecordingOwner {
     fn on_tell(&self, envelope: Envelope) {
-        if envelope.kind == KIND_RESIDENT_NOTIFY {
-            if let Ok(frame) = decode_bounded::<ResidentCallFrame>(&envelope.payload) {
-                self.frames.lock().unwrap().push(frame);
-            }
+        if envelope.kind == KIND_RESIDENT_NOTIFY
+            && let Ok(frame) = decode_bounded::<ResidentCallFrame>(&envelope.payload)
+        {
+            self.frames.lock().unwrap().push(frame);
         }
     }
 

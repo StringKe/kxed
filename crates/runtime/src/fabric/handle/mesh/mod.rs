@@ -59,11 +59,11 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<dyn Membersh
             .retain(|node| peers.contains_key(node));
         introduced.retain(|node, _| peers.contains_key(node));
         for peer in peers.values() {
-            if introduced.insert(peer.id, peer.generation) != Some(peer.generation) {
-                if let Err(error) = membership.hint_peer(peer.gossip_addr).await {
-                    tracing::error!(peer = %peer.id, error = %error, "fabric membership peer hint failed");
-                    return;
-                }
+            if introduced.insert(peer.id, peer.generation) != Some(peer.generation)
+                && let Err(error) = membership.hint_peer(peer.gossip_addr).await
+            {
+                tracing::error!(peer = %peer.id, error = %error, "fabric membership peer hint failed");
+                return;
             }
         }
         membership_tick = membership_tick.wrapping_add(1);

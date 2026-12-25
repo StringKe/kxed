@@ -43,10 +43,10 @@ impl RuntimeShared {
                 .unwrap_or_else(|error| error.into_inner())
                 .get(&id)
                 .cloned();
-            if let Some(root) = root {
-                if let Some(work) = root.take_child(now) {
-                    return Some((root, work));
-                }
+            if let Some(root) = root
+                && let Some(work) = root.take_child(now)
+            {
+                return Some((root, work));
             }
         }
         None

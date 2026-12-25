@@ -170,29 +170,28 @@ impl InfolistEntry for TextEntry {
             && !self.html
             && !self.markdown
             && !self.viewer_time_zone
+            && let Some(Value::Bool(flag)) = prepared.resolved().as_deref()
         {
-            if let Some(Value::Bool(flag)) = prepared.resolved().as_deref() {
-                let raw = if *flag { "true" } else { "false" };
-                let display = self.states.get(raw);
-                let label = display
-                    .and_then(|item| item.label.as_ref())
-                    .map(|label| label.get(prepared.ctx()))
-                    .unwrap_or_else(|| {
-                        let key = if *flag { "sdui-yes" } else { "sdui-no" };
-                        crate::sdui::i18n::msg(key).get(prepared.ctx())
-                    });
-                let color = display.and_then(|item| item.color).unwrap_or(if *flag {
-                    Color::Success
-                } else {
-                    Color::Gray
+            let raw = if *flag { "true" } else { "false" };
+            let display = self.states.get(raw);
+            let label = display
+                .and_then(|item| item.label.as_ref())
+                .map(|label| label.get(prepared.ctx()))
+                .unwrap_or_else(|| {
+                    let key = if *flag { "sdui-yes" } else { "sdui-no" };
+                    crate::sdui::i18n::msg(key).get(prepared.ctx())
                 });
-                let class = format!("kxed-badge {}", color.class());
-                sink.render(crate::view! {
-                    <span class={&class} data-variant="light">{&label}</span>
-                });
-                push_style(sink, display_style());
-                return;
-            }
+            let color = display.and_then(|item| item.color).unwrap_or(if *flag {
+                Color::Success
+            } else {
+                Color::Gray
+            });
+            let class = format!("kxed-badge {}", color.class());
+            sink.render(crate::view! {
+                <span class={&class} data-variant="light">{&label}</span>
+            });
+            push_style(sink, display_style());
+            return;
         }
         let raw_state = prepared.state();
         let display = self.states.get(&raw_state);

@@ -104,18 +104,18 @@ impl Viewer {
     }
 
     pub fn with_auth_context(mut self, context: AuthContext) -> Self {
-        if self.tenant.is_none() {
-            if let Some(tenant) = &context.tenant {
-                self.tenant = Some(Arc::from(tenant.as_str()));
-            }
+        if self.tenant.is_none()
+            && let Some(tenant) = &context.tenant
+        {
+            self.tenant = Some(Arc::from(tenant.as_str()));
         }
         if self.client_ip.is_none() {
             self.client_ip = context.client_ip;
         }
-        if self.impersonator.is_none() {
-            if let Some(impersonator) = &context.impersonator {
-                self.impersonator = Some(Arc::from(impersonator.id()));
-            }
+        if self.impersonator.is_none()
+            && let Some(impersonator) = &context.impersonator
+        {
+            self.impersonator = Some(Arc::from(impersonator.id()));
         }
         self.auth_context = Some(Arc::new(context));
         self
@@ -129,11 +129,11 @@ impl Viewer {
         if ctx.client_ip.is_none() {
             ctx.client_ip = self.client_ip;
         }
-        if ctx.impersonator.is_none() {
-            if let Some(imp) = self.impersonator.as_deref() {
-                let entity_type = self.guard.as_deref().unwrap_or("User");
-                ctx.impersonator = PrincipalUid::new(entity_type, imp).ok();
-            }
+        if ctx.impersonator.is_none()
+            && let Some(imp) = self.impersonator.as_deref()
+        {
+            let entity_type = self.guard.as_deref().unwrap_or("User");
+            ctx.impersonator = PrincipalUid::new(entity_type, imp).ok();
         }
         ctx
     }

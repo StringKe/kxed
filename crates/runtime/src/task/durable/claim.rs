@@ -119,11 +119,10 @@ async fn claim_rounds(
 async fn abandoned(shared: &RuntimeShared, task: JoinHandle<()>) -> Claimed {
     tokio::select! {
         joined = task => {
-            if let Err(error) = joined {
-                if error.is_panic() {
+            if let Err(error) = joined
+                && error.is_panic() {
                     std::panic::resume_unwind(error.into_panic());
                 }
-            }
         }
         () = shared.drain_started.cancelled() => {}
     }

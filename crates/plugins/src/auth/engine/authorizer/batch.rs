@@ -130,10 +130,10 @@ impl CedarAuthorizer {
                 extra_roots.push(item.uid.clone());
             }
             for val in item.attrs.values() {
-                if let AttrValue::Entity(uid) = val {
-                    if self.needs_store_lookup(uid, false, false, &item.attrs) {
-                        extra_roots.push(uid.clone());
-                    }
+                if let AttrValue::Entity(uid) = val
+                    && self.needs_store_lookup(uid, false, false, &item.attrs)
+                {
+                    extra_roots.push(uid.clone());
                 }
             }
         }

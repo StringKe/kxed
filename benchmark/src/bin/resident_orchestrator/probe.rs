@@ -55,10 +55,10 @@ pub(super) async fn wait_at_least(
 ) -> Result<f64, String> {
     let deadline = Instant::now() + timeout;
     loop {
-        if let Ok(observed) = value(node, series).await {
-            if observed >= at_least {
-                return Ok(observed);
-            }
+        if let Ok(observed) = value(node, series).await
+            && observed >= at_least
+        {
+            return Ok(observed);
         }
         if Instant::now() >= deadline {
             return Err(format!(

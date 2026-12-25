@@ -170,10 +170,10 @@ pub(super) fn resolve_mode(
             let total = apps.len();
             let mut distinct_categories: Vec<&str> = Vec::new();
             for app in apps {
-                if let Some(cat) = app.category_text() {
-                    if !distinct_categories.contains(&cat) {
-                        distinct_categories.push(cat);
-                    }
+                if let Some(cat) = app.category_text()
+                    && !distinct_categories.contains(&cat)
+                {
+                    distinct_categories.push(cat);
                 }
             }
             if total >= 10 || (distinct_categories.len() >= 3 && total >= 8) {

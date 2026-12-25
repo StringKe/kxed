@@ -102,10 +102,10 @@ pub(super) async fn handle(
     if message.guard.as_deref() != viewer.guard() {
         return Ok(ControlFlow::Break(()));
     }
-    if let Some(forward) = forward_slot.get() {
-        if !matches!(forward.locate(&message.page), Locality::Local) {
-            return Ok(ControlFlow::Break(()));
-        }
+    if let Some(forward) = forward_slot.get()
+        && !matches!(forward.locate(&message.page), Locality::Local)
+    {
+        return Ok(ControlFlow::Break(()));
     }
     let (target_page, target_revision, event_id) = (
         message.page.clone(),

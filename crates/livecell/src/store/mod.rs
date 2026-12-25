@@ -234,10 +234,10 @@ fn apply(
         }
         None => Vec::new(),
     };
-    if let ComponentOperation::Call { params, .. } = &event.operation {
-        if !collection::params_valid(&event.target, params) {
-            return Ok(FieldApply::Dropped);
-        }
+    if let ComponentOperation::Call { params, .. } = &event.operation
+        && !collection::params_valid(&event.target, params)
+    {
+        return Ok(FieldApply::Dropped);
     }
     if !merge::materialize(store, &path, write == Write::Collection, base, meter)? {
         return Ok(FieldApply::Dropped);

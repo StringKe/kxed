@@ -171,13 +171,12 @@ impl AuthPlugin {
             }
         }
         // 外部签发方的 `sub` 与本地认证记录共享同一身份空间时，要求配置显式指定 guard 以确认合用意图。
-        if let Some(name) = config.implicit_jwt_guard() {
-            if declared
+        if let Some(name) = config.implicit_jwt_guard()
+            && declared
                 .get(name)
                 .is_some_and(|guard| guard.store.is_some())
-            {
-                return Err(format!("JWT identities default to guard {name}, which also owns an AuthStore; set auth.jwt.guard or auth.jwt.keys[].guard explicitly").into());
-            }
+        {
+            return Err(format!("JWT identities default to guard {name}, which also owns an AuthStore; set auth.jwt.guard or auth.jwt.keys[].guard explicitly").into());
         }
         Ok(declared)
     }

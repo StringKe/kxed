@@ -135,23 +135,22 @@ where
             }
         }
 
-        if !to_append.is_empty() {
-            if let Err(err) = self
+        if !to_append.is_empty()
+            && let Err(err) = self
                 .run_store_blocking(move |store| store.append_batch(&to_append))
                 .await
-            {
-                tracing::error!(node_id = self.node_id, error = %err, "follower append_batch failed");
-                return (
-                    AppendEntriesResp {
-                        term: self.current_term,
-                        success: false,
-                        match_index: 0,
-                        conflict_index: None,
-                        conflict_term: None,
-                    },
-                    true,
-                );
-            }
+        {
+            tracing::error!(node_id = self.node_id, error = %err, "follower append_batch failed");
+            return (
+                AppendEntriesResp {
+                    term: self.current_term,
+                    success: false,
+                    match_index: 0,
+                    conflict_index: None,
+                    conflict_term: None,
+                },
+                true,
+            );
         }
 
         if req.leader_commit > self.commit_index {

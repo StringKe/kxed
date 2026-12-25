@@ -52,10 +52,10 @@ impl AsyncRead for LingeringClose {
         let this = self.get_mut();
         let before = buf.filled().len();
         let polled = this.stream().poll_read(context, buf);
-        if let Poll::Ready(result) = &polled {
-            if result.is_err() || (buf.remaining() > 0 && buf.filled().len() == before) {
-                this.read_closed = true;
-            }
+        if let Poll::Ready(result) = &polled
+            && (result.is_err() || (buf.remaining() > 0 && buf.filled().len() == before))
+        {
+            this.read_closed = true;
         }
         polled
     }

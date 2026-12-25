@@ -195,11 +195,11 @@ fn parse_brand_list(raw: &str) -> Vec<BrandVersion> {
         let mut version = String::new();
         for param in parts {
             let trimmed = param.trim();
-            if let Some((key, value)) = trimmed.split_once('=') {
-                if key.trim().eq_ignore_ascii_case("v") {
-                    version = parse_sf_string(value).unwrap_or_default();
-                    break;
-                }
+            if let Some((key, value)) = trimmed.split_once('=')
+                && key.trim().eq_ignore_ascii_case("v")
+            {
+                version = parse_sf_string(value).unwrap_or_default();
+                break;
             }
         }
         items.push(BrandVersion { brand, version });

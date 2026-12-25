@@ -24,10 +24,10 @@ impl AuthSessions {
             else {
                 continue;
             };
-            if let Some(record) = peer.store.load(&id, now, false).await? {
-                if remembered(&record) {
-                    until = until.max(Some(record.info.expires_at));
-                }
+            if let Some(record) = peer.store.load(&id, now, false).await?
+                && remembered(&record)
+            {
+                until = until.max(Some(record.info.expires_at));
             }
         }
         let Some(until) = until else {

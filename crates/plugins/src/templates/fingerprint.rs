@@ -48,10 +48,10 @@ impl Watch {
     pub(crate) fn stop(&self) {
         self.signal.stop();
         let thread = self.thread.lock().take();
-        if let Some(thread) = thread {
-            if thread.join().is_err() {
-                tracing::error!("the templates watch thread panicked");
-            }
+        if let Some(thread) = thread
+            && thread.join().is_err()
+        {
+            tracing::error!("the templates watch thread panicked");
         }
     }
 

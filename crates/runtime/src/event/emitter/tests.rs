@@ -48,10 +48,10 @@ fn loop_ping_on<'a>(
             *OBSERVED_CORRELATION.lock().unwrap() = Some(corr.to_owned());
         }
         PING_COUNT.fetch_add(1, Ordering::Relaxed);
-        if let Some(emitter) = RuntimeEventEmitter::from_app(app) {
-            if let Err(error) = emitter.emit(LoopPing { seq: event.seq + 1 }).await {
-                *LAST_HOP_ERROR.lock().unwrap() = Some(error.code().to_owned());
-            }
+        if let Some(emitter) = RuntimeEventEmitter::from_app(app)
+            && let Err(error) = emitter.emit(LoopPing { seq: event.seq + 1 }).await
+        {
+            *LAST_HOP_ERROR.lock().unwrap() = Some(error.code().to_owned());
         }
         EventOnOutcome::Handled
     })

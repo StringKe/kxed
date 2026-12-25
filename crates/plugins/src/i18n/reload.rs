@@ -90,10 +90,10 @@ where
 {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let mut watcher = notify_fs::recommended_watcher(move |event: Result<Event, _>| {
-        if let Ok(event) = event {
-            if !matches!(event.kind, EventKind::Access(_)) {
-                let _ = tx.try_send(());
-            }
+        if let Ok(event) = event
+            && !matches!(event.kind, EventKind::Access(_))
+        {
+            let _ = tx.try_send(());
         }
     })?;
 

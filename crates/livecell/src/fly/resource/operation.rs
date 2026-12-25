@@ -184,13 +184,13 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
                 Err(error) => return OperationOutcome::Failed(error),
             }
         }
-        if let Some(preview) = &self.preview {
-            if !request.confirmed {
-                return match preview(&base_ctx).await {
-                    Ok(summary) => OperationOutcome::NeedsConfirmation(summary),
-                    Err(error) => OperationOutcome::Failed(error),
-                };
-            }
+        if let Some(preview) = &self.preview
+            && !request.confirmed
+        {
+            return match preview(&base_ctx).await {
+                Ok(summary) => OperationOutcome::NeedsConfirmation(summary),
+                Err(error) => OperationOutcome::Failed(error),
+            };
         }
         let actor = match &self.audit_stamper {
             Some(stamper) => match stamper.stamp(&request.viewer) {

@@ -124,34 +124,31 @@ impl DomainEventDispatcher {
         }
 
         let versioned_key = resolve_versioned_key(entry, envelope)?;
-        if let Some(ref vk) = versioned_key {
-            if !vk.force_override {
-                if let Some(existing) = self
-                    .store
-                    .get_watermark(&entry.consumer_group, &vk.entity_key)
-                    .await?
-                {
-                    if is_stale_version(vk.schema_version, vk.source_updated_at_ms, &existing) {
-                        let inserted = self
-                            .store
-                            .commit_inbox(InboxCommit {
-                                consumer_group: entry.consumer_group.clone(),
-                                source_service: envelope.source_service.clone(),
-                                event_id: envelope.event_id.clone(),
-                                event_name: envelope.event_name.clone(),
-                                outcome: InboxOutcome::StaleIgnored,
-                                versioned_key: None,
-                                processed_at_ms: now_ms,
-                            })
-                            .await?;
-                        return Ok(if inserted {
-                            InboxOutcome::StaleIgnored
-                        } else {
-                            InboxOutcome::DuplicateSkipped
-                        });
-                    }
-                }
-            }
+        if let Some(ref vk) = versioned_key
+            && !vk.force_override
+            && let Some(existing) = self
+                .store
+                .get_watermark(&entry.consumer_group, &vk.entity_key)
+                .await?
+            && is_stale_version(vk.schema_version, vk.source_updated_at_ms, &existing)
+        {
+            let inserted = self
+                .store
+                .commit_inbox(InboxCommit {
+                    consumer_group: entry.consumer_group.clone(),
+                    source_service: envelope.source_service.clone(),
+                    event_id: envelope.event_id.clone(),
+                    event_name: envelope.event_name.clone(),
+                    outcome: InboxOutcome::StaleIgnored,
+                    versioned_key: None,
+                    processed_at_ms: now_ms,
+                })
+                .await?;
+            return Ok(if inserted {
+                InboxOutcome::StaleIgnored
+            } else {
+                InboxOutcome::DuplicateSkipped
+            });
         }
 
         handler(self.app_ctx.clone(), envelope.clone()).await?;

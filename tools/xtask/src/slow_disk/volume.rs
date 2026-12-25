@@ -75,10 +75,10 @@ fn thaw(mount: &Path) -> Result<()> {
 
 impl Drop for Freeze<'_> {
     fn drop(&mut self) {
-        if self.active {
-            if let Err(error) = thaw(self.mount) {
-                eprintln!("could not thaw {}: {error:#}", self.mount.display());
-            }
+        if self.active
+            && let Err(error) = thaw(self.mount)
+        {
+            eprintln!("could not thaw {}: {error:#}", self.mount.display());
         }
     }
 }

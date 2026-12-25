@@ -88,10 +88,9 @@ pub(super) fn parse(markdown: &str) -> Result<Vec<Script>> {
                 expected: None,
                 ..
             } = step
+                && script.trim_start().starts_with("websocat ")
             {
-                if script.trim_start().starts_with("websocat ") {
-                    bail!("line {line}: a websocat command needs a ```text output block");
-                }
+                bail!("line {line}: a websocat command needs a ```text output block");
             }
         }
     }

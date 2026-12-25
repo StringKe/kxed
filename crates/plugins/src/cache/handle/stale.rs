@@ -115,10 +115,10 @@ impl Cache {
                     tracing::warn!(location = ?panic.location, "cache: stale refresh panicked, serving the old value");
                 }
                 Ok(Ok(value)) => {
-                    if let Some(stored) = encode(&value, fresh, stale) {
-                        if let Err(error) = cache.insert_with_ttl(&*key, stored, stale).await {
-                            tracing::warn!(%error, "cache: stale refresh could not write the value");
-                        }
+                    if let Some(stored) = encode(&value, fresh, stale)
+                        && let Err(error) = cache.insert_with_ttl(&*key, stored, stale).await
+                    {
+                        tracing::warn!(%error, "cache: stale refresh could not write the value");
                     }
                 }
                 Ok(Err(error)) => {

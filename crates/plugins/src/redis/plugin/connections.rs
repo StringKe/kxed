@@ -209,10 +209,10 @@ pub(super) async fn close_pool(
                     "redis connection did not close within the shutdown budget; aborting it"
                 );
                 task.abort();
-                if let Err(error) = (&mut *task).await {
-                    if error.is_panic() {
-                        errors.push(redis_error("redis connection task panicked"));
-                    }
+                if let Err(error) = (&mut *task).await
+                    && error.is_panic()
+                {
+                    errors.push(redis_error("redis connection task panicked"));
                 }
             }
         }

@@ -175,17 +175,16 @@ impl ResourceContract for BulkItems {
         _: &Value,
     ) -> Result<(), ResourceError> {
         let outcome = self.next_outcome.lock().unwrap().clone();
-        if let (ActionTarget::Bulk(ids), Err(err)) = (target, &outcome) {
-            if err
+        if let (ActionTarget::Bulk(ids), Err(err)) = (target, &outcome)
+            && err
                 .bulk_report()
                 .is_some_and(|report| !report.rolled_back && report.succeeded > 0)
-            {
-                let done = &ids[..err.bulk_report().unwrap().succeeded];
-                self.rows
-                    .lock()
-                    .unwrap()
-                    .retain(|row| !done.contains(&Self::record_id(row)));
-            }
+        {
+            let done = &ids[..err.bulk_report().unwrap().succeeded];
+            self.rows
+                .lock()
+                .unwrap()
+                .retain(|row| !done.contains(&Self::record_id(row)));
         }
         outcome
     }

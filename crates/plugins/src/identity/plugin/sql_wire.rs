@@ -119,10 +119,10 @@ pub async fn sync_runtime_overrides_from_settings(state: &AppState, handle: &Ide
     if CommandProcess::is_active(state) {
         return;
     }
-    if let Some(groups) = state.get::<crate::settings::groups::handle::Groups>() {
-        if let Ok((overrides, _)) = groups.read::<RuntimePolicyOverrides>().await {
-            apply_runtime_overrides(handle, overrides);
-        }
+    if let Some(groups) = state.get::<crate::settings::groups::handle::Groups>()
+        && let Ok((overrides, _)) = groups.read::<RuntimePolicyOverrides>().await
+    {
+        apply_runtime_overrides(handle, overrides);
     }
 }
 

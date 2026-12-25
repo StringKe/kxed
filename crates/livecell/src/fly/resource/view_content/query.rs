@@ -29,19 +29,19 @@ pub fn with_view_tab_query(path: &str, query: Option<&str>, slug: &str) -> (Stri
 }
 
 pub(super) fn resolve_active_tab(content: &ViewContent, query: Option<&str>) -> usize {
-    if let Some(req) = parse_view_tab_query(query) {
-        if let Some(index) = content.tabs().iter().position(|tab| tab.slug() == req) {
-            return index;
-        }
+    if let Some(req) = parse_view_tab_query(query)
+        && let Some(index) = content.tabs().iter().position(|tab| tab.slug() == req)
+    {
+        return index;
     }
-    if let Some(rel_req) = parse_relation_query(query) {
-        if let Some(index) = content.tabs().iter().position(|tab| {
+    if let Some(rel_req) = parse_relation_query(query)
+        && let Some(index) = content.tabs().iter().position(|tab| {
             tab.blocks()
                 .iter()
                 .any(|block| matches!(block, ViewBlock::Relation(slug) if slug == &rel_req))
-        }) {
-            return index;
-        }
+        })
+    {
+        return index;
     }
     0
 }

@@ -112,21 +112,21 @@ impl DeviceConfig {
                 format!("device.cache_capacity must not exceed {MAX_CACHE_CAPACITY}"),
             ));
         }
-        if let Some(path) = &self.rules_path {
-            if path.as_os_str().is_empty() {
-                return Err(ConfigError::section(
-                    namespace,
-                    "device.rules_path must not be an empty path",
-                ));
-            }
+        if let Some(path) = &self.rules_path
+            && path.as_os_str().is_empty()
+        {
+            return Err(ConfigError::section(
+                namespace,
+                "device.rules_path must not be an empty path",
+            ));
         }
-        if let Some(url) = self.update.url() {
-            if !(url.starts_with("https://") || url.starts_with("http://")) {
-                return Err(ConfigError::section(
-                    namespace,
-                    "device.update.url must start with https:// or http://",
-                ));
-            }
+        if let Some(url) = self.update.url()
+            && !(url.starts_with("https://") || url.starts_with("http://"))
+        {
+            return Err(ConfigError::section(
+                namespace,
+                "device.update.url must start with https:// or http://",
+            ));
         }
         ConfigError::ensure_duration_range(
             namespace,

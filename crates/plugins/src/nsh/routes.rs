@@ -60,11 +60,11 @@ pub(super) fn collect_routes(prefix: &str, web: Option<NshWebConfig>) -> Vec<Rou
 }
 
 pub(super) fn warn_memory_if_clustered(ctx: &PluginRun) {
-    if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-        if !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore) {
-            topology.when_clustered(|| {
-                tracing::warn!(target: "kxed::nsh", "{PROCESS_LOCAL_MEMORY}");
-            });
-        }
+    if let Ok(topology) = ctx.require_state::<ProcessTopology>()
+        && !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore)
+    {
+        topology.when_clustered(|| {
+            tracing::warn!(target: "kxed::nsh", "{PROCESS_LOCAL_MEMORY}");
+        });
     }
 }

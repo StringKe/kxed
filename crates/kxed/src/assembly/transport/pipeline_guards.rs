@@ -75,17 +75,16 @@ pub(super) fn install_outer_guards(
         }
     });
     #[cfg(feature = "security")]
-    if security_registered {
-        if let Some(hooks) = runtime
+    if security_registered
+        && let Some(hooks) = runtime
             .plugin_state
             .get::<kxed_plugins::security::SecurityPipelineHooks>()
-        {
-            hooks.set_outer(apply_maintenance);
-            if let Some(site) = apply_site {
-                hooks.set_after_host_guard(site);
-            }
-            return;
+    {
+        hooks.set_outer(apply_maintenance);
+        if let Some(site) = apply_site {
+            hooks.set_after_host_guard(site);
         }
+        return;
     }
     #[cfg(not(feature = "security"))]
     let _ = security_registered;

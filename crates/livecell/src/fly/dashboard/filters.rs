@@ -117,16 +117,16 @@ pub(super) fn apply_event(
     ctx: &EventCtx<'_>,
     current: &DashboardFilters,
 ) -> Option<DashboardFilters> {
-    if let Some(field) = event.target.strip_prefix(&format!("{FILTER_FIELD_ROOT}.")) {
-        if let ComponentOperation::Update { value } = &event.operation {
-            let mut next = current.clone();
-            if value.is_null() || value.as_str().is_some_and(str::is_empty) {
-                next.remove(field);
-            } else {
-                next.set(field, value.clone());
-            }
-            return Some(next);
+    if let Some(field) = event.target.strip_prefix(&format!("{FILTER_FIELD_ROOT}."))
+        && let ComponentOperation::Update { value } = &event.operation
+    {
+        let mut next = current.clone();
+        if value.is_null() || value.as_str().is_some_and(str::is_empty) {
+            next.remove(field);
+        } else {
+            next.set(field, value.clone());
         }
+        return Some(next);
     }
     if event.target != ACTION_FILTER_APPLY {
         return None;
@@ -139,10 +139,10 @@ pub(super) fn apply_event(
     {
         next.merge_object(store_filters);
     }
-    if let ComponentOperation::Call { params, .. } = &event.operation {
-        if let Some(Value::Object(map)) = params.first() {
-            next.merge_object(map);
-        }
+    if let ComponentOperation::Call { params, .. } = &event.operation
+        && let Some(Value::Object(map)) = params.first()
+    {
+        next.merge_object(map);
     }
     Some(next)
 }

@@ -36,12 +36,11 @@ impl RedisEntityStore {
         }
         template.revision = self.bump_revision().await?;
         self.write_template(&template).await?;
-        if let Ok(target) = EntityUid::new("PolicyTemplate", template.id.clone()) {
-            if let Ok(event) =
+        if let Ok(target) = EntityUid::new("PolicyTemplate", template.id.clone())
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(template.revision)
     }
@@ -64,12 +63,11 @@ impl RedisEntityStore {
             .map_err(|err| redis_err("hdel policy_template", err))?;
         self.cascade_delete_links_for_template(template_id).await?;
         let rev = self.bump_revision().await?;
-        if let Ok(target) = EntityUid::new("PolicyTemplate", template_id) {
-            if let Ok(event) =
+        if let Ok(target) = EntityUid::new("PolicyTemplate", template_id)
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }
@@ -124,12 +122,11 @@ impl RedisEntityStore {
             .clone()
             .or_else(|| link.resource.clone())
             .or_else(|| EntityUid::new("TemplateLink", link.link_id.clone()).ok());
-        if let Some(uid) = target {
-            if let Ok(event) =
+        if let Some(uid) = target
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::EdgeGranted, actor, uid, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }
@@ -153,15 +150,15 @@ impl RedisEntityStore {
         let existing = existing_raw
             .as_deref()
             .and_then(|raw| serde_json::from_str::<StoredTemplateLink>(raw).ok());
-        if let Some(ref link) = existing {
-            if let (Some(principal), Some(actor_id)) = (&link.principal, actor.entity_id()) {
-                if actor.entity_type() == principal.entity_type() && actor_id == principal.id() {
-                    return Err(AuthzError::Forbidden {
-                        reason: "auth.self_role_mutation_forbidden".to_owned(),
-                        decision: None,
-                    });
-                }
-            }
+        if let Some(ref link) = existing
+            && let (Some(principal), Some(actor_id)) = (&link.principal, actor.entity_id())
+            && actor.entity_type() == principal.entity_type()
+            && actor_id == principal.id()
+        {
+            return Err(AuthzError::Forbidden {
+                reason: "auth.self_role_mutation_forbidden".to_owned(),
+                decision: None,
+            });
         }
         let _: i64 = self
             .client
@@ -173,12 +170,11 @@ impl RedisEntityStore {
             .as_ref()
             .and_then(|l| l.principal.clone().or_else(|| l.resource.clone()))
             .or_else(|| EntityUid::new("TemplateLink", link_id).ok());
-        if let Some(uid) = target {
-            if let Ok(event) =
+        if let Some(uid) = target
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, uid, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }
@@ -205,12 +201,11 @@ impl RedisEntityStore {
             .hset(self.manifests_key(), (manifest.app_slug.clone(), encoded))
             .await
             .map_err(|err| redis_err("hset manifest", err))?;
-        if let Ok(target) = EntityUid::new("AppAuthzManifest", manifest.app_slug.clone()) {
-            if let Ok(event) =
+        if let Ok(target) = EntityUid::new("AppAuthzManifest", manifest.app_slug.clone())
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::EntityUpdated, actor, target, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(manifest.revision)
     }

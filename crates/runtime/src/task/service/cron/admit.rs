@@ -48,13 +48,12 @@ impl TaskService {
             .cron
             .get(id)
             .filter(|record| record.is_active());
-        if let Some(existing) = existing {
-            if input
+        if let Some(existing) = existing
+            && input
                 .incarnation
                 .is_none_or(|incoming| incoming <= existing.incarnation())
-            {
-                return Ok(CronInsert::Present(existing));
-            }
+        {
+            return Ok(CronInsert::Present(existing));
         }
         let compiled = CronSchedule::parse_normalized(input.expression.clone())
             .map_err(CronScheduleError::InvalidSchedule)?

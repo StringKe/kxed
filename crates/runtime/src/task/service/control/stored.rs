@@ -185,10 +185,10 @@ pub(in crate::task::service) async fn cancel_snapshot(
             TaskControlError::Storage(error)
         })?
         .ok_or(TaskControlError::NotFound)?;
-    if status == TaskStatus::Cancelled {
-        if let Some(entry) = owner.runtime.get(id) {
-            owner.runtime.cancel(&entry);
-        }
+    if status == TaskStatus::Cancelled
+        && let Some(entry) = owner.runtime.get(id)
+    {
+        owner.runtime.cancel(&entry);
     }
     durable.signals.settled(id);
     Ok(cancel_outcome(status))

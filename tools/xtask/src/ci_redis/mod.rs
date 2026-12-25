@@ -49,13 +49,14 @@ impl Options {
         if opts.list && opts.only.is_some() {
             bail!("--list and --only cannot be combined");
         }
-        if let Some(only) = &opts.only {
-            if only != ROLE_SPLIT_SUITE && !REQUIRED_SUITES.iter().any(|suite| suite.name == only) {
-                bail!(
-                    "unknown suite `{only}`; choose one of: {}",
-                    all_suite_names().join(", ")
-                );
-            }
+        if let Some(only) = &opts.only
+            && only != ROLE_SPLIT_SUITE
+            && !REQUIRED_SUITES.iter().any(|suite| suite.name == only)
+        {
+            bail!(
+                "unknown suite `{only}`; choose one of: {}",
+                all_suite_names().join(", ")
+            );
         }
         Ok(opts)
     }

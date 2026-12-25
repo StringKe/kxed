@@ -128,10 +128,10 @@ async fn run_worker(
 impl SqlAuthzAuditSink {
     pub(super) fn ensure_worker(&self) -> Option<mpsc::Sender<AuditCommand>> {
         let mut guard = self.inner.worker.lock();
-        if let Some(worker) = guard.as_ref() {
-            if !worker.tx.is_closed() {
-                return Some(worker.tx.clone());
-            }
+        if let Some(worker) = guard.as_ref()
+            && !worker.tx.is_closed()
+        {
+            return Some(worker.tx.clone());
         }
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         let (tx, rx) = mpsc::channel::<AuditCommand>(self.inner.capacity);

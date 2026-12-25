@@ -18,10 +18,10 @@ pub fn rejection(error: AppErr) -> Value {
 /// IPC 没有 HTTP 状态行，error 帧的载荷另带 `status`，页面拿到的 `RpcError.status` 与 fetch 一致。
 pub fn wire(frame: &Frame) -> Value {
     let mut encoded = encode_frame(frame);
-    if let Frame::Error(error) = frame {
-        if let Some(fields) = encoded["payload"].as_object_mut() {
-            fields.insert("status".to_owned(), Value::from(error.status().as_u16()));
-        }
+    if let Frame::Error(error) = frame
+        && let Some(fields) = encoded["payload"].as_object_mut()
+    {
+        fields.insert("status".to_owned(), Value::from(error.status().as_u16()));
     }
     encoded
 }

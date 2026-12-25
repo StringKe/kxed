@@ -173,12 +173,10 @@ impl PathPolicy {
         }
         if let Some((stripped_wire, stripped_canonical)) =
             strip_locale_prefix(wire_path, canonical_path, locales)
-        {
-            if let Some(mode) =
+            && let Some(mode) =
                 self.match_site_required_once(host, method, stripped_wire, stripped_canonical)
-            {
-                return mode;
-            }
+        {
+            return mode;
         }
         PathAuthMode::Required
     }
@@ -239,12 +237,10 @@ impl PathPolicy {
         }
         if let Some((stripped_wire, stripped_canonical)) =
             strip_locale_prefix(wire_path, canonical_path, locales)
-        {
-            if let Some(mode) =
+            && let Some(mode) =
                 self.match_default_once(method, host, stripped_wire, stripped_canonical)
-            {
-                return mode;
-            }
+        {
+            return mode;
         }
         PathAuthMode::from(self.default)
     }

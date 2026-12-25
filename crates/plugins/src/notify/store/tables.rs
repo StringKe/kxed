@@ -124,15 +124,15 @@ impl NotifyTables {
             self.notifications.strip_suffix(NOTIFICATIONS_SUFFIX),
             self.outbox.strip_suffix(OUTBOX_SUFFIX),
             self.dead_letter.strip_suffix(DEAD_LETTER_SUFFIX),
-        ) {
-            if p1 == p2 && p2 == p3 {
-                let trimmed = p1.trim_end_matches('_');
-                return Some(if trimmed.is_empty() {
-                    "bare".to_owned()
-                } else {
-                    trimmed.to_owned()
-                });
-            }
+        ) && p1 == p2
+            && p2 == p3
+        {
+            let trimmed = p1.trim_end_matches('_');
+            return Some(if trimmed.is_empty() {
+                "bare".to_owned()
+            } else {
+                trimmed.to_owned()
+            });
         }
         let combined = format!(
             "{}|{}|{}",

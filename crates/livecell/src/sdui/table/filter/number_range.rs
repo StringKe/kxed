@@ -115,10 +115,9 @@ impl NumberRangeFilter {
         if let (Ok(min), Ok(max)) = (
             filter.text(&self.min_key()).trim().parse::<f64>(),
             filter.text(&self.max_key()).trim().parse::<f64>(),
-        ) {
-            if min > max {
-                input_attrs = input_attrs.aria("invalid", "true");
-            }
+        ) && min > max
+        {
+            input_attrs = input_attrs.aria("invalid", "true");
         }
         if !filter.is_drafting() {
             input_attrs = input_attrs.data("livecell-events", "change");

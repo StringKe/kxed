@@ -107,15 +107,15 @@ impl S3ClientPool {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.clock = state.clock.saturating_add(1);
         let seq = state.clock;
-        if state.entries.len() >= self.max_entries && !state.entries.contains_key(&key) {
-            if let Some(oldest_key) = state
+        if state.entries.len() >= self.max_entries
+            && !state.entries.contains_key(&key)
+            && let Some(oldest_key) = state
                 .entries
                 .iter()
                 .min_by_key(|(_, entry)| entry.last_used_seq)
                 .map(|(k, _)| k.clone())
-            {
-                state.entries.remove(&oldest_key);
-            }
+        {
+            state.entries.remove(&oldest_key);
         }
         state.entries.insert(
             key,

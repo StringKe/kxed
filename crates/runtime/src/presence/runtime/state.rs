@@ -170,10 +170,11 @@ impl PresenceRuntime {
             Ok(())
         })?;
         // 本机不接收自己的快照，tombstone 只为远端 owner 记录。
-        if accepted && node != self.fabric.local_id() {
-            if let Some(version) = self.owner_versions.lock().get_mut(&node) {
-                version.record_evict(&evict.uid, evict.seq);
-            }
+        if accepted
+            && node != self.fabric.local_id()
+            && let Some(version) = self.owner_versions.lock().get_mut(&node)
+        {
+            version.record_evict(&evict.uid, evict.seq);
         }
         Ok(())
     }

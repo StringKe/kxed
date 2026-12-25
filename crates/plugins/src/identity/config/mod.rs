@@ -180,10 +180,10 @@ impl IdentityPolicy {
         realm_id: &str,
         identity_type: &IdentityType,
     ) -> Option<&IdentityRule> {
-        if let Some(realm) = self.realms.get(realm_id) {
-            if let Some(rule) = lookup_identity_rule(&realm.identity_rules, identity_type) {
-                return Some(rule);
-            }
+        if let Some(realm) = self.realms.get(realm_id)
+            && let Some(rule) = lookup_identity_rule(&realm.identity_rules, identity_type)
+        {
+            return Some(rule);
         }
         self.rule_for(identity_type)
     }
@@ -191,19 +191,19 @@ impl IdentityPolicy {
     /// 返回指定 `realm_id` 在单输入框密码登录时按确定顺序尝试解析的已启用标识类型列表。
     pub fn enabled_login_identifiers(&self, realm_id: &str) -> Vec<IdentityType> {
         let mut out = Vec::new();
-        if let Some(realm) = self.realms.get(realm_id) {
-            if !realm.login_identifiers.is_empty() {
-                for id_type in &realm.login_identifiers {
-                    if self
-                        .rule_for_realm(realm_id, id_type)
-                        .is_some_and(|rule| rule.enabled)
-                        && !out.contains(id_type)
-                    {
-                        out.push(id_type.clone());
-                    }
+        if let Some(realm) = self.realms.get(realm_id)
+            && !realm.login_identifiers.is_empty()
+        {
+            for id_type in &realm.login_identifiers {
+                if self
+                    .rule_for_realm(realm_id, id_type)
+                    .is_some_and(|rule| rule.enabled)
+                    && !out.contains(id_type)
+                {
+                    out.push(id_type.clone());
                 }
-                return out;
             }
+            return out;
         }
         let mut merged = self.identity_rules.clone();
         if let Some(realm) = self.realms.get(realm_id) {

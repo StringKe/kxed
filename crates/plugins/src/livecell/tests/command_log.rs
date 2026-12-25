@@ -80,8 +80,8 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
     drop(guard);
     let wire = String::from_utf8(response.bytes).unwrap();
     assert!(!wire.contains("hunter2"), "{wire}");
-    let logged = warnings.0.lock().unwrap().join(" ");
-    logged
+
+    warnings.0.lock().unwrap().join(" ")
 }
 
 fn message(mounted: &kxed_livecell::MountedPage) -> ClientMessage {

@@ -54,14 +54,14 @@ pub(super) fn parse_sections(markdown: &str) -> Result<(BTreeMap<String, String>
     let mut heading: Option<String> = None;
     for (index, line) in markdown.lines().enumerate() {
         let number = index + 1;
-        if line.trim() == FENCE {
-            if let Some(closed) = block.take() {
-                if let Some(action) = &closed.action {
-                    apply(&mut files, &mut fragments, action, closed.open, closed.body)?;
-                }
-                marker = Marker::AfterBlock(closed.action);
-                continue;
+        if line.trim() == FENCE
+            && let Some(closed) = block.take()
+        {
+            if let Some(action) = &closed.action {
+                apply(&mut files, &mut fragments, action, closed.open, closed.body)?;
             }
+            marker = Marker::AfterBlock(closed.action);
+            continue;
         }
         if let Some(open) = block.as_mut() {
             open.body.push_str(line);
@@ -82,10 +82,10 @@ pub(super) fn parse_sections(markdown: &str) -> Result<(BTreeMap<String, String>
                 body: String::new(),
             });
         } else if !trimmed.is_empty() && !trimmed.starts_with(COMMENT) {
-            if let Some(title) = trimmed.strip_prefix("## ") {
-                if let Some(previous) = heading.replace(title.to_owned()) {
-                    sections.push(snapshot(previous, &files, &fragments));
-                }
+            if let Some(title) = trimmed.strip_prefix("## ")
+                && let Some(previous) = heading.replace(title.to_owned())
+            {
+                sections.push(snapshot(previous, &files, &fragments));
             }
             marker = Marker::Line(number, trimmed.to_owned());
         }

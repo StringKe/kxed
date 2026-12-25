@@ -24,15 +24,14 @@ impl Panel {
         {
             return Err(MountError::InvalidPath);
         }
-        if let Some(name) = &self.shared.tenant_parameter {
-            if name.is_empty()
+        if let Some(name) = &self.shared.tenant_parameter
+            && (name.is_empty()
                 || !self
                     .base
                     .split('/')
-                    .any(|segment| segment == format!("{{{name}}}"))
-            {
-                return Err(MountError::InvalidPath);
-            }
+                    .any(|segment| segment == format!("{{{name}}}")))
+        {
+            return Err(MountError::InvalidPath);
         }
         let mut paths = BTreeSet::new();
         for entry in &self.shared.entries {

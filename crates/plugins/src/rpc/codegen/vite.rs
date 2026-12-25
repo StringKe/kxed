@@ -95,15 +95,15 @@ pub fn write_or_check_plugin(out: &Path, source: &str, check: bool) -> Result<Ou
 }
 
 fn atomic_write(out: &Path, bytes: &[u8]) -> Result<(), AppErr> {
-    if let Some(parent) = out.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|error| {
-                usage_error(format!(
-                    "cannot create directory {}: {error}",
-                    parent.display()
-                ))
-            })?;
-        }
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|error| {
+            usage_error(format!(
+                "cannot create directory {}: {error}",
+                parent.display()
+            ))
+        })?;
     }
     if out.file_name().and_then(|name| name.to_str()).is_none() {
         return Err(usage_error(format!(

@@ -193,12 +193,11 @@ impl Browser {
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
             .to_owned();
-        if let Some(cookie) = response.headers().get(header::SET_COOKIE) {
-            if let Ok(raw) = cookie.to_str() {
-                if let Some((pair, _)) = raw.split_once(';') {
-                    self.cookie = Some(pair.to_owned());
-                }
-            }
+        if let Some(cookie) = response.headers().get(header::SET_COOKIE)
+            && let Ok(raw) = cookie.to_str()
+            && let Some((pair, _)) = raw.split_once(';')
+        {
+            self.cookie = Some(pair.to_owned());
         }
         let body = axum::body::to_bytes(response.into_body(), 4 << 20)
             .await

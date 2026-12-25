@@ -153,24 +153,24 @@ impl Load {
                     .client
                     .request_keyed(port, "POST", &path, &key)
                     .map(|response| (response.status, response.body));
-                if let Ok((504, body)) = &outcome {
-                    if let Some(candidate) = candidate(body) {
-                        let entry = Unconfirmed {
-                            key,
-                            path,
-                            candidate,
-                        };
-                        accepted
-                            .unconfirmed
-                            .lock()
-                            .expect("accepted lock")
-                            .push(entry);
-                    }
+                if let Ok((504, body)) = &outcome
+                    && let Some(candidate) = candidate(body)
+                {
+                    let entry = Unconfirmed {
+                        key,
+                        path,
+                        candidate,
+                    };
+                    accepted
+                        .unconfirmed
+                        .lock()
+                        .expect("accepted lock")
+                        .push(entry);
                 }
-                if let Some(body) = stats.record("task submit", port, started, outcome) {
-                    if let Some(id) = task_id(&body) {
-                        accepted.ids.lock().expect("accepted lock").push(id);
-                    }
+                if let Some(body) = stats.record("task submit", port, started, outcome)
+                    && let Some(id) = task_id(&body)
+                {
+                    accepted.ids.lock().expect("accepted lock").push(id);
                 }
             }));
             let (stats, emissions, keys) = (audit.clone(), emissions.clone(), audit_keys.clone());

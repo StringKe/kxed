@@ -267,19 +267,20 @@ fn check_shape(shape: &Shape<'_>, attr: &ArgAttr, name: &str, span: Span) -> syn
 }
 
 fn shape(ty: &Type) -> Shape<'_> {
-    if let Type::Path(path) = ty {
-        if path.qself.is_none() && path.path.is_ident("bool") {
-            return Shape::Flag;
-        }
+    if let Type::Path(path) = ty
+        && path.qself.is_none()
+        && path.path.is_ident("bool")
+    {
+        return Shape::Flag;
     }
-    if let Some(last) = last_unqualified_segment(ty) {
-        if let Some(inner) = single_type_arg(&last.arguments) {
-            if last.ident == "Option" {
-                return Shape::Optional(inner);
-            }
-            if last.ident == "Vec" {
-                return Shape::Many(inner);
-            }
+    if let Some(last) = last_unqualified_segment(ty)
+        && let Some(inner) = single_type_arg(&last.arguments)
+    {
+        if last.ident == "Option" {
+            return Shape::Optional(inner);
+        }
+        if last.ident == "Vec" {
+            return Shape::Many(inner);
         }
     }
     Shape::Single(ty)

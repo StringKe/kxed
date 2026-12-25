@@ -63,10 +63,10 @@ pub(super) fn build_page(
     }
     if let Some(error) = view.error {
         let mut alert = Alert::error(t(error.message_key()));
-        if error == ApiTokenError::IssuancePaused {
-            if let Some(reason) = paused_reason.map(str::trim).filter(|s| !s.is_empty()) {
-                alert = alert.description(reason.to_owned());
-            }
+        if error == ApiTokenError::IssuancePaused
+            && let Some(reason) = paused_reason.map(str::trim).filter(|s| !s.is_empty())
+        {
+            alert = alert.description(reason.to_owned());
         }
         page = status::with(page, alert);
     } else if let Some(notice) = view.notice {
@@ -83,14 +83,14 @@ pub(super) fn build_page(
         );
     }
     page = page.card(t("fly-api-tokens-list-heading"), list_html);
-    if paused_reason.is_none() {
-        if let Some(guide) = accounts.mcp_guide() {
-            let lang = words.locale().to_string();
-            page = page.card(
-                guide.resolved_title(&lang),
-                RenderedFragment::render(render_mcp_guide(guide, &lang)),
-            );
-        }
+    if paused_reason.is_none()
+        && let Some(guide) = accounts.mcp_guide()
+    {
+        let lang = words.locale().to_string();
+        page = page.card(
+            guide.resolved_title(&lang),
+            RenderedFragment::render(render_mcp_guide(guide, &lang)),
+        );
     }
     page
 }

@@ -67,11 +67,12 @@ impl Runtime {
         }
         let mut bindings = self.udp_bindings.shard(&peer).lock();
         // 应用常按数据报重复 bind 同一 uid；重新登记会每包广播一次 Presence Put。
-        if let Some(current) = bindings.get_mut(&peer) {
-            if current.uid == uid && !current.is_terminated() {
-                current.last_seen = Instant::now();
-                return Ok(());
-            }
+        if let Some(current) = bindings.get_mut(&peer)
+            && current.uid == uid
+            && !current.is_terminated()
+        {
+            current.last_seen = Instant::now();
+            return Ok(());
         }
         let added = !bindings.contains_key(&peer);
         if added && !self.udp_bindings.try_reserve_new() {
@@ -112,10 +113,10 @@ impl Runtime {
         if added {
             self.publish_connection_count();
         }
-        if let Some(old) = old {
-            if let Err(error) = self.presence.unbind_user(&old.uid, old.id) {
-                tracing::warn!(?error, "UDP address rebind presence eviction was partial");
-            }
+        if let Some(old) = old
+            && let Err(error) = self.presence.unbind_user(&old.uid, old.id)
+        {
+            tracing::warn!(?error, "UDP address rebind presence eviction was partial");
         }
         Ok(())
     }

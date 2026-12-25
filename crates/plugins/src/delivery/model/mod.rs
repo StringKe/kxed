@@ -216,10 +216,10 @@ impl RevocationList {
         {
             return true;
         }
-        if let Some(key_id) = &bundle.release_key_id {
-            if self.is_key_revoked(key_id) {
-                return true;
-            }
+        if let Some(key_id) = &bundle.release_key_id
+            && self.is_key_revoked(key_id)
+        {
+            return true;
         }
         false
     }
@@ -240,10 +240,10 @@ impl RevocationList {
         {
             return true;
         }
-        if let Some(key_id) = &pack.release_key_id {
-            if self.is_key_revoked(key_id) {
-                return true;
-            }
+        if let Some(key_id) = &pack.release_key_id
+            && self.is_key_revoked(key_id)
+        {
+            return true;
         }
         false
     }

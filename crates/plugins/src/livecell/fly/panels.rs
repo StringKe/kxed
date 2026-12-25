@@ -62,10 +62,10 @@ pub(super) async fn run_panels_ctx(
     };
     if outcome.is_err() {
         let _ = plugin.accounts.uninstall();
-        if let Some(guard) = plugin.bound_guard.take() {
-            if let Ok(service) = plugin.accounts.service() {
-                service.clear_guard(&guard);
-            }
+        if let Some(guard) = plugin.bound_guard.take()
+            && let Ok(service) = plugin.accounts.service()
+        {
+            service.clear_guard(&guard);
         }
     }
     outcome

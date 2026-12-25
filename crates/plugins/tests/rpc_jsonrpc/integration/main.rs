@@ -80,10 +80,10 @@ async fn merge_users(ctx: &AppCtx, input: EchoInput) -> Result<Value, AppErr> {
 async fn idempotent_create(ctx: &AppCtx, input: EchoInput) -> Result<Value, AppErr> {
     let key = idempotency_key(ctx)?;
     let store = IDEMPOTENT_STORE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(existing_key) = key.as_ref() {
-        if let Some(cached) = store.lock().unwrap().get(existing_key).cloned() {
-            return Ok(cached);
-        }
+    if let Some(existing_key) = key.as_ref()
+        && let Some(cached) = store.lock().unwrap().get(existing_key).cloned()
+    {
+        return Ok(cached);
     }
     let seq = IDEMPOTENT_EXECUTIONS.fetch_add(1, Ordering::SeqCst) + 1;
     let output = json!({

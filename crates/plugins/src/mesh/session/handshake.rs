@@ -170,24 +170,24 @@ pub(super) async fn perform_handshake(
             .await;
         }
     };
-    if let Some(expected) = &ctx.expected_peer_slug {
-        if peer_hello.app_slug != *expected {
-            let reason = format!(
-                "peer app_slug `{}` does not match expected `{expected}`",
-                peer_hello.app_slug
-            );
-            return reject_handshake(
-                writer,
-                HelloRejectCode::AuthFailed,
-                "rejected",
-                &reason,
-                ctx.config.max_frame_bytes,
-                MeshError::AuthFailed {
-                    reason: reason.clone(),
-                },
-            )
-            .await;
-        }
+    if let Some(expected) = &ctx.expected_peer_slug
+        && peer_hello.app_slug != *expected
+    {
+        let reason = format!(
+            "peer app_slug `{}` does not match expected `{expected}`",
+            peer_hello.app_slug
+        );
+        return reject_handshake(
+            writer,
+            HelloRejectCode::AuthFailed,
+            "rejected",
+            &reason,
+            ctx.config.max_frame_bytes,
+            MeshError::AuthFailed {
+                reason: reason.clone(),
+            },
+        )
+        .await;
     }
     if !ctx
         .registry

@@ -29,11 +29,11 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
 
     let selected_text = bar.texts.selected.get(rctx);
     let body = Lazy::new(|sink: &mut RenderSink<'_>| {
-        if let Some((value, available)) = &bar.select_all {
-            if count < *available {
-                let label = bar.texts.select_all.get(rctx);
-                write_intent_button(&bar.target, value, &label, sink);
-            }
+        if let Some((value, available)) = &bar.select_all
+            && count < *available
+        {
+            let label = bar.texts.select_all.get(rctx);
+            write_intent_button(&bar.target, value, &label, sink);
         }
         let clear = bar.texts.clear.get(rctx);
         write_intent_button(&bar.target, &Value::Array(Vec::new()), &clear, sink);

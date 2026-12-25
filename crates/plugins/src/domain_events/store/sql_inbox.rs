@@ -237,17 +237,17 @@ pub(crate) async fn commit_inbox_sql(
         return Ok(false);
     }
 
-    if commit.outcome == InboxOutcome::Processed {
-        if let Some(ref vk) = commit.versioned_key {
-            let _ = claim_watermark_in_tx(
-                &tx,
-                watermark_table,
-                &commit.consumer_group,
-                vk,
-                commit.processed_at_ms,
-            )
-            .await?;
-        }
+    if commit.outcome == InboxOutcome::Processed
+        && let Some(ref vk) = commit.versioned_key
+    {
+        let _ = claim_watermark_in_tx(
+            &tx,
+            watermark_table,
+            &commit.consumer_group,
+            vk,
+            commit.processed_at_ms,
+        )
+        .await?;
     }
 
     tx.commit()

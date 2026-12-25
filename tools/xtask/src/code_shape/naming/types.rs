@@ -76,10 +76,10 @@ pub(super) fn config_failures(name: &str, lines: &[&str]) -> Vec<String> {
     for (position, &(index, line)) in code.iter().enumerate() {
         let trimmed = line.trim_start();
         let mut found = Vec::new();
-        if trimmed.starts_with("impl") {
-            if let Some((_, rest)) = trimmed.split_once(IMPLEMENTS) {
-                found.push((index, identifier(rest)));
-            }
+        if trimmed.starts_with("impl")
+            && let Some((_, rest)) = trimmed.split_once(IMPLEMENTS)
+        {
+            found.push((index, identifier(rest)));
         }
         let derive = trimmed.starts_with("#[derive(");
         if derive && attribute(&code[position..]).contains(CONFIG_SECTION) {

@@ -33,10 +33,9 @@ impl Dns01Client {
             if let Err(error) = self
                 .webhook_call("cleanup", domain, &record.fqdn, value)
                 .await
+                && first_err.is_none()
             {
-                if first_err.is_none() {
-                    first_err = Some(error);
-                }
+                first_err = Some(error);
             }
         }
         match first_err {

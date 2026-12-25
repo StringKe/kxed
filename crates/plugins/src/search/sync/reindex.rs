@@ -119,11 +119,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                                 matches!(stage, Ok(Some(stage)) if stage == failed)
                             }
                         };
-                        if abandoned {
-                            if let Err(cleanup) = engine.drop_index(&physical).await {
+                        if abandoned
+                            && let Err(cleanup) = engine.drop_index(&physical).await {
                                 tracing::warn!(error = %cleanup, "search reindex could not drop the unused index");
                             }
-                        }
                     }
                     return Err(error);
                 }
@@ -150,11 +149,10 @@ impl<E: IndexWriter> SyncRelay<E> {
             if let Err(error) = engine.flush(M::INDEX).await {
                 tracing::warn!(error = %error, "search reindex could not flush the switched index");
             }
-            if let Some(prior) = retired {
-                if let Err(error) = engine.drop_index(&prior).await {
+            if let Some(prior) = retired
+                && let Err(error) = engine.drop_index(&prior).await {
                     tracing::warn!(error = %error, "search reindex could not drop the previous index");
                 }
-            }
             Ok(previous)
         })
         .await??;

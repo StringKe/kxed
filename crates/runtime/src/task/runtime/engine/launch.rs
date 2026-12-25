@@ -29,11 +29,11 @@ pub(super) fn launch(
             SchedulerDone::Graph(run_reducer(job).await)
         });
     }
-    if *child_streak < shared.settings.concurrency {
-        if let Some((root, work)) = shared.pop_graph_child(now) {
-            *child_streak += 1;
-            return launch_child(shared, execution, root, work);
-        }
+    if *child_streak < shared.settings.concurrency
+        && let Some((root, work)) = shared.pop_graph_child(now)
+    {
+        *child_streak += 1;
+        return launch_child(shared, execution, root, work);
     }
     if let Some((entry, work, slot)) = shared.pop_ready() {
         *child_streak = 0;

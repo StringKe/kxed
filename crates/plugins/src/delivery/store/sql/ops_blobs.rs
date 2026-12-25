@@ -11,14 +11,14 @@ impl SqlDeliveryStore {
         &self,
         list: RevocationList,
     ) -> Result<(), DeliveryError> {
-        if let Some(existing) = self.latest_revocation_list(&list.app_id).await? {
-            if list.sequence <= existing.sequence {
-                return Err(DeliveryError::RevocationSequenceRejected {
-                    app_id: list.app_id,
-                    attempted: list.sequence,
-                    latest: existing.sequence,
-                });
-            }
+        if let Some(existing) = self.latest_revocation_list(&list.app_id).await?
+            && list.sequence <= existing.sequence
+        {
+            return Err(DeliveryError::RevocationSequenceRejected {
+                app_id: list.app_id,
+                attempted: list.sequence,
+                latest: existing.sequence,
+            });
         }
         let backend = self.db.get_database_backend();
         let keys_json = serde_json::to_string(&list.revoked_keys)
@@ -73,14 +73,14 @@ impl SqlDeliveryStore {
                     ))
                     .await
                 {
-                    if let Ok(Some(existing)) = self.latest_revocation_list(&list.app_id).await {
-                        if list.sequence <= existing.sequence {
-                            return Err(DeliveryError::RevocationSequenceRejected {
-                                app_id: list.app_id,
-                                attempted: list.sequence,
-                                latest: existing.sequence,
-                            });
-                        }
+                    if let Ok(Some(existing)) = self.latest_revocation_list(&list.app_id).await
+                        && list.sequence <= existing.sequence
+                    {
+                        return Err(DeliveryError::RevocationSequenceRejected {
+                            app_id: list.app_id,
+                            attempted: list.sequence,
+                            latest: existing.sequence,
+                        });
                     }
                     return Err(store_err(err));
                 }
@@ -113,14 +113,14 @@ impl SqlDeliveryStore {
             ))
             .await
             .map_err(store_err)?;
-        if res.rows_affected() == 0 {
-            if let Some(existing) = self.latest_revocation_list(&list.app_id).await? {
-                return Err(DeliveryError::RevocationSequenceRejected {
-                    app_id: list.app_id,
-                    attempted: list.sequence,
-                    latest: existing.sequence,
-                });
-            }
+        if res.rows_affected() == 0
+            && let Some(existing) = self.latest_revocation_list(&list.app_id).await?
+        {
+            return Err(DeliveryError::RevocationSequenceRejected {
+                app_id: list.app_id,
+                attempted: list.sequence,
+                latest: existing.sequence,
+            });
         }
         Ok(())
     }

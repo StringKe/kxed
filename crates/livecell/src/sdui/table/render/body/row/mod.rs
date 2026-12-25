@@ -57,14 +57,14 @@ pub(super) fn render(
     buf.push_static(" data-livecell-key=\"row:");
     buf.push_attr_escaped(key);
     buf.push_static("\"");
-    if frame.reorderable {
-        if let Some(index) = index {
-            buf.push_static(" draggable=\"true\" data-livecell-reorder-index=\"");
-            buf.push_usize(index);
-            buf.push_static("\" data-livecell-reorder-key=\"");
-            buf.push_attr_escaped(key);
-            buf.push_static("\"");
-        }
+    if frame.reorderable
+        && let Some(index) = index
+    {
+        buf.push_static(" draggable=\"true\" data-livecell-reorder-index=\"");
+        buf.push_usize(index);
+        buf.push_static("\" data-livecell-reorder-key=\"");
+        buf.push_attr_escaped(key);
+        buf.push_static("\"");
     }
     buf.push_static(">");
 
@@ -156,19 +156,17 @@ fn cell(
     if let Some(bindings) = frame.row_action_bindings() {
         prepared = prepared.with_row_action_bindings(bindings);
     }
-    if chrome.url.is_none() {
-        if let Some(key) = chrome.filter_key.as_deref() {
-            if frame.state.capabilities().allows_filter(key) {
-                let value = match &chrome.filter_value {
-                    Some(closure) => closure.get(ctx),
-                    None => prepared.state(),
-                };
-                if !value.is_empty() {
-                    prepared = prepared.with_filter_url(Some(
-                        frame.state.set_filters_url(&[(key, value.as_str())]),
-                    ));
-                }
-            }
+    if chrome.url.is_none()
+        && let Some(key) = chrome.filter_key.as_deref()
+        && frame.state.capabilities().allows_filter(key)
+    {
+        let value = match &chrome.filter_value {
+            Some(closure) => closure.get(ctx),
+            None => prepared.state(),
+        };
+        if !value.is_empty() {
+            prepared = prepared
+                .with_filter_url(Some(frame.state.set_filters_url(&[(key, value.as_str())])));
         }
     }
     let meta = &frame.col_meta[position];

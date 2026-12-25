@@ -22,10 +22,10 @@ pub(crate) fn form_action_origins(sso: &FlySsoConfig) -> Vec<String> {
         return Vec::new();
     }
     let mut origins = Vec::new();
-    if let Some(url) = sso.login_url.as_deref() {
-        if let Some(origin) = origin_of_url(url) {
-            push_unique_ci(&mut origins, origin);
-        }
+    if let Some(url) = sso.login_url.as_deref()
+        && let Some(origin) = origin_of_url(url)
+    {
+        push_unique_ci(&mut origins, origin);
     }
     for host in &sso.allowed_redirect_hosts {
         let normalized = host.trim().to_ascii_lowercase();
@@ -169,12 +169,12 @@ async fn rewrite_form_action_csp(
         return response;
     };
     let updated = extend_form_action(policy, &origins);
-    if updated != policy {
-        if let Ok(value) = HeaderValue::from_str(&updated) {
-            response
-                .headers_mut()
-                .insert(CONTENT_SECURITY_POLICY, value);
-        }
+    if updated != policy
+        && let Ok(value) = HeaderValue::from_str(&updated)
+    {
+        response
+            .headers_mut()
+            .insert(CONTENT_SECURITY_POLICY, value);
     }
     response
 }

@@ -187,10 +187,10 @@ pub(crate) fn parse_artifact_hashes(stdout: &str) -> HashSet<String> {
                 }
             }
         }
-        if let Some(exe) = value["executable"].as_str() {
-            if let Some((_, hash)) = sweep::split_hex_hash(exe) {
-                hashes.insert(hash.to_owned());
-            }
+        if let Some(exe) = value["executable"].as_str()
+            && let Some((_, hash)) = sweep::split_hex_hash(exe)
+        {
+            hashes.insert(hash.to_owned());
         }
     }
     hashes

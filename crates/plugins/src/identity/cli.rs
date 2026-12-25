@@ -63,19 +63,17 @@ impl IdentityCliOps {
             .store()
             .find_identity_by_key(&scope_key, &IdentityType::Username, &norm.key)
             .await?
-        {
-            if let Some(user) = self
+            && let Some(user) = self
                 .identity
                 .store()
                 .find_user_by_id(existing.user_id)
                 .await?
-            {
-                return Ok(BootstrapAdminOutput {
-                    user,
-                    generated_password: None,
-                    created: false,
-                });
-            }
+        {
+            return Ok(BootstrapAdminOutput {
+                user,
+                generated_password: None,
+                created: false,
+            });
         }
         let (pwd, generated) = match password {
             Some(p) => (p, None),
@@ -135,15 +133,13 @@ impl IdentityCliOps {
             .store()
             .find_identity_by_key(&scope_key, &first_type, &norm.key)
             .await?
-        {
-            if let Some(user) = self
+            && let Some(user) = self
                 .identity
                 .store()
                 .find_user_by_id(existing.user_id)
                 .await?
-            {
-                return Ok(user);
-            }
+        {
+            return Ok(user);
         }
         let (mut user, _) = self
             .identity

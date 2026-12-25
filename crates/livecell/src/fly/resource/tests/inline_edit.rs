@@ -106,10 +106,8 @@ impl ResourceContract for EditableOrders {
             .iter()
             .cloned()
             .map(|mut row| {
-                if omit_version {
-                    if let Some(map) = row.as_object_mut() {
-                        map.remove("version");
-                    }
+                if omit_version && let Some(map) = row.as_object_mut() {
+                    map.remove("version");
                 }
                 row
             })

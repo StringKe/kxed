@@ -70,13 +70,13 @@ impl IpConfig {
                 "ip.database must name a local MMDB file when ip.update.url is set",
             ));
         }
-        if let Some(url) = self.update.url() {
-            if !(url.starts_with("https://") || url.starts_with("http://")) {
-                return Err(ConfigError::section(
-                    namespace,
-                    "ip.update.url must start with https:// or http://",
-                ));
-            }
+        if let Some(url) = self.update.url()
+            && !(url.starts_with("https://") || url.starts_with("http://"))
+        {
+            return Err(ConfigError::section(
+                namespace,
+                "ip.update.url must start with https:// or http://",
+            ));
         }
         ConfigError::ensure_duration_range(
             namespace,

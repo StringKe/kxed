@@ -118,23 +118,20 @@ impl Plugin for SeaOrmPlugin {
             resolved_migration.is_some() || self.named_ops.has_migrations(),
         );
         #[cfg(feature = "seaorm-migration")]
-        if run_startup_migration {
-            if let Some((lock, ops)) = resolved_migration.clone() {
-                if let Err(error) = ops.run_up(&connection, lock, None).await {
-                    cause::warn_migration("database migration failed", None, Some("up"), &error);
-                    let error = PluginError::message(format!("database migration failed: {error}"));
-                    return Err(self.abandon(&connection, rollback(), error).await);
-                }
-            }
+        if run_startup_migration
+            && let Some((lock, ops)) = resolved_migration.clone()
+            && let Err(error) = ops.run_up(&connection, lock, None).await
+        {
+            cause::warn_migration("database migration failed", None, Some("up"), &error);
+            let error = PluginError::message(format!("database migration failed: {error}"));
+            return Err(self.abandon(&connection, rollback(), error).await);
         }
         if let Err(error) = self.named.open(&config, started + startup_timeout).await {
             return Err(self.abandon(&connection, rollback(), error).await);
         }
         #[cfg(feature = "seaorm-migration")]
-        if run_startup_migration {
-            if let Err(error) = self.named_ops.migrate(&self.named).await {
-                return Err(self.abandon(&connection, rollback(), error).await);
-            }
+        if run_startup_migration && let Err(error) = self.named_ops.migrate(&self.named).await {
+            return Err(self.abandon(&connection, rollback(), error).await);
         }
         let provided = ctx
             .provide(DatabaseCapability {

@@ -263,13 +263,13 @@ fn send_via_curl(
             Ok(0) => break,
             Ok(n) => {
                 buf.extend_from_slice(&chunk[..n]);
-                if header_end.is_none() {
-                    if let Some(pos) = find_header_end(&buf) {
-                        header_end = Some(pos);
-                        if parse_head(&buf[..pos]).is_ok_and(|(status, _)| status == 101) {
-                            let _ = child.kill();
-                            break;
-                        }
+                if header_end.is_none()
+                    && let Some(pos) = find_header_end(&buf)
+                {
+                    header_end = Some(pos);
+                    if parse_head(&buf[..pos]).is_ok_and(|(status, _)| status == 101) {
+                        let _ = child.kill();
+                        break;
                     }
                 }
             }

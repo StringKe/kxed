@@ -115,11 +115,11 @@ impl<Id: Eq + Hash + Clone> PeerStreamPool<Id> {
                 .acquire()
                 .await
                 .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "peer pool closed"))?;
-            if let Some(mut stream) = slot.pop_idle() {
-                if let Ok(resp) = self.exchange(&mut stream, payload).await {
-                    slot.push_idle(stream);
-                    return Ok(resp);
-                }
+            if let Some(mut stream) = slot.pop_idle()
+                && let Ok(resp) = self.exchange(&mut stream, payload).await
+            {
+                slot.push_idle(stream);
+                return Ok(resp);
             }
 
             let tcp = TcpStream::connect(addr).await?;

@@ -136,14 +136,14 @@ async fn attach(page: &mut LiveTest<'_>) -> ConnectedPage {
 fn pushed(connected: &mut ConnectedPage) -> String {
     let mut all = String::new();
     while let Ok(push) = connected.receiver.try_recv() {
-        if push.applies_to(&connected.page) {
-            if let Some(effect) = push.effect() {
-                all.push_str(
-                    &serde_json::to_string(&effect)
-                        .unwrap()
-                        .replace("\\\"", "\""),
-                );
-            }
+        if push.applies_to(&connected.page)
+            && let Some(effect) = push.effect()
+        {
+            all.push_str(
+                &serde_json::to_string(&effect)
+                    .unwrap()
+                    .replace("\\\"", "\""),
+            );
         }
     }
     all

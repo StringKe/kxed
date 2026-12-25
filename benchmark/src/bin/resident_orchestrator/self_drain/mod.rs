@@ -201,10 +201,10 @@ fn sum(text: &str, name: &str) -> Option<f64> {
             continue;
         };
         let bare = series.split_once('{').map_or(series, |(bare, _)| bare);
-        if bare == name {
-            if let Ok(value) = value.parse::<f64>() {
-                *total.get_or_insert(0.0) += value;
-            }
+        if bare == name
+            && let Ok(value) = value.parse::<f64>()
+        {
+            *total.get_or_insert(0.0) += value;
         }
     }
     total

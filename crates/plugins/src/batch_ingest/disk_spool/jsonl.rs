@@ -166,13 +166,13 @@ impl JsonlDiskSpool {
         };
 
         for path in finished {
-            if let Err(error) = tokio::fs::remove_file(&path).await {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    return Err(format!(
-                        "remove settled spool `{}`: {error}",
-                        path.display()
-                    ));
-                }
+            if let Err(error) = tokio::fs::remove_file(&path).await
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(format!(
+                    "remove settled spool `{}`: {error}",
+                    path.display()
+                ));
             }
         }
         Ok(())

@@ -95,13 +95,13 @@ impl FlySsoRevocationConfig {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if let Some(peer) = self.hub_peer.as_deref() {
-            if peer.trim().is_empty() || peer.chars().any(char::is_control) {
-                return Err(ConfigError::section(
-                    "fly.accounts",
-                    "sso.revocation.hub_peer must be a non-empty peer slug",
-                ));
-            }
+        if let Some(peer) = self.hub_peer.as_deref()
+            && (peer.trim().is_empty() || peer.chars().any(char::is_control))
+        {
+            return Err(ConfigError::section(
+                "fly.accounts",
+                "sso.revocation.hub_peer must be a non-empty peer slug",
+            ));
         }
         if self.cache_ttl_secs > MAX_REVOCATION_CACHE_TTL_SECS {
             return Err(ConfigError::section(

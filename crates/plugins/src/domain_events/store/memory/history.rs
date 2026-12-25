@@ -15,28 +15,28 @@ pub(super) fn commit_memory_inbox(state: &mut MemoryState, commit: InboxCommit) 
         return false;
     }
     state.inbox.insert(inbox_key, commit.outcome);
-    if commit.outcome == InboxOutcome::Processed {
-        if let Some(vk) = commit.versioned_key {
-            let wm_key = (commit.consumer_group.clone(), vk.entity_key.clone());
-            let should_update = match state.watermarks.get(&wm_key) {
-                None => true,
-                Some(_) if vk.force_override => true,
-                Some(existing) => {
-                    !is_stale_version(vk.schema_version, vk.source_updated_at_ms, existing)
-                }
-            };
-            if should_update {
-                state.watermarks.insert(
-                    wm_key,
-                    WatermarkRecord {
-                        consumer_group: commit.consumer_group,
-                        entity_key: vk.entity_key,
-                        schema_version: vk.schema_version,
-                        source_updated_at_ms: vk.source_updated_at_ms,
-                        updated_at_ms: commit.processed_at_ms,
-                    },
-                );
+    if commit.outcome == InboxOutcome::Processed
+        && let Some(vk) = commit.versioned_key
+    {
+        let wm_key = (commit.consumer_group.clone(), vk.entity_key.clone());
+        let should_update = match state.watermarks.get(&wm_key) {
+            None => true,
+            Some(_) if vk.force_override => true,
+            Some(existing) => {
+                !is_stale_version(vk.schema_version, vk.source_updated_at_ms, existing)
             }
+        };
+        if should_update {
+            state.watermarks.insert(
+                wm_key,
+                WatermarkRecord {
+                    consumer_group: commit.consumer_group,
+                    entity_key: vk.entity_key,
+                    schema_version: vk.schema_version,
+                    source_updated_at_ms: vk.source_updated_at_ms,
+                    updated_at_ms: commit.processed_at_ms,
+                },
+            );
         }
     }
     true

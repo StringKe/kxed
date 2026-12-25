@@ -36,10 +36,10 @@ pub(super) fn add(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let mut table = Table::new(["item", "path", "state"]);
     match register_service(&spec, options.force, true, false, &mut table) {
         Ok(()) => {
-            if let Some(hint) = options.scope.linger_hint() {
-                if cfg!(target_os = "linux") {
-                    table = table.note(hint);
-                }
+            if let Some(hint) = options.scope.linger_hint()
+                && cfg!(target_os = "linux")
+            {
+                table = table.note(hint);
             }
             Ok(BuiltinOutcome::ok(table))
         }

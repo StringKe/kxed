@@ -139,10 +139,10 @@ impl ReportCutoff {
             return compute().await;
         };
         let key = build_cache_key(report, params, cutoff)?;
-        if let Some(bytes) = self.read_cached(&key).await {
-            if let Ok(value) = serde_json::from_slice::<T>(&bytes) {
-                return Ok(value);
-            }
+        if let Some(bytes) = self.read_cached(&key).await
+            && let Ok(value) = serde_json::from_slice::<T>(&bytes)
+        {
+            return Ok(value);
         }
         let value = compute().await?;
         if let Ok(bytes) = serde_json::to_vec(&value) {

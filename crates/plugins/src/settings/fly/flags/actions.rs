@@ -79,11 +79,11 @@ impl FeaturesPage {
             ctx.add_error("scope", msg);
             return;
         }
-        if let Some(ScopeInput::Select(options)) = self.scope_input(&feature) {
-            if !options.iter().any(|opt| opt.value == scope) {
-                ctx.add_error("scope", text(&ctx, "features-invalid-scope-option"));
-                return;
-            }
+        if let Some(ScopeInput::Select(options)) = self.scope_input(&feature)
+            && !options.iter().any(|opt| opt.value == scope)
+        {
+            ctx.add_error("scope", text(&ctx, "features-invalid-scope-option"));
+            return;
         }
         let active = parse_bool(submitted.get("active"));
         let Ok(features) = self.shared.app.features() else {

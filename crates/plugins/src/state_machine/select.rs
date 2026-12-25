@@ -89,14 +89,14 @@ pub(super) async fn install_configured(
     let probe = ctx.process_local_probe()?;
     match choose(&probe, config.backend)? {
         Choice::Memory => {
-            if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                if !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine) {
-                    topology.when_clustered(|| {
+            if let Ok(topology) = ctx.require_state::<ProcessTopology>()
+                && !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine)
+            {
+                topology.when_clustered(|| {
                         tracing::warn!(
                             "state_machine: this process is part of a cluster but state_machine.backend = \"memory\" is process-local; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends)"
                         );
                     });
-                }
             }
             let store = MemoryStateMachineStore::new(config.max_history_per_entity);
             Ok(StateMachineHandle::new(
@@ -130,16 +130,15 @@ pub(super) async fn install_configured(
             all(feature = "state-machine", feature = "seaorm")
         ))]
         Choice::Database { process_local } => {
-            if process_local {
-                if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                    if !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine) {
-                        topology.when_clustered(|| {
+            if process_local
+                && let Ok(topology) = ctx.require_state::<ProcessTopology>()
+                && !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine)
+            {
+                topology.when_clustered(|| {
                             tracing::warn!(
                                 "state_machine: this process is part of a cluster but state_machine.backend = \"database\" points at an in-memory SQLite database; use PostgreSQL/MySQL/TiDB or \"redis\""
                             );
                         });
-                    }
-                }
             }
             let db = ctx.require_state::<sea_orm::DatabaseConnection>()?;
             if !CommandProcess::is_active(&ctx.app_state()) {

@@ -115,18 +115,17 @@ impl super::MemoryOAuthProviderStore {
         if device.status == DeviceCodeStatus::Denied {
             return DevicePollResult::Denied;
         }
-        if let Some(last) = device.last_polled_at {
-            if now.saturating_sub(last) < device.interval_secs as i64
-                && device.status == DeviceCodeStatus::Pending
-            {
-                device.interval_secs = device
-                    .interval_secs
-                    .saturating_add(SLOW_DOWN_INCREMENT_SECS);
-                device.last_polled_at = Some(now);
-                return DevicePollResult::SlowDown {
-                    next_interval_secs: device.interval_secs,
-                };
-            }
+        if let Some(last) = device.last_polled_at
+            && now.saturating_sub(last) < device.interval_secs as i64
+            && device.status == DeviceCodeStatus::Pending
+        {
+            device.interval_secs = device
+                .interval_secs
+                .saturating_add(SLOW_DOWN_INCREMENT_SECS);
+            device.last_polled_at = Some(now);
+            return DevicePollResult::SlowDown {
+                next_interval_secs: device.interval_secs,
+            };
         }
         device.last_polled_at = Some(now);
         match device.status {

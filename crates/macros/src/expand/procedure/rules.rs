@@ -49,12 +49,12 @@ pub(super) fn check(
                 "#[{label}] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)"
             ));
         }
-        if let attrs::Position::Resident { .. } = position {
-            if parts.bound.is_some() || parts.input.is_none() {
-                return fail(format!(
-                    "#[{label}(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key"
-                ));
-            }
+        if let attrs::Position::Resident { .. } = position
+            && (parts.bound.is_some() || parts.input.is_none())
+        {
+            return fail(format!(
+                "#[{label}(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key"
+            ));
         }
     }
     if args.public
@@ -97,25 +97,25 @@ pub(super) fn check(
             "#[{label}(snapshot = ..)] reads the state a subscriber starts from after its subscription is live; only a #[subscription] takes it"
         ));
     }
-    if let Some(topic) = &args.topic {
-        if !single_placeholder(&topic.value()) {
-            return fail(format!(
-                "#[{label}(topic = ..)] takes exactly one {{field}} placeholder, such as \"order.{{id}}\""
-            ));
-        }
+    if let Some(topic) = &args.topic
+        && !single_placeholder(&topic.value())
+    {
+        return fail(format!(
+            "#[{label}(topic = ..)] takes exactly one {{field}} placeholder, such as \"order.{{id}}\""
+        ));
     }
     if args.dry_run && kind == Kind::Subscription {
         return fail(format!(
             "#[{label}(dry_run)] only applies to #[query] and #[mutation]"
         ));
     }
-    if let Some(group) = &args.group {
-        if group.value().trim().is_empty() {
-            return Err(syn::Error::new_spanned(
-                group,
-                format!("#[{label}(group = ..)] must not be empty"),
-            ));
-        }
+    if let Some(group) = &args.group
+        && group.value().trim().is_empty()
+    {
+        return Err(syn::Error::new_spanned(
+            group,
+            format!("#[{label}(group = ..)] must not be empty"),
+        ));
     }
     if let Some(binding) = &args.http {
         super::http::check(

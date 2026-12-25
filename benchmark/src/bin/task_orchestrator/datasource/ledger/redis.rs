@@ -73,13 +73,12 @@ impl Store {
             .quit()
             .await
             .map_err(|_| "ledger Redis close failed".to_string());
-        if let Some(mut handle) = self.driver.lock().await.take() {
-            if tokio::time::timeout(Duration::from_secs(5), &mut handle)
+        if let Some(mut handle) = self.driver.lock().await.take()
+            && tokio::time::timeout(Duration::from_secs(5), &mut handle)
                 .await
                 .is_err()
-            {
-                handle.abort();
-            }
+        {
+            handle.abort();
         }
         quit?;
         Ok(deleted? as u64)

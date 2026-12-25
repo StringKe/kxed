@@ -19,10 +19,10 @@ impl EpochCache {
     pub fn earliest(&self, scan: impl FnOnce() -> Option<Instant>) -> Option<Instant> {
         let epoch = self.epoch.load(Ordering::Acquire);
         let mut slot = self.slot.lock().unwrap_or_else(|error| error.into_inner());
-        if let Some((cached, earliest)) = *slot {
-            if cached == epoch {
-                return earliest;
-            }
+        if let Some((cached, earliest)) = *slot
+            && cached == epoch
+        {
+            return earliest;
         }
         let earliest = scan();
         *slot = Some((epoch, earliest));

@@ -95,10 +95,10 @@ pub(super) async fn run_handler(
             }
         });
         let outcome = AssertUnwindSafe(handled).catch_unwind().await;
-        if let Ok(Ok(file)) = &outcome {
-            if let Some(orphan) = written.adopt(file) {
-                let _ = as_viewer(&runtime, &viewer, runtime.upload_discard(orphan, &viewer)).await;
-            }
+        if let Ok(Ok(file)) = &outcome
+            && let Some(orphan) = written.adopt(file)
+        {
+            let _ = as_viewer(&runtime, &viewer, runtime.upload_discard(orphan, &viewer)).await;
         }
         // 在途名额覆盖到孤儿删除结束：存储挂起时卡在删除上的 task 同样受 max_in_flight_uploads 约束。
         drop(reservation);

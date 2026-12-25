@@ -127,10 +127,10 @@ impl Run<'_> {
     pub fn ensure_alive(&mut self) -> Result<()> {
         for node in &mut self.cluster.nodes {
             let index = node.index;
-            if let Some(child) = node.child() {
-                if let Some(status) = child.try_wait()? {
-                    bail!("node {index} exited with {status}");
-                }
+            if let Some(child) = node.child()
+                && let Some(status) = child.try_wait()?
+            {
+                bail!("node {index} exited with {status}");
             }
         }
         Ok(())

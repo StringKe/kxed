@@ -134,10 +134,10 @@ impl SqlEntityStore {
             AuthzError::Unavailable(format!("commit put_manifest tx failed: {err}"))
         })?;
 
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }

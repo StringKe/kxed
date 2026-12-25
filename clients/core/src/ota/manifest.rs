@@ -141,14 +141,13 @@ impl RevocationList {
         {
             return true;
         }
-        if let Some(kid) = key_id {
-            if self
+        if let Some(kid) = key_id
+            && self
                 .revoked_keys
                 .iter()
                 .any(|rev| rev.eq_ignore_ascii_case(kid))
-            {
-                return true;
-            }
+        {
+            return true;
         }
         false
     }

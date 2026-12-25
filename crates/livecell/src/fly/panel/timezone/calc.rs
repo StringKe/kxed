@@ -206,15 +206,15 @@ pub(super) fn start_of_day_utc(tz: &TimeZone, date: Date) -> Result<Timestamp, T
             let before_ts = before
                 .to_timestamp(midnight)
                 .map_err(|err| TimezoneError(format!("gap before failed for {date}: {err}")))?;
-            if let Some(transition) = tz.preceding(before_ts).next() {
-                if tz.to_datetime(transition.timestamp()).date() == date {
-                    return Ok(transition.timestamp());
-                }
+            if let Some(transition) = tz.preceding(before_ts).next()
+                && tz.to_datetime(transition.timestamp()).date() == date
+            {
+                return Ok(transition.timestamp());
             }
-            if let Some(transition) = tz.following(before_ts).next() {
-                if tz.to_datetime(transition.timestamp()).date() == date {
-                    return Ok(transition.timestamp());
-                }
+            if let Some(transition) = tz.following(before_ts).next()
+                && tz.to_datetime(transition.timestamp()).date() == date
+            {
+                return Ok(transition.timestamp());
             }
             ambiguous
                 .compatible()

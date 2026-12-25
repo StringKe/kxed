@@ -86,10 +86,10 @@ fn insert_declared(view: &mut Value, path: &str, items: &[Value]) {
             },
         };
     }
-    if let Some(fields) = object(current) {
-        if !matches!(fields.get(*last), Some(Value::Array(_))) {
-            fields.insert(last.to_string(), Value::Array(items.to_vec()));
-        }
+    if let Some(fields) = object(current)
+        && !matches!(fields.get(*last), Some(Value::Array(_)))
+    {
+        fields.insert(last.to_string(), Value::Array(items.to_vec()));
     }
 }
 

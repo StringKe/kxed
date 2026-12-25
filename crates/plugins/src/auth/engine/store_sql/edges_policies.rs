@@ -94,10 +94,10 @@ impl SqlEntityStore {
             AuthzError::Unavailable(format!("commit grant_edge tx failed: {err}"))
         })?;
 
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(())
     }
@@ -165,10 +165,10 @@ impl SqlEntityStore {
             AuthzError::Unavailable(format!("commit revoke_edge tx failed: {err}"))
         })?;
 
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(())
     }
@@ -281,10 +281,10 @@ impl SqlEntityStore {
             AuthzError::Unavailable(format!("commit put_policy tx failed: {err}"))
         })?;
 
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }

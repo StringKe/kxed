@@ -68,23 +68,23 @@ impl Authorizer for CedarAuthorizer {
             ) {
                 roots.push(effective_resource.clone());
             }
-            if let Some(on_behalf_of) = &request.context.on_behalf_of {
-                if self.needs_store_lookup(on_behalf_of, false, false, &request.resource_attrs) {
-                    roots.push(on_behalf_of.clone());
-                }
+            if let Some(on_behalf_of) = &request.context.on_behalf_of
+                && self.needs_store_lookup(on_behalf_of, false, false, &request.resource_attrs)
+            {
+                roots.push(on_behalf_of.clone());
             }
             for val in request.resource_attrs.values() {
-                if let AttrValue::Entity(uid) = val {
-                    if self.needs_store_lookup(uid, false, false, &request.resource_attrs) {
-                        roots.push(uid.clone());
-                    }
+                if let AttrValue::Entity(uid) = val
+                    && self.needs_store_lookup(uid, false, false, &request.resource_attrs)
+                {
+                    roots.push(uid.clone());
                 }
             }
             for val in request.context.metadata.values() {
-                if let AttrValue::Entity(uid) = val {
-                    if self.needs_store_lookup(uid, false, false, &request.resource_attrs) {
-                        roots.push(uid.clone());
-                    }
+                if let AttrValue::Entity(uid) = val
+                    && self.needs_store_lookup(uid, false, false, &request.resource_attrs)
+                {
+                    roots.push(uid.clone());
                 }
             }
 

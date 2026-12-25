@@ -162,12 +162,11 @@ pub(crate) struct CompiledSitePolicy {
 
 impl CompiledSitePolicy {
     pub(crate) fn for_uri_path(&self, raw_path: &str) -> Option<Arc<SitePolicy>> {
-        if let Some(paths) = &self.paths {
-            if let Some(canonical) = canonical_path(raw_path) {
-                if let Some(policy) = paths.get(canonical.as_ref()) {
-                    return Some(Arc::clone(policy));
-                }
-            }
+        if let Some(paths) = &self.paths
+            && let Some(canonical) = canonical_path(raw_path)
+            && let Some(policy) = paths.get(canonical.as_ref())
+        {
+            return Some(Arc::clone(policy));
         }
         self.base.as_ref().map(Arc::clone)
     }

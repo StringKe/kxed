@@ -143,10 +143,10 @@ pub fn extract_safe_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (name, value) in headers {
         let lower = name.as_str().to_ascii_lowercase();
-        if SAFE_REQUEST_HEADERS.contains(&lower.as_str()) {
-            if let Ok(text) = value.to_str() {
-                out.insert(lower, text.to_owned());
-            }
+        if SAFE_REQUEST_HEADERS.contains(&lower.as_str())
+            && let Ok(text) = value.to_str()
+        {
+            out.insert(lower, text.to_owned());
         }
     }
     out

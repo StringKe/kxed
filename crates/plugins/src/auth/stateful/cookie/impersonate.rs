@@ -119,24 +119,22 @@ impl AuthSessions {
 
 fn resolve_principal_type(ctx: &AppCtx, guard: &str, subject: &str) -> String {
     #[cfg(feature = "livecell-fly")]
-    if let Some(accounts) = ctx.state::<crate::livecell::FlyAccounts>() {
-        if let Some(pt) = accounts.resolved_principal_type(Some(guard)) {
-            return pt;
-        }
+    if let Some(accounts) = ctx.state::<crate::livecell::FlyAccounts>()
+        && let Some(pt) = accounts.resolved_principal_type(Some(guard))
+    {
+        return pt;
     }
-    if let Some(guards) = ctx.state::<crate::auth::AuthGuards>() {
-        if let Some(pt) = guards.principal_type() {
-            return pt.to_owned();
-        }
+    if let Some(guards) = ctx.state::<crate::auth::AuthGuards>()
+        && let Some(pt) = guards.principal_type()
+    {
+        return pt.to_owned();
     }
     let same_primary = ctx
         .request_context()
         .and_then(|req| req.identity())
         .is_some_and(|primary| primary.guard().as_str() == guard && primary.subject() == subject);
-    if same_primary {
-        if let Some(principal) = ctx.auth().principal().filter(|p| p.id() == subject) {
-            return principal.entity_type().to_owned();
-        }
+    if same_primary && let Some(principal) = ctx.auth().principal().filter(|p| p.id() == subject) {
+        return principal.entity_type().to_owned();
     }
     guard.to_owned()
 }

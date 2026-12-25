@@ -126,15 +126,15 @@ impl OtpFactor {
         let now = UtcTimestamp::now();
         let key = format!("{}:{target}", purpose.as_str());
         let mut guard = self.fallback.lock();
-        if let Some(existing) = guard.get(&key) {
-            if now < existing.cooldown_until {
-                let wait = ((existing.cooldown_until.as_unix_micros() - now.as_unix_micros())
-                    / 1_000_000)
-                    .max(1) as u64;
-                return Err(IdentityError::RateLimited {
-                    retry_after_secs: wait,
-                });
-            }
+        if let Some(existing) = guard.get(&key)
+            && now < existing.cooldown_until
+        {
+            let wait = ((existing.cooldown_until.as_unix_micros() - now.as_unix_micros())
+                / 1_000_000)
+                .max(1) as u64;
+            return Err(IdentityError::RateLimited {
+                retry_after_secs: wait,
+            });
         }
         let code = if is_magic_link {
             let raw = kxed_utils::crypto::random_bytes(24)

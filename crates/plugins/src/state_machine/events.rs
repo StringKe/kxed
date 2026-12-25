@@ -208,14 +208,14 @@ impl StateMachineEventEmitter {
         }
         let _ = self.broadcast.send(event.clone());
         #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
-        if let Some(service) = &self.event_service {
-            if let Err(error) = service.emit(event) {
-                tracing::debug!(
-                    target: "kxed::state_machine",
-                    ?error,
-                    "failed to publish redacted state machine event to EventService"
-                );
-            }
+        if let Some(service) = &self.event_service
+            && let Err(error) = service.emit(event)
+        {
+            tracing::debug!(
+                target: "kxed::state_machine",
+                ?error,
+                "failed to publish redacted state machine event to EventService"
+            );
         }
     }
 }

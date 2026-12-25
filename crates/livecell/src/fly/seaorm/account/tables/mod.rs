@@ -82,10 +82,10 @@ impl AccountTables {
 
     /// 推导映射至统一四表身份内核 `IdentityTables::with_prefix` 的表前缀。
     pub fn table_prefix(&self) -> String {
-        if let Some(prefix) = self.users.strip_suffix("_users") {
-            if !prefix.is_empty() {
-                return prefix.to_owned();
-            }
+        if let Some(prefix) = self.users.strip_suffix("_users")
+            && !prefix.is_empty()
+        {
+            return prefix.to_owned();
         }
         self.users.clone()
     }

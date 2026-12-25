@@ -81,11 +81,11 @@ fn compile_or(items: &[FilterExpr]) -> CompiledNode<'_> {
     let mut compiled: Vec<CompiledNode<'_>> = Vec::with_capacity(items.len());
     for item in items {
         let next = compile_node(item);
-        if let Some(last) = compiled.last_mut() {
-            if let Some(merged) = try_merge_or_eq(last, &next) {
-                *last = merged;
-                continue;
-            }
+        if let Some(last) = compiled.last_mut()
+            && let Some(merged) = try_merge_or_eq(last, &next)
+        {
+            *last = merged;
+            continue;
         }
         compiled.push(next);
     }

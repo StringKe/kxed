@@ -58,27 +58,27 @@ impl RollupEngine {
         let app_row = existing_windows.get(APP_WINDOW_KEY);
 
         for rollup in &self.rollups {
-            if let Some(row) = existing_windows.get(rollup.name()) {
-                if row.version > rollup.version() {
-                    tracing::warn!(
-                        rollup = rollup.name(),
-                        ledger_version = row.version,
-                        code_version = rollup.version(),
-                        "skipping rollup tick because ledger version is newer than code"
-                    );
-                    return Ok(TickReport {
-                        published_at: None,
-                        skipped_ticks: false,
-                        stale_code_version: true,
-                        written_rows_by_rollup: BTreeMap::new(),
-                        total_written_rows: 0,
-                        recomputed_slices: 0,
-                        split_batches: 0,
-                        skipped_oversize_slices: 0,
-                        write_transactions: 0,
-                        usage: Default::default(),
-                    });
-                }
+            if let Some(row) = existing_windows.get(rollup.name())
+                && row.version > rollup.version()
+            {
+                tracing::warn!(
+                    rollup = rollup.name(),
+                    ledger_version = row.version,
+                    code_version = rollup.version(),
+                    "skipping rollup tick because ledger version is newer than code"
+                );
+                return Ok(TickReport {
+                    published_at: None,
+                    skipped_ticks: false,
+                    stale_code_version: true,
+                    written_rows_by_rollup: BTreeMap::new(),
+                    total_written_rows: 0,
+                    recomputed_slices: 0,
+                    split_batches: 0,
+                    skipped_oversize_slices: 0,
+                    write_transactions: 0,
+                    usage: Default::default(),
+                });
             }
         }
 
@@ -195,20 +195,20 @@ impl RollupEngine {
                 .get(rollup.name())
                 .cloned()
                 .unwrap_or_else(|| WindowRow::empty(rollup.name(), rollup.version(), cutoff));
-            if let Some(prev) = existing.get(rollup.name()) {
-                if rollup.version() > prev.version {
-                    row.version = rollup.version();
-                    let from = rollup.rebuildable_from();
-                    if from <= today {
-                        row.rebuild_from = Some(match row.rebuild_from {
-                            Some(cur) => cur.min(from),
-                            None => from,
-                        });
-                        row.rebuild_next = Some(match row.rebuild_next {
-                            Some(cur) => cur.max(today),
-                            None => today,
-                        });
-                    }
+            if let Some(prev) = existing.get(rollup.name())
+                && rollup.version() > prev.version
+            {
+                row.version = rollup.version();
+                let from = rollup.rebuildable_from();
+                if from <= today {
+                    row.rebuild_from = Some(match row.rebuild_from {
+                        Some(cur) => cur.min(from),
+                        None => from,
+                    });
+                    row.rebuild_next = Some(match row.rebuild_next {
+                        Some(cur) => cur.max(today),
+                        None => today,
+                    });
                 }
             }
             row.published_at = Some(cutoff);
@@ -287,27 +287,27 @@ fn resolve_effective_cutoff(
 ) -> (DateTimeUtc, bool) {
     let mut cutoff = target_cutoff;
     let mut skipped = false;
-    if let Some(changed_at) = schema_changed_at {
-        if cutoff <= changed_at {
-            cutoff = next_tick_after(changed_at, tick_interval);
+    if let Some(changed_at) = schema_changed_at
+        && cutoff <= changed_at
+    {
+        cutoff = next_tick_after(changed_at, tick_interval);
+        skipped = true;
+    }
+    let gc_budget = gc_lifetime.saturating_sub(GC_SAFETY_MARGIN);
+    if !gc_budget.is_zero()
+        && let Some(prev) = last_cutoff
+    {
+        let lag_secs = elapsed_secs(now, prev).max(0) as u64;
+        let target_lag_secs = elapsed_secs(now, cutoff).max(0) as u64;
+        if lag_secs > gc_budget.as_secs() && target_lag_secs > gc_budget.as_secs() {
+            cutoff = floor_tick(now, tick_interval);
             skipped = true;
         }
     }
-    let gc_budget = gc_lifetime.saturating_sub(GC_SAFETY_MARGIN);
-    if !gc_budget.is_zero() {
-        if let Some(prev) = last_cutoff {
-            let lag_secs = elapsed_secs(now, prev).max(0) as u64;
-            let target_lag_secs = elapsed_secs(now, cutoff).max(0) as u64;
-            if lag_secs > gc_budget.as_secs() && target_lag_secs > gc_budget.as_secs() {
-                cutoff = floor_tick(now, tick_interval);
-                skipped = true;
-            }
-        }
-    }
-    if let Some(prev) = last_cutoff {
-        if cutoff < prev {
-            cutoff = prev;
-        }
+    if let Some(prev) = last_cutoff
+        && cutoff < prev
+    {
+        cutoff = prev;
     }
     (cutoff, skipped)
 }

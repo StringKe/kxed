@@ -100,15 +100,15 @@ fn start_of_day_unix(tz: &TimeZone, date: Date) -> Result<i64, TimeError> {
             let before_ts = before
                 .to_timestamp(midnight)
                 .map_err(|error| TimeError::OutOfRange(error.to_string()))?;
-            if let Some(transition) = tz.preceding(before_ts).next() {
-                if tz.to_datetime(transition.timestamp()).date() == date {
-                    return Ok(transition.timestamp().as_second());
-                }
+            if let Some(transition) = tz.preceding(before_ts).next()
+                && tz.to_datetime(transition.timestamp()).date() == date
+            {
+                return Ok(transition.timestamp().as_second());
             }
-            if let Some(transition) = tz.following(before_ts).next() {
-                if tz.to_datetime(transition.timestamp()).date() == date {
-                    return Ok(transition.timestamp().as_second());
-                }
+            if let Some(transition) = tz.following(before_ts).next()
+                && tz.to_datetime(transition.timestamp()).date() == date
+            {
+                return Ok(transition.timestamp().as_second());
             }
             ambiguous
                 .compatible()

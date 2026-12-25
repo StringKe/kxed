@@ -140,11 +140,11 @@ fn parse_wire_sort(value: &Value) -> Option<TableSort> {
             if trimmed.is_empty() {
                 return None;
             }
-            if let Some((column, dir)) = trimmed.rsplit_once(':') {
-                if let Some(direction) = SortDirection::parse(dir) {
-                    return (!column.trim().is_empty())
-                        .then(|| TableSort::new(column.trim(), direction));
-                }
+            if let Some((column, dir)) = trimmed.rsplit_once(':')
+                && let Some(direction) = SortDirection::parse(dir)
+            {
+                return (!column.trim().is_empty())
+                    .then(|| TableSort::new(column.trim(), direction));
             }
             Some(TableSort::ascending(trimmed))
         }

@@ -101,14 +101,13 @@ impl TenancyStore for MemoryIdentityStore {
     ) -> BoxFuture<'a, Result<bool, IdentityError>> {
         Box::pin(async move {
             let mut guard = self.write_state()?;
-            if let Some(ref key) = membership.active_membership_key {
-                if guard
+            if let Some(ref key) = membership.active_membership_key
+                && guard
                     .memberships
                     .values()
                     .any(|m| m.active_membership_key.as_deref() == Some(key.as_str()))
-                {
-                    return Ok(false);
-                }
+            {
+                return Ok(false);
             }
             guard.memberships.insert(membership.id, membership);
             Ok(true)
@@ -124,14 +123,14 @@ impl TenancyStore for MemoryIdentityStore {
             if !guard.memberships.contains_key(&membership.id) {
                 return Err(IdentityError::NotFound("membership not found".to_owned()));
             }
-            if let Some(ref key) = membership.active_membership_key {
-                if guard.memberships.values().any(|m| {
+            if let Some(ref key) = membership.active_membership_key
+                && guard.memberships.values().any(|m| {
                     m.id != membership.id && m.active_membership_key.as_deref() == Some(key)
-                }) {
-                    return Err(IdentityError::Conflict(
-                        "uk_memberships_active violated".to_owned(),
-                    ));
-                }
+                })
+            {
+                return Err(IdentityError::Conflict(
+                    "uk_memberships_active violated".to_owned(),
+                ));
             }
             guard.memberships.insert(membership.id, membership.clone());
             Ok(membership)

@@ -146,15 +146,14 @@ impl ConfigSection for FlyAccountConfig {
                 "totp_issuer must be a non-empty name without control characters",
             ));
         }
-        if let RequireTotpPolicy::Roles(roles) = &self.require_totp {
-            if roles
+        if let RequireTotpPolicy::Roles(roles) = &self.require_totp
+            && roles
                 .iter()
                 .any(|r| r.trim().is_empty() || r.chars().any(char::is_control))
-            {
-                return Err(invalid(
-                    "require_totp roles must be non-empty names without control characters",
-                ));
-            }
+        {
+            return Err(invalid(
+                "require_totp roles must be non-empty names without control characters",
+            ));
         }
         if self
             .protected_usernames

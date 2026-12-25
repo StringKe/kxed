@@ -102,10 +102,10 @@ impl Group {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
-        if let Some((expires, verdict)) = recent.as_ref() {
-            if verdict.peek().is_none() || now < *expires {
-                return verdict.clone();
-            }
+        if let Some((expires, verdict)) = recent.as_ref()
+            && (verdict.peek().is_none() || now < *expires)
+        {
+            return verdict.clone();
         }
         let verdict = check.clone().run().boxed().shared();
         let expires = self.next_tick(now).min(now + REVALIDATE_INTERVAL);

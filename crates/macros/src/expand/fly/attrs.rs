@@ -178,10 +178,10 @@ fn serde_rename(attrs: &[Attribute]) -> Option<String> {
             continue;
         }
         let _ = attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("rename") {
-                if let Ok(value) = meta.value().and_then(|input| input.parse::<LitStr>()) {
-                    renamed = Some(value.value());
-                }
+            if meta.path.is_ident("rename")
+                && let Ok(value) = meta.value().and_then(|input| input.parse::<LitStr>())
+            {
+                renamed = Some(value.value());
             }
             Ok(())
         });

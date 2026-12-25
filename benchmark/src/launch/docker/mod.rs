@@ -74,17 +74,16 @@ impl DockerConfig {
                 .map(|value| absolute("KXED_BENCH_SHARED_DIR", value))
                 .transpose()?,
         };
-        if let Some(shared) = &config.shared_dir {
-            if !config
+        if let Some(shared) = &config.shared_dir
+            && !config
                 .volumes
                 .iter()
                 .any(|volume| !volume.read_only && shared.starts_with(&volume.target))
-            {
-                return Err(format!(
-                    "KXED_BENCH_SHARED_DIR {} must lie inside a writable KXED_BENCH_DOCKER_VOLUMES mount so every instance sees the same files",
-                    shared.display()
-                ));
-            }
+        {
+            return Err(format!(
+                "KXED_BENCH_SHARED_DIR {} must lie inside a writable KXED_BENCH_DOCKER_VOLUMES mount so every instance sees the same files",
+                shared.display()
+            ));
         }
         config.check_daemon()?;
         Ok(config)

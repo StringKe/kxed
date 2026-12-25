@@ -43,13 +43,13 @@ impl ConfigSection for AppConfig {
                 "previous_keys requires key: previous keys only verify, so a current key must issue",
             ));
         }
-        if let Some(url) = &self.url {
-            if !valid_base_url(url) {
-                return Err(ConfigError::section(
-                    Self::NAMESPACE,
-                    "url must be an absolute http or https origin with an optional path, without query or fragment",
-                ));
-            }
+        if let Some(url) = &self.url
+            && !valid_base_url(url)
+        {
+            return Err(ConfigError::section(
+                Self::NAMESPACE,
+                "url must be an absolute http or https origin with an optional path, without query or fragment",
+            ));
         }
         if let Some(name) = &self.name {
             let trimmed = name.trim();
@@ -62,15 +62,15 @@ impl ConfigSection for AppConfig {
                 ));
             }
         }
-        if let Some(slug) = &self.slug {
-            if !is_valid_app_slug(slug) {
-                return Err(ConfigError::section(
-                    Self::NAMESPACE,
-                    format!(
-                        "slug must be 1..={MAX_APP_SLUG_BYTES} bytes of [a-z0-9_] without leading or trailing underscore"
-                    ),
-                ));
-            }
+        if let Some(slug) = &self.slug
+            && !is_valid_app_slug(slug)
+        {
+            return Err(ConfigError::section(
+                Self::NAMESPACE,
+                format!(
+                    "slug must be 1..={MAX_APP_SLUG_BYTES} bytes of [a-z0-9_] without leading or trailing underscore"
+                ),
+            ));
         }
         Ok(())
     }

@@ -61,13 +61,12 @@ impl ActionState {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return;
         };
-        if error.is_retryable() {
-            if let Some(key) = self
+        if error.is_retryable()
+            && let Some(key) = self
                 .called_action(event)
                 .and_then(|action| self.modal_key(action, params))
-            {
-                ctx.add_error(modal_scope(&key), error.localized_message(&ctx));
-            }
+        {
+            ctx.add_error(modal_scope(&key), error.localized_message(&ctx));
         }
     }
 

@@ -81,10 +81,10 @@ impl TreeState {
                 self.search = search.chars().take(MAX_SEARCH_CHARS).collect();
             }
         }
-        if let Some(binding) = binding {
-            if let Some(value) = lookup(&binding.path) {
-                self.accept_value(&index, value, binding.mode);
-            }
+        if let Some(binding) = binding
+            && let Some(value) = lookup(&binding.path)
+        {
+            self.accept_value(&index, value, binding.mode);
         }
     }
 

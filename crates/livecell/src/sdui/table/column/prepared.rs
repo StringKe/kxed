@@ -193,21 +193,22 @@ impl<'a> PreparedColumn<'a> {
             link.wrap(content, sink);
             return;
         }
-        if let Some(href) = &self.filter_url {
-            if !href.is_empty() && crate::sdui::url::is_safe_href(href) {
-                let attrs = AttrBag::new()
-                    .class(ElementKind::LINK.default_classes())
-                    .class("kxed-table-filter-link")
-                    // 快捷筛选在筛选栏里另有键盘入口，不占每行的 Tab 停靠点。
-                    .attr("tabindex", "-1")
-                    .data("livecell-navigate", "")
-                    .attr("href", href);
-                let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
-                sink.render(crate::view! {
-                    <a ..&attrs>{&body}</a>
-                });
-                return;
-            }
+        if let Some(href) = &self.filter_url
+            && !href.is_empty()
+            && crate::sdui::url::is_safe_href(href)
+        {
+            let attrs = AttrBag::new()
+                .class(ElementKind::LINK.default_classes())
+                .class("kxed-table-filter-link")
+                // 快捷筛选在筛选栏里另有键盘入口，不占每行的 Tab 停靠点。
+                .attr("tabindex", "-1")
+                .data("livecell-navigate", "")
+                .attr("href", href);
+            let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+            sink.render(crate::view! {
+                <a ..&attrs>{&body}</a>
+            });
+            return;
         }
         if let Some(action) = &self.column.cell_action {
             let action = action.get(&self.ctx);

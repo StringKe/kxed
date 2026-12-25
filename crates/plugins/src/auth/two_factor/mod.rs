@@ -266,15 +266,15 @@ impl PendingLogin {
 /// 扣减一次 [`TWO_FACTOR_QUOTA`] 配额；超限时计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}` 并限频输出告警。
 pub(crate) async fn admit_two_factor(limiter: &RateLimiter, key: &str) -> Result<(), AppErr> {
     let admitted = limiter.check(&TWO_FACTOR_QUOTA, key).await;
-    if matches!(admitted, Err(RateLimitError::Limited { .. })) {
-        if let Some(suppressed) = crate::auth::metrics::saturation::two_factor_hit() {
-            tracing::warn!(
-                user = key,
-                limit = TWO_FACTOR_QUOTA.burst(),
-                suppressed,
-                "two-factor failures reached the limit"
-            );
-        }
+    if matches!(admitted, Err(RateLimitError::Limited { .. }))
+        && let Some(suppressed) = crate::auth::metrics::saturation::two_factor_hit()
+    {
+        tracing::warn!(
+            user = key,
+            limit = TWO_FACTOR_QUOTA.burst(),
+            suppressed,
+            "two-factor failures reached the limit"
+        );
     }
     Ok(admitted?)
 }

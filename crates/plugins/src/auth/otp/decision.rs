@@ -21,16 +21,17 @@ pub(crate) fn decide_issue(
     issued_slot: &mut Option<IssuedOtp>,
 ) -> OtpStoreDecision {
     let now_ms = to_unix_ms(kxed_core::clock::now());
-    if let Some(record) = existing {
-        if record.purpose == purpose && record.target == target && now_ms < record.cooldown_until_ms
-        {
-            return OtpStoreDecision {
-                mutation: OtpStoreMutation::Keep,
-                outcome: Err(OtpError::Cooldown {
-                    retry_after: remaining_ms(record.cooldown_until_ms, now_ms),
-                }),
-            };
-        }
+    if let Some(record) = existing
+        && record.purpose == purpose
+        && record.target == target
+        && now_ms < record.cooldown_until_ms
+    {
+        return OtpStoreDecision {
+            mutation: OtpStoreMutation::Keep,
+            outcome: Err(OtpError::Cooldown {
+                retry_after: remaining_ms(record.cooldown_until_ms, now_ms),
+            }),
+        };
     }
     let code = match options.format.generate() {
         Ok(code) => code,

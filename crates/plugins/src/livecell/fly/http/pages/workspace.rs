@@ -110,43 +110,43 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
     let fallback_href = super::panel_return_path(accounts, viewer, return_to);
     let back_label = words.t("fly-account-back-to-panel");
 
-    if let Some(shell) = accounts.resolve_panel_shell(return_to) {
-        if let Some(params) = shell.bound_params(viewer) {
-            let visit = kxed_livecell::fly::FrameVisit {
-                viewer: viewer.clone(),
-                active_path: None,
-                params,
-                language: words.language().clone(),
-                return_to: fallback_href.clone(),
-            };
-            match (shell.framer)(visit).await {
-                Ok(Some(frame)) => {
-                    let rendered = frame.render_app_page(
-                        words.language(),
-                        Some(title),
-                        Some(&sub_nav),
-                        Some((&back_label, &fallback_href)),
-                        words.timezone(),
-                        body,
-                    );
-                    let html = words.render_panel_document(title, rendered, true, &styles);
-                    return protected(Html(html).into_response());
-                }
-                Ok(None) => {
-                    tracing::debug!(
-                        target: "kxed::livecell",
-                        panel = %shell.id,
-                        "account workspace fell back to standalone layout: host panel denied access"
-                    );
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        panel = %shell.id,
-                        %error,
-                        "account workspace fell back to standalone layout: host panel framer failed"
-                    );
-                }
+    if let Some(shell) = accounts.resolve_panel_shell(return_to)
+        && let Some(params) = shell.bound_params(viewer)
+    {
+        let visit = kxed_livecell::fly::FrameVisit {
+            viewer: viewer.clone(),
+            active_path: None,
+            params,
+            language: words.language().clone(),
+            return_to: fallback_href.clone(),
+        };
+        match (shell.framer)(visit).await {
+            Ok(Some(frame)) => {
+                let rendered = frame.render_app_page(
+                    words.language(),
+                    Some(title),
+                    Some(&sub_nav),
+                    Some((&back_label, &fallback_href)),
+                    words.timezone(),
+                    body,
+                );
+                let html = words.render_panel_document(title, rendered, true, &styles);
+                return protected(Html(html).into_response());
+            }
+            Ok(None) => {
+                tracing::debug!(
+                    target: "kxed::livecell",
+                    panel = %shell.id,
+                    "account workspace fell back to standalone layout: host panel denied access"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    panel = %shell.id,
+                    %error,
+                    "account workspace fell back to standalone layout: host panel framer failed"
+                );
             }
         }
     }

@@ -126,10 +126,11 @@ pub(super) async fn wait_user_routes(
     while started.elapsed() <= timeout {
         node.ensure_running()?;
         last = node.status();
-        if let Some(status) = last.as_ref() {
-            if status.fresh(FRESH_STATUS) && status.user_routes == expected {
-                return Ok(status.clone());
-            }
+        if let Some(status) = last.as_ref()
+            && status.fresh(FRESH_STATUS)
+            && status.user_routes == expected
+        {
+            return Ok(status.clone());
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -148,10 +149,11 @@ pub(super) async fn wait_user_received(
     while started.elapsed() <= timeout {
         node.ensure_running()?;
         last = node.status();
-        if let Some(status) = last.as_ref() {
-            if status.fresh(FRESH_STATUS) && status.user_received > baseline {
-                return Ok(status.user_received - baseline);
-            }
+        if let Some(status) = last.as_ref()
+            && status.fresh(FRESH_STATUS)
+            && status.user_received > baseline
+        {
+            return Ok(status.user_received - baseline);
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }

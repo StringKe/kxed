@@ -157,29 +157,27 @@ impl PageActions {
 
     /// 认领 Modal 表单字段更新或弹窗关闭事件；字段变化或关闭弹窗时清空该动作挂起的预览态与 `$confirm`。
     pub fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
-        if let ComponentOperation::Update { value } = &event.operation {
-            if crate::sdui::value::boolean_state(Some(value)) == Some(false) {
-                if let Some(key) = self
-                    .forms
-                    .keys()
-                    .find(|key| {
-                        event.target.strip_prefix("field:") == Some(modal_open_field(key).as_str())
-                    })
-                    .cloned()
-                {
-                    let had_preview = self.previews.remove(&key).is_some();
-                    let has_confirm = ctx
-                        .fields()
-                        .field_store()
-                        .get(modal_scope(&key))
-                        .and_then(|scope| scope.get("$confirm"))
-                        .is_some_and(|v| !v.is_null());
-                    if had_preview || has_confirm {
-                        ctx.write_field(modal_field(&key, "$confirm"), serde_json::Value::Null);
-                    }
-                    return true;
-                }
+        if let ComponentOperation::Update { value } = &event.operation
+            && crate::sdui::value::boolean_state(Some(value)) == Some(false)
+            && let Some(key) = self
+                .forms
+                .keys()
+                .find(|key| {
+                    event.target.strip_prefix("field:") == Some(modal_open_field(key).as_str())
+                })
+                .cloned()
+        {
+            let had_preview = self.previews.remove(&key).is_some();
+            let has_confirm = ctx
+                .fields()
+                .field_store()
+                .get(modal_scope(&key))
+                .and_then(|scope| scope.get("$confirm"))
+                .is_some_and(|v| !v.is_null());
+            if had_preview || has_confirm {
+                ctx.write_field(modal_field(&key, "$confirm"), serde_json::Value::Null);
             }
+            return true;
         }
         let mut matched_key = None;
         for (key, form) in &mut self.forms {

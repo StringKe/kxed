@@ -186,12 +186,12 @@ impl TiDbTableOptions {
             validate_table_name(&self.collate)
                 .map_err(|err| DbErr::Custom(format!("invalid TiDbTableOptions collate: {err}")))?;
         }
-        if let Some(shard) = self.shard_row_id_bits {
-            if shard > MAX_SHARD_BITS {
-                return Err(DbErr::Custom(format!(
-                    "SHARD_ROW_ID_BITS must be within 0..={MAX_SHARD_BITS}, got {shard}"
-                )));
-            }
+        if let Some(shard) = self.shard_row_id_bits
+            && shard > MAX_SHARD_BITS
+        {
+            return Err(DbErr::Custom(format!(
+                "SHARD_ROW_ID_BITS must be within 0..={MAX_SHARD_BITS}, got {shard}"
+            )));
         }
         if let Some(split) = self.pre_split_regions {
             if split > MAX_SHARD_BITS {
@@ -199,12 +199,12 @@ impl TiDbTableOptions {
                     "PRE_SPLIT_REGIONS must be within 0..={MAX_SHARD_BITS}, got {split}"
                 )));
             }
-            if let Some(shard) = self.shard_row_id_bits {
-                if split > shard {
-                    return Err(DbErr::Custom(format!(
-                        "PRE_SPLIT_REGIONS ({split}) must not exceed SHARD_ROW_ID_BITS ({shard})"
-                    )));
-                }
+            if let Some(shard) = self.shard_row_id_bits
+                && split > shard
+            {
+                return Err(DbErr::Custom(format!(
+                    "PRE_SPLIT_REGIONS ({split}) must not exceed SHARD_ROW_ID_BITS ({shard})"
+                )));
             }
         }
         if let Some(ttl) = &self.ttl {
@@ -243,12 +243,12 @@ impl TiDbTableOptions {
                 }
             }
         }
-        if let Some(comment) = &self.table_comment {
-            if comment.contains('\0') {
-                return Err(DbErr::Custom(
-                    "table comment must not contain NUL bytes".to_owned(),
-                ));
-            }
+        if let Some(comment) = &self.table_comment
+            && comment.contains('\0')
+        {
+            return Err(DbErr::Custom(
+                "table comment must not contain NUL bytes".to_owned(),
+            ));
         }
         Ok(())
     }

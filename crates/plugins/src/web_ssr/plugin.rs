@@ -320,15 +320,14 @@ impl Plugin for WebSsrPlugin {
     }
 
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
-        if let Some(state) = self.state.lock().as_ref() {
-            if let Some(rpc) = ctx
+        if let Some(state) = self.state.lock().as_ref()
+            && let Some(rpc) = ctx
                 .app_state()
                 .get::<Arc<kxed_runtime::procedure::RpcState>>()
-            {
-                state
-                    .api_version
-                    .store(rpc.api_version(), Ordering::Release);
-            }
+        {
+            state
+                .api_version
+                .store(rpc.api_version(), Ordering::Release);
         }
         Ok(())
     }

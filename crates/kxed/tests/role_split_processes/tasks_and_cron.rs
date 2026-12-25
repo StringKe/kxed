@@ -102,12 +102,12 @@ async fn child_entry() {
         .unwrap()
         .with_override("tasks.results.ttl", "100ms")
         .unwrap();
-    if let Ok(namespace) = std::env::var(NAMESPACE_ENV) {
-        if !namespace.is_empty() {
-            loader = loader
-                .with_override("tasks.storage.namespace", namespace.as_str())
-                .unwrap();
-        }
+    if let Ok(namespace) = std::env::var(NAMESPACE_ENV)
+        && !namespace.is_empty()
+    {
+        loader = loader
+            .with_override("tasks.storage.namespace", namespace.as_str())
+            .unwrap();
     }
 
     let schedule = CronSchedule::parse("* * * * * * *").unwrap();

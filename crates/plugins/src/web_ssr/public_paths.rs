@@ -63,18 +63,16 @@ pub(crate) fn register_anonymous(
     dir: Option<&Path>,
 ) -> PluginResult {
     #[cfg(feature = "auth")]
-    if public {
-        if let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
-            let (prefixes, exacts, get_exacts) = anonymous_rules(mount_path, dir);
-            for prefix in &prefixes {
-                registry.register(prefix)?;
-            }
-            for exact in &exacts {
-                registry.register_exact(exact)?;
-            }
-            for path in &get_exacts {
-                registry.register_method_exact(axum::http::Method::GET, path)?;
-            }
+    if public && let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
+        let (prefixes, exacts, get_exacts) = anonymous_rules(mount_path, dir);
+        for prefix in &prefixes {
+            registry.register(prefix)?;
+        }
+        for exact in &exacts {
+            registry.register_exact(exact)?;
+        }
+        for path in &get_exacts {
+            registry.register_method_exact(axum::http::Method::GET, path)?;
         }
     }
     #[cfg(not(feature = "auth"))]

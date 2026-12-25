@@ -37,12 +37,12 @@ pub(super) fn launch_env(
         merged.insert(DEFAULT_CLUSTER.0.to_owned(), DEFAULT_CLUSTER.1.to_owned());
     }
     merged.extend(env.iter().cloned());
-    if !merged.contains_key(GOSSIP) {
-        if let Some(cluster_bind) = merged.get(CLUSTER) {
-            let cluster = port_of(cluster_bind)?;
-            if cluster > 0 {
-                merged.insert(GOSSIP.to_owned(), format!("{HOST}{}", cluster + 1));
-            }
+    if !merged.contains_key(GOSSIP)
+        && let Some(cluster_bind) = merged.get(CLUSTER)
+    {
+        let cluster = port_of(cluster_bind)?;
+        if cluster > 0 {
+            merged.insert(GOSSIP.to_owned(), format!("{HOST}{}", cluster + 1));
         }
     }
     Ok(merged)

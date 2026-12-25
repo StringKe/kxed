@@ -7,11 +7,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// 按 IANA 时区标识计算 `HH:MM` 顶栏时钟文本（含完整夏令时、`Etc/GMT±N` 与 `UTC±HH[:MM]`）。
 pub fn format_clock_hm_for_tz(time: SystemTime, iana: &str) -> String {
     let unix_secs = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
-    if let Ok((_, zone)) = alias::normalize_iana(iana) {
-        if let Ok(ts) = Timestamp::from_second(unix_secs) {
-            let dt = zone.to_datetime(ts);
-            return format!("{:02}:{:02}", dt.hour(), dt.minute());
-        }
+    if let Ok((_, zone)) = alias::normalize_iana(iana)
+        && let Ok(ts) = Timestamp::from_second(unix_secs)
+    {
+        let dt = zone.to_datetime(ts);
+        return format!("{:02}:{:02}", dt.hour(), dt.minute());
     }
     let offset_secs = i64::from(parse_fixed_offset(iana.trim()).unwrap_or(0)) * 60;
     let day_secs = (unix_secs + offset_secs).rem_euclid(86_400);
@@ -21,19 +21,19 @@ pub fn format_clock_hm_for_tz(time: SystemTime, iana: &str) -> String {
 /// 按 IANA 时区标识计算 `YYYY-MM-DD HH:MM:SS` 顶栏完整时钟文本（含完整夏令时、`Etc/GMT±N` 与 `UTC±HH[:MM]`）。
 pub fn format_clock_full_for_tz(time: SystemTime, iana: &str) -> String {
     let unix_secs = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
-    if let Ok((_, zone)) = alias::normalize_iana(iana) {
-        if let Ok(ts) = Timestamp::from_second(unix_secs) {
-            let dt = zone.to_datetime(ts);
-            return format!(
-                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-                dt.year(),
-                dt.month(),
-                dt.day(),
-                dt.hour(),
-                dt.minute(),
-                dt.second()
-            );
-        }
+    if let Ok((_, zone)) = alias::normalize_iana(iana)
+        && let Ok(ts) = Timestamp::from_second(unix_secs)
+    {
+        let dt = zone.to_datetime(ts);
+        return format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            dt.year(),
+            dt.month(),
+            dt.day(),
+            dt.hour(),
+            dt.minute(),
+            dt.second()
+        );
     }
     let offset_secs = i64::from(parse_fixed_offset(iana.trim()).unwrap_or(0)) * 60;
     if let Ok(ts) = Timestamp::from_second(unix_secs.saturating_add(offset_secs)) {

@@ -246,10 +246,10 @@ impl Modal {
     pub(super) fn form_ctx<'a>(&self, ctx: &'a ClosureCtx<'a>, scope: &'a str) -> ClosureCtx<'a> {
         let mut form = ctx.for_page_scope(scope);
         if self.fill_from_record {
-            if form.record().is_none() {
-                if let Some(rec) = ctx.row_record() {
-                    form = form.with_record(rec);
-                }
+            if form.record().is_none()
+                && let Some(rec) = ctx.row_record()
+            {
+                form = form.with_record(rec);
             }
             form = form.with_record_fallback();
         }

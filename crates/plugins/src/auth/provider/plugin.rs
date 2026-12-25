@@ -276,12 +276,12 @@ impl Plugin for OAuthProviderPlugin {
         let mut service =
             OAuthProviderService::new((*config).clone(), keys, store, Arc::clone(&self.subjects))
                 .map_err(|err| PluginError::message(err.to_string()))?;
-        if let Ok(app_cfg) = ctx.config::<kxed_core::crypto::AppConfig>() {
-            if let Some(key) = app_cfg.keys().next() {
-                let mut derived = [0_u8; 32];
-                key.derive("kxed.oauth_provider.csrf.v1", &mut derived);
-                service = service.with_csrf_secret(derived);
-            }
+        if let Ok(app_cfg) = ctx.config::<kxed_core::crypto::AppConfig>()
+            && let Some(key) = app_cfg.keys().next()
+        {
+            let mut derived = [0_u8; 32];
+            key.derive("kxed.oauth_provider.csrf.v1", &mut derived);
+            service = service.with_csrf_secret(derived);
         }
         if let Some(sink) = &self.audit {
             service = service.with_audit_sink(Arc::clone(sink));

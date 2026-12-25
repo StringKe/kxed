@@ -77,13 +77,13 @@ impl ConfigSection for TemplatesConfig {
                     message: "sites key must not be empty".to_owned(),
                 });
             }
-            if let Some(dir) = &site.dir {
-                if dir.as_os_str().is_empty() {
-                    return Err(ConfigError::Section {
-                        namespace: Self::NAMESPACE,
-                        message: format!("sites.{namespace}.dir must not be empty"),
-                    });
-                }
+            if let Some(dir) = &site.dir
+                && dir.as_os_str().is_empty()
+            {
+                return Err(ConfigError::Section {
+                    namespace: Self::NAMESPACE,
+                    message: format!("sites.{namespace}.dir must not be empty"),
+                });
             }
         }
         Ok(())

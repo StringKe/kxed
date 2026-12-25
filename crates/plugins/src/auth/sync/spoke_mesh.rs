@@ -231,20 +231,20 @@ impl AuthSyncSpoke {
         };
 
         // 检测到 Hub 换实例导致已注册清单失效时，立即自动、幂等重注册并拉回新物化的增量版本。
-        if self.should_reregister_manifest() {
-            if let Some(ack) = self.ensure_manifest_registered_via_mesh().await? {
-                tracing::info!(
-                    target: "kxed::auth::sync",
-                    app_slug = %self.manifest.app_slug,
-                    authority_id = ack.authority_id.as_deref().unwrap_or(""),
-                    revision = ack.revision,
-                    "re-registered spoke authz manifest after hub authority switch"
-                );
-                if ack.revision > delta.revision {
-                    let post = self.pull_delta_via_mesh(&mesh, delta.revision).await?;
-                    self.apply_delta(&post).await?;
-                    applied = true;
-                }
+        if self.should_reregister_manifest()
+            && let Some(ack) = self.ensure_manifest_registered_via_mesh().await?
+        {
+            tracing::info!(
+                target: "kxed::auth::sync",
+                app_slug = %self.manifest.app_slug,
+                authority_id = ack.authority_id.as_deref().unwrap_or(""),
+                revision = ack.revision,
+                "re-registered spoke authz manifest after hub authority switch"
+            );
+            if ack.revision > delta.revision {
+                let post = self.pull_delta_via_mesh(&mesh, delta.revision).await?;
+                self.apply_delta(&post).await?;
+                applied = true;
             }
         }
         Ok(applied)

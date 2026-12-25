@@ -41,15 +41,15 @@ impl DeliveryStore for MemoryDeliveryStore {
                 .bundles
                 .entry((record.app_id.clone(), record.channel.clone()))
                 .or_default();
-            if let Some(latest) = list.iter().map(|p| p.build).max() {
-                if record.build <= latest {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: record.app_id,
-                        channel: record.channel,
-                        attempted: record.build,
-                        latest,
-                    });
-                }
+            if let Some(latest) = list.iter().map(|p| p.build).max()
+                && record.build <= latest
+            {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: record.app_id,
+                    channel: record.channel,
+                    attempted: record.build,
+                    latest,
+                });
             }
             list.push(record);
             list.sort_by_key(|a| std::cmp::Reverse(a.build));
@@ -94,15 +94,15 @@ impl DeliveryStore for MemoryDeliveryStore {
                 .runtimes
                 .entry((release.app_id.clone(), release.channel.clone()))
                 .or_default();
-            if let Some(latest) = list.iter().map(|r| r.build).max() {
-                if release.build <= latest {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: release.app_id,
-                        channel: release.channel,
-                        attempted: release.build,
-                        latest,
-                    });
-                }
+            if let Some(latest) = list.iter().map(|r| r.build).max()
+                && release.build <= latest
+            {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: release.app_id,
+                    channel: release.channel,
+                    attempted: release.build,
+                    latest,
+                });
             }
             list.push(release);
             list.sort_by_key(|a| std::cmp::Reverse(a.build));
@@ -135,15 +135,15 @@ impl DeliveryStore for MemoryDeliveryStore {
                     pack.pack_id.clone(),
                 ))
                 .or_default();
-            if let Some(latest) = list.iter().map(|p| p.build).max() {
-                if pack.build <= latest {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: pack.app_id,
-                        channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
-                        attempted: pack.build,
-                        latest,
-                    });
-                }
+            if let Some(latest) = list.iter().map(|p| p.build).max()
+                && pack.build <= latest
+            {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: pack.app_id,
+                    channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
+                    attempted: pack.build,
+                    latest,
+                });
             }
             list.push(pack);
             list.sort_by_key(|a| std::cmp::Reverse(a.build));
@@ -203,14 +203,14 @@ impl DeliveryStore for MemoryDeliveryStore {
     fn put_revocation_list(&self, list: RevocationList) -> DeliveryStoreFuture<'_, ()> {
         Box::pin(async move {
             let mut state = self.state.write();
-            if let Some(existing) = state.revocations.get(&list.app_id) {
-                if list.sequence <= existing.sequence {
-                    return Err(DeliveryError::RevocationSequenceRejected {
-                        app_id: list.app_id,
-                        attempted: list.sequence,
-                        latest: existing.sequence,
-                    });
-                }
+            if let Some(existing) = state.revocations.get(&list.app_id)
+                && list.sequence <= existing.sequence
+            {
+                return Err(DeliveryError::RevocationSequenceRejected {
+                    app_id: list.app_id,
+                    attempted: list.sequence,
+                    latest: existing.sequence,
+                });
             }
             state.revocations.insert(list.app_id.clone(), list);
             Ok(())

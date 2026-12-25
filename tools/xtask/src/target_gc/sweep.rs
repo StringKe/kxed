@@ -260,14 +260,14 @@ fn entry_mtime(path: &Path) -> SystemTime {
     let mut latest = fs::metadata(path)
         .and_then(|meta| meta.modified())
         .unwrap_or(SystemTime::UNIX_EPOCH);
-    if path.is_dir() {
-        if let Ok(entries) = fs::read_dir(path) {
-            for entry in entries.flatten() {
-                if let Ok(modified) = entry.metadata().and_then(|meta| meta.modified()) {
-                    if modified > latest {
-                        latest = modified;
-                    }
-                }
+    if path.is_dir()
+        && let Ok(entries) = fs::read_dir(path)
+    {
+        for entry in entries.flatten() {
+            if let Ok(modified) = entry.metadata().and_then(|meta| meta.modified())
+                && modified > latest
+            {
+                latest = modified;
             }
         }
     }

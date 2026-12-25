@@ -278,10 +278,10 @@ pub fn verify_inbound_webhook_at(
 
 fn normalize_host(raw: &str) -> String {
     let trimmed = raw.trim().to_ascii_lowercase();
-    if let Some(rest) = trimmed.strip_prefix('[') {
-        if let Some((host, _)) = rest.split_once(']') {
-            return format!("[{host}]");
-        }
+    if let Some(rest) = trimmed.strip_prefix('[')
+        && let Some((host, _)) = rest.split_once(']')
+    {
+        return format!("[{host}]");
     }
     trimmed
         .split_once(':')

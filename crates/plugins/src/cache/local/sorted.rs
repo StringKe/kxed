@@ -192,10 +192,10 @@ impl LocalSorted {
             weighted_bytes: 0,
         };
         for (key, data) in &state.sets {
-            if let (Some(now), Some(deadline)) = (now, data.deadline) {
-                if deadline <= now {
-                    continue;
-                }
+            if let (Some(now), Some(deadline)) = (now, data.deadline)
+                && deadline <= now
+            {
+                continue;
             }
             usage.entries += 1 + data.scores.len() as u64;
             usage.weighted_bytes += key.len() as u64 + data.members_bytes;

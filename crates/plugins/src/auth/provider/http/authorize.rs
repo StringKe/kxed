@@ -173,15 +173,14 @@ async fn run_logout(
                     secure_page_response(StatusCode::OK, page)
                 }
             };
-            if let Some(sub) = subject {
-                if let Ok(outcome) = service
+            if let Some(sub) = subject
+                && let Ok(outcome) = service
                     .subjects
                     .end_local_session(&headers, &extensions, &sub, sid.as_deref())
                     .await
-                {
-                    for (name, value) in outcome.response_headers {
-                        resp.headers_mut().append(name, value);
-                    }
+            {
+                for (name, value) in outcome.response_headers {
+                    resp.headers_mut().append(name, value);
                 }
             }
             resp

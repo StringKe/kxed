@@ -39,11 +39,11 @@ pub(super) async fn collect<T>(
         return Ok(value);
     }
     let exports = routes.iter().any(|route| route.export_pattern().is_some());
-    if let Some(db) = audit.as_ref().filter(|_| exports) {
-        if !CommandProcess::is_active(&context.app_state()) {
-            let probe = db.execute_unprepared("SELECT 1 FROM kxed_audit_log WHERE 1 = 0");
-            probe.await.map_err(|_| PluginError::config("FlyDatabaseAccountPlugin::with_export_audit needs the kxed_audit_log table: put audit::history_migrations() first in the application Migrator"))?;
-        }
+    if let Some(db) = audit.as_ref().filter(|_| exports)
+        && !CommandProcess::is_active(&context.app_state())
+    {
+        let probe = db.execute_unprepared("SELECT 1 FROM kxed_audit_log WHERE 1 = 0");
+        probe.await.map_err(|_| PluginError::config("FlyDatabaseAccountPlugin::with_export_audit needs the kxed_audit_log table: put audit::history_migrations() first in the application Migrator"))?;
     }
     let runtime = context
         .app_state()

@@ -130,64 +130,64 @@ pub(super) async fn remount_command(
     let cookie = requested_session(headers);
     let locality = cookie.map(|session| forward.locate(session));
     let locale = crate::livecell::locale::negotiate(&runtime, headers);
-    if let Some(Locality::Foreign(node)) = locality {
-        if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie, Some(&locale)) {
-            let reply = forward
-                .ask_owner(node, LcOp::Message, request_viewer, payload.into())
-                .await;
-            if let Ok((reply, _)) = &reply {
-                forward.record_reply(LcOp::Message, reply);
-            }
-            match reply {
-                Ok((
-                    LcReply::Inline {
-                        http_status,
-                        session,
-                    },
+    if let Some(Locality::Foreign(node)) = locality
+        && let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie, Some(&locale))
+    {
+        let reply = forward
+            .ask_owner(node, LcOp::Message, request_viewer, payload.into())
+            .await;
+        if let Ok((reply, _)) = &reply {
+            forward.record_reply(LcOp::Message, reply);
+        }
+        match reply {
+            Ok((
+                LcReply::Inline {
+                    http_status,
+                    session,
+                },
+                reply_body,
+            )) => {
+                return super::http::status_with_cookie(
+                    http_status,
                     reply_body,
-                )) => {
-                    return super::http::status_with_cookie(
-                        http_status,
-                        reply_body,
-                        session.as_deref(),
-                    );
-                }
-                // 大响应必须按块拉回：owner 已完成重挂，放弃会把已成功的重挂报错；拉取失败回可重试的 503，重发由 owner 的重挂回放给出同一结果。
-                Ok((reply @ LcReply::Stream { .. }, _)) => {
-                    match forward.fetch_stream(node, &reply, request_viewer).await {
-                        Ok((http_status, session, reply_body)) => {
-                            forward.record_ok(LcOp::Message);
-                            return super::http::status_with_cookie(
-                                http_status,
-                                reply_body,
-                                session.as_deref(),
-                            );
-                        }
-                        Err(failure) => {
-                            forward.record_failure(LcOp::Message, &failure);
-                            return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
-                        }
+                    session.as_deref(),
+                );
+            }
+            // 大响应必须按块拉回：owner 已完成重挂，放弃会把已成功的重挂报错；拉取失败回可重试的 503，重发由 owner 的重挂回放给出同一结果。
+            Ok((reply @ LcReply::Stream { .. }, _)) => {
+                match forward.fetch_stream(node, &reply, request_viewer).await {
+                    Ok((http_status, session, reply_body)) => {
+                        forward.record_ok(LcOp::Message);
+                        return super::http::status_with_cookie(
+                            http_status,
+                            reply_body,
+                            session.as_deref(),
+                        );
+                    }
+                    Err(failure) => {
+                        forward.record_failure(LcOp::Message, &failure);
+                        return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
                     }
                 }
-                // Busy 与 Draining 时 owner 上的 session 仍然活着，本地新建与转发失败同样是分叉。
-                Ok((LcReply::Busy | LcReply::Draining, _)) => {
-                    forward
-                        .metrics()
-                        .record_remount(RemountOutcome::SessionForked);
-                }
-                Ok(_) => {}
-                // 结果不明时 owner 可能已完成重挂，回 503 让浏览器以同一 event_id 重发，由 owner 幂等回放。
-                Err(failure) if failure.runtime_error() == RuntimeError::OutcomeUnknown => {
-                    forward.record_failure(LcOp::Message, &failure);
-                    return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
-                }
-                // 确知未送达时 owner 上的 session 可能仍然活着，本地新建就是分叉。
-                Err(failure) => {
-                    forward.record_failure(LcOp::Message, &failure);
-                    forward
-                        .metrics()
-                        .record_remount(RemountOutcome::SessionForked);
-                }
+            }
+            // Busy 与 Draining 时 owner 上的 session 仍然活着，本地新建与转发失败同样是分叉。
+            Ok((LcReply::Busy | LcReply::Draining, _)) => {
+                forward
+                    .metrics()
+                    .record_remount(RemountOutcome::SessionForked);
+            }
+            Ok(_) => {}
+            // 结果不明时 owner 可能已完成重挂，回 503 让浏览器以同一 event_id 重发，由 owner 幂等回放。
+            Err(failure) if failure.runtime_error() == RuntimeError::OutcomeUnknown => {
+                forward.record_failure(LcOp::Message, &failure);
+                return super::http::retry_after(StatusCode::SERVICE_UNAVAILABLE);
+            }
+            // 确知未送达时 owner 上的 session 可能仍然活着，本地新建就是分叉。
+            Err(failure) => {
+                forward.record_failure(LcOp::Message, &failure);
+                forward
+                    .metrics()
+                    .record_remount(RemountOutcome::SessionForked);
             }
         }
     }

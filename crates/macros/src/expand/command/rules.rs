@@ -66,27 +66,27 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
     let mut shorts: BTreeMap<char, &str> = BTreeMap::new();
     for arg in args {
         check_names(arg, destructive)?;
-        if let Some(long) = &arg.long {
-            if let Some(other) = longs.insert(long, &arg.name) {
-                return Err(error(
-                    arg.span,
-                    format!(
-                        "fields `{other}` and `{}` both use --{long}; give one of them #[arg(long = \"..\")]",
-                        arg.name
-                    ),
-                ));
-            }
+        if let Some(long) = &arg.long
+            && let Some(other) = longs.insert(long, &arg.name)
+        {
+            return Err(error(
+                arg.span,
+                format!(
+                    "fields `{other}` and `{}` both use --{long}; give one of them #[arg(long = \"..\")]",
+                    arg.name
+                ),
+            ));
         }
-        if let Some(short) = arg.short {
-            if let Some(other) = shorts.insert(short, &arg.name) {
-                return Err(error(
-                    arg.span,
-                    format!(
-                        "fields `{other}` and `{}` both use -{short}; give one of them #[arg(short = '..')]",
-                        arg.name
-                    ),
-                ));
-            }
+        if let Some(short) = arg.short
+            && let Some(other) = shorts.insert(short, &arg.name)
+        {
+            return Err(error(
+                arg.span,
+                format!(
+                    "fields `{other}` and `{}` both use -{short}; give one of them #[arg(short = '..')]",
+                    arg.name
+                ),
+            ));
         }
     }
     for arg in args {
@@ -113,15 +113,15 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
 }
 
 fn check_names(arg: &Arg<'_>, destructive: bool) -> syn::Result<()> {
-    if let Some(long) = &arg.long {
-        if !is_path_segment(long) {
-            return Err(error(
-                arg.span,
-                format!(
-                    "--{long} must be lowercase kebab-case starting with a letter; write #[arg(long = \"dry-run\")]"
-                ),
-            ));
-        }
+    if let Some(long) = &arg.long
+        && !is_path_segment(long)
+    {
+        return Err(error(
+            arg.span,
+            format!(
+                "--{long} must be lowercase kebab-case starting with a letter; write #[arg(long = \"dry-run\")]"
+            ),
+        ));
     }
     // 只有长名会与全局选项撞：位置参数没有长名，clap 里的参数 id 是字段名，全局选项的 id 另带前缀。
     let long = arg.long.as_deref();

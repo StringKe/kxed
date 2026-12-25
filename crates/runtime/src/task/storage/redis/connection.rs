@@ -158,10 +158,10 @@ impl RedisTaskStore {
                         "redis connection did not close within the shutdown budget; aborting it"
                     );
                     driver.abort();
-                    if let Err(error) = (&mut *driver).await {
-                        if error.is_panic() {
-                            result = Err(TaskStoreError::Unavailable);
-                        }
+                    if let Err(error) = (&mut *driver).await
+                        && error.is_panic()
+                    {
+                        result = Err(TaskStoreError::Unavailable);
                     }
                 }
             }

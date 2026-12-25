@@ -151,13 +151,13 @@ fn metrics(id: &str, medians: &[(usize, &str, f64)]) -> Vec<Metric> {
                         .host_independent(),
                 );
             }
-        } else if n != 1 {
-            if let Some(single) = find(1, "kxed") {
-                metrics.push(
-                    Metric::higher(format!("{id} N{n}/N1 kxed"), "ratio", value / single)
-                        .host_independent(),
-                );
-            }
+        } else if n != 1
+            && let Some(single) = find(1, "kxed")
+        {
+            metrics.push(
+                Metric::higher(format!("{id} N{n}/N1 kxed"), "ratio", value / single)
+                    .host_independent(),
+            );
         }
     }
     metrics

@@ -216,11 +216,11 @@ pub(super) fn resolve_confirmed_request<I: Clone>(
         if resolved.confirm_token.is_none() {
             resolved.confirm_token = data_token.or(pending_token).map(str::to_owned);
         }
-    } else if let (Some(given), Some(expected)) = (req_token, pending_token) {
-        if given == expected {
-            resolved.confirmed = true;
-            resolved.confirm_token = Some(given.to_owned());
-        }
+    } else if let (Some(given), Some(expected)) = (req_token, pending_token)
+        && given == expected
+    {
+        resolved.confirmed = true;
+        resolved.confirm_token = Some(given.to_owned());
     }
     resolved
 }

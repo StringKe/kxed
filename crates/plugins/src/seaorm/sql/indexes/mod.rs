@@ -321,10 +321,10 @@ pub(crate) async fn repair(db: &impl ConnectionTrait, indexes: &[Index<'_>]) -> 
                 index.mysql_comment()
             )
         };
-        if let Err(error) = db.execute_unprepared(&sql).await {
-            if !present(db, only).await? {
-                return Err(error);
-            }
+        if let Err(error) = db.execute_unprepared(&sql).await
+            && !present(db, only).await?
+        {
+            return Err(error);
         }
     }
     if !present(db, indexes).await? {

@@ -93,10 +93,10 @@ impl FlyAccounts {
         &self,
         viewer: &Viewer,
     ) -> Result<AccountProfile, AccountError> {
-        if self.stateless_spoke || viewer.auth_session().is_none() {
-            if let Some(profile) = self.sso_account_profile(viewer) {
-                return Ok(profile);
-            }
+        if (self.stateless_spoke || viewer.auth_session().is_none())
+            && let Some(profile) = self.sso_account_profile(viewer)
+        {
+            return Ok(profile);
         }
         match self.service()?.profile(viewer).await {
             Ok(profile) => Ok(profile),
@@ -145,14 +145,13 @@ impl FlyAccounts {
         if guard.is_empty() {
             return None;
         }
-        if let Some(target) = return_to.and_then(|raw| self.return_path(raw)) {
-            if let Some(matched) = guard
+        if let Some(target) = return_to.and_then(|raw| self.return_path(raw))
+            && let Some(matched) = guard
                 .iter()
                 .filter(|shell| shell.matches_path(&target))
                 .max_by_key(|shell| shell.base_depth())
-            {
-                return Some(matched.clone());
-            }
+        {
+            return Some(matched.clone());
         }
         if let Some(matched) = guard
             .iter()
@@ -209,10 +208,10 @@ impl FlyAccounts {
 
     /// 当前生效的应用启动器地址：启动后读取 `Installed.app_launcher_url`（跨克隆共享），启动前读当前句柄配置。
     pub fn app_launcher_url(&self) -> Option<String> {
-        if let Ok(state) = self.installed() {
-            if let Some(url) = state.app_launcher_url.as_ref() {
-                return Some(url.to_string());
-            }
+        if let Ok(state) = self.installed()
+            && let Some(url) = state.app_launcher_url.as_ref()
+        {
+            return Some(url.to_string());
         }
         self.app_launcher_url.as_deref().map(str::to_owned)
     }

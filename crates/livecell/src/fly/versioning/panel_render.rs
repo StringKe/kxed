@@ -71,11 +71,10 @@ fn render_workspace<S: VersionHistorySource>(
                 </header>
             }
             {Lazy::new(|s| {
-                if let Some(snapshot) = &panel.preview_snapshot {
-                    if snapshot.is_historical() {
+                if let Some(snapshot) = &panel.preview_snapshot
+                    && snapshot.is_historical() {
                         render_preview_banner(panel, snapshot, ctx, s);
                     }
-                }
                 if let Some(confirm) = &panel.rollback_confirm {
                     render_rollback_dialog(panel, confirm, ctx, s);
                 }

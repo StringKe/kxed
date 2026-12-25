@@ -118,12 +118,11 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
             return Ok(None);
         }
         if event.target == ACTION_SELECT_VIEW_TAB {
-            if let ComponentOperation::Call { params, .. } = &event.operation {
-                if let Some(slug) = params.first().and_then(Value::as_str) {
-                    if self.select_tab(slug, ctx) {
-                        return Ok(Some(false));
-                    }
-                }
+            if let ComponentOperation::Call { params, .. } = &event.operation
+                && let Some(slug) = params.first().and_then(Value::as_str)
+                && self.select_tab(slug, ctx)
+            {
+                return Ok(Some(false));
             }
             return Ok(None);
         }
@@ -137,16 +136,14 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
             return Ok(None);
         };
         child.event(event, ctx).await?;
-        if let Some(nav_url) = ctx.pending_navigation_url().map(str::to_owned) {
-            if let Some((_, next_query)) = nav_url.split_once('?') {
-                self.query = Some(next_query.to_owned());
-                self.sync_sibling_queries(&slug, next_query, ctx).await?;
-            }
+        if let Some(nav_url) = ctx.pending_navigation_url().map(str::to_owned)
+            && let Some((_, next_query)) = nav_url.split_once('?')
+        {
+            self.query = Some(next_query.to_owned());
+            self.sync_sibling_queries(&slug, next_query, ctx).await?;
         }
-        if !is_dismiss {
-            if let Some(owner) = self.owner.clone() {
-                self.refresh_single_badge(&slug, &owner, ctx.viewer()).await;
-            }
+        if !is_dismiss && let Some(owner) = self.owner.clone() {
+            self.refresh_single_badge(&slug, &owner, ctx.viewer()).await;
         }
         Ok(Some(mutates))
     }
@@ -253,10 +250,10 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
         };
         let mut out = Vec::new();
         for block in tab.blocks() {
-            if let ViewBlock::Relation(slug) = block {
-                if !out.contains(slug) {
-                    out.push(slug.clone());
-                }
+            if let ViewBlock::Relation(slug) = block
+                && !out.contains(slug)
+            {
+                out.push(slug.clone());
             }
         }
         out

@@ -152,10 +152,10 @@ pub(crate) fn lookup_layered_get(
             continue;
         }
         tried.push(candidate);
-        if let Some(site_catalog) = site {
-            if let Some(text) = site_catalog.get_exact(candidate, key, args) {
-                return Some(text);
-            }
+        if let Some(site_catalog) = site
+            && let Some(text) = site_catalog.get_exact(candidate, key, args)
+        {
+            return Some(text);
         }
         if let Some(text) = base.get_exact(candidate, key, args) {
             return Some(text);
@@ -253,10 +253,10 @@ pub(crate) fn resolve_site_locale(
         .and_then(|tag| Locale::parse(tag).ok());
     let mut parsed_supported = Vec::new();
     for tag in &locale_policy.supported_locales {
-        if let Ok(locale) = Locale::parse(tag) {
-            if !parsed_supported.contains(&locale) {
-                parsed_supported.push(locale);
-            }
+        if let Ok(locale) = Locale::parse(tag)
+            && !parsed_supported.contains(&locale)
+        {
+            parsed_supported.push(locale);
         }
     }
     // 单语言策略（如 `Router::localized_routes` 或锁定后台为 `zh-CN`）作为最高优先级强锁定语言接入协商。

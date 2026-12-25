@@ -125,15 +125,14 @@ impl DeliveryHandle {
             .store
             .latest_bundle(&input.app_id, &input.channel)
             .await?
+            && input.build <= latest.build
         {
-            if input.build <= latest.build {
-                return Err(DeliveryError::RollbackRejected {
-                    app_id: input.app_id,
-                    channel: input.channel,
-                    attempted: input.build,
-                    latest: latest.build,
-                });
-            }
+            return Err(DeliveryError::RollbackRejected {
+                app_id: input.app_id,
+                channel: input.channel,
+                attempted: input.build,
+                latest: latest.build,
+            });
         }
         let sha256 = sha256_hex(&input.bytes);
         let size_bytes = u64::try_from(input.bytes.len()).unwrap_or(u64::MAX);
@@ -249,15 +248,14 @@ impl DeliveryHandle {
             .store
             .latest_pack(&input.app_id, &input.channel, &input.pack_id)
             .await?
+            && input.build <= latest.build
         {
-            if input.build <= latest.build {
-                return Err(DeliveryError::RollbackRejected {
-                    app_id: input.app_id,
-                    channel: format!("{}/packs/{}", input.channel, input.pack_id),
-                    attempted: input.build,
-                    latest: latest.build,
-                });
-            }
+            return Err(DeliveryError::RollbackRejected {
+                app_id: input.app_id,
+                channel: format!("{}/packs/{}", input.channel, input.pack_id),
+                attempted: input.build,
+                latest: latest.build,
+            });
         }
         let sha256 = sha256_hex(&input.bytes);
         let size_bytes = u64::try_from(input.bytes.len()).unwrap_or(u64::MAX);

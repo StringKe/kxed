@@ -242,14 +242,13 @@ impl IdentityService {
         }
         self.rate_limiter.clear_user_failures(user.id);
 
-        if verify.needs_rehash {
-            if let Some(mut cred) = pwd_cred.cloned() {
-                if let Ok(upgraded) = self.password.hash_password(password) {
-                    cred.secret_hash = Some(upgraded);
-                    cred.updated_at = UtcTimestamp::now();
-                    let _ = self.store.update_credential(cred).await;
-                }
-            }
+        if verify.needs_rehash
+            && let Some(mut cred) = pwd_cred.cloned()
+            && let Ok(upgraded) = self.password.hash_password(password)
+        {
+            cred.secret_hash = Some(upgraded);
+            cred.updated_at = UtcTimestamp::now();
+            let _ = self.store.update_credential(cred).await;
         }
 
         let mut required_actions = risk_actions;

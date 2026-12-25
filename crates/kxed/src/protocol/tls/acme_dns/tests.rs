@@ -101,14 +101,14 @@ async fn r53_list_rrsets(
         .unwrap_or_default();
     let rtype = q.get("type").cloned().unwrap_or_default();
     let mut sets = String::new();
-    if rtype.is_empty() || rtype == "CNAME" {
-        if let Some(target) = state.cnames.lock().unwrap().get(&(zone_id, name.clone())) {
-            sets.push_str(&format!(
+    if (rtype.is_empty() || rtype == "CNAME")
+        && let Some(target) = state.cnames.lock().unwrap().get(&(zone_id, name.clone()))
+    {
+        sets.push_str(&format!(
                 "<ResourceRecordSet><Name>{name}.</Name><Type>CNAME</Type><TTL>300</TTL>\
                  <ResourceRecords><ResourceRecord><Value>{target}.</Value></ResourceRecord></ResourceRecords>\
                  </ResourceRecordSet>"
             ));
-        }
     }
     if rtype.is_empty() || rtype == "TXT" {
         for set in state

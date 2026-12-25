@@ -72,12 +72,12 @@ impl OutboxHistoryQuery {
                 "history query event_name must not be empty".to_owned(),
             ));
         }
-        if let (Some(from), Some(to)) = (self.from_occurred_at_ms, self.to_occurred_at_ms) {
-            if from >= to {
-                return Err(DomainEventError::InvalidArgument(format!(
-                    "history query time range must satisfy from ({from}) < to ({to})"
-                )));
-            }
+        if let (Some(from), Some(to)) = (self.from_occurred_at_ms, self.to_occurred_at_ms)
+            && from >= to
+        {
+            return Err(DomainEventError::InvalidArgument(format!(
+                "history query time range must satisfy from ({from}) < to ({to})"
+            )));
         }
         if self.limit == Some(0) {
             return Err(DomainEventError::InvalidArgument(

@@ -83,10 +83,10 @@ pub fn resolve_forwarded_client(
             return Some(peer);
         }
     }
-    if let Some(peer) = canonical_peer.filter(|ip| ip.is_loopback()) {
-        if !has_forwarding_headers(headers, client_ip_header) {
-            return Some(peer);
-        }
+    if let Some(peer) = canonical_peer.filter(|ip| ip.is_loopback())
+        && !has_forwarding_headers(headers, client_ip_header)
+    {
+        return Some(peer);
     }
     if let Some(header) = client_ip_header {
         return match resolve_custom_header(headers, header) {

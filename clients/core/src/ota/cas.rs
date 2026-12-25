@@ -89,10 +89,10 @@ impl CasPool {
             if name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_file() {
-                    total = total.saturating_add(meta.len());
-                }
+            if let Ok(meta) = entry.metadata()
+                && meta.is_file()
+            {
+                total = total.saturating_add(meta.len());
             }
         }
         Ok(total)

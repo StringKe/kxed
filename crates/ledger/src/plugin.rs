@@ -112,14 +112,14 @@ impl Plugin for LedgerPlugin {
         #[cfg(feature = "storage-sql")]
         {
             declaration.after::<kxed_plugins::seaorm::SeaOrmPlugin>();
-            if self.store.is_none() {
-                if let Ok(tables) = self.resolved_tables(None) {
-                    declaration.publish(kxed_plugins::seaorm::PluginMigrations::new(
-                        "ledger",
-                        kxed_plugins::seaorm::PRIORITY_PLUGIN,
-                        move || crate::store::sql::ledger_migrations_with_tables(tables.clone()),
-                    ));
-                }
+            if self.store.is_none()
+                && let Ok(tables) = self.resolved_tables(None)
+            {
+                declaration.publish(kxed_plugins::seaorm::PluginMigrations::new(
+                    "ledger",
+                    kxed_plugins::seaorm::PRIORITY_PLUGIN,
+                    move || crate::store::sql::ledger_migrations_with_tables(tables.clone()),
+                ));
             }
         }
     }

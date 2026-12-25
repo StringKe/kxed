@@ -70,11 +70,11 @@ where
             let mut batch_end_index: LogIndex = 0;
 
             for (cmd_bytes, req_id) in commands {
-                if let Some(id) = req_id {
-                    if let Some(cached) = self.dedup.get(&id) {
-                        slots.push(ProposalSlot::Cached(cached.to_vec()));
-                        continue;
-                    }
+                if let Some(id) = req_id
+                    && let Some(cached) = self.dedup.get(&id)
+                {
+                    slots.push(ProposalSlot::Cached(cached.to_vec()));
+                    continue;
                 }
                 next_index += 1;
                 batch_end_index = next_index;

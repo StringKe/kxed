@@ -55,20 +55,22 @@ impl IdentityType {
             "facebook" => Some(Self::Facebook),
             "telegram" => Some(Self::Telegram),
             other => {
-                if let Some(provider) = other.strip_prefix("oidc:") {
-                    if !provider.is_empty() && other.len() <= 32 {
-                        return Some(Self::Oidc(provider.to_owned()));
-                    }
+                if let Some(provider) = other.strip_prefix("oidc:")
+                    && !provider.is_empty()
+                    && other.len() <= 32
+                {
+                    return Some(Self::Oidc(provider.to_owned()));
                 }
-                if let Some(rest) = other.strip_prefix("external:") {
-                    if let Some((platform, site)) = rest.split_once(':') {
-                        if !platform.is_empty() && !site.is_empty() && other.len() <= 32 {
-                            return Some(Self::External {
-                                platform: platform.to_owned(),
-                                site: site.to_owned(),
-                            });
-                        }
-                    }
+                if let Some(rest) = other.strip_prefix("external:")
+                    && let Some((platform, site)) = rest.split_once(':')
+                    && !platform.is_empty()
+                    && !site.is_empty()
+                    && other.len() <= 32
+                {
+                    return Some(Self::External {
+                        platform: platform.to_owned(),
+                        site: site.to_owned(),
+                    });
                 }
                 None
             }

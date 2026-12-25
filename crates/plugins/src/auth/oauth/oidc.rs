@@ -46,17 +46,17 @@ impl DiscoveryCache {
         let issuer = issuer.trim();
         validate_http_url("issuer", issuer, self.allow_insecure_http)?;
         let now = kxed_core::clock::instant();
-        if let Some(cached) = self.entries.load().get(issuer) {
-            if now.saturating_duration_since(cached.fetched_at) < self.ttl {
-                return Ok(cached.document.clone());
-            }
+        if let Some(cached) = self.entries.load().get(issuer)
+            && now.saturating_duration_since(cached.fetched_at) < self.ttl
+        {
+            return Ok(cached.document.clone());
         }
         let _guard = self.refresh_lock.lock().await;
         let now = kxed_core::clock::instant();
-        if let Some(cached) = self.entries.load().get(issuer) {
-            if now.saturating_duration_since(cached.fetched_at) < self.ttl {
-                return Ok(cached.document.clone());
-            }
+        if let Some(cached) = self.entries.load().get(issuer)
+            && now.saturating_duration_since(cached.fetched_at) < self.ttl
+        {
+            return Ok(cached.document.clone());
         }
         let discovery_url = format!(
             "{}/.well-known/openid-configuration",

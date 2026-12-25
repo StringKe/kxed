@@ -109,10 +109,10 @@ impl SqlTaskStore {
         on: On,
         deadlock: &AtomicBool,
     ) -> Result<TaskId, TaskStoreError> {
-        if let Some(unique) = &task.unique {
-            if let Some(holder) = self.take_unique(connection, task, unique, by, on).await? {
-                return Ok(holder);
-            }
+        if let Some(unique) = &task.unique
+            && let Some(holder) = self.take_unique(connection, task, unique, by, on).await?
+        {
+            return Ok(holder);
         }
         // 先直接尝试插入；仅在命中相同 ID 或幂等键冲突时才清理已过期记录并比对（避免常规路径在 MySQL REPEATABLE READ 事务中引入间隙锁）。
         if self.insert_new(connection, task, by, on, deadlock).await? {

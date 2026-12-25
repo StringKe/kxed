@@ -255,10 +255,10 @@ impl RedisCache {
     }
 
     async fn generation(&self) -> Result<i64, CacheError> {
-        if let Some((value, fetched)) = *lock_ignoring_poison(&self.inner.generation) {
-            if fetched.elapsed() < self.inner.refresh {
-                return Ok(value);
-            }
+        if let Some((value, fetched)) = *lock_ignoring_poison(&self.inner.generation)
+            && fetched.elapsed() < self.inner.refresh
+        {
+            return Ok(value);
         }
         let fetched: Option<i64> = self
             .inner

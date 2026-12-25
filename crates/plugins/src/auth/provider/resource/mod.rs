@@ -219,22 +219,22 @@ impl OAuthResourceVerifier {
         }
         if let (Some(store), Some(jti)) = (&self.local_store, &claims.jti) {
             let hash = hash_secret(jti);
-            if let Some(stored) = store.find_token(&hash).await? {
-                if !stored.is_active(now) {
-                    return Err(OAuthProviderError::protocol(
-                        OAuthErrorCode::InvalidToken,
-                        "access token has been revoked",
-                    ));
-                }
-            }
-        }
-        if let (Some(store), Some(cid)) = (&self.local_store, claims.client_id.as_deref()) {
-            if !store.find_client(cid).await?.is_some_and(|c| c.is_active) {
+            if let Some(stored) = store.find_token(&hash).await?
+                && !stored.is_active(now)
+            {
                 return Err(OAuthProviderError::protocol(
                     OAuthErrorCode::InvalidToken,
-                    "access token client is disabled",
+                    "access token has been revoked",
                 ));
             }
+        }
+        if let (Some(store), Some(cid)) = (&self.local_store, claims.client_id.as_deref())
+            && !store.find_client(cid).await?.is_some_and(|c| c.is_active)
+        {
+            return Err(OAuthProviderError::protocol(
+                OAuthErrorCode::InvalidToken,
+                "access token client is disabled",
+            ));
         }
         Ok(VerifiedAccessToken {
             subject: claims.sub,

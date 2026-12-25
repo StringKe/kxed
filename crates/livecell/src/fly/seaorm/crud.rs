@@ -203,10 +203,11 @@ where
                 .fixed
                 .iter()
                 .any(|(column, _)| column.json_key() == name);
-            if allowed && !fixed {
-                if let Some(value) = data.get(name) {
-                    writable.insert(name.clone(), value.clone());
-                }
+            if allowed
+                && !fixed
+                && let Some(value) = data.get(name)
+            {
+                writable.insert(name.clone(), value.clone());
             }
         }
         self.active_model(writable)

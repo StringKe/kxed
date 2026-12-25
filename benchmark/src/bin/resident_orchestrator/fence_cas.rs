@@ -238,10 +238,10 @@ async fn wait_probe(
 ) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
-        if let Ok(snapshot) = probe::snapshot(node).await {
-            if reached(&snapshot) {
-                return Ok(());
-            }
+        if let Ok(snapshot) = probe::snapshot(node).await
+            && reached(&snapshot)
+        {
+            return Ok(());
         }
         if Instant::now() >= deadline {
             return Err(format!("R7: node {} never {what}", node.index));

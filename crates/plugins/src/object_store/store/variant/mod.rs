@@ -236,10 +236,10 @@ impl ObjectStoreClient {
             })
             .await?;
         if let Err(error) = self.put(key, encoded).await {
-            if matches!(error, ObjectStoreError::Mirror { .. }) {
-                if let Err(cleanup) = self.bounded(self.store.delete(key)).await {
-                    tracing::warn!(error = %cleanup, "object_store: removing a variant whose mirror write failed failed");
-                }
+            if matches!(error, ObjectStoreError::Mirror { .. })
+                && let Err(cleanup) = self.bounded(self.store.delete(key)).await
+            {
+                tracing::warn!(error = %cleanup, "object_store: removing a variant whose mirror write failed failed");
             }
             return Err(error);
         }

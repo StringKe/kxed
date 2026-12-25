@@ -13,11 +13,12 @@ pub(crate) fn effective_stateless_window(
     idle_ttl_secs: Option<u64>,
     max_lifetime_secs: Option<u64>,
 ) -> (Duration, Duration) {
-    if idle_ttl_secs.is_none() && max_lifetime_secs.is_none() {
-        if let Some(fixed) = legacy_ttl_secs {
-            let d = Duration::from_secs(fixed);
-            return (d, d);
-        }
+    if idle_ttl_secs.is_none()
+        && max_lifetime_secs.is_none()
+        && let Some(fixed) = legacy_ttl_secs
+    {
+        let d = Duration::from_secs(fixed);
+        return (d, d);
     }
     let idle = idle_ttl_secs
         .or(legacy_ttl_secs)

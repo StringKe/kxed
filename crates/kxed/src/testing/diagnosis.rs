@@ -7,34 +7,33 @@ pub(super) fn of(status: u16, headers: &HeaderMap, body: &[u8]) -> Option<String
         .as_ref()
         .and_then(|v| v.get("error"))
         .and_then(Value::as_str);
-    if status == 422 {
-        if let Some(fields) = parsed
+    if status == 422
+        && let Some(fields) = parsed
             .as_ref()
             .and_then(|v| v.get("fields"))
             .and_then(Value::as_object)
             .filter(|fields| !fields.is_empty())
-        {
-            let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
-            let details: Vec<String> = fields
-                .iter()
-                .filter_map(|(key, msgs)| {
-                    let first = msgs.as_array()?.first()?.as_str()?;
-                    Some(format!("{key}: {first}"))
-                })
-                .collect();
-            return if details.is_empty() {
-                Some(format!(
-                    "request validation failed on fields [{}]",
-                    keys.join(", ")
-                ))
-            } else {
-                Some(format!(
-                    "request validation failed on fields [{}] ({})",
-                    keys.join(", "),
-                    details.join("; ")
-                ))
-            };
-        }
+    {
+        let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
+        let details: Vec<String> = fields
+            .iter()
+            .filter_map(|(key, msgs)| {
+                let first = msgs.as_array()?.first()?.as_str()?;
+                Some(format!("{key}: {first}"))
+            })
+            .collect();
+        return if details.is_empty() {
+            Some(format!(
+                "request validation failed on fields [{}]",
+                keys.join(", ")
+            ))
+        } else {
+            Some(format!(
+                "request validation failed on fields [{}] ({})",
+                keys.join(", "),
+                details.join("; ")
+            ))
+        };
     }
     match (status, code) {
         (400, Some("invalid_json")) => Some(

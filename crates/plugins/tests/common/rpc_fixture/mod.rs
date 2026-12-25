@@ -31,10 +31,9 @@ pub fn description() -> Value {
                         .get("$ref")
                         .and_then(Value::as_str)
                         .and_then(|target| target.strip_prefix("#/components/schemas/"))
+                        && refs.insert(name.to_owned())
                     {
-                        if refs.insert(name.to_owned()) {
-                            pending.extend(schemas.get(name));
-                        }
+                        pending.extend(schemas.get(name));
                     }
                 }
                 _ => {}

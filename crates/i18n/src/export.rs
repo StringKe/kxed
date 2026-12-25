@@ -36,29 +36,26 @@ impl Catalog {
         let mut exported = BTreeMap::new();
         for key in candidate_keys {
             for candidate in &chain {
-                if let Some(layer) = overlay.as_deref() {
-                    if let Some(result) = layer.try_export_static(candidate, &key) {
-                        if let Some(text) = result {
-                            exported.insert(key.clone(), text);
-                        }
-                        break;
+                if let Some(layer) = overlay.as_deref()
+                    && let Some(result) = layer.try_export_static(candidate, &key)
+                {
+                    if let Some(text) = result {
+                        exported.insert(key.clone(), text);
                     }
+                    break;
                 }
-                if let Some(bundle) = data.bundles.get(*candidate) {
-                    if let Some(message) = bundle.get_message(&key) {
-                        if message.value().is_some() {
-                            let is_dynamic = data
-                                .dynamic_keys
-                                .get(*candidate)
-                                .is_some_and(|set| set.contains(&key));
-                            if !is_dynamic {
-                                if let Some(text) = format_bundle_static(bundle, &message) {
-                                    exported.insert(key.clone(), text);
-                                }
-                            }
-                            break;
-                        }
+                if let Some(bundle) = data.bundles.get(*candidate)
+                    && let Some(message) = bundle.get_message(&key)
+                    && message.value().is_some()
+                {
+                    let is_dynamic = data
+                        .dynamic_keys
+                        .get(*candidate)
+                        .is_some_and(|set| set.contains(&key));
+                    if !is_dynamic && let Some(text) = format_bundle_static(bundle, &message) {
+                        exported.insert(key.clone(), text);
                     }
+                    break;
                 }
             }
         }

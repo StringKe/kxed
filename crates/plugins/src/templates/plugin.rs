@@ -175,14 +175,13 @@ impl Plugin for TemplatesPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<TemplatesConfig>()?;
-        if let Some(manifest) = &self.asset_manifest {
-            if ctx
+        if let Some(manifest) = &self.asset_manifest
+            && ctx
                 .app_state()
                 .get::<kxed_web_site::AssetManifest>()
                 .is_none()
-            {
-                ctx.provide((**manifest).clone())?;
-            }
+        {
+            ctx.provide((**manifest).clone())?;
         }
         let setup = compose_env_setup(self.setup.clone(), self.asset_manifest.clone());
         let (templates, base_origin) = match (&self.embedded, config.autoreload) {

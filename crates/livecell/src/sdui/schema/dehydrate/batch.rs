@@ -167,10 +167,10 @@ fn assign(store: &mut Value, segment: &str, value: Value) {
             entries.insert(segment.to_string(), value);
         }
         Value::Array(items) => {
-            if let Ok(index) = segment.parse::<usize>() {
-                if index < items.len() {
-                    items[index] = value;
-                }
+            if let Ok(index) = segment.parse::<usize>()
+                && index < items.len()
+            {
+                items[index] = value;
             }
         }
         _ => {}
@@ -202,10 +202,10 @@ fn remove_path(store: &mut Value, path: &str) {
                 entries.remove(path);
             }
             Value::Array(items) => {
-                if let Ok(index) = path.parse::<usize>() {
-                    if index < items.len() {
-                        items[index] = Value::Null;
-                    }
+                if let Ok(index) = path.parse::<usize>()
+                    && index < items.len()
+                {
+                    items[index] = Value::Null;
                 }
             }
             _ => {}

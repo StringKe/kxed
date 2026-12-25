@@ -150,20 +150,19 @@ pub(super) async fn login(
                             landing::url_path(&target),
                         )
                         .await?;
-                        if let Some(viewer) = accounts.current(&session).await? {
-                            if let Some(required) =
+                        if let Some(viewer) = accounts.current(&session).await?
+                            && let Some(required) =
                                 accounts.pending_compliance_redirect(&viewer).await?
-                            {
-                                let _ = super::setup::store_compliance_next(
-                                    &accounts,
-                                    &session,
-                                    &headers,
-                                    Some(&target),
-                                )
-                                .await?;
-                                let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-                                return Ok(attach_cookie(redirect(&required), sso_cookie));
-                            }
+                        {
+                            let _ = super::setup::store_compliance_next(
+                                &accounts,
+                                &session,
+                                &headers,
+                                Some(&target),
+                            )
+                            .await?;
+                            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                            return Ok(attach_cookie(redirect(&required), sso_cookie));
                         }
                         let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                         let scheme = request_scheme.map(|ext| ext.0);
@@ -289,18 +288,14 @@ pub(super) async fn challenge(
         .and_then(|raw| landing::resolve_sso_next(&accounts, raw, &headers))
     {
         landing::ensure_session_tenant(&accounts, &session, landing::url_path(&target)).await?;
-        if let Some(viewer) = accounts.current(&session).await? {
-            if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
-                let _ = super::setup::store_compliance_next(
-                    &accounts,
-                    &session,
-                    &headers,
-                    Some(&target),
-                )
-                .await?;
-                let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-                return Ok(attach_cookie(redirect(&required), sso_cookie));
-            }
+        if let Some(viewer) = accounts.current(&session).await?
+            && let Some(required) = accounts.pending_compliance_redirect(&viewer).await?
+        {
+            let _ =
+                super::setup::store_compliance_next(&accounts, &session, &headers, Some(&target))
+                    .await?;
+            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+            return Ok(attach_cookie(redirect(&required), sso_cookie));
         }
         let sso_cookie = accounts.issue_stateless_cookie(&session).await;
         let scheme = request_scheme.map(|ext| ext.0);

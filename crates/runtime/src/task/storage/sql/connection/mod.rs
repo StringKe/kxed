@@ -258,10 +258,10 @@ impl SqlTaskStore {
             config.max_connections,
         )));
         store.gate_background = config.max_connections > 1;
-        if config.shared_file {
-            if let Some(group) = store.driver.group() {
-                group.share_file();
-            }
+        if config.shared_file
+            && let Some(group) = store.driver.group()
+        {
+            group.share_file();
         }
         store.admission_gate = (config.max_connections > 1).then(|| {
             std::sync::Arc::new(tokio::sync::Semaphore::new(

@@ -214,10 +214,11 @@ impl MemoryOAuthProviderStore {
         let state = self.state.lock();
         let mut subjects = BTreeSet::new();
         for token in state.tokens.values() {
-            if token.client_id == client_id && token.is_active(now) {
-                if let Some(sub) = &token.subject {
-                    subjects.insert(sub.clone());
-                }
+            if token.client_id == client_id
+                && token.is_active(now)
+                && let Some(sub) = &token.subject
+            {
+                subjects.insert(sub.clone());
             }
         }
         for consent in state.consents.values() {

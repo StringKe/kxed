@@ -220,13 +220,12 @@ impl SqlStateMachineStore {
     ) -> Result<CommitResult, StoreError> {
         let machine = &request.next_record.machine;
         let entity_id = &request.next_record.entity_id;
-        if let Some(idem_key) = &request.transition.idempotency_key {
-            if let Some(existing) =
+        if let Some(idem_key) = &request.transition.idempotency_key
+            && let Some(existing) =
                 Self::find_by_idempotency_on_with_tables(conn, tables, machine, entity_id, idem_key)
                     .await?
-            {
-                return Ok(CommitResult::IdempotentReplay(existing));
-            }
+        {
+            return Ok(CommitResult::IdempotentReplay(existing));
         }
         let next_data = serialize_json(&request.next_record.data)?;
         let update = Query::update()

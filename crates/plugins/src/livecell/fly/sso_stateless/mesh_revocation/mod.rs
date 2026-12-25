@@ -105,33 +105,30 @@ impl SpokeRevocationCache {
 
     fn check_local(&self, claims: &StatelessSsoClaims, now: i64) -> Option<bool> {
         let state = self.state.read().ok()?;
-        if let Some(&water) = state.revoked_before.get(&claims.user_id) {
-            if claims.issued_at <= water {
-                return Some(true);
-            }
+        if let Some(&water) = state.revoked_before.get(&claims.user_id)
+            && claims.issued_at <= water
+        {
+            return Some(true);
         }
-        if let Some(sid) = claims.session_id.as_deref() {
-            if let Some(&exp) = state
+        if let Some(sid) = claims.session_id.as_deref()
+            && let Some(&exp) = state
                 .revoked_sessions
                 .get(&(claims.user_id.clone(), sid.to_owned()))
-            {
-                if exp > now {
-                    return Some(true);
-                }
-            }
+            && exp > now
+        {
+            return Some(true);
         }
         let key = cache_key(claims);
-        if let Some(&until) = state.revoked_tickets.get(&key) {
-            if now < until {
-                return Some(true);
-            }
+        if let Some(&until) = state.revoked_tickets.get(&key)
+            && now < until
+        {
+            return Some(true);
         }
-        if self.cache_ttl_secs > 0 {
-            if let Some(&valid_until) = state.active.get(&key) {
-                if now < valid_until {
-                    return Some(false);
-                }
-            }
+        if self.cache_ttl_secs > 0
+            && let Some(&valid_until) = state.active.get(&key)
+            && now < valid_until
+        {
+            return Some(false);
         }
         None
     }
@@ -281,10 +278,10 @@ impl super::StatelessSsoRuntime {
 
     pub(crate) fn broadcast_revoked(&self, event: SsoRevokedEvent) {
         #[cfg(feature = "mesh")]
-        if let Ok(slot) = self.hub_broadcaster.read() {
-            if let Some(broadcaster) = slot.as_ref() {
-                broadcaster.broadcast(event);
-            }
+        if let Ok(slot) = self.hub_broadcaster.read()
+            && let Some(broadcaster) = slot.as_ref()
+        {
+            broadcaster.broadcast(event);
         }
         #[cfg(not(feature = "mesh"))]
         let _ = event;

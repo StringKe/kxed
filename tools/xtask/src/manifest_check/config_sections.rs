@@ -70,15 +70,17 @@ fn collect_prod_rs(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) 
             }
             continue;
         }
-        if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("_tests.rs") {
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                let rel = path
-                    .strip_prefix(root)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                out.insert(rel, text);
-            }
+        if name.ends_with(".rs")
+            && name != "tests.rs"
+            && !name.ends_with("_tests.rs")
+            && let Ok(text) = std::fs::read_to_string(&path)
+        {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.insert(rel, text);
         }
     }
 }
@@ -231,10 +233,10 @@ fn find_config_section_impls(code: &str) -> Vec<String> {
         let Some(after_for) = after.strip_prefix("for") else {
             continue;
         };
-        if after_for.starts_with(char::is_whitespace) {
-            if let Some(ty) = extract_type_ident(after_for.trim_start()) {
-                result.push(ty);
-            }
+        if after_for.starts_with(char::is_whitespace)
+            && let Some(ty) = extract_type_ident(after_for.trim_start())
+        {
+            result.push(ty);
         }
     }
     result

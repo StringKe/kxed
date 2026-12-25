@@ -96,12 +96,11 @@ impl CloudflareDns {
             Ok(env) => format_errors(&env.errors),
             Err(_) => "unparseable response".to_owned(),
         };
-        if status.is_success() {
-            if let Ok(env) = envelope {
-                if env.success {
-                    return Ok(env.result);
-                }
-            }
+        if status.is_success()
+            && let Ok(env) = envelope
+            && env.success
+        {
+            return Ok(env.result);
         }
         let message = format!(
             "Cloudflare {op} failed (HTTP {}): {detail}",

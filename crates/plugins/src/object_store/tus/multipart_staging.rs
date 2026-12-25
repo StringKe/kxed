@@ -117,10 +117,10 @@ pub(crate) async fn complete_multipart(
         .bounded(multipart.complete_multipart(target_path, &multipart_id.to_owned(), part_ids))
         .await?;
     store.mirror_object(target_path).await?;
-    if let Some(key) = tail_key {
-        if let Ok(path) = ObjectPath::parse(&key) {
-            delete_ignore_not_found(store, &path).await;
-        }
+    if let Some(key) = tail_key
+        && let Ok(path) = ObjectPath::parse(&key)
+    {
+        delete_ignore_not_found(store, &path).await;
     }
     Ok(result)
 }

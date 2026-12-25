@@ -13,10 +13,10 @@ pub(super) fn process_local_uses(
 ) -> PluginResult<Vec<ProcessLocalUse>> {
     let mut uses = Vec::new();
     for (name, guard) in declared {
-        if let Some((store, _)) = &guard.store {
-            if store.is_process_local(probe)? {
-                uses.push(process_local_use(name));
-            }
+        if let Some((store, _)) = &guard.store
+            && store.is_process_local(probe)?
+        {
+            uses.push(process_local_use(name));
         }
     }
     let issues_tokens = declared
@@ -45,14 +45,14 @@ pub(super) fn provide_two_factor_counter(
     let counted_here = process_local
         .iter()
         .any(|used| used.surface == ProcessLocalSurface::RateLimit);
-    if let Some(topology) = topology.filter(|_| counted_here) {
-        if !topology.acknowledges_process_local(ProcessLocalSurface::RateLimit) {
-            topology.when_clustered(|| {
-                tracing::warn!(
-                    "auth: this process joined a cluster but {TWO_FACTOR_COUNTS} {TWO_FACTOR_REMEDY}"
-                );
-            });
-        }
+    if let Some(topology) = topology.filter(|_| counted_here)
+        && !topology.acknowledges_process_local(ProcessLocalSurface::RateLimit)
+    {
+        topology.when_clustered(|| {
+            tracing::warn!(
+                "auth: this process joined a cluster but {TWO_FACTOR_COUNTS} {TWO_FACTOR_REMEDY}"
+            );
+        });
     }
     Ok(())
 }

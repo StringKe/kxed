@@ -113,10 +113,8 @@ impl CachedResponse {
         if let Ok(etag) = HeaderValue::from_str(&self.etag) {
             builder = builder.header(ETAG, etag);
         }
-        if !not_modified {
-            if let Ok(length) = HeaderValue::from_str(&self.body.len().to_string()) {
-                builder = builder.header(CONTENT_LENGTH, length);
-            }
+        if !not_modified && let Ok(length) = HeaderValue::from_str(&self.body.len().to_string()) {
+            builder = builder.header(CONTENT_LENGTH, length);
         }
         if let Some(label) = cache_status {
             builder = builder.header(X_CACHE, HeaderValue::from_static(label));

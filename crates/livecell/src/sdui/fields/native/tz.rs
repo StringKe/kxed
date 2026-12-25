@@ -135,10 +135,10 @@ pub(crate) fn local_date_to_utc_iso(iana: &str, input: &str) -> Option<String> {
         }
         AmbiguousOffset::Gap { before, .. } => {
             let before_ts = before.to_timestamp(midnight).ok()?;
-            if let Some(t) = zone.preceding(before_ts).next() {
-                if zone.to_datetime(t.timestamp()).date() == date {
-                    return Some(format_utc_iso(t.timestamp()));
-                }
+            if let Some(t) = zone.preceding(before_ts).next()
+                && zone.to_datetime(t.timestamp()).date() == date
+            {
+                return Some(format_utc_iso(t.timestamp()));
             }
             ambiguous.compatible().ok()?.timestamp()
         }

@@ -175,12 +175,12 @@ impl ConsensusConfig {
                 "consensus.dedup_capacity must be <= {MAX_DEDUP_CAPACITY}"
             )));
         }
-        if let Some(ref psk) = self.psk {
-            if psk.expose_secret().is_empty() {
-                return Err(ConsensusError::config(
-                    "consensus.psk must not be empty when set",
-                ));
-            }
+        if let Some(ref psk) = self.psk
+            && psk.expose_secret().is_empty()
+        {
+            return Err(ConsensusError::config(
+                "consensus.psk must not be empty when set",
+            ));
         }
 
         if self.mode == ConsensusMode::Cluster {

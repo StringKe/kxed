@@ -115,11 +115,10 @@ async fn next<T>(mut state: State<T>) -> Option<(Guarded<T>, State<T>)> {
             }
             item = state.source.next() => {
                 let item = item?;
-                if let Some(credential) = state.credential.as_mut() {
-                    if let Err(error) = credential.check().await {
+                if let Some(credential) = state.credential.as_mut()
+                    && let Err(error) = credential.check().await {
                         break ended_by(&error);
                     }
-                }
                 return Some((Guarded::Item(item), state));
             }
         }

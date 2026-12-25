@@ -46,10 +46,9 @@ pub async fn on_code_change(
                 .as_ref()
                 .and_then(Value::as_str)
                 .is_none_or(str::is_empty)
+                && let Some(derived) = &derived
             {
-                if let Some(derived) = &derived {
-                    form.set(&spec_path, derived.as_str());
-                }
+                form.set(&spec_path, derived.as_str());
             }
             match derived {
                 Some(derived) => format!("编码 {code} 可用，规格按后缀带出「{derived}」"),

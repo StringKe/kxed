@@ -122,14 +122,14 @@ impl FormState {
     /// 组件 state。runtime 再把 field store 并到它上面渲染。
     pub fn state(&self) -> Value {
         #[cfg(feature = "fly")]
-        if !self.async_options.is_empty() {
-            if let Value::Object(mut map) = self.initial.clone() {
-                map.insert(
-                    crate::sdui::fields::select::async_options::ASYNC_OPTIONS_KEY.to_string(),
-                    Value::Object(self.async_options.clone()),
-                );
-                return Value::Object(map);
-            }
+        if !self.async_options.is_empty()
+            && let Value::Object(mut map) = self.initial.clone()
+        {
+            map.insert(
+                crate::sdui::fields::select::async_options::ASYNC_OPTIONS_KEY.to_string(),
+                Value::Object(self.async_options.clone()),
+            );
+            return Value::Object(map);
         }
         self.initial.clone()
     }

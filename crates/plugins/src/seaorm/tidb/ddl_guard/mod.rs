@@ -270,10 +270,11 @@ pub async fn ensure_index_with_comment<T: TiDbMigrationTarget + ?Sized>(
 
     let expected = columns.join(",");
     let current = mysql_index_shape(conn, table, index).await?;
-    if let Some((actual, is_unique)) = &current {
-        if *actual == expected && (*is_unique || !unique) {
-            return Ok(());
-        }
+    if let Some((actual, is_unique)) = &current
+        && *actual == expected
+        && (*is_unique || !unique)
+    {
+        return Ok(());
     }
     if unique {
         reject_duplicates(

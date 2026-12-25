@@ -160,10 +160,10 @@ async fn format_http_errors(
     request: Request,
     next: Next,
 ) -> Response {
-    if let Some(prefix) = state.prefix.as_deref() {
-        if !crate::matches_path_prefix(request.uri().path(), prefix) {
-            return next.run(request).await;
-        }
+    if let Some(prefix) = state.prefix.as_deref()
+        && !crate::matches_path_prefix(request.uri().path(), prefix)
+    {
+        return next.run(request).await;
     }
     let formatter = &state.formatter;
     let is_head = *request.method() == Method::HEAD;

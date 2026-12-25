@@ -56,13 +56,13 @@ impl super::TableQuery {
         if from_ymd.is_none() && until_ymd.is_none() {
             return Ok(None);
         }
-        if let (Some(from), Some(until)) = (from_ymd.as_deref(), until_ymd.as_deref()) {
-            if from > until {
-                return Err(FilterValueError::new(
-                    key,
-                    FilterValueErrorKind::InvalidRange,
-                ));
-            }
+        if let (Some(from), Some(until)) = (from_ymd.as_deref(), until_ymd.as_deref())
+            && from > until
+        {
+            return Err(FilterValueError::new(
+                key,
+                FilterValueErrorKind::InvalidRange,
+            ));
         }
         let start = from_ymd
             .as_deref()
@@ -97,13 +97,13 @@ impl super::TableQuery {
         if min.is_none() && max.is_none() {
             return Ok(None);
         }
-        if let (Some(lo), Some(hi)) = (min, max) {
-            if lo > hi {
-                return Err(FilterValueError::new(
-                    key,
-                    FilterValueErrorKind::InvalidRange,
-                ));
-            }
+        if let (Some(lo), Some(hi)) = (min, max)
+            && lo > hi
+        {
+            return Err(FilterValueError::new(
+                key,
+                FilterValueErrorKind::InvalidRange,
+            ));
         }
         Ok(Some(NumberRange { min, max }))
     }
@@ -118,13 +118,13 @@ impl super::TableQuery {
         if min.is_none() && max.is_none() {
             return Ok(None);
         }
-        if let (Some(lo), Some(hi)) = (min, max) {
-            if lo > hi {
-                return Err(FilterValueError::new(
-                    key,
-                    FilterValueErrorKind::InvalidRange,
-                ));
-            }
+        if let (Some(lo), Some(hi)) = (min, max)
+            && lo > hi
+        {
+            return Err(FilterValueError::new(
+                key,
+                FilterValueErrorKind::InvalidRange,
+            ));
         }
         Ok(Some(NumberRange { min, max }))
     }

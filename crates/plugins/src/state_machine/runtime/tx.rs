@@ -79,8 +79,8 @@ where
         options: FireOptions<C>,
     ) -> Result<PendingTxTransition<S, E, C>, StateMachineError> {
         let machine = self.definition.name();
-        if let Some(idem_key) = options.idempotency_key.as_deref() {
-            if let Some(replayed) = SqlStateMachineStore::find_by_idempotency_on_with_tables(
+        if let Some(idem_key) = options.idempotency_key.as_deref()
+            && let Some(replayed) = SqlStateMachineStore::find_by_idempotency_on_with_tables(
                 tx,
                 &self.sql_tables,
                 machine,
@@ -88,14 +88,13 @@ where
                 idem_key,
             )
             .await?
-            {
-                let outcome = self.outcome_from_replay(replayed, &event)?;
-                return Ok(PendingTxTransition {
-                    outcome,
-                    hook_event: None,
-                    hooks: Vec::new(),
-                });
-            }
+        {
+            let outcome = self.outcome_from_replay(replayed, &event)?;
+            return Ok(PendingTxTransition {
+                outcome,
+                hook_event: None,
+                hooks: Vec::new(),
+            });
         }
         let current =
             self.load_in_tx(tx, entity_id)

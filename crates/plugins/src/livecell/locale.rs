@@ -46,10 +46,10 @@ fn runtime_key(runtime: &LivecellRuntime) -> Option<usize> {
 }
 
 pub(crate) fn set_negotiation(runtime: &LivecellRuntime, policy: LocaleNegotiation) {
-    if let Some(key) = runtime_key(runtime) {
-        if let Ok(mut guard) = negotiation_store().write() {
-            guard.insert(key, policy);
-        }
+    if let Some(key) = runtime_key(runtime)
+        && let Ok(mut guard) = negotiation_store().write()
+    {
+        guard.insert(key, policy);
     }
 }
 

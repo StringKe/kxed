@@ -315,15 +315,15 @@ impl ResourceContract for ApiKeysResource {
         target: &ActionTarget<Self::Id>,
         _data: &Value,
     ) -> Result<(), ResourceError> {
-        if action == "rotate" {
-            if let ActionTarget::Record(id) = target {
-                self.secrets.put(
-                    viewer,
-                    OneTimeSecret::new(format!("kx_rotated_secret_{id}")).label("HMAC Secret"),
-                );
-                if let Some(barrier) = &self.submitted {
-                    barrier.wait().await;
-                }
+        if action == "rotate"
+            && let ActionTarget::Record(id) = target
+        {
+            self.secrets.put(
+                viewer,
+                OneTimeSecret::new(format!("kx_rotated_secret_{id}")).label("HMAC Secret"),
+            );
+            if let Some(barrier) = &self.submitted {
+                barrier.wait().await;
             }
         }
         Ok(())

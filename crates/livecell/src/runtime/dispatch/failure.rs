@@ -53,13 +53,12 @@ impl LivecellRuntime {
         kind: ClientKind,
     ) -> RuntimeError {
         tracing::error!(target: "kxed::livecell", page = %page, kind = ?kind, "livecell component panicked; retiring the page");
-        if !state.retired {
-            if let Err(error) = self
+        if !state.retired
+            && let Err(error) = self
                 .retire_locked_until(page, state, Some(Instant::now()))
                 .await
-            {
-                tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
-            }
+        {
+            tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell component drop failed after a panic");
         }
         RuntimeError::Component(LiveError::internal(format!(
             "component panicked during a {kind:?} command"

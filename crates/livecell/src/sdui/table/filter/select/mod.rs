@@ -306,18 +306,18 @@ pub(crate) fn merge_async_filter_options(
     mut pairs: Vec<(String, String)>,
     ctx: &ClosureCtx<'_>,
 ) -> Vec<(String, String)> {
-    if let Some(serde_json::Value::Object(cache)) = ctx.get(ASYNC_FILTER_OPTIONS_KEY) {
-        if let Some(serde_json::Value::Array(items)) = cache.get(key) {
-            for item in items {
-                if let (Some(value), Some(label)) = (
-                    item.get("value").and_then(serde_json::Value::as_str),
-                    item.get("label").and_then(serde_json::Value::as_str),
-                ) {
-                    if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == value) {
-                        existing.1 = label.to_string();
-                    } else {
-                        pairs.push((value.to_string(), label.to_string()));
-                    }
+    if let Some(serde_json::Value::Object(cache)) = ctx.get(ASYNC_FILTER_OPTIONS_KEY)
+        && let Some(serde_json::Value::Array(items)) = cache.get(key)
+    {
+        for item in items {
+            if let (Some(value), Some(label)) = (
+                item.get("value").and_then(serde_json::Value::as_str),
+                item.get("label").and_then(serde_json::Value::as_str),
+            ) {
+                if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == value) {
+                    existing.1 = label.to_string();
+                } else {
+                    pairs.push((value.to_string(), label.to_string()));
                 }
             }
         }

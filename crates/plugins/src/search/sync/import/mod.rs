@@ -222,11 +222,10 @@ async fn prepare<E: IndexWriter, M: Searchable + 'static>(
         }
         match store.progress_stage(&target).await? {
             Some(stage) if stage == ImportState::Failed.as_str() => {
-                if target != M::INDEX {
-                    if let Err(error) = search.engine().drop_index(&target).await {
+                if target != M::INDEX
+                    && let Err(error) = search.engine().drop_index(&target).await {
                         tracing::warn!(error = %error, "search import could not drop the abandoned index");
                     }
-                }
                 Err(SearchError::Engine(format!(
                     "import into {target} was abandoned before its index was ready; run it again"
                 )))

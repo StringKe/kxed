@@ -240,10 +240,10 @@ impl PluginManager {
         self.readiness.activate_services();
         let mut startup_failure = None;
         for position in self.order.clone() {
-            if let Err(source) = self.nodes[position].tasks.wait_services_started().await {
-                if startup_failure.is_none() {
-                    startup_failure = Some((position, source));
-                }
+            if let Err(source) = self.nodes[position].tasks.wait_services_started().await
+                && startup_failure.is_none()
+            {
+                startup_failure = Some((position, source));
             }
         }
         if let Some((position, source)) = startup_failure {

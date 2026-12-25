@@ -259,12 +259,12 @@ impl ConfigSection for AuthConfig {
         if let Some(prefix) = &self.redis_key_prefix {
             validate_redis_key_prefix(prefix)?;
         }
-        if let Some(principal_type) = &self.principal_type {
-            if kxed_core::auth::PrincipalUid::new(principal_type.as_str(), "probe").is_err() {
-                return Err(section_error(
-                    "auth.principal_type must be a valid Cedar entity type",
-                ));
-            }
+        if let Some(principal_type) = &self.principal_type
+            && kxed_core::auth::PrincipalUid::new(principal_type.as_str(), "probe").is_err()
+        {
+            return Err(section_error(
+                "auth.principal_type must be a valid Cedar entity type",
+            ));
         }
         self.password.validate()?;
         self.stateful.validate()?;

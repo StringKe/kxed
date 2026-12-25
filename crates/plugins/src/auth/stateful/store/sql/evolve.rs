@@ -89,10 +89,10 @@ pub(super) async fn evolve_records(
         }
         let col_comment = column_comment(dialect, comment);
         let alter = format!("ALTER TABLE {table} ADD COLUMN {name} {def}{col_comment}");
-        if let Err(error) = database.execute_unprepared(&alter).await {
-            if !selects(database, &format!("SELECT {name} FROM {table} WHERE 1 = 0")).await? {
-                return Err(unavailable(error));
-            }
+        if let Err(error) = database.execute_unprepared(&alter).await
+            && !selects(database, &format!("SELECT {name} FROM {table} WHERE 1 = 0")).await?
+        {
+            return Err(unavailable(error));
         }
     }
     Ok(())

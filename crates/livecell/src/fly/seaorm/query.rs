@@ -76,10 +76,10 @@ where
                 record_groups::<E>(&models, column)
             })
             .unwrap_or_default();
-        if let Some(enricher) = &self.page_enricher {
-            if !records.is_empty() {
-                records = enricher(self.db.clone(), viewer.clone(), models, records).await?;
-            }
+        if let Some(enricher) = &self.page_enricher
+            && !records.is_empty()
+        {
+            records = enricher(self.db.clone(), viewer.clone(), models, records).await?;
         }
         let mut page = RecordPage::new(records).with_groups(groups);
         if let Some(total) = total {
@@ -177,13 +177,12 @@ where
             columns.push((column, group.direction()));
         }
         if query.sorts().is_empty() {
-            if !query.is_default_sort_disabled() {
-                if let Some((column, direction)) = self.default_sort {
-                    if !seen.contains(&column.as_str()) {
-                        seen.push(column.as_str());
-                        columns.push((column, direction));
-                    }
-                }
+            if !query.is_default_sort_disabled()
+                && let Some((column, direction)) = self.default_sort
+                && !seen.contains(&column.as_str())
+            {
+                seen.push(column.as_str());
+                columns.push((column, direction));
             }
         } else {
             for sort in query.sorts() {

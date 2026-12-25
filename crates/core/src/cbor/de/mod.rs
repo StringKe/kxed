@@ -92,11 +92,13 @@ impl<'a> Reader<'a> {
     /// 内联的快路径只认参数不超过 23 的前六种头（小整数、短字符串、小容器），其余走 `pull_general`。
     #[inline(always)]
     pub(super) fn pull(&mut self) -> Result<Head, Bail> {
-        if let Some(&lead) = self.data.get(self.pos) {
-            if lead < 0xc0 && lead & 0x1f < 24 && self.unread.is_none() {
-                self.pos += 1;
-                return Ok(Head::inline(lead >> 5, lead & 0x1f));
-            }
+        if let Some(&lead) = self.data.get(self.pos)
+            && lead < 0xc0
+            && lead & 0x1f < 24
+            && self.unread.is_none()
+        {
+            self.pos += 1;
+            return Ok(Head::inline(lead >> 5, lead & 0x1f));
         }
         self.pull_general()
     }

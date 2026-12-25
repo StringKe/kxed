@@ -51,13 +51,13 @@ impl Plugin for ClientMetaPlugin {
 
         #[cfg(feature = "client-meta-device")]
         {
-            if let Some(path) = &config.device.rules_path {
-                if !path.is_file() {
-                    return Err(PluginError::config(format!(
-                        "client_meta.device.rules_path {} is not an existing file",
-                        path.display()
-                    )));
-                }
+            if let Some(path) = &config.device.rules_path
+                && !path.is_file()
+            {
+                return Err(PluginError::config(format!(
+                    "client_meta.device.rules_path {} is not an existing file",
+                    path.display()
+                )));
             }
             if config.device.update.url().is_some() {
                 check_update_prereq(probe, "client_meta.device.update.url")?;

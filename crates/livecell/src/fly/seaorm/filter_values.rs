@@ -66,38 +66,39 @@ where
         op: FlatFilterOp,
         value: &Value,
     ) -> StoreResult<SimpleExpr> {
-        if !value.is_null() && !value.is_array() && !value.is_object() {
-            if let Ok(typed) = self.typed_filter_value(column, value) {
-                return Ok(match op {
-                    FlatFilterOp::Gt => column.gt(typed),
-                    FlatFilterOp::Gte => column.gte(typed),
-                    FlatFilterOp::Lt => column.lt(typed),
-                    FlatFilterOp::Lte => column.lte(typed),
-                    _ => unreachable!(),
-                });
-            }
+        if !value.is_null()
+            && !value.is_array()
+            && !value.is_object()
+            && let Ok(typed) = self.typed_filter_value(column, value)
+        {
+            return Ok(match op {
+                FlatFilterOp::Gt => column.gt(typed),
+                FlatFilterOp::Gte => column.gte(typed),
+                FlatFilterOp::Lt => column.lt(typed),
+                FlatFilterOp::Lte => column.lte(typed),
+                _ => unreachable!(),
+            });
         }
-        if let Some(text) = value.as_str() {
-            if let Ok(range) =
+        if let Some(text) = value.as_str()
+            && let Ok(range) =
                 crate::fly::panel::ViewerTimezone::current().day_utc_range(text.trim())
+        {
+            let (bound_iso, bound_secs, use_lt) = match op {
+                FlatFilterOp::Gte => (range.start_iso(), range.start_unix_secs(), false),
+                FlatFilterOp::Lt => (range.start_iso(), range.start_unix_secs(), true),
+                FlatFilterOp::Gt => (range.end_iso(), range.end_unix_secs(), false),
+                FlatFilterOp::Lte => (range.end_iso(), range.end_unix_secs(), true),
+                _ => unreachable!(),
+            };
+            if let Ok(typed) = self
+                .typed_value(column, Value::String(bound_iso))
+                .or_else(|_| self.typed_value(column, Value::Number(bound_secs.into())))
             {
-                let (bound_iso, bound_secs, use_lt) = match op {
-                    FlatFilterOp::Gte => (range.start_iso(), range.start_unix_secs(), false),
-                    FlatFilterOp::Lt => (range.start_iso(), range.start_unix_secs(), true),
-                    FlatFilterOp::Gt => (range.end_iso(), range.end_unix_secs(), false),
-                    FlatFilterOp::Lte => (range.end_iso(), range.end_unix_secs(), true),
-                    _ => unreachable!(),
-                };
-                if let Ok(typed) = self
-                    .typed_value(column, Value::String(bound_iso))
-                    .or_else(|_| self.typed_value(column, Value::Number(bound_secs.into())))
-                {
-                    return Ok(if use_lt {
-                        column.lt(typed)
-                    } else {
-                        column.gte(typed)
-                    });
-                }
+                return Ok(if use_lt {
+                    column.lt(typed)
+                } else {
+                    column.gte(typed)
+                });
             }
         }
         Err(invalid_filter_value().into())
@@ -122,10 +123,10 @@ where
                 if let Ok(typed) = self.typed_value(column, Value::Bool(false)) {
                     return Ok(typed);
                 }
-            } else if let Ok(num) = serde_json::from_str::<serde_json::Number>(trimmed) {
-                if let Ok(typed) = self.typed_value(column, Value::Number(num)) {
-                    return Ok(typed);
-                }
+            } else if let Ok(num) = serde_json::from_str::<serde_json::Number>(trimmed)
+                && let Ok(typed) = self.typed_value(column, Value::Number(num))
+            {
+                return Ok(typed);
             }
         }
         Err(invalid_filter_value().into())

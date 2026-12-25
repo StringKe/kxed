@@ -119,12 +119,11 @@ impl IdentityService {
             .as_deref()
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default();
-        if let Some(ref tid) = meta.tenant_id {
-            if let Some(tenant) = self.store.find_tenant(tid).await? {
-                if !is_tenant_active(&tenant) {
-                    return Err(IdentityError::TenantSuspended);
-                }
-            }
+        if let Some(ref tid) = meta.tenant_id
+            && let Some(tenant) = self.store.find_tenant(tid).await?
+            && !is_tenant_active(&tenant)
+        {
+            return Err(IdentityError::TenantSuspended);
         }
         self.api_key
             .enforce_access_controls(cred.id, &meta, client_ip)?;

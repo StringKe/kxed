@@ -240,13 +240,13 @@ impl OAuthProviderService {
                 "id_token_hint issuer mismatch",
             ));
         }
-        if let Some(cid) = client_id {
-            if !claims.aud.contains(cid) {
-                return Err(OAuthProviderError::protocol(
-                    OAuthErrorCode::InvalidRequest,
-                    "client_id does not match id_token_hint aud",
-                ));
-            }
+        if let Some(cid) = client_id
+            && !claims.aud.contains(cid)
+        {
+            return Err(OAuthProviderError::protocol(
+                OAuthErrorCode::InvalidRequest,
+                "client_id does not match id_token_hint aud",
+            ));
         }
         Ok(claims)
     }

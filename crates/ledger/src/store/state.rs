@@ -97,10 +97,11 @@ impl GroupProjection {
             self.transfers.insert(item.transfer.id, stored);
             committed_transfer_ids.push(item.transfer.id);
 
-            if item.status == TransferStatus::VoidedOriginal && item.transfer.pending_id != 0 {
-                if let Some(target) = self.transfers.get_mut(&item.transfer.pending_id) {
-                    target.voided = true;
-                }
+            if item.status == TransferStatus::VoidedOriginal
+                && item.transfer.pending_id != 0
+                && let Some(target) = self.transfers.get_mut(&item.transfer.pending_id)
+            {
+                target.voided = true;
             }
         }
 

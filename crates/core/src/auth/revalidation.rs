@@ -46,10 +46,10 @@ impl IdentityRevalidation {
 
     pub(crate) fn for_context(ctx: &AppCtx, identity: &Identity) -> Option<Arc<Self>> {
         let check = ctx.state::<Self>()?;
-        if let (Some(bind), Some(request)) = (&check.bind, ctx.request_context()) {
-            if let Some(scoped) = bind(request, identity) {
-                return Some(Arc::new(scoped));
-            }
+        if let (Some(bind), Some(request)) = (&check.bind, ctx.request_context())
+            && let Some(scoped) = bind(request, identity)
+        {
+            return Some(Arc::new(scoped));
         }
         Some(check)
     }

@@ -191,10 +191,10 @@ impl Runner<'_> {
             Some(url) => websocket(url.trim(), input, expected.unwrap_or_default())?,
             None => self.shell(line, &script)?,
         };
-        if let Some(expected) = expected {
-            if !expect::matches(expected, &actual) {
-                bail!("output differs from the guide\nexpected:\n{expected}\nactual:\n{actual}");
-            }
+        if let Some(expected) = expected
+            && !expect::matches(expected, &actual)
+        {
+            bail!("output differs from the guide\nexpected:\n{expected}\nactual:\n{actual}");
         }
         Ok(())
     }

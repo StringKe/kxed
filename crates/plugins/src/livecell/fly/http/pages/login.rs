@@ -62,10 +62,10 @@ pub(in crate::livecell::fly::http) async fn login(
                         actions::url_path(&target),
                     )
                     .await?;
-                    if explicit_target.is_none() {
-                        if let Some(tenant) = entered.as_deref() {
-                            target = accounts.home(Some(tenant));
-                        }
+                    if explicit_target.is_none()
+                        && let Some(tenant) = entered.as_deref()
+                    {
+                        target = accounts.home(Some(tenant));
                     }
                     if let Some(refreshed) = accounts.current(&session).await? {
                         viewer = refreshed;
@@ -214,10 +214,8 @@ fn login_form(
             t("fly-account-password-hide"),
         )
         .required();
-    if prefill {
-        if let Some(dev) = &dev_login {
-            password_input = password_input.prefilled_value(dev.password.as_str());
-        }
+    if prefill && let Some(dev) = &dev_login {
+        password_input = password_input.prefilled_value(dev.password.as_str());
     }
     let login_field = accounts.login_field();
     let mut identifier_input = AccountInput::text(

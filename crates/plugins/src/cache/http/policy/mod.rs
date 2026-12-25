@@ -34,14 +34,13 @@ pub(crate) fn inspect_request(
         Method::HEAD => true,
         _ => return RequestDecision::Bypass,
     };
-    if let Some(ctx) = request.extensions().get::<RequestContext>() {
-        if ctx.has_identity()
+    if let Some(ctx) = request.extensions().get::<RequestContext>()
+        && (ctx.has_identity()
             || ctx.principal().is_some()
             || ctx.is_identity_unavailable()
-            || ctx.identities().is_some()
-        {
-            return RequestDecision::Bypass;
-        }
+            || ctx.identities().is_some())
+    {
+        return RequestDecision::Bypass;
     }
     let headers = request.headers();
     if headers.contains_key(AUTHORIZATION) {

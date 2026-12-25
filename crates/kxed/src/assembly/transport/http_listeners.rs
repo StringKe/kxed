@@ -135,12 +135,12 @@ pub(super) fn validate_service_constraints(
                 "http listener `{name}` max_body_bytes must be within 1..={MAX_HTTP_BODY_LIMIT}"
             )));
         }
-        if let Some(budget) = max_in_flight_body_bytes {
-            if limit > budget {
-                return Err(PluginError::config(format!(
-                    "http listener `{name}` max_body_bytes ({limit}) exceeds server.http.max_in_flight_body_bytes ({budget})"
-                )));
-            }
+        if let Some(budget) = max_in_flight_body_bytes
+            && limit > budget
+        {
+            return Err(PluginError::config(format!(
+                "http listener `{name}` max_body_bytes ({limit}) exceeds server.http.max_in_flight_body_bytes ({budget})"
+            )));
         }
     }
     Ok(())

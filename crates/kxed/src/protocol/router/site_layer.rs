@@ -97,14 +97,11 @@ where
                 ));
             }
         };
-        if !self.passive {
-            if let Some(host) = host.as_deref() {
-                if let Some(rule) = self.table.redirect_for(host) {
-                    return SitePolicyFuture::Immediate(Some(build_redirect_response(
-                        rule, &request,
-                    )));
-                }
-            }
+        if !self.passive
+            && let Some(host) = host.as_deref()
+            && let Some(rule) = self.table.redirect_for(host)
+        {
+            return SitePolicyFuture::Immediate(Some(build_redirect_response(rule, &request)));
         }
         let raw_uri = RawRequestUri::from_request(&request);
         let (params, policy) = self.table.resolve_host(host.as_deref(), raw_uri.raw_path());

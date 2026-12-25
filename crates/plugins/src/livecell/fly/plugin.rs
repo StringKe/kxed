@@ -249,11 +249,11 @@ impl Plugin for FlyAccountPlugin {
         self.accounts.ensure_default_tenant_on_start().await;
         self.accounts.install_auto_mesh_iam(&context.app_state());
         self.bound_guard = Some(guard.to_string());
-        if let Some(register) = self.panels_ctx.take() {
-            if let Err(error) = panels::run_panels_ctx(self, register, &context).await {
-                self.rollback_start();
-                return Err(error);
-            }
+        if let Some(register) = self.panels_ctx.take()
+            && let Err(error) = panels::run_panels_ctx(self, register, &context).await
+        {
+            self.rollback_start();
+            return Err(error);
         }
         #[cfg(feature = "livecell-fly-seaorm")]
         if let Err(error) = super::seaorm::boot::finish_start(self, &context).await {
@@ -278,10 +278,10 @@ impl Plugin for FlyAccountPlugin {
 impl FlyAccountPlugin {
     fn rollback_start(&mut self) {
         let _ = self.accounts.uninstall();
-        if let Some(guard) = self.bound_guard.take() {
-            if let Ok(service) = self.accounts.service() {
-                service.clear_guard(&guard);
-            }
+        if let Some(guard) = self.bound_guard.take()
+            && let Ok(service) = self.accounts.service()
+        {
+            service.clear_guard(&guard);
         }
     }
 }

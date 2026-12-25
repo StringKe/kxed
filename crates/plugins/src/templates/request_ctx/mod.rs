@@ -280,14 +280,14 @@ async fn collect_request_data(
     }
 
     #[cfg(feature = "auth")]
-    if let Some(ctx) = auth_ctx {
-        if let Some(identity) = ctx.identity() {
-            data.user = Some(TemplateUserView {
-                id: identity.subject().to_owned(),
-                actor_type: identity.guard().as_str().to_owned(),
-                roles: Vec::new(),
-            });
-        }
+    if let Some(ctx) = auth_ctx
+        && let Some(identity) = ctx.identity()
+    {
+        data.user = Some(TemplateUserView {
+            id: identity.subject().to_owned(),
+            actor_type: identity.guard().as_str().to_owned(),
+            roles: Vec::new(),
+        });
     }
 
     #[cfg(feature = "session")]
@@ -321,10 +321,10 @@ async fn collect_session_data(session: &crate::session::Session, data: &mut Requ
             }
         }
     }
-    if let Some(Value::Object(mut input_flash)) = merged.remove(INPUT_FLASH) {
-        if let Some(old) = input_flash.remove("input") {
-            data.old = Some(old);
-        }
+    if let Some(Value::Object(mut input_flash)) = merged.remove(INPUT_FLASH)
+        && let Some(old) = input_flash.remove("input")
+    {
+        data.old = Some(old);
     }
     if !merged.is_empty() {
         data.flash = Some(merged);

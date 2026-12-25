@@ -230,11 +230,11 @@ fn build_hunks(lines: &[DiffLine], context: usize) -> (Vec<DiffHunk>, usize) {
     for idx in changed_indices {
         let start = idx.saturating_sub(context);
         let end = (idx + context + 1).min(lines.len());
-        if let Some(last) = ranges.last_mut() {
-            if start <= last.1 {
-                last.1 = last.1.max(end);
-                continue;
-            }
+        if let Some(last) = ranges.last_mut()
+            && start <= last.1
+        {
+            last.1 = last.1.max(end);
+            continue;
         }
         ranges.push((start, end));
     }

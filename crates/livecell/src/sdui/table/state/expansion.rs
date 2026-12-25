@@ -196,10 +196,12 @@ fn resolve(
         }
         Value::Object(intent) => {
             let mut next = current.clone();
-            if let Some(key) = intent.get(SET_TOGGLE).and_then(key_text) {
-                if !next.remove(&key) && allowed.contains(&key) && next.len() < MAX_EXPANDED {
-                    next.insert(key);
-                }
+            if let Some(key) = intent.get(SET_TOGGLE).and_then(key_text)
+                && !next.remove(&key)
+                && allowed.contains(&key)
+                && next.len() < MAX_EXPANDED
+            {
+                next.insert(key);
             }
             (next, true)
         }

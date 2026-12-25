@@ -160,20 +160,20 @@ impl ConfigSection for I18nConfig {
         if self.dir.as_os_str().is_empty() {
             return Err(section_error("dir must not be empty"));
         }
-        if let Some(name) = &self.cookie_name {
-            if name.trim().is_empty() {
-                return Err(section_error("cookie_name must not be empty"));
-            }
+        if let Some(name) = &self.cookie_name
+            && name.trim().is_empty()
+        {
+            return Err(section_error("cookie_name must not be empty"));
         }
         self.locales().map(drop)?;
         for (name, site) in &self.sites {
             if name.trim().is_empty() {
                 return Err(section_error("sites key must not be empty"));
             }
-            if let Some(dir) = &site.dir {
-                if dir.as_os_str().is_empty() {
-                    return Err(section_error(format!("sites.{name}.dir must not be empty")));
-                }
+            if let Some(dir) = &site.dir
+                && dir.as_os_str().is_empty()
+            {
+                return Err(section_error(format!("sites.{name}.dir must not be empty")));
             }
         }
         #[cfg(feature = "i18n-db")]

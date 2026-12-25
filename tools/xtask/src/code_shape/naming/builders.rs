@@ -8,23 +8,23 @@ pub(super) fn signatures(lines: &[&str]) -> Vec<(usize, String)> {
         if is_comment(text) || text.starts_with('#') {
             continue;
         }
-        if let Some((name, rest)) = text.split_once('!') {
-            if rest.trim() == "{" {
-                closure = match name.trim() {
-                    "value_builders" => Some(false),
-                    "closure_builders" => Some(true),
-                    _ => None,
-                };
-                continue;
-            }
+        if let Some((name, rest)) = text.split_once('!')
+            && rest.trim() == "{"
+        {
+            closure = match name.trim() {
+                "value_builders" => Some(false),
+                "closure_builders" => Some(true),
+                _ => None,
+            };
+            continue;
         }
         if text == "}" {
             closure = None;
         }
-        if let Some(is_closure) = closure {
-            if let Some(signature) = signature(text, is_closure) {
-                expanded.push((index, signature));
-            }
+        if let Some(is_closure) = closure
+            && let Some(signature) = signature(text, is_closure)
+        {
+            expanded.push((index, signature));
         }
     }
     expanded

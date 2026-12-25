@@ -52,10 +52,10 @@ impl Guard for Edge {
             .remove::<Arc<SitePolicy>>()
             .or(ctx.policy);
         let headers = response.headers_mut();
-        if ctx.emit_hsts {
-            if let Some(hsts) = &self.hsts {
-                headers.insert(STRICT_TRANSPORT_SECURITY, hsts.clone());
-            }
+        if ctx.emit_hsts
+            && let Some(hsts) = &self.hsts
+        {
+            headers.insert(STRICT_TRANSPORT_SECURITY, hsts.clone());
         }
         for (name, value) in &self.overriding {
             headers.insert(name.clone(), value.clone());

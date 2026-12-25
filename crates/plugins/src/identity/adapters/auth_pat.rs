@@ -52,10 +52,10 @@ impl IdentityAuthValidator {
         {
             return Ok(false);
         }
-        if let Some(expected_stamp) = stamp {
-            if !is_constant_time_str_eq(&user.security_stamp, expected_stamp) {
-                return Ok(false);
-            }
+        if let Some(expected_stamp) = stamp
+            && !is_constant_time_str_eq(&user.security_stamp, expected_stamp)
+        {
+            return Ok(false);
         }
         let created_ts = UtcTimestamp::from_unix_secs(created_at_secs);
         Ok(user.revoked_before_at.is_none_or(|w| created_ts > w))

@@ -127,10 +127,10 @@ fn render_csv_template(
         .map(|column| header_label(column, options))
         .collect();
     writer.write_header(&headers)?;
-    if options.include_example_row {
-        if let Some(example) = example_cells(schema) {
-            writer.write_row(&example)?;
-        }
+    if options.include_example_row
+        && let Some(example) = example_cells(schema)
+    {
+        writer.write_row(&example)?;
     }
     writer.into_inner()
 }
@@ -161,10 +161,10 @@ fn render_xlsx_template(
         .collect();
     writer.begin_raw_sheet(&schema.name, &headers, &formats, &widths)?;
     decorate_template_sheet(schema, options, &mut writer)?;
-    if options.include_example_row {
-        if let Some(example) = example_cells(schema) {
-            writer.write_row(&example)?;
-        }
+    if options.include_example_row
+        && let Some(example) = example_cells(schema)
+    {
+        writer.write_row(&example)?;
     }
     if options.include_guide_sheet {
         write_guide_sheet(schema, options, &mut writer)?;

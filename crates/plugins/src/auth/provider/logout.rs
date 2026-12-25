@@ -53,12 +53,11 @@ impl OAuthProviderService {
         let client_ids = self.store.active_clients_for_subject(subject, sid).await?;
         let mut targets = Vec::new();
         for client_id in client_ids {
-            if let Some(client) = self.get_client(&client_id).await? {
-                if client.is_active {
-                    if let Some(uri) = client.backchannel_logout_uri {
-                        targets.push((client.client_id, uri));
-                    }
-                }
+            if let Some(client) = self.get_client(&client_id).await?
+                && client.is_active
+                && let Some(uri) = client.backchannel_logout_uri
+            {
+                targets.push((client.client_id, uri));
             }
         }
         self.enqueue_backchannel_jobs(subject, sid, extra_claims, targets, now)
@@ -77,24 +76,22 @@ impl OAuthProviderService {
         let mut seen = std::collections::BTreeSet::new();
         let mut targets = Vec::new();
         for client in self.store.list_backchannel_logout_clients().await? {
-            if let Some(uri) = client.backchannel_logout_uri {
-                if seen.insert(client.client_id.clone()) {
-                    targets.push((client.client_id, uri));
-                }
+            if let Some(uri) = client.backchannel_logout_uri
+                && seen.insert(client.client_id.clone())
+            {
+                targets.push((client.client_id, uri));
             }
         }
         for client_id in self.store.active_clients_for_subject(subject, sid).await? {
             if seen.contains(&client_id) {
                 continue;
             }
-            if let Some(client) = self.get_client(&client_id).await? {
-                if client.is_active {
-                    if let Some(uri) = client.backchannel_logout_uri {
-                        if seen.insert(client.client_id.clone()) {
-                            targets.push((client.client_id, uri));
-                        }
-                    }
-                }
+            if let Some(client) = self.get_client(&client_id).await?
+                && client.is_active
+                && let Some(uri) = client.backchannel_logout_uri
+                && seen.insert(client.client_id.clone())
+            {
+                targets.push((client.client_id, uri));
             }
         }
         self.enqueue_backchannel_jobs(subject, sid, extra_claims, targets, now)

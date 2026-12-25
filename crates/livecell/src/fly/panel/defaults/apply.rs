@@ -22,10 +22,11 @@ impl PanelDefaults {
     /// 将全局默认值合并到未显式覆盖的 `TableQuery` 字段上：不覆盖已显式设置的 `per_page`、排序与密度，也不覆盖显式禁用默认排序的查询。
     pub fn apply_to_table_query(&self, query: TableQuery) -> TableQuery {
         let mut query = self.apply_non_sort(query);
-        if query.sorts().is_empty() && !query.is_default_sort_disabled() {
-            if let Some(sort) = &self.default_sort {
-                query = query.with_sort(sort.clone());
-            }
+        if query.sorts().is_empty()
+            && !query.is_default_sort_disabled()
+            && let Some(sort) = &self.default_sort
+        {
+            query = query.with_sort(sort.clone());
         }
         query
     }
@@ -37,12 +38,12 @@ impl PanelDefaults {
         capabilities: &TableCapabilities,
     ) -> TableQuery {
         let mut query = self.apply_non_sort(query);
-        if query.sorts().is_empty() && !query.is_default_sort_disabled() {
-            if let Some(sort) = &self.default_sort {
-                if capabilities.allows_sort(sort.column()) {
-                    query = query.with_sort(sort.clone());
-                }
-            }
+        if query.sorts().is_empty()
+            && !query.is_default_sort_disabled()
+            && let Some(sort) = &self.default_sort
+            && capabilities.allows_sort(sort.column())
+        {
+            query = query.with_sort(sort.clone());
         }
         query
     }

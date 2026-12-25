@@ -61,11 +61,11 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             shared.cancel_waiting_beyond_drain();
         }
         shared.promote_retries(now);
-        if promotion.is_none() {
-            if let Some((entry, work)) = shared.pop_due(now) {
-                promoting = Some(entry.clone());
-                promotion = Some(promote(entry, work, shared.ready_pool.clone()));
-            }
+        if promotion.is_none()
+            && let Some((entry, work)) = shared.pop_due(now)
+        {
+            promoting = Some(entry.clone());
+            promotion = Some(promote(entry, work, shared.ready_pool.clone()));
         }
         let cron_budget = shared
             .settings

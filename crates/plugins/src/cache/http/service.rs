@@ -199,16 +199,16 @@ where
     S: Service<Request<Body>, Response = Response>,
 {
     let response = inner.call(request).await?;
-    if response.status().is_server_error() {
-        if let Some(stale) = stale_entry {
-            guard.finish(FlightResult::Failed);
-            record_outcome(CacheOutcome::Stale);
-            return Ok(stale.to_http_response(
-                false,
-                &meta.if_none_match,
-                cache.status_label(CacheOutcome::Stale.header_label()),
-            ));
-        }
+    if response.status().is_server_error()
+        && let Some(stale) = stale_entry
+    {
+        guard.finish(FlightResult::Failed);
+        record_outcome(CacheOutcome::Stale);
+        return Ok(stale.to_http_response(
+            false,
+            &meta.if_none_match,
+            cache.status_label(CacheOutcome::Stale.header_label()),
+        ));
     }
     let (parts, body) = response.into_parts();
     let too_large = declared_content_length(&parts.headers)
@@ -273,15 +273,15 @@ where
     S: Service<Request<Body>, Response = Response>,
 {
     let mut response = inner.call(request).await?;
-    if response.status().is_server_error() {
-        if let Some(stale) = stale_entry {
-            record_outcome(CacheOutcome::Stale);
-            return Ok(stale.to_http_response(
-                meta.is_head,
-                &meta.if_none_match,
-                cache.status_label(CacheOutcome::Stale.header_label()),
-            ));
-        }
+    if response.status().is_server_error()
+        && let Some(stale) = stale_entry
+    {
+        record_outcome(CacheOutcome::Stale);
+        return Ok(stale.to_http_response(
+            meta.is_head,
+            &meta.if_none_match,
+            cache.status_label(CacheOutcome::Stale.header_label()),
+        ));
     }
     record_outcome(CacheOutcome::Miss);
     attach_status_header(

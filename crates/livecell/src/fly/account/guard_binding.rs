@@ -54,12 +54,12 @@ impl GuardBinding {
     /// 撤回一次成立的 `set(guard)`；`guard` 不是已绑的名字时不变。
     pub fn clear(&self, guard: &str) {
         let mut binding = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Binding::Bound(name, count) = &mut *binding {
-            if name == guard {
-                *count -= 1;
-                if *count == 0 {
-                    *binding = Binding::Released;
-                }
+        if let Binding::Bound(name, count) = &mut *binding
+            && name == guard
+        {
+            *count -= 1;
+            if *count == 0 {
+                *binding = Binding::Released;
             }
         }
     }

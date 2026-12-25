@@ -118,10 +118,10 @@ pub(super) fn apply_post_pending(
             return CreateTransferResult::PendingTransferAlreadyResolved;
         }
     };
-    if let Some(exp) = expires_at_ms {
-        if now_ms >= exp {
-            return CreateTransferResult::PendingTransferExpired;
-        }
+    if let Some(exp) = expires_at_ms
+        && now_ms >= exp
+    {
+        return CreateTransferResult::PendingTransferExpired;
     }
 
     if let Err(err) = check_pending_binding(&transfer, &orig) {

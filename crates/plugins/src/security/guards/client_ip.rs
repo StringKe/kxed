@@ -68,14 +68,14 @@ impl ForwardedClient {
 
     /// 连接对端可信且携带 `X-Forwarded-Proto` 时采用其协议声明，否则回退至监听器 TLS 扩展。
     pub(crate) fn scheme<T>(&self, request: &axum::http::Request<T>) -> RequestScheme {
-        if self.trusts_peer(request) {
-            if let Some(proto) = forwarded::forwarded_proto(request.headers()) {
-                return if proto.eq_ignore_ascii_case("https") {
-                    RequestScheme::Https
-                } else {
-                    RequestScheme::Http
-                };
-            }
+        if self.trusts_peer(request)
+            && let Some(proto) = forwarded::forwarded_proto(request.headers())
+        {
+            return if proto.eq_ignore_ascii_case("https") {
+                RequestScheme::Https
+            } else {
+                RequestScheme::Http
+            };
         }
         RequestScheme::from_extensions(request.extensions())
     }

@@ -273,12 +273,12 @@ pub(crate) fn check_filters(
                 filter.field()
             )));
         }
-        if let Filter::In(_, values) = filter {
-            if values.is_empty() || values.len() > MAX_IN_VALUES {
-                return Err(SearchError::invalid(format!(
-                    "an In filter takes 1 to {MAX_IN_VALUES} values"
-                )));
-            }
+        if let Filter::In(_, values) = filter
+            && (values.is_empty() || values.len() > MAX_IN_VALUES)
+        {
+            return Err(SearchError::invalid(format!(
+                "an In filter takes 1 to {MAX_IN_VALUES} values"
+            )));
         }
     }
     Ok(())

@@ -122,11 +122,10 @@ impl App {
                 }
                 Err(error) => {
                     tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
-                    if !exit::is_config_error(&*error) {
-                        if let Some(outcome) = startup_failed(&*error) {
+                    if !exit::is_config_error(&*error)
+                        && let Some(outcome) = startup_failed(&*error) {
                             return Ok(outcome);
                         }
-                    }
                     return Err(exit::startup_failure(&*error));
                 }
             },

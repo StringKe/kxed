@@ -43,12 +43,12 @@ impl StatelessSsoRuntime {
         claims: &StatelessSsoClaims,
         touch_local_session: bool,
     ) -> RevocationDetail {
-        if let Some(hook) = &self.revocation_check {
-            if (hook.0)(claims).await {
-                self.evict_user(&claims.user_id);
-                self.revoke_synced_roles(&claims.user_id).await;
-                return RevocationDetail::RevokedTicket;
-            }
+        if let Some(hook) = &self.revocation_check
+            && (hook.0)(claims).await
+        {
+            self.evict_user(&claims.user_id);
+            self.revoke_synced_roles(&claims.user_id).await;
+            return RevocationDetail::RevokedTicket;
         }
         let mesh_hook = self
             .mesh_revocation_check
@@ -176,10 +176,10 @@ impl StatelessSsoRuntime {
         if claims.exp <= now || claims.tenant.as_deref() != tenant {
             return None;
         }
-        if let Some(abs_exp) = claims.abs_exp {
-            if abs_exp <= now {
-                return None;
-            }
+        if let Some(abs_exp) = claims.abs_exp
+            && abs_exp <= now
+        {
+            return None;
         }
         Some(claims.clone())
     }

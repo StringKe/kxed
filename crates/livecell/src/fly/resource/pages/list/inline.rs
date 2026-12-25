@@ -157,11 +157,10 @@ impl<R: ResourceContract> ListPage<R> {
                 .await
                 .map(drop);
             }
-            if auth.is_ok() {
-                if let Some(patch_proc) = slots.as_ref().and_then(|s| s.patch_procedure()) {
-                    auth = admit_live_procedure(ctx, patch_proc, std::slice::from_ref(&edit.key))
-                        .await;
-                }
+            if auth.is_ok()
+                && let Some(patch_proc) = slots.as_ref().and_then(|s| s.patch_procedure())
+            {
+                auth = admit_live_procedure(ctx, patch_proc, std::slice::from_ref(&edit.key)).await;
             }
             let res = match auth {
                 Ok(()) => {

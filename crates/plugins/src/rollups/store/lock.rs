@@ -233,16 +233,16 @@ impl DoneDays {
             days.remove(&day);
         }
         #[cfg(feature = "cache")]
-        if let Some(cache) = &self.cache {
-            if let Err(err) = cache.invalidate(&self.cache_key(rollup, day)).await {
-                tracing::warn!(
-                    target: "kxed::rollups",
-                    rollup,
-                    day = %day,
-                    error = %err,
-                    "failed to invalidate distributed rollup done-day cache entry"
-                );
-            }
+        if let Some(cache) = &self.cache
+            && let Err(err) = cache.invalidate(&self.cache_key(rollup, day)).await
+        {
+            tracing::warn!(
+                target: "kxed::rollups",
+                rollup,
+                day = %day,
+                error = %err,
+                "failed to invalidate distributed rollup done-day cache entry"
+            );
         }
     }
 

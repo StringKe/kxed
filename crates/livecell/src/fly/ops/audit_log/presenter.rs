@@ -306,10 +306,10 @@ impl AuditLogPresenter {
         {
             return Some(label.clone());
         }
-        if let Some(resolver) = &self.action_label_resolver {
-            if let Some(label) = resolver(entity, action).filter(|text| !text.is_empty()) {
-                return Some(label);
-            }
+        if let Some(resolver) = &self.action_label_resolver
+            && let Some(label) = resolver(entity, action).filter(|text| !text.is_empty())
+        {
+            return Some(label);
         }
         self.action_labels.get(action).cloned()
     }

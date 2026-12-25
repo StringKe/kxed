@@ -72,15 +72,14 @@ impl Store {
         }
         if self.entries.len() >= MAX_SNAPSHOTS {
             self.sweep(now);
-            if self.entries.len() >= MAX_SNAPSHOTS {
-                if let Some(oldest) = self
+            if self.entries.len() >= MAX_SNAPSHOTS
+                && let Some(oldest) = self
                     .entries
                     .iter()
                     .min_by_key(|(_, entry)| entry.expires_at)
                     .map(|(k, _)| k.clone())
-                {
-                    self.entries.remove(&oldest);
-                }
+            {
+                self.entries.remove(&oldest);
             }
         }
         self.entries.insert(

@@ -187,10 +187,10 @@ async fn render_page(
         retry_href: &retry_href,
     };
     // 可缓存匿名首屏先查服务端 HTML 缓存：命中时直接返回，不占准入槽位也不挂载组件。
-    if let Some(max_age) = ingress.cache {
-        if let Some(hit) = cache::try_hit(&ingress, path, query, &screen, max_age).await {
-            return hit;
-        }
+    if let Some(max_age) = ingress.cache
+        && let Some(hit) = cache::try_hit(&ingress, path, query, &screen, max_age).await
+    {
+        return hit;
     }
     // 首屏在 mount 之前准入：cookie 由客户端决定，缺省或伪造成 Gone/Unsettled 都落到本机建 page；可缓存页未命中缓存时同样要限流。
     let caller = Caller {
@@ -207,12 +207,11 @@ async fn render_page(
         }
     };
     // 可缓存首屏与 session 无关：不读 cookie，不转发给 owner，本机渲染并在匿名无态时写入服务端缓存。
-    if let Some(max_age) = ingress.cache {
-        if let Some(response) =
+    if let Some(max_age) = ingress.cache
+        && let Some(response) =
             cache::render_and_store(&ingress, &layout, path, query, &screen, max_age).await
-        {
-            return response;
-        }
+    {
+        return response;
     }
     let Some(forward) = forward else {
         return local_render(layout, path, query, &screen).await;

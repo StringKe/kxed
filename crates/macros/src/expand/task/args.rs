@@ -205,21 +205,21 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
-    if let Some((_, span)) = arguments.exclusive_policy {
-        if arguments.exclusive.is_none() {
-            return Err(syn::Error::new(
-                span,
-                "#[task] exclusive_policy applies to the declared exclusive key; write exclusive = \"account:{account_id}\", exclusive_policy = \"skip\", or use .exclusive_or_skip(..) at the submit site",
-            ));
-        }
+    if let Some((_, span)) = arguments.exclusive_policy
+        && arguments.exclusive.is_none()
+    {
+        return Err(syn::Error::new(
+            span,
+            "#[task] exclusive_policy applies to the declared exclusive key; write exclusive = \"account:{account_id}\", exclusive_policy = \"skip\", or use .exclusive_or_skip(..) at the submit site",
+        ));
     }
-    if let Some(span) = arguments.unique_modifier_span {
-        if arguments.unique.is_none() {
-            return Err(syn::Error::new(
-                span,
-                "#[task] unique_until, unique_period and unique_on_conflict apply to the declared unique key; write unique = \"order:{order_id}\", unique_until = \"started\", or use .unique_until_started(..), .unique_period(..) and .unique_on_conflict(..) at the submit site",
-            ));
-        }
+    if let Some(span) = arguments.unique_modifier_span
+        && arguments.unique.is_none()
+    {
+        return Err(syn::Error::new(
+            span,
+            "#[task] unique_until, unique_period and unique_on_conflict apply to the declared unique key; write unique = \"order:{order_id}\", unique_until = \"started\", or use .unique_until_started(..), .unique_period(..) and .unique_on_conflict(..) at the submit site",
+        ));
     }
     Ok(arguments)
 }

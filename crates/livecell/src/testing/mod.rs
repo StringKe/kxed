@@ -224,10 +224,8 @@ impl LiveTest<'_> {
             )
         });
         self.absorb(&response);
-        if patched_self {
-            if let Some(latest) = self.runtime.page_last_html(&response.page).await {
-                self.html = latest;
-            }
+        if patched_self && let Some(latest) = self.runtime.page_last_html(&response.page).await {
+            self.html = latest;
         }
         Ok(self.last.insert(response))
     }
@@ -235,10 +233,10 @@ impl LiveTest<'_> {
     /// 整页重渲染的 Morph 以页面 id 为目标；导航后响应换成目标页面，Morph 目标为导航前的页面 id。
     pub(super) fn absorb(&mut self, response: &ServerMessage) {
         for effect in &response.effects {
-            if let Effect::Morph { target, html } = effect {
-                if *target == self.page || *target == response.page {
-                    self.html.clone_from(html);
-                }
+            if let Effect::Morph { target, html } = effect
+                && (*target == self.page || *target == response.page)
+            {
+                self.html.clone_from(html);
             }
         }
         self.page.clone_from(&response.page);

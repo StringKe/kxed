@@ -131,13 +131,11 @@ pub(super) fn between_condition<C: ColumnTrait>(
         "filter_rules",
         "between requires at least one bound",
     )?;
-    if !is_date {
-        if let (Some(from), Some(to)) = (&rule.value, &rule.value_to) {
-            return Ok(Condition::all().add(column.between(
-                scalar_to_sea(from, "filter_rules")?,
-                scalar_to_sea(to, "filter_rules")?,
-            )));
-        }
+    if !is_date && let (Some(from), Some(to)) = (&rule.value, &rule.value_to) {
+        return Ok(Condition::all().add(column.between(
+            scalar_to_sea(from, "filter_rules")?,
+            scalar_to_sea(to, "filter_rules")?,
+        )));
     }
     let mut cond = Condition::all();
     if let Some(from) = &rule.value {
@@ -156,31 +154,29 @@ pub(super) fn range_op_expr<C: ColumnTrait>(
     is_date: bool,
 ) -> Result<SimpleExpr, AppErr> {
     let val = value.ok_or_else(|| rejected("filter_rules", "missing filter value"))?;
-    if is_date {
-        if let FilterValue::Text(text) = val {
-            let trimmed = text.trim();
-            if let Ok(date) = Date::parse(trimmed, DAY) {
-                let next = date
-                    .next_day()
-                    .ok_or_else(|| rejected("filter_rules", "date out of range"))?;
-                return Ok(match op {
-                    FilterOp::Gte => column.gte(date_value(column, date)),
-                    FilterOp::Lt => column.lt(date_value(column, date)),
-                    FilterOp::Gt => column.gte(date_value(column, next)),
-                    FilterOp::Lte => column.lt(date_value(column, next)),
-                    _ => unreachable!(),
-                });
-            }
-            if let Ok(ts) = OffsetDateTime::parse(trimmed, &Rfc3339) {
-                let tv = timestamp_value(column, ts, trimmed);
-                return Ok(match op {
-                    FilterOp::Gt => column.gt(tv),
-                    FilterOp::Gte => column.gte(tv),
-                    FilterOp::Lt => column.lt(tv),
-                    FilterOp::Lte => column.lte(tv),
-                    _ => unreachable!(),
-                });
-            }
+    if is_date && let FilterValue::Text(text) = val {
+        let trimmed = text.trim();
+        if let Ok(date) = Date::parse(trimmed, DAY) {
+            let next = date
+                .next_day()
+                .ok_or_else(|| rejected("filter_rules", "date out of range"))?;
+            return Ok(match op {
+                FilterOp::Gte => column.gte(date_value(column, date)),
+                FilterOp::Lt => column.lt(date_value(column, date)),
+                FilterOp::Gt => column.gte(date_value(column, next)),
+                FilterOp::Lte => column.lt(date_value(column, next)),
+                _ => unreachable!(),
+            });
+        }
+        if let Ok(ts) = OffsetDateTime::parse(trimmed, &Rfc3339) {
+            let tv = timestamp_value(column, ts, trimmed);
+            return Ok(match op {
+                FilterOp::Gt => column.gt(tv),
+                FilterOp::Gte => column.gte(tv),
+                FilterOp::Lt => column.lt(tv),
+                FilterOp::Lte => column.lte(tv),
+                _ => unreachable!(),
+            });
         }
     }
     let sea = scalar_to_sea(val, "filter_rules")?;

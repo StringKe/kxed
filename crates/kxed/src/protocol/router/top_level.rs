@@ -48,10 +48,10 @@ impl Router {
     /// 把顶层 `layer` 套在此刻登记的全部 HTTP 路由上，可重复调用。
     /// 运行时组装在挂静态目录与 WebSocket 路由之前调用一次，中间件因此不包静态目录与 WebSocket；没有 HTTP 路由时没有可包的，什么也不做。
     pub(crate) fn finish(&mut self) {
-        if self.strict_auth_decls {
-            if let Err(errors) = self.validate_route_auth_decls() {
-                self.startup_errors.extend(errors);
-            }
+        if self.strict_auth_decls
+            && let Err(errors) = self.validate_route_auth_decls()
+        {
+            self.startup_errors.extend(errors);
         }
         let layers = std::mem::take(&mut self.layers);
         if layers.is_empty() || !self.inner.has_routes() {

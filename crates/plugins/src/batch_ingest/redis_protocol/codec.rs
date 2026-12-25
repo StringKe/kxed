@@ -119,12 +119,12 @@ pub fn parse_xautoclaim_value(value: RedisValue) -> Result<RedisAutoClaimReply, 
         return Err(format!("XAUTOCLAIM reply too short: {}", parts.len()));
     }
     let mut deleted_ids = Vec::new();
-    if parts.len() >= 3 {
-        if let Some(RedisValue::Array(raw_deleted)) = parts.pop() {
-            for id_val in raw_deleted {
-                if let Some(id) = value_to_string(id_val) {
-                    deleted_ids.push(id);
-                }
+    if parts.len() >= 3
+        && let Some(RedisValue::Array(raw_deleted)) = parts.pop()
+    {
+        for id_val in raw_deleted {
+            if let Some(id) = value_to_string(id_val) {
+                deleted_ids.push(id);
             }
         }
     }

@@ -210,11 +210,10 @@ pub(crate) async fn run_in_worker(
                             }
                             Err(oneshot::error::TryRecvError::Empty) => match drive_res {
                                 Ok(()) => {
-                                    if !timer_check.has_active() {
-                                        if let Some(msg) = last_job_err.take() {
+                                    if !timer_check.has_active()
+                                        && let Some(msg) = last_job_err.take() {
                                             break Err(job_script_error(msg));
                                         }
-                                    }
                                     match rx.await {
                                         Ok(r) => break r,
                                         Err(_) => break std::future::pending().await,

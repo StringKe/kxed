@@ -35,25 +35,25 @@ impl TableUrl {
 
     pub(super) fn view_pairs(&self, query: &TableQuery, defaults: &TableQuery) -> Vec<String> {
         let mut pairs = Vec::new();
-        if let Some(columns) = query.visible_columns() {
-            if query.visible_columns() != defaults.visible_columns() {
-                let joined = columns.iter().cloned().collect::<Vec<_>>().join(",");
-                pairs.push(pair(&self.key(KEY_COLUMNS), &joined));
-            }
+        if let Some(columns) = query.visible_columns()
+            && query.visible_columns() != defaults.visible_columns()
+        {
+            let joined = columns.iter().cloned().collect::<Vec<_>>().join(",");
+            pairs.push(pair(&self.key(KEY_COLUMNS), &joined));
         }
-        if let Some(order) = query.column_order() {
-            if query.column_order() != defaults.column_order() {
-                pairs.push(pair(&self.key(KEY_ORDER), &order.join(",")));
-            }
+        if let Some(order) = query.column_order()
+            && query.column_order() != defaults.column_order()
+        {
+            pairs.push(pair(&self.key(KEY_ORDER), &order.join(",")));
         }
         if query.pinned_columns() != defaults.pinned_columns() {
             let encoded = encode_pins(query.pinned_columns());
             pairs.push(pair(&self.key(KEY_PIN), &encoded));
         }
-        if let Some(density) = query.density() {
-            if query.density() != defaults.density() {
-                pairs.push(pair(&self.key(KEY_DENSITY), density.as_str()));
-            }
+        if let Some(density) = query.density()
+            && query.density() != defaults.density()
+        {
+            pairs.push(pair(&self.key(KEY_DENSITY), density.as_str()));
         }
         pairs
     }

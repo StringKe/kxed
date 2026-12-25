@@ -181,10 +181,10 @@ impl ReplyCache {
         build: impl FnOnce() -> Result<Bytes, AskHandlerError>,
     ) -> Result<Bytes, AskHandlerError> {
         let mut last = self.last.lock();
-        if let Some((at, reply)) = last.as_ref() {
-            if now.saturating_duration_since(*at) < self.reuse {
-                return Ok(reply.clone());
-            }
+        if let Some((at, reply)) = last.as_ref()
+            && now.saturating_duration_since(*at) < self.reuse
+        {
+            return Ok(reply.clone());
         }
         let reply = build()?;
         *last = Some((now, reply.clone()));

@@ -77,14 +77,14 @@ impl NotificationTheme {
         page: &impl PageLanguage,
         sink: &mut RenderSink<'_>,
     ) {
-        if let Some(registry) = &self.render_hooks {
-            if has_notification_hooks(registry) {
-                let hook_ctx = RenderCtx::new("notifications", 0)
-                    .with_locale(page.locale(), page.catalog())
-                    .with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
-                self.render_inner(notifications, page, Some(&hook_ctx), sink);
-                return;
-            }
+        if let Some(registry) = &self.render_hooks
+            && has_notification_hooks(registry)
+        {
+            let hook_ctx = RenderCtx::new("notifications", 0)
+                .with_locale(page.locale(), page.catalog())
+                .with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
+            self.render_inner(notifications, page, Some(&hook_ctx), sink);
+            return;
         }
         self.render_inner(notifications, page, None, sink);
     }
@@ -99,13 +99,13 @@ impl NotificationTheme {
             self.render_inner(notifications, ctx, Some(ctx), sink);
             return;
         }
-        if let Some(registry) = &self.render_hooks {
-            if has_notification_hooks(registry) {
-                let attached =
-                    ctx.with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
-                self.render_inner(notifications, ctx, Some(&attached), sink);
-                return;
-            }
+        if let Some(registry) = &self.render_hooks
+            && has_notification_hooks(registry)
+        {
+            let attached =
+                ctx.with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
+            self.render_inner(notifications, ctx, Some(&attached), sink);
+            return;
         }
         self.render_inner(notifications, ctx, None, sink);
     }

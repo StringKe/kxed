@@ -60,10 +60,10 @@ impl QueuesResource {
     }
 
     async fn queues(&self) -> Result<Vec<QueueStatus>, ResourceError> {
-        if let Ok(snapshot) = self.snapshot.lock() {
-            if let Some((_, queues)) = snapshot.as_ref().filter(|(at, _)| at.elapsed() < REUSE) {
-                return Ok(queues.clone());
-            }
+        if let Ok(snapshot) = self.snapshot.lock()
+            && let Some((_, queues)) = snapshot.as_ref().filter(|(at, _)| at.elapsed() < REUSE)
+        {
+            return Ok(queues.clone());
         }
         let queues = self.admin.queues().await?;
         if let Ok(mut snapshot) = self.snapshot.lock() {

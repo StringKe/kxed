@@ -174,14 +174,14 @@ impl ResourceFeedbackStore {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let mut entries = self.lock();
         prune_expired(&mut entries, now);
-        if entries.len() >= MAX_PENDING_FEEDBACKS && !entries.contains_key(&key) {
-            if let Some(oldest_key) = entries
+        if entries.len() >= MAX_PENDING_FEEDBACKS
+            && !entries.contains_key(&key)
+            && let Some(oldest_key) = entries
                 .iter()
                 .min_by_key(|(_, stored)| stored.expires_at)
                 .map(|(candidate, _)| candidate.clone())
-            {
-                entries.remove(&oldest_key);
-            }
+        {
+            entries.remove(&oldest_key);
         }
         entries.insert(
             key,

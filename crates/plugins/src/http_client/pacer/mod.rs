@@ -60,15 +60,16 @@ impl OutboundPacer {
         for constraint in constraints {
             let key = constraint.key_pair();
             let label = format!("{}:{}", key.0, key.1);
-            if let Some(&until) = guard.cooldowns.get(&key) {
-                if until > now {
-                    record_wait(&mut worst, until.duration_since(now), &label);
-                }
+            if let Some(&until) = guard.cooldowns.get(&key)
+                && until > now
+            {
+                record_wait(&mut worst, until.duration_since(now), &label);
             }
-            if let Some(cap) = guard.quota_caps.get(&key) {
-                if cap.reset_at > now && cap.remaining < 1.0 {
-                    record_wait(&mut worst, cap.reset_at.duration_since(now), &label);
-                }
+            if let Some(cap) = guard.quota_caps.get(&key)
+                && cap.reset_at > now
+                && cap.remaining < 1.0
+            {
+                record_wait(&mut worst, cap.reset_at.duration_since(now), &label);
             }
             let scale = guard.aimd.get(&key).map_or(1.0, |s| s.scale);
             if let Some(delay) = check_constraint(&mut guard, constraint, priority, scale, now) {
@@ -167,13 +168,12 @@ impl OutboundPacer {
     pub fn record_success_at(&self, dimension: &str, key: &str, now: Instant) {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let pair = (dimension.to_owned(), key.to_owned());
-        if let Some(state) = guard.aimd.get_mut(&pair) {
-            if state.scale < 1.0
-                && now.duration_since(state.last_recovery) >= self.aimd.recover_interval
-            {
-                state.scale = (state.scale + self.aimd.increase_step).min(1.0);
-                state.last_recovery = now;
-            }
+        if let Some(state) = guard.aimd.get_mut(&pair)
+            && state.scale < 1.0
+            && now.duration_since(state.last_recovery) >= self.aimd.recover_interval
+        {
+            state.scale = (state.scale + self.aimd.increase_step).min(1.0);
+            state.last_recovery = now;
         }
     }
 

@@ -286,12 +286,10 @@ impl Plugin for ReliablePushPlugin {
             Choice::Database { process_local } => {
                 #[cfg(feature = "reliable-push-sql")]
                 {
-                    if process_local {
-                        if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                            topology.when_clustered(|| {
+                    if process_local && let Ok(topology) = ctx.require_state::<ProcessTopology>() {
+                        topology.when_clustered(|| {
                                 tracing::warn!("reliable_push: this process is part of a cluster but reliable_push.backend = \"database\" points at a process-local SQLite database; use PostgreSQL/MySQL/TiDB or reliable_push.backend = \"redis\"");
                             });
-                        }
                     }
                     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
                     let namespace = ctx

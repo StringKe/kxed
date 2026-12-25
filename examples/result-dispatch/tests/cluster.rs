@@ -104,10 +104,10 @@ fn wait_until(node: &mut Node, path: &str, done: impl Fn(u16, &Value) -> bool) -
             panic!("{} exited with {status}", node.log.display());
         }
         let last = get(node.http, path);
-        if let Ok((status, body)) = &last {
-            if done(*status, body) {
-                return body.clone();
-            }
+        if let Ok((status, body)) = &last
+            && done(*status, body)
+        {
+            return body.clone();
         }
         assert!(
             Instant::now() < deadline,

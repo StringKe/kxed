@@ -137,10 +137,10 @@ impl DateRangeFilter {
         if let Some(date) = self.reference_date {
             return date;
         }
-        if let Some(iana) = self.active_iana() {
-            if let Some(date) = today_in_iana(SystemTime::now(), &iana) {
-                return date;
-            }
+        if let Some(iana) = self.active_iana()
+            && let Some(date) = today_in_iana(SystemTime::now(), &iana)
+        {
+            return date;
         }
         today_in_offset(SystemTime::now(), self.tz_offset_minutes)
     }

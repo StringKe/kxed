@@ -91,12 +91,10 @@ pub(crate) fn enrich_reject_error(
         | sea_orm::DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx))
             if matches!(sqlx.as_ref(), sea_orm::SqlxError::PoolTimedOut)
     );
-    if is_pool_timeout {
-        if let Some(reason) = runtime.last_reject_reason() {
-            return sea_orm::DbErr::Conn(sea_orm::RuntimeErr::Internal(format!(
-                "tidb session preset rejected: {reason}"
-            )));
-        }
+    if is_pool_timeout && let Some(reason) = runtime.last_reject_reason() {
+        return sea_orm::DbErr::Conn(sea_orm::RuntimeErr::Internal(format!(
+            "tidb session preset rejected: {reason}"
+        )));
     }
     error
 }

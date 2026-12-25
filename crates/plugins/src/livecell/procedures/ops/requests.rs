@@ -137,34 +137,33 @@ pub(super) async fn list(
     let sorts = parse_sort(&input.sort)?;
     let log = log(ctx)?;
     let default_desc = sorts.as_slice() == [(RequestSortCol::StartedAt, SortDirection::Descending)];
-    if default_desc {
-        if let Some(raw) = input
+    if default_desc
+        && let Some(raw) = input
             .after
             .as_deref()
             .filter(|cursor| !cursor.starts_with(SORTED_CURSOR_PREFIX))
-        {
-            let before = raw
-                .parse::<u64>()
-                .map_err(|_| AppErr::unprocessable("the request cursor is not a number"))?;
-            let mut requests = log
-                .requests(Some(before), limit + 1)
-                .await
-                .map_err(app_err)?;
-            let has_more = requests.len() > limit;
-            let next_cursor = has_more.then(|| {
-                requests.truncate(limit);
-                requests.last().map(|request| request.id.to_string())
-            });
-            return Ok(Collection {
-                data: requests.iter().map(view).collect(),
-                meta: PageMeta::Cursor {
-                    limit: limit as u64,
-                    next_cursor: next_cursor.flatten(),
-                    has_more,
-                },
-                links: PageLinks::default(),
-            });
-        }
+    {
+        let before = raw
+            .parse::<u64>()
+            .map_err(|_| AppErr::unprocessable("the request cursor is not a number"))?;
+        let mut requests = log
+            .requests(Some(before), limit + 1)
+            .await
+            .map_err(app_err)?;
+        let has_more = requests.len() > limit;
+        let next_cursor = has_more.then(|| {
+            requests.truncate(limit);
+            requests.last().map(|request| request.id.to_string())
+        });
+        return Ok(Collection {
+            data: requests.iter().map(view).collect(),
+            meta: PageMeta::Cursor {
+                limit: limit as u64,
+                next_cursor: next_cursor.flatten(),
+                has_more,
+            },
+            links: PageLinks::default(),
+        });
     }
     let offset = match input.after.as_deref() {
         None => 0,

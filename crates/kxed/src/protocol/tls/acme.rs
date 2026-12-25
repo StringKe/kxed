@@ -250,14 +250,14 @@ impl AcmeRunner {
 
     async fn load_or_create_account(&self) -> Result<Account, String> {
         let account_path = self.config.cache_dir.join(ACCOUNT_FILE);
-        if let Ok(bytes) = tokio::fs::read(&account_path).await {
-            if let Ok(credentials) = serde_json::from_slice::<AccountCredentials>(&bytes) {
-                let builder = self.account_builder()?;
-                return builder
-                    .from_credentials(credentials)
-                    .await
-                    .map_err(|error| format!("ACME account restore failed: {error}"));
-            }
+        if let Ok(bytes) = tokio::fs::read(&account_path).await
+            && let Ok(credentials) = serde_json::from_slice::<AccountCredentials>(&bytes)
+        {
+            let builder = self.account_builder()?;
+            return builder
+                .from_credentials(credentials)
+                .await
+                .map_err(|error| format!("ACME account restore failed: {error}"));
         }
         let contact_string = self.config.email.as_deref().map(|e| format!("mailto:{e}"));
         let contacts: Vec<&str> = contact_string.iter().map(String::as_str).collect();

@@ -85,12 +85,11 @@ pub(super) fn hydrate_display_value(
     scale: u8,
     submit_minor: bool,
 ) -> String {
-    if submit_minor {
-        if let Some(Value::Number(num)) = store_value {
-            if let Some(minor) = num.as_i64() {
-                return format_minor_ungrouped_i64(minor, scale);
-            }
-        }
+    if submit_minor
+        && let Some(Value::Number(num)) = store_value
+        && let Some(minor) = num.as_i64()
+    {
+        return format_minor_ungrouped_i64(minor, scale);
     }
     pad_to_scale(raw_value, scale)
 }
@@ -98,10 +97,10 @@ pub(super) fn hydrate_display_value(
 /// 将用户提交的主单位字符串无损转换为最小货币单位 `Value::Number(i64)`；已是整数时直接透传。
 pub(super) fn dehydrate_minor_units(ctx: &ClosureCtx<'_>, scale: u8) -> Value {
     let field_name = ctx.name();
-    if let Some(Value::Number(num)) = ctx.get(field_name) {
-        if let Some(minor) = num.as_i64() {
-            return Value::Number(minor.into());
-        }
+    if let Some(Value::Number(num)) = ctx.get(field_name)
+        && let Some(minor) = num.as_i64()
+    {
+        return Value::Number(minor.into());
     }
     let text = ctx.state().unwrap_or_default().trim();
     if text.is_empty() {
@@ -131,13 +130,12 @@ fn extract_comparable_decimal(
     scale: u8,
     submit_minor: bool,
 ) -> Result<Option<Decimal>, String> {
-    if submit_minor {
-        if let Some(Value::Number(num)) = value {
-            if let Some(minor) = num.as_i64() {
-                let text = format_minor_ungrouped_i64(minor, scale);
-                return Ok(Decimal::parse(&text));
-            }
-        }
+    if submit_minor
+        && let Some(Value::Number(num)) = value
+        && let Some(minor) = num.as_i64()
+    {
+        let text = format_minor_ungrouped_i64(minor, scale);
+        return Ok(Decimal::parse(&text));
     }
     let Some(text) = non_empty_text(ctx, value)? else {
         return Ok(None);

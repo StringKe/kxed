@@ -172,14 +172,14 @@ impl PanelAccess for FlyAccounts {
     /// 显示名（没填时用主登录标识）与租户名取自账户 service，角色是当前租户里的成员角色；无状态或共享会话子站不依赖本地账户表。
     async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
         let single_tenant = self.tenancy().is_single();
-        if viewer.auth_session().is_none() {
-            if let Some(claims) = self.stateless_claims(viewer) {
-                let mut profile = claims.to_viewer_profile();
-                if single_tenant {
-                    profile.menu_tenants.clear();
-                }
-                return Ok(profile);
+        if viewer.auth_session().is_none()
+            && let Some(claims) = self.stateless_claims(viewer)
+        {
+            let mut profile = claims.to_viewer_profile();
+            if single_tenant {
+                profile.menu_tenants.clear();
             }
+            return Ok(profile);
         }
         let service = self.service().map_err(|error| error.to_string())?;
         let user = self.account_of(viewer).map_err(|error| error.to_string())?;
@@ -207,14 +207,13 @@ impl PanelAccess for FlyAccounts {
             }
             Err(error) => return Err(error.to_string()),
         };
-        if !single_tenant {
-            if let Some(current) = viewer.tenant() {
-                if !tenants.iter().any(|tenant| tenant.id == current) {
-                    let found = service.find_member_tenant(viewer, current).await;
-                    let found = found.map_err(|error| error.to_string())?;
-                    tenants.extend(found);
-                }
-            }
+        if !single_tenant
+            && let Some(current) = viewer.tenant()
+            && !tenants.iter().any(|tenant| tenant.id == current)
+        {
+            let found = service.find_member_tenant(viewer, current).await;
+            let found = found.map_err(|error| error.to_string())?;
+            tenants.extend(found);
         }
         let tenants = if single_tenant {
             Vec::new()

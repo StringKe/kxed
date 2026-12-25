@@ -36,10 +36,10 @@ impl Drop for Restore {
 
 pub fn mark(path: &str) {
     SENSITIVE.with(|cell| {
-        if let Some(paths) = cell.borrow_mut().as_mut() {
-            if !paths.iter().any(|known| known == path) {
-                paths.push(path.to_string());
-            }
+        if let Some(paths) = cell.borrow_mut().as_mut()
+            && !paths.iter().any(|known| known == path)
+        {
+            paths.push(path.to_string());
         }
     });
 }

@@ -206,10 +206,10 @@ impl SitemapWriter {
 
 fn validate_url_entry(url: &SitemapUrl) -> Result<(), SitemapError> {
     validate_url(&url.loc)?;
-    if let Some(priority) = url.priority {
-        if !priority.is_finite() || !(0.0..=1.0).contains(&priority) {
-            return Err(SitemapError::InvalidPriority);
-        }
+    if let Some(priority) = url.priority
+        && (!priority.is_finite() || !(0.0..=1.0).contains(&priority))
+    {
+        return Err(SitemapError::InvalidPriority);
     }
     for alt in &url.alternates {
         validate_hreflang(&alt.hreflang)?;

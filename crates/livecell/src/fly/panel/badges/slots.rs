@@ -133,11 +133,11 @@ impl Badges {
         if !message.topic.is_empty() || !message.is(LOADED) {
             return false;
         }
-        if let Ok(values) = serde_json::from_value::<Vec<Option<u64>>>(message.payload.clone()) {
-            if values.len() == self.slots.len() {
-                for (slot, value) in self.slots.iter_mut().zip(values) {
-                    slot.value = value;
-                }
+        if let Ok(values) = serde_json::from_value::<Vec<Option<u64>>>(message.payload.clone())
+            && values.len() == self.slots.len()
+        {
+            for (slot, value) in self.slots.iter_mut().zip(values) {
+                slot.value = value;
             }
         }
         true
@@ -253,10 +253,10 @@ impl Badges {
         })
         .await;
         for (slot, before) in self.slots.iter().zip(before) {
-            if let (true, Some(before), Some(after)) = (slot.badge.alert, before, slot.value) {
-                if after > before {
-                    alert(ctx, slot, after - before, after);
-                }
+            if let (true, Some(before), Some(after)) = (slot.badge.alert, before, slot.value)
+                && after > before
+            {
+                alert(ctx, slot, after - before, after);
             }
         }
     }

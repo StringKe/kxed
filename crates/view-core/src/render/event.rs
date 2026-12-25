@@ -213,10 +213,10 @@ pub fn intern_event_path(path: EventPath) -> u32 {
     let table = global_event_table();
     {
         let guard = table.read().unwrap_or_else(|e| e.into_inner());
-        if let Some(existing) = guard.get(&id) {
-            if existing.is_none() || existing.as_ref() == Some(&path) {
-                return id;
-            }
+        if let Some(existing) = guard.get(&id)
+            && (existing.is_none() || existing.as_ref() == Some(&path))
+        {
+            return id;
         }
     }
     table

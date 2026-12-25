@@ -79,10 +79,10 @@ impl Walk<'_> {
                 path.hash(&mut self.hasher);
                 self.visit(&path)?;
             } else {
-                if let Some(ext) = self.extension {
-                    if path.extension().is_none_or(|found| found != ext) {
-                        continue;
-                    }
+                if let Some(ext) = self.extension
+                    && path.extension().is_none_or(|found| found != ext)
+                {
+                    continue;
                 }
                 path.hash(&mut self.hasher);
                 let content = self.content(path);

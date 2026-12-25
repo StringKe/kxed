@@ -199,12 +199,12 @@ async fn receive_json_chunks<T: DeserializeOwned>(
         .ok_or_else(|| {
             AuthzError::Unavailable(format!("{op} via mesh closed before its length"))
         })?;
-    if let Some(limit) = max_bytes {
-        if expected > limit as u64 {
-            return Err(AuthzError::Unavailable(format!(
-                "{op} payload size {expected} bytes exceeds limit {limit} bytes"
-            )));
-        }
+    if let Some(limit) = max_bytes
+        && expected > limit as u64
+    {
+        return Err(AuthzError::Unavailable(format!(
+            "{op} payload size {expected} bytes exceeds limit {limit} bytes"
+        )));
     }
     let mut json = Vec::new();
     while let Some(chunk) = stream

@@ -151,10 +151,10 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
                 .action(area.state.reload_action())
                 .render_with_context(&area.ctx, s);
         }
-        if area.show_advanced_modal() {
-            if let Some(search) = area.advanced_search {
-                modal::render(area, search, s);
-            }
+        if area.show_advanced_modal()
+            && let Some(search) = area.advanced_search
+        {
+            modal::render(area, search, s);
         }
     });
     let toggle_view = Lazy::new(|s: &mut RenderSink<'_>| {

@@ -176,14 +176,14 @@ fn executable() -> Result<PathBuf, String> {
         if path.is_absolute() && path.exists() {
             return Ok(path);
         }
-        if !path.is_absolute() {
-            if let Some(found) = std::env::var_os("PATH").and_then(|paths| {
+        if !path.is_absolute()
+            && let Some(found) = std::env::var_os("PATH").and_then(|paths| {
                 std::env::split_paths(&paths)
                     .map(|dir| dir.join(candidate))
                     .find(|path| path.exists())
-            }) {
-                return Ok(found);
-            }
+            })
+        {
+            return Ok(found);
         }
     }
     Err(format!("no Chrome or Chromium found; set {CHROME_ENV}"))

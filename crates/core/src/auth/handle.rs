@@ -18,10 +18,10 @@ impl<'a> AuthHandle<'a> {
 
     /// 取得当前生效的 [`Authorizer`]（优先请求上下文覆写，否则读 `AppState`）。
     pub fn authorizer(&self) -> Result<Arc<dyn Authorizer>, AuthzError> {
-        if let Some(request) = self.ctx.request_context() {
-            if let Some(authorizer) = request.authorizer() {
-                return Ok(authorizer);
-            }
+        if let Some(request) = self.ctx.request_context()
+            && let Some(authorizer) = request.authorizer()
+        {
+            return Ok(authorizer);
         }
         self.ctx
             .state::<Arc<dyn Authorizer>>()
@@ -43,10 +43,10 @@ impl<'a> AuthHandle<'a> {
         if auth_ctx.client_ip.is_none() {
             auth_ctx.client_ip = self.ctx.client_ip();
         }
-        if auth_ctx.tenant.is_none() {
-            if let Some(tenant) = self.ctx.explicit_tenant() {
-                auth_ctx.tenant = Some(tenant.as_str().to_owned());
-            }
+        if auth_ctx.tenant.is_none()
+            && let Some(tenant) = self.ctx.explicit_tenant()
+        {
+            auth_ctx.tenant = Some(tenant.as_str().to_owned());
         }
         auth_ctx
     }

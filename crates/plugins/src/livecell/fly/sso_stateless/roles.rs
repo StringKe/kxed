@@ -43,10 +43,12 @@ impl StatelessSsoRuntime {
             .read()
             .ok()
             .and_then(|guard| guard.get(&claims.user_id).cloned());
-        if let Some((prev_child, prev_exp, prev_roles)) = &prev {
-            if *prev_child == child && *prev_exp == claims.exp && *prev_roles == next_roles {
-                return;
-            }
+        if let Some((prev_child, prev_exp, prev_roles)) = &prev
+            && *prev_child == child
+            && *prev_exp == claims.exp
+            && *prev_roles == next_roles
+        {
+            return;
         }
         let actor = Actor::system();
         let reason = "fly.sso.stateless.sync";

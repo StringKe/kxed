@@ -242,10 +242,10 @@ impl ResourceContract for AuditedItems {
 
     fn audit_payload(_operation: &str, data: &Value) -> Value {
         let mut cloned = data.clone();
-        if let Value::Object(map) = &mut cloned {
-            if map.contains_key("api_secret") {
-                map.insert("api_secret".to_owned(), json!("[REDACTED]"));
-            }
+        if let Value::Object(map) = &mut cloned
+            && map.contains_key("api_secret")
+        {
+            map.insert("api_secret".to_owned(), json!("[REDACTED]"));
         }
         cloned
     }

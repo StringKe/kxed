@@ -135,13 +135,13 @@ impl ActionState {
             return ActionOutcome::Succeeded;
         };
         let scope = action.scope;
-        if scope == ActionScope::Bulk {
-            if let Some(report) = error.bulk_report() {
-                let message = format_bulk_report(report, Some(&error), ctx);
-                ctx.add_error(modal_scope(key), message.clone());
-                ctx.notify(error.level(), message);
-                return ActionOutcome::BulkCallFailed;
-            }
+        if scope == ActionScope::Bulk
+            && let Some(report) = error.bulk_report()
+        {
+            let message = format_bulk_report(report, Some(&error), ctx);
+            ctx.add_error(modal_scope(key), message.clone());
+            ctx.notify(error.level(), message);
+            return ActionOutcome::BulkCallFailed;
         }
         apply_action_call_error(action, key, &error, ctx, scope == ActionScope::Bulk);
         match scope {

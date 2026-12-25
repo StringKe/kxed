@@ -104,10 +104,10 @@ impl FormState {
             .initial
             .as_object_mut()
             .ok_or_else(|| LiveError::internal("form state is not an object"))?;
-        if page > 1 {
-            if let Some(Value::Array(loaded)) = initial.remove(&remote_options::options_key(name)) {
-                options.splice(0..0, loaded);
-            }
+        if page > 1
+            && let Some(Value::Array(loaded)) = initial.remove(&remote_options::options_key(name))
+        {
+            options.splice(0..0, loaded);
         }
         initial.insert(remote_options::options_key(name), Value::Array(options));
         initial.insert(remote_options::more_key(name), more.into());

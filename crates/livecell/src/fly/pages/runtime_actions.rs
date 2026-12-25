@@ -17,10 +17,10 @@ impl<P: PageContract> FlyPage<P> {
             return Some(Ok(()));
         }
         let runner = ctx.procedures().ok().map(|p| p.runner());
-        if pending.bound_procedure().is_some() {
-            if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
-                return Some(self.handle_runtime_error(error, ctx));
-            }
+        if pending.bound_procedure().is_some()
+            && let Err(error) = self.refresh_actions(ctx.viewer(), runner).await
+        {
+            return Some(self.handle_runtime_error(error, ctx));
         }
         let allowed = if pending.bound_procedure().is_some() {
             true

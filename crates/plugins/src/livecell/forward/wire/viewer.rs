@@ -43,12 +43,11 @@ impl LcHeader {
         if let Some(guard) = &self.guard {
             viewer = viewer.with_guard(guard.clone());
         }
-        if let (Some(entity_type), Some(subject)) = (&self.principal_type, &self.subject) {
-            if let Ok(uid) =
+        if let (Some(entity_type), Some(subject)) = (&self.principal_type, &self.subject)
+            && let Ok(uid) =
                 kxed_core::auth::PrincipalUid::new(entity_type.as_str(), subject.as_str())
-            {
-                viewer = viewer.with_principal(uid);
-            }
+        {
+            viewer = viewer.with_principal(uid);
         }
         viewer
     }

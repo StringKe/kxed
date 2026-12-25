@@ -293,13 +293,14 @@ pub(crate) fn validate_edge_mutation(
             "authorization change requires a non-empty reason".to_owned(),
         ));
     }
-    if let Some(actor_id) = actor.entity_id() {
-        if actor.entity_type() == child.entity_type() && actor_id == child.id() {
-            return Err(AuthzError::Forbidden {
-                reason: "auth.self_role_mutation_forbidden".to_owned(),
-                decision: None,
-            });
-        }
+    if let Some(actor_id) = actor.entity_id()
+        && actor.entity_type() == child.entity_type()
+        && actor_id == child.id()
+    {
+        return Err(AuthzError::Forbidden {
+            reason: "auth.self_role_mutation_forbidden".to_owned(),
+            decision: None,
+        });
     }
     Ok(())
 }

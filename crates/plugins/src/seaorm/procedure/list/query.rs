@@ -208,10 +208,10 @@ where
         ("_ne", FilterOp::Ne),
         ("_null", FilterOp::IsNull),
     ] {
-        if let Some(base) = key.strip_suffix(suffix) {
-            if let Some(col_spec) = find_spec(spec.filter_specs, base) {
-                return apply_flat_suffix::<E>(spec, col_spec, suffix, op, value);
-            }
+        if let Some(base) = key.strip_suffix(suffix)
+            && let Some(col_spec) = find_spec(spec.filter_specs, base)
+        {
+            return apply_flat_suffix::<E>(spec, col_spec, suffix, op, value);
         }
     }
     Err(rejected(

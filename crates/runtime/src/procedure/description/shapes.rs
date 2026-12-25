@@ -31,12 +31,11 @@ pub fn split_nullable(schema: &Value) -> (Value, bool) {
             return (Value::Object(inner), true);
         }
     }
-    if let Some(Value::Array(variants)) = entries.get("oneOf") {
-        if let [inner, null] = variants.as_slice() {
-            if null.get("type").and_then(Value::as_str) == Some("null") {
-                return (inner.clone(), true);
-            }
-        }
+    if let Some(Value::Array(variants)) = entries.get("oneOf")
+        && let [inner, null] = variants.as_slice()
+        && null.get("type").and_then(Value::as_str) == Some("null")
+    {
+        return (inner.clone(), true);
     }
     (schema.clone(), false)
 }

@@ -159,12 +159,12 @@ impl CompiledKey {
                 return Err(());
             }
         }
-        if self.validate_nbf {
-            if let Some(nbf) = claims.get("nbf") {
-                let nbf = numeric_date(nbf).ok_or(())?;
-                if nbf > now.saturating_add(validation.leeway) {
-                    return Err(());
-                }
+        if self.validate_nbf
+            && let Some(nbf) = claims.get("nbf")
+        {
+            let nbf = numeric_date(nbf).ok_or(())?;
+            if nbf > now.saturating_add(validation.leeway) {
+                return Err(());
             }
         }
         Ok(())
@@ -180,10 +180,10 @@ impl IdentityMapping {
         let subject = take_string(&mut claims, "sub", true)?.ok_or(())?;
         self.actor_id.parse(&subject).map_err(|_| ())?;
         let mut identity = Identity::new(guard.clone(), subject, "bearer").map_err(|_| ())?;
-        if let Some(claim) = &self.tenant {
-            if let Some(tenant) = take_string(&mut claims, claim, false)? {
-                identity = identity.with_tenant(tenant).map_err(|_| ())?;
-            }
+        if let Some(claim) = &self.tenant
+            && let Some(tenant) = take_string(&mut claims, claim, false)?
+        {
+            identity = identity.with_tenant(tenant).map_err(|_| ())?;
         }
         let mut metadata = Vec::with_capacity(self.metadata.len());
         for mapping in self.metadata.iter() {

@@ -33,12 +33,11 @@ pub(crate) async fn attach_session_csrf(
     extensions: &axum::http::Extensions,
 ) -> Viewer {
     #[cfg(feature = "session")]
-    if viewer.is_authenticated() {
-        if let Ok(session) = crate::session::Session::from_extensions(extensions) {
-            if let Ok(token) = crate::session::csrf_token(&session).await {
-                return viewer.with_csrf_token(token);
-            }
-        }
+    if viewer.is_authenticated()
+        && let Ok(session) = crate::session::Session::from_extensions(extensions)
+        && let Ok(token) = crate::session::csrf_token(&session).await
+    {
+        return viewer.with_csrf_token(token);
     }
     let _ = extensions;
     viewer
@@ -103,16 +102,16 @@ fn parse_request_host(headers: &HeaderMap) -> Option<&str> {
 /// 从 `AppState` 解析指定 `guard` 的已配置 Cedar `principal_type`（优先 `FlyAccounts`，其次 `AuthGuards` 的 `auth.principal_type`）。
 pub(crate) fn configured_principal_type(state: &AppState, guard: Option<&str>) -> Option<String> {
     #[cfg(feature = "livecell-fly")]
-    if let Some(accounts) = state.get::<crate::livecell::fly::FlyAccounts>() {
-        if let Some(pt) = accounts.resolved_principal_type(guard) {
-            return Some(pt);
-        }
+    if let Some(accounts) = state.get::<crate::livecell::fly::FlyAccounts>()
+        && let Some(pt) = accounts.resolved_principal_type(guard)
+    {
+        return Some(pt);
     }
     #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-    if let Some(guards) = state.get::<crate::auth::AuthGuards>() {
-        if let Some(pt) = guards.principal_type() {
-            return Some(pt.to_owned());
-        }
+    if let Some(guards) = state.get::<crate::auth::AuthGuards>()
+        && let Some(pt) = guards.principal_type()
+    {
+        return Some(pt.to_owned());
     }
     let _ = (state, guard);
     None
@@ -273,10 +272,10 @@ pub(crate) fn enrich_viewer_with(
         return viewer;
     }
 
-    if viewer.authorizer().is_none() {
-        if let Some(authorizer) = fallback_authorizer {
-            viewer = viewer.with_authorizer(authorizer);
-        }
+    if viewer.authorizer().is_none()
+        && let Some(authorizer) = fallback_authorizer
+    {
+        viewer = viewer.with_authorizer(authorizer);
     }
 
     let mut auth_ctx = viewer.auth_context();
@@ -288,12 +287,12 @@ pub(crate) fn enrich_viewer_with(
             }
         }
         auth_ctx.fill_missing_from(AuthContext::from_identity(identity));
-    } else if configured_principal_type.is_some() || viewer.principal().is_none() {
-        if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
-            let entity_type = configured_principal_type.unwrap_or(guard);
-            if let Ok(uid) = PrincipalUid::new(entity_type, subject) {
-                viewer = viewer.with_principal(uid);
-            }
+    } else if (configured_principal_type.is_some() || viewer.principal().is_none())
+        && let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject())
+    {
+        let entity_type = configured_principal_type.unwrap_or(guard);
+        if let Ok(uid) = PrincipalUid::new(entity_type, subject) {
+            viewer = viewer.with_principal(uid);
         }
     }
     if auth_ctx.tenant.is_none() {

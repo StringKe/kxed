@@ -23,24 +23,24 @@ pub(crate) fn collect_cors_exempt_paths(
     insert_rule(&mut exact_paths, join_mount(mount, "sw.js"));
     insert_rule(&mut exact_paths, join_mount(mount, "manifest.webmanifest"));
 
-    if let Some(web_dir) = dir.map(|root| root.join("web")) {
-        if let Ok(entries) = std::fs::read_dir(web_dir) {
-            for entry in entries.flatten() {
-                let file_name = entry.file_name();
-                let Some(name) = file_name.to_str() else {
-                    continue;
-                };
-                if name.starts_with('.') {
-                    continue;
-                }
-                let Ok(file_type) = entry.file_type() else {
-                    continue;
-                };
-                if file_type.is_dir() {
-                    insert_rule(&mut prefixes, join_mount(mount, name));
-                } else if file_type.is_file() && looks_like_static_asset(Path::new(name)) {
-                    insert_rule(&mut exact_paths, join_mount(mount, name));
-                }
+    if let Some(web_dir) = dir.map(|root| root.join("web"))
+        && let Ok(entries) = std::fs::read_dir(web_dir)
+    {
+        for entry in entries.flatten() {
+            let file_name = entry.file_name();
+            let Some(name) = file_name.to_str() else {
+                continue;
+            };
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                insert_rule(&mut prefixes, join_mount(mount, name));
+            } else if file_type.is_file() && looks_like_static_asset(Path::new(name)) {
+                insert_rule(&mut exact_paths, join_mount(mount, name));
             }
         }
     }

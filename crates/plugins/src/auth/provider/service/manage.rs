@@ -261,14 +261,13 @@ impl OAuthProviderService {
 
     /// 统一解析 JWT（提取已验签 `jti` 的哈希）或 Opaque/Refresh 令牌原文的哈希。
     pub(crate) fn resolve_token_lookup_hash(&self, raw_token: &str) -> String {
-        if raw_token.matches('.').count() == 2 {
-            if let Ok((_, claims)) = self
+        if raw_token.matches('.').count() == 2
+            && let Ok((_, claims)) = self
                 .keys
                 .verifying_set()
                 .verify_jwt::<JwtAccessTokenClaims>(raw_token, Some("at+jwt"))
-            {
-                return hash_secret(&claims.jti);
-            }
+        {
+            return hash_secret(&claims.jti);
         }
         hash_secret(raw_token)
     }

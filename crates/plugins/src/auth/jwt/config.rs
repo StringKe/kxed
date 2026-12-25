@@ -166,10 +166,10 @@ impl JwtConfig {
                     "each JWT key requires kid when multiple keys exist",
                 ));
             }
-            if let Some(kid) = &key.kid {
-                if kid.is_empty() || kid.len() > MAX_KID_BYTES || !kids.insert(kid.as_str()) {
-                    return Err(section_error("JWT key kid is invalid or duplicated"));
-                }
+            if let Some(kid) = &key.kid
+                && (kid.is_empty() || kid.len() > MAX_KID_BYTES || !kids.insert(kid.as_str()))
+            {
+                return Err(section_error("JWT key kid is invalid or duplicated"));
             }
             match &key.issuer {
                 Some(issuer) if !self.issuers.contains(issuer) => {

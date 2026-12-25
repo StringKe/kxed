@@ -153,33 +153,33 @@ async fn redirect_revoked_session_html_get(
         match state.accounts.is_session_valid(viewer).await {
             // 会话仍有效：若因未完成强制合规（如 TOTP/改密）被面板拒绝，保留原路径并 303 引导至独立合规页且不清 Cookie。
             Ok(true) => {
-                if !is_account && response.status() == StatusCode::FORBIDDEN {
-                    if let Ok(Some(required)) =
+                if !is_account
+                    && response.status() == StatusCode::FORBIDDEN
+                    && let Ok(Some(required)) =
                         state.accounts.pending_compliance_redirect(viewer).await
+                {
+                    if let (Some(ref sess), Some(raw_target)) = (&session, target.as_deref())
+                        && let Some(safe_target) = state.accounts.return_path(raw_target)
                     {
-                        if let (Some(ref sess), Some(raw_target)) = (&session, target.as_deref()) {
-                            if let Some(safe_target) = state.accounts.return_path(raw_target) {
-                                let _ = sess
-                                    .insert(
-                                        crate::livecell::fly::session::COMPLIANCE_NEXT_KEY,
-                                        safe_target,
-                                    )
-                                    .await;
-                                let _ = sess.save().await;
-                            }
-                        }
-                        tracing::info!(
-                            target: "kxed::livecell::access",
-                            guard = viewer.guard().unwrap_or(""),
-                            subject = viewer.subject().unwrap_or(""),
-                            tenant = viewer.tenant().unwrap_or(""),
-                            path = target.as_deref().unwrap_or(""),
-                            location = %required,
-                            reason = "pending_compliance_redirect",
-                            "redirecting panel request to required compliance page"
-                        );
-                        return axum::response::Redirect::to(&required).into_response();
+                        let _ = sess
+                            .insert(
+                                crate::livecell::fly::session::COMPLIANCE_NEXT_KEY,
+                                safe_target,
+                            )
+                            .await;
+                        let _ = sess.save().await;
                     }
+                    tracing::info!(
+                        target: "kxed::livecell::access",
+                        guard = viewer.guard().unwrap_or(""),
+                        subject = viewer.subject().unwrap_or(""),
+                        tenant = viewer.tenant().unwrap_or(""),
+                        path = target.as_deref().unwrap_or(""),
+                        location = %required,
+                        reason = "pending_compliance_redirect",
+                        "redirecting panel request to required compliance page"
+                    );
+                    return axum::response::Redirect::to(&required).into_response();
                 }
                 return response;
             }
@@ -190,25 +190,27 @@ async fn redirect_revoked_session_html_get(
     }
 
     let mut flushed_session = false;
-    if let Some(ref sess) = session {
-        if sess.id().is_some() && sess.flush().await.is_ok() {
-            flushed_session = true;
-        }
+    if let Some(ref sess) = session
+        && sess.id().is_some()
+        && sess.flush().await.is_ok()
+    {
+        flushed_session = true;
     }
 
     if !is_account_login_redirect {
         response =
             sign_in_again_with_scheme(&state.accounts, target.as_deref(), &req_headers, req_scheme);
     }
-    if has_session_cookie && !flushed_session {
-        if let Some(clear) = state.cookie_spec.clear_header() {
-            response.headers_mut().append(header::SET_COOKIE, clear);
-        }
+    if has_session_cookie
+        && !flushed_session
+        && let Some(clear) = state.cookie_spec.clear_header()
+    {
+        response.headers_mut().append(header::SET_COOKIE, clear);
     }
-    if has_sso_cookie {
-        if let Some(clear_sso) = state.accounts.clear_stateless_cookie(viewer.as_ref()) {
-            response.headers_mut().append(header::SET_COOKIE, clear_sso);
-        }
+    if has_sso_cookie
+        && let Some(clear_sso) = state.accounts.clear_stateless_cookie(viewer.as_ref())
+    {
+        response.headers_mut().append(header::SET_COOKIE, clear_sso);
     }
     response
 }

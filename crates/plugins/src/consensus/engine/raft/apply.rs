@@ -60,11 +60,11 @@ where
                 request_id,
             } = &entry.payload
             {
-                if let Some(id) = request_id {
-                    if let Some(cached) = self.dedup.get(id) {
-                        index_responses.insert(entry.index, cached.to_vec());
-                        continue;
-                    }
+                if let Some(id) = request_id
+                    && let Some(cached) = self.dedup.get(id)
+                {
+                    index_responses.insert(entry.index, cached.to_vec());
+                    continue;
                 }
                 match postcard::from_bytes::<SM::Command>(command) {
                     Ok(decoded) => {
@@ -105,10 +105,10 @@ where
         let mut still_pending = Vec::new();
         for mut pending in self.pending_proposals.drain(..) {
             for slot in &mut pending.slots {
-                if let ProposalSlot::PendingIndex(idx) = slot {
-                    if let Some(bytes) = index_responses.get(idx) {
-                        *slot = ProposalSlot::Cached(bytes.clone());
-                    }
+                if let ProposalSlot::PendingIndex(idx) = slot
+                    && let Some(bytes) = index_responses.get(idx)
+                {
+                    *slot = ProposalSlot::Cached(bytes.clone());
                 }
             }
             if pending.end_index <= self.last_applied {
@@ -139,10 +139,9 @@ where
         if self.config.snapshot_threshold > 0
             && self.last_applied.saturating_sub(self.last_snapshot_index)
                 >= self.config.snapshot_threshold
+            && let Err(err) = self.create_snapshot().await
         {
-            if let Err(err) = self.create_snapshot().await {
-                tracing::warn!(node_id = self.node_id, error = %err, "automatic snapshot creation failed");
-            }
+            tracing::warn!(node_id = self.node_id, error = %err, "automatic snapshot creation failed");
         }
     }
 

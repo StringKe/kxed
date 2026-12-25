@@ -184,23 +184,23 @@ fn publish_selected(
                 CrateIndexState::NotFound => true,
                 CrateIndexState::ExistingOtherVersion => false,
             };
-            if let Some(limit) = options.max_new_crates {
-                if published_count >= limit {
-                    return finish_graceful_stop(
-                        plan,
-                        &selected[index..],
-                        BatchCounts {
-                            published: published_count,
-                            skipped: skipped_count,
-                        },
-                        StopDetail {
-                            reason: format!("reached --max-new-crates limit ({limit})"),
-                            retry_after: None,
-                            retry_epoch: None,
-                        },
-                        options,
-                    );
-                }
+            if let Some(limit) = options.max_new_crates
+                && published_count >= limit
+            {
+                return finish_graceful_stop(
+                    plan,
+                    &selected[index..],
+                    BatchCounts {
+                        published: published_count,
+                        skipped: skipped_count,
+                    },
+                    StopDetail {
+                        reason: format!("reached --max-new-crates limit ({limit})"),
+                        retry_after: None,
+                        retry_epoch: None,
+                    },
+                    options,
+                );
             }
             if let Some(pace) = pacing.pacing_wait(is_new, SystemTime::now()) {
                 match decide_after_rate_limit(started.elapsed(), max_runtime, &pace) {

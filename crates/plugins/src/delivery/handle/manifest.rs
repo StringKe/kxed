@@ -46,10 +46,10 @@ impl DeliveryHandle {
     ) -> Result<Option<BundleRelease>, DeliveryError> {
         let history = self.store.list_bundles(app_id, channel, 32).await?;
         for pkg in history {
-            if let Some(rev) = revocations {
-                if rev.is_bundle_revoked(&pkg) {
-                    continue;
-                }
+            if let Some(rev) = revocations
+                && rev.is_bundle_revoked(&pkg)
+            {
+                continue;
             }
             return Ok(Some(pkg));
         }
@@ -80,10 +80,10 @@ impl DeliveryHandle {
     ) -> Result<Option<PackRelease>, DeliveryError> {
         let history = self.store.list_packs(app_id, channel, pack_id, 32).await?;
         for pack in history {
-            if let Some(rev) = revocations {
-                if rev.is_pack_revoked(&pack) {
-                    continue;
-                }
+            if let Some(rev) = revocations
+                && rev.is_pack_revoked(&pack)
+            {
+                continue;
             }
             return Ok(Some(pack));
         }
@@ -139,14 +139,13 @@ impl DeliveryHandle {
 
         {
             let cache = self.manifest_cache.read();
-            if let Some(cached) = cache.get(&cache_key) {
-                if cached.bundle_id == bundle_id
-                    && cached.runtime_id == runtime_id
-                    && cached.revocation_seq == rev_seq
-                    && cached.pack_ids == pack_key
-                {
-                    return Ok(Some(cached.clone()));
-                }
+            if let Some(cached) = cache.get(&cache_key)
+                && cached.bundle_id == bundle_id
+                && cached.runtime_id == runtime_id
+                && cached.revocation_seq == rev_seq
+                && cached.pack_ids == pack_key
+            {
+                return Ok(Some(cached.clone()));
             }
         }
 
@@ -205,10 +204,11 @@ impl DeliveryHandle {
         let cache_key = (app_id.to_owned(), channel.to_owned(), pack_id.to_owned());
         {
             let cache = self.pack_cache.read();
-            if let Some(cached) = cache.get(&cache_key) {
-                if cached.pack_id == pack.id && cached.revocation_seq == rev_seq {
-                    return Ok(Some(cached.signed.clone()));
-                }
+            if let Some(cached) = cache.get(&cache_key)
+                && cached.pack_id == pack.id
+                && cached.revocation_seq == rev_seq
+            {
+                return Ok(Some(cached.signed.clone()));
             }
         }
 
@@ -297,15 +297,15 @@ impl DeliveryHandle {
     ) -> Result<Option<String>, DeliveryError> {
         validate_app_id(app_id)?;
         validate_channel(channel)?;
-        if let Some(pkg) = self.latest_active_bundle(app_id, channel).await? {
-            if let Some(text) = pkg.localized_notes.get(locale) {
-                return Ok(Some(text.clone()));
-            }
+        if let Some(pkg) = self.latest_active_bundle(app_id, channel).await?
+            && let Some(text) = pkg.localized_notes.get(locale)
+        {
+            return Ok(Some(text.clone()));
         }
-        if let Some(rel) = self.store.latest_runtime_release(app_id, channel).await? {
-            if let Some(text) = rel.localized_notes.get(locale) {
-                return Ok(Some(text.clone()));
-            }
+        if let Some(rel) = self.store.latest_runtime_release(app_id, channel).await?
+            && let Some(text) = rel.localized_notes.get(locale)
+        {
+            return Ok(Some(text.clone()));
         }
         Ok(None)
     }

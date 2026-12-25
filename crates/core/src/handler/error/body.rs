@@ -157,11 +157,10 @@ fn merge_fields(
         if let Some(count) = covered
             .get_mut(v.field.as_str())
             .and_then(|seen| seen.get_mut(&v.message))
+            && *count > 0
         {
-            if *count > 0 {
-                *count -= 1;
-                continue;
-            }
+            *count -= 1;
+            continue;
         }
         if let Some(messages) = fields.get_mut(&v.field) {
             while let Some(message) = messages.pop() {

@@ -22,16 +22,15 @@ pub(crate) struct NestedField {
 pub(crate) type PathSink = Mutex<Vec<String>>;
 
 pub(crate) fn record(ctx: &ClosureCtx<'_>, name: &str, field: &Field) {
-    if let Some(paths) = ctx.paths() {
-        if field
+    if let Some(paths) = ctx.paths()
+        && field
             .visible
             .get(&ctx.for_field(name, field.state.as_deref()))
-        {
-            paths
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(name.to_string());
-        }
+    {
+        paths
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(name.to_string());
     }
     if let Some(collector) = ctx.collector() {
         collector

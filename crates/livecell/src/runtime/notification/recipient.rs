@@ -85,10 +85,10 @@ impl LivecellRuntime {
             let (pushes, failure) =
                 self.inner
                     .page_pushes(session, next, visible_pages.into_iter())?;
-            if pushes.is_empty() {
-                if let Some(error) = failure {
-                    return Err(error);
-                }
+            if pushes.is_empty()
+                && let Some(error) = failure
+            {
+                return Err(error);
             }
             Ok(((), pushes))
         })?;

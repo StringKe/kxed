@@ -73,10 +73,10 @@ impl FieldSet {
             }];
             block.extend(expand(field, ctx));
             for entry in &mut block {
-                if entry.default.is_none() {
-                    if let Some(default) = replaced_defaults.remove(&entry.name) {
-                        entry.default = Some(default);
-                    }
+                if entry.default.is_none()
+                    && let Some(default) = replaced_defaults.remove(&entry.name)
+                {
+                    entry.default = Some(default);
                 }
             }
             let at = position.map_or(entries.len(), |index| index.min(entries.len()));

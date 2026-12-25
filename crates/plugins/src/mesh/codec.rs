@@ -310,12 +310,11 @@ fn maybe_compress(raw: &[u8], threshold: usize) -> (u8, Vec<u8>) {
         return (0, raw.to_vec());
     }
     let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
-    if encoder.write_all(raw).is_ok() {
-        if let Ok(compressed) = encoder.finish() {
-            if compressed.len() < raw.len() {
-                return (FLAG_COMPRESSED, compressed);
-            }
-        }
+    if encoder.write_all(raw).is_ok()
+        && let Ok(compressed) = encoder.finish()
+        && compressed.len() < raw.len()
+    {
+        return (FLAG_COMPRESSED, compressed);
     }
     (0, raw.to_vec())
 }

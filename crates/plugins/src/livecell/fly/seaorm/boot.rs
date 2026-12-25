@@ -128,14 +128,13 @@ pub(in crate::livecell::fly) async fn finish_start(
             context.provide(tables)?;
         }
     }
-    if let Some(store) = cfg.audit_store.clone() {
-        if context
+    if let Some(store) = cfg.audit_store.clone()
+        && context
             .app_state()
             .get::<Arc<dyn crate::seaorm::audit::history::AuditLogStore>>()
             .is_none()
-        {
-            context.provide(store)?;
-        }
+    {
+        context.provide(store)?;
     }
     SeaOrmAuditLog::install_default(context)?;
     if let Some(panels) = cfg.panels.take() {

@@ -32,10 +32,10 @@ impl RedirectHostAllowlist {
     {
         let mut patterns = Vec::new();
         for entry in entries {
-            if let Some(pattern) = parse_host_pattern(entry.as_ref()) {
-                if !patterns.contains(&pattern) {
-                    patterns.push(pattern);
-                }
+            if let Some(pattern) = parse_host_pattern(entry.as_ref())
+                && !patterns.contains(&pattern)
+            {
+                patterns.push(pattern);
             }
         }
         Self {
@@ -125,10 +125,10 @@ pub(super) fn handle_request(
     challenges: &AcmeChallengeStore,
     allowed_hosts: &RedirectHostAllowlist,
 ) -> Response<Body> {
-    if req.method() == Method::GET {
-        if let Some(token) = req.uri().path().strip_prefix(ACME_CHALLENGE_PREFIX) {
-            return handle_acme_challenge(token, challenges);
-        }
+    if req.method() == Method::GET
+        && let Some(token) = req.uri().path().strip_prefix(ACME_CHALLENGE_PREFIX)
+    {
+        return handle_acme_challenge(token, challenges);
     }
     if req.method() != Method::GET && req.method() != Method::HEAD {
         return plain_response(StatusCode::BAD_REQUEST, "http_https_required");

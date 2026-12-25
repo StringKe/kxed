@@ -71,10 +71,10 @@ impl StepCtx {
 
     /// 读取已成功步骤的输出。扇出子步骤优先取同一目标下的同名步骤，再取顶层步骤。
     pub fn output(&self, step: &str) -> Option<&Value> {
-        if let (Some(group), Some(target)) = (&self.group, &self.target) {
-            if let Some(value) = self.outputs.get(&format!("{group}/{target}/{step}")) {
-                return Some(value);
-            }
+        if let (Some(group), Some(target)) = (&self.group, &self.target)
+            && let Some(value) = self.outputs.get(&format!("{group}/{target}/{step}"))
+        {
+            return Some(value);
         }
         self.outputs.get(step)
     }

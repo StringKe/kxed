@@ -155,17 +155,17 @@ impl<T: Clone + Send + 'static> Memo<T> {
 pub(super) fn add_subscriber(rt: &mut ScopedRuntime, dep: Dep, sub: Subscriber) {
     match dep {
         Dep::Signal(sig_id) => {
-            if let Some(sig) = rt.signals.get_mut(sig_id) {
-                if !sig.subscribers.contains(&sub) {
-                    sig.subscribers.push(sub);
-                }
+            if let Some(sig) = rt.signals.get_mut(sig_id)
+                && !sig.subscribers.contains(&sub)
+            {
+                sig.subscribers.push(sub);
             }
         }
         Dep::Memo(memo_id) => {
-            if let Some(m) = rt.memos.get_mut(memo_id) {
-                if !m.subscribers.contains(&sub) {
-                    m.subscribers.push(sub);
-                }
+            if let Some(m) = rt.memos.get_mut(memo_id)
+                && !m.subscribers.contains(&sub)
+            {
+                m.subscribers.push(sub);
             }
         }
     }
@@ -193,17 +193,17 @@ fn record_dep(rt: &mut ScopedRuntime, dep: Dep) {
     add_subscriber(rt, dep, active);
     match active {
         Subscriber::Effect(eid) => {
-            if let Some(eff) = rt.effects.get_mut(eid) {
-                if !eff.deps.contains(&dep) {
-                    eff.deps.push(dep);
-                }
+            if let Some(eff) = rt.effects.get_mut(eid)
+                && !eff.deps.contains(&dep)
+            {
+                eff.deps.push(dep);
             }
         }
         Subscriber::Memo(mid) => {
-            if let Some(m) = rt.memos.get_mut(mid) {
-                if !m.deps.contains(&dep) {
-                    m.deps.push(dep);
-                }
+            if let Some(m) = rt.memos.get_mut(mid)
+                && !m.deps.contains(&dep)
+            {
+                m.deps.push(dep);
             }
         }
     }

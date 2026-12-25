@@ -80,17 +80,19 @@ pub(super) fn render_key_control(
     plan: &RowPlan,
     sink: &mut RenderSink<'_>,
 ) {
-    if let Some(options) = &plan.key_options {
-        if plan.editable_keys && plan.interactive {
-            let select_attrs = attrs
-                .name(format!("{name}[{index}][key]"))
-                .aria("label", &plan.key_aria_label);
-            let show_placeholder = !plan.key_placeholder.is_empty();
-            let placeholder_selected = key.is_empty();
-            let placeholder_text = plan.key_placeholder.as_str();
-            let matched = key.is_empty() || options.iter().any(|(opt_val, _, _)| opt_val == key);
-            // 原生 select 画不了内联图标，箭头作为兄弟节点叠在包裹层右侧，与自绘下拉同一个 chevron。
-            sink.render(view! {
+    if let Some(options) = &plan.key_options
+        && plan.editable_keys
+        && plan.interactive
+    {
+        let select_attrs = attrs
+            .name(format!("{name}[{index}][key]"))
+            .aria("label", &plan.key_aria_label);
+        let show_placeholder = !plan.key_placeholder.is_empty();
+        let placeholder_selected = key.is_empty();
+        let placeholder_text = plan.key_placeholder.as_str();
+        let matched = key.is_empty() || options.iter().any(|(opt_val, _, _)| opt_val == key);
+        // 原生 select 画不了内联图标，箭头作为兄弟节点叠在包裹层右侧，与自绘下拉同一个 chevron。
+        sink.render(view! {
                 <span class="kxed-native-select">
                 <select ..select_attrs>
                     @if show_placeholder {
@@ -112,8 +114,7 @@ pub(super) fn render_key_control(
                 {Lazy::new(crate::sdui::fields::render_combobox_chevron)}
                 </span>
             });
-            return;
-        }
+        return;
     }
     let mut input_attrs = attrs
         .attr("type", "text")

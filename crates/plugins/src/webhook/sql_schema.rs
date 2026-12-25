@@ -247,10 +247,10 @@ async fn ensure_partition_key_column(
         "ALTER TABLE {} ADD COLUMN partition_key {col_type}",
         tables.outbox
     );
-    if let Err(err) = database.execute_unprepared(&alter).await {
-        if database.execute_unprepared(&check).await.is_err() {
-            return Err(err);
-        }
+    if let Err(err) = database.execute_unprepared(&alter).await
+        && database.execute_unprepared(&check).await.is_err()
+    {
+        return Err(err);
     }
     Ok(())
 }

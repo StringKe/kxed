@@ -191,10 +191,10 @@ impl AuditPipeline {
             .worker
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some(worker) = guard.as_ref() {
-            if !worker.tx.is_closed() {
-                return Some(worker.tx.clone());
-            }
+        if let Some(worker) = guard.as_ref()
+            && !worker.tx.is_closed()
+        {
+            return Some(worker.tx.clone());
         }
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         let (tx, rx) = mpsc::channel(self.inner.config.capacity);

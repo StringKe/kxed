@@ -138,10 +138,11 @@ pub(crate) fn normalize_host(raw: &str) -> String {
         }
         return format!("[{}]", inner.to_ascii_lowercase());
     }
-    if !cleaned.contains('[') && !cleaned.contains(']') {
-        if let Ok(addr) = Ipv6Addr::from_str(&cleaned) {
-            return format!("[{addr}]");
-        }
+    if !cleaned.contains('[')
+        && !cleaned.contains(']')
+        && let Ok(addr) = Ipv6Addr::from_str(&cleaned)
+    {
+        return format!("[{addr}]");
     }
     let trimmed = cleaned.trim_end_matches('.');
     let mut out = String::with_capacity(trimmed.len());
@@ -188,11 +189,11 @@ pub(crate) fn normalize_path_str(path: &str) -> String {
         match seg {
             "" | "." => {}
             ".." => {
-                if let Some(&last) = stack.last() {
-                    if last != ".." {
-                        stack.pop();
-                        continue;
-                    }
+                if let Some(&last) = stack.last()
+                    && last != ".."
+                {
+                    stack.pop();
+                    continue;
                 }
                 if !leading_slash {
                     stack.push("..");

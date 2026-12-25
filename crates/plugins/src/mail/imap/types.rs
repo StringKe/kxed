@@ -123,14 +123,14 @@ pub(crate) fn check_uid_validity(
     cursor: ImapUidCursor,
     status: MailboxStatus,
 ) -> Result<(), MailError> {
-    if let (Some(expected), Some(actual)) = (cursor.uid_validity, status.uid_validity) {
-        if expected != actual {
-            return Err(MailError::InvalidRequest {
-                reason: format!(
-                    "{UID_VALIDITY_CHANGED_MARKER} for mailbox {mailbox:?}: expected {expected}, got {actual}; reset cursor and resync"
-                ),
-            });
-        }
+    if let (Some(expected), Some(actual)) = (cursor.uid_validity, status.uid_validity)
+        && expected != actual
+    {
+        return Err(MailError::InvalidRequest {
+            reason: format!(
+                "{UID_VALIDITY_CHANGED_MARKER} for mailbox {mailbox:?}: expected {expected}, got {actual}; reset cursor and resync"
+            ),
+        });
     }
     Ok(())
 }

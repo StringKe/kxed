@@ -109,26 +109,28 @@ impl TableColumn for TextColumn {
             }
             return;
         }
-        if self.text.is_none() && !self.raw_bool {
-            if let Some(flag) = cell.raw_bool() {
-                cell.decorated(
-                    Lazy(|sink: &mut RenderSink<'_>| {
-                        super::boolean::render_bool_badge(flag, cell.ctx().locale(), sink);
-                    }),
-                    sink,
-                );
-                return;
-            }
+        if self.text.is_none()
+            && !self.raw_bool
+            && let Some(flag) = cell.raw_bool()
+        {
+            cell.decorated(
+                Lazy(|sink: &mut RenderSink<'_>| {
+                    super::boolean::render_bool_badge(flag, cell.ctx().locale(), sink);
+                }),
+                sink,
+            );
+            return;
         }
-        if self.text.is_none() && !self.badge {
-            if let Some(serde_json::Value::String(text)) = cell.value() {
-                if !text.is_empty() && self.column.is_plain_text() {
-                    if !cell.render_empty_link(text, sink) {
-                        cell.decorated_str(text.as_str(), sink);
-                    }
-                    return;
-                }
+        if self.text.is_none()
+            && !self.badge
+            && let Some(serde_json::Value::String(text)) = cell.value()
+            && !text.is_empty()
+            && self.column.is_plain_text()
+        {
+            if !cell.render_empty_link(text, sink) {
+                cell.decorated_str(text.as_str(), sink);
             }
+            return;
         }
         let raw = match &self.text {
             Some(text) => text.get(cell.ctx()),

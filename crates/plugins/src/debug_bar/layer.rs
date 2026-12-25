@@ -146,11 +146,11 @@ where
             return;
         };
         let mut exts = span.extensions_mut();
-        if let Some(timing) = exts.get_mut::<SpanTiming>() {
-            if let Some(entered) = timing.entered_at.take() {
-                let delta = u64::try_from(entered.elapsed().as_micros()).unwrap_or(u64::MAX);
-                timing.busy_us = timing.busy_us.saturating_add(delta);
-            }
+        if let Some(timing) = exts.get_mut::<SpanTiming>()
+            && let Some(entered) = timing.entered_at.take()
+        {
+            let delta = u64::try_from(entered.elapsed().as_micros()).unwrap_or(u64::MAX);
+            timing.busy_us = timing.busy_us.saturating_add(delta);
         }
     }
 

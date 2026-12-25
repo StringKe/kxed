@@ -18,13 +18,13 @@ pub(crate) fn start_hot_reload_watcher(
     let web_index = dir.join("web").join("index.html");
     let (tx, mut rx) = mpsc::channel::<()>(8);
     let mut watcher = recommended_watcher(move |res: Result<notify_fs::Event, _>| {
-        if let Ok(event) = res {
-            if matches!(
+        if let Ok(event) = res
+            && matches!(
                 event.kind,
                 EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
-            ) {
-                let _ = tx.try_send(());
-            }
+            )
+        {
+            let _ = tx.try_send(());
         }
     })
     .map_err(|err| PluginError::message(format!("web_ssr watcher init failed: {err}")))?;
@@ -49,8 +49,8 @@ pub(crate) fn start_hot_reload_watcher(
                     }
                     while rx.try_recv().is_ok() {}
                     let ssr_path = dir_owned.join("server").join("ssr.js");
-                    if let Ok(new_source) = tokio::fs::read_to_string(&ssr_path).await {
-                        if !new_source.trim().is_empty() {
+                    if let Ok(new_source) = tokio::fs::read_to_string(&ssr_path).await
+                        && !new_source.trim().is_empty() {
                             if let Err(err) = state_owned.runtime.reload(new_source).await {
                                 tracing::warn!(
                                     target: "kxed::web_ssr",
@@ -67,7 +67,6 @@ pub(crate) fn start_hot_reload_watcher(
                                 );
                             }
                         }
-                    }
                 }
             }
         }

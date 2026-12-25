@@ -40,20 +40,20 @@ pub(crate) fn format_app_error(error: &AppErr, expected_version: Option<i64>) ->
         map.insert("retry_after".to_owned(), Value::from(secs));
         map.insert("retry_after_seconds".to_owned(), Value::from(secs));
     }
-    if !body.fields.is_empty() {
-        if let Ok(fields) = serde_json::to_value(&body.fields) {
-            map.insert("fields".to_owned(), fields);
-        }
+    if !body.fields.is_empty()
+        && let Ok(fields) = serde_json::to_value(&body.fields)
+    {
+        map.insert("fields".to_owned(), fields);
     }
-    if !body.violations.is_empty() {
-        if let Ok(violations) = serde_json::to_value(&body.violations) {
-            map.insert("violations".to_owned(), violations);
-        }
+    if !body.violations.is_empty()
+        && let Ok(violations) = serde_json::to_value(&body.violations)
+    {
+        map.insert("violations".to_owned(), violations);
     }
-    if !body.details.is_empty() {
-        if let Ok(details) = serde_json::to_value(&body.details) {
-            map.insert("details".to_owned(), details);
-        }
+    if !body.details.is_empty()
+        && let Ok(details) = serde_json::to_value(&body.details)
+    {
+        map.insert("details".to_owned(), details);
     }
     if is_version_conflict {
         map.insert("conflict".to_owned(), Value::Bool(true));

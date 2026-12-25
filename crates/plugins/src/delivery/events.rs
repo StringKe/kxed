@@ -233,14 +233,14 @@ impl DeliveryEventEmitter {
         }
         let _ = self.broadcast.send(event.clone());
         #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
-        if let Some(service) = &self.event_service {
-            if let Err(error) = service.emit(event) {
-                tracing::debug!(
-                    target: "kxed::delivery",
-                    ?error,
-                    "failed to publish redacted delivery event to EventService"
-                );
-            }
+        if let Some(service) = &self.event_service
+            && let Err(error) = service.emit(event)
+        {
+            tracing::debug!(
+                target: "kxed::delivery",
+                ?error,
+                "failed to publish redacted delivery event to EventService"
+            );
         }
     }
 }

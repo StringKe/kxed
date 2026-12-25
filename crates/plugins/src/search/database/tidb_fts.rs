@@ -36,10 +36,10 @@ impl FullTextProbes {
             return Ok(false);
         }
         let key = probe_key(schema);
-        if let Some(probe) = self.lock().get(&key) {
-            if probe.available || probe.at.elapsed() < RETRY_AFTER {
-                return Ok(probe.available);
-            }
+        if let Some(probe) = self.lock().get(&key)
+            && (probe.available || probe.at.elapsed() < RETRY_AFTER)
+        {
+            return Ok(probe.available);
         }
         let (matched, rank) = matching(schema.table(), fields, PROBE_TEXT);
         let mut statement = Query::select();

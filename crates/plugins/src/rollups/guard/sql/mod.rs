@@ -71,14 +71,14 @@ pub(super) fn evaluate_violation(
                     .watched_columns
                     .iter()
                     .find(|watched| columns.contains(*watched));
-                if let Some(column) = touched {
-                    if !marked.contains(&rule.rollup) {
-                        return Some(UnmarkedSourceWriteError::MissingRollupMark {
-                            table: parsed.table.clone(),
-                            rollup: rule.rollup.clone(),
-                            reason: format!("modified watched bucket column `{column}`"),
-                        });
-                    }
+                if let Some(column) = touched
+                    && !marked.contains(&rule.rollup)
+                {
+                    return Some(UnmarkedSourceWriteError::MissingRollupMark {
+                        table: parsed.table.clone(),
+                        rollup: rule.rollup.clone(),
+                        reason: format!("modified watched bucket column `{column}`"),
+                    });
                 }
             }
             None

@@ -33,14 +33,14 @@ impl InFlightGuard {
     }
 
     pub(crate) async fn release_now(&mut self) {
-        if let Some(marker) = self.marker.take() {
-            if let Err(error) = self.cache.remove_if_equal(&self.key, &marker).await {
-                tracing::warn!(
-                    key = %self.key,
-                    %error,
-                    "cache: failed to release in-flight marker; it will expire after ttl"
-                );
-            }
+        if let Some(marker) = self.marker.take()
+            && let Err(error) = self.cache.remove_if_equal(&self.key, &marker).await
+        {
+            tracing::warn!(
+                key = %self.key,
+                %error,
+                "cache: failed to release in-flight marker; it will expire after ttl"
+            );
         }
     }
 }

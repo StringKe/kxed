@@ -200,22 +200,22 @@ fn rows_settle(client: &Client, ports: &[u16], turn: usize, action: &str, want: 
     let deadline = Instant::now() + SETTLE;
     for attempt in turn.. {
         let port = ports[attempt % ports.len()];
-        if let Ok(response) = client.request(port, "GET", &format!("/audit/{action}"), None) {
-            if response.status == 200 {
-                let rows: serde_json::Value = serde_json::from_slice(&response.body)?;
-                let (ledger, archive) = (rows["ledger"].as_u64(), rows["archive"].as_u64());
-                ensure!(
-                    ledger <= Some(1) && archive <= Some(1),
-                    "audit {action} was delivered more than once: {rows}"
-                );
-                if ledger == Some(want) && archive == Some(want) {
-                    return Ok(());
-                }
-                ensure!(
-                    want == 1,
-                    "rejected audit {action} reached the ledger: {rows}"
-                );
+        if let Ok(response) = client.request(port, "GET", &format!("/audit/{action}"), None)
+            && response.status == 200
+        {
+            let rows: serde_json::Value = serde_json::from_slice(&response.body)?;
+            let (ledger, archive) = (rows["ledger"].as_u64(), rows["archive"].as_u64());
+            ensure!(
+                ledger <= Some(1) && archive <= Some(1),
+                "audit {action} was delivered more than once: {rows}"
+            );
+            if ledger == Some(want) && archive == Some(want) {
+                return Ok(());
             }
+            ensure!(
+                want == 1,
+                "rejected audit {action} reached the ledger: {rows}"
+            );
         }
         ensure!(
             Instant::now() < deadline,

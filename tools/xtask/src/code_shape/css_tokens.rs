@@ -139,12 +139,11 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
     if is_timing(property) && has_time_literal(value) {
         problems.push(format!("`{property}` uses a literal duration; use --kxed-duration-*, --kxed-delay-* or --kxed-loop-*"));
     }
-    if property == "z-index" {
-        if let Ok(layer) = value.trim_end_matches("!important").trim().parse::<i64>() {
-            if !LOCAL_LAYERS.contains(&layer) {
-                problems.push("`z-index` uses a layer number; use --kxed-z-*".to_owned());
-            }
-        }
+    if property == "z-index"
+        && let Ok(layer) = value.trim_end_matches("!important").trim().parse::<i64>()
+        && !LOCAL_LAYERS.contains(&layer)
+    {
+        problems.push("`z-index` uses a layer number; use --kxed-z-*".to_owned());
     }
     problems
 }

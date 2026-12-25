@@ -61,27 +61,27 @@ impl FlyAccounts {
     /// 派发账户生命周期事件：先完成本地会话撤销与无状态 SSO 缓存驱逐，再通知全部外部监听器。
     pub async fn emit_lifecycle(&self, event: AccountLifecycleEvent) {
         let uid = event.user_id().to_string();
-        if let Ok(installed) = self.installed() {
-            if matches!(
+        if let Ok(installed) = self.installed()
+            && matches!(
                 event,
                 AccountLifecycleEvent::UserDisabled { .. }
                     | AccountLifecycleEvent::UserDeleted { .. }
                     | AccountLifecycleEvent::PasswordChanged { .. }
                     | AccountLifecycleEvent::TotpReset { .. }
-            ) {
-                if let Some(sso) = &installed.stateless_sso {
-                    sso.evict_user(&uid);
-                    sso.revoke_synced_roles(&uid).await;
-                }
-                if let Err(error) = installed.auth.revoke(&uid, RevokeScope::All).await {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        reason = event.reason(),
-                        user_id = event.user_id(),
-                        %error,
-                        "local auth revocation failed after account lifecycle mutation"
-                    );
-                }
+            )
+        {
+            if let Some(sso) = &installed.stateless_sso {
+                sso.evict_user(&uid);
+                sso.revoke_synced_roles(&uid).await;
+            }
+            if let Err(error) = installed.auth.revoke(&uid, RevokeScope::All).await {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    reason = event.reason(),
+                    user_id = event.user_id(),
+                    %error,
+                    "local auth revocation failed after account lifecycle mutation"
+                );
             }
         }
         for sink in self.lifecycle_sinks() {

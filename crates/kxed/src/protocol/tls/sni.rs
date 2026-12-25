@@ -113,10 +113,10 @@ impl SniReloadingResolver {
             if let Some(cert) = table.exact.get(&name) {
                 return Some(cert.clone());
             }
-            if let Some((_, parent)) = name.split_once('.') {
-                if let Some(cert) = table.wildcard.get(parent) {
-                    return Some(cert.clone());
-                }
+            if let Some((_, parent)) = name.split_once('.')
+                && let Some(cert) = table.wildcard.get(parent)
+            {
+                return Some(cert.clone());
             }
         }
         table.default.clone()

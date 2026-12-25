@@ -94,10 +94,11 @@ async fn write_page<E: IndexWriter, M: Searchable>(
     match retry_page(search, target, rows, ops, dead, &mut written).await {
         Ok(()) => Ok(written),
         Err(error) => {
-            if !search.engine().capabilities().external_versions && !written.is_empty() {
-                if let Err(requeue) = requeue_stale(search, store, rows, &written).await {
-                    tracing::warn!(error = %requeue, "search import could not requeue rows changed during a failed page");
-                }
+            if !search.engine().capabilities().external_versions
+                && !written.is_empty()
+                && let Err(requeue) = requeue_stale(search, store, rows, &written).await
+            {
+                tracing::warn!(error = %requeue, "search import could not requeue rows changed during a failed page");
             }
             Err(error)
         }

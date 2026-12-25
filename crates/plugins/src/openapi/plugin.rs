@@ -196,11 +196,11 @@ impl Plugin for OpenApiPlugin {
         let config = ctx.config::<OpenApiConfig>()?;
         self.validate_effective(&config)?;
         #[cfg(feature = "auth")]
-        if self.effective_public(&config) {
-            if let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
-                for path in self.public_get_paths(&config) {
-                    registry.register_method_exact(Method::GET, &path)?;
-                }
+        if self.effective_public(&config)
+            && let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>()
+        {
+            for path in self.public_get_paths(&config) {
+                registry.register_method_exact(Method::GET, &path)?;
             }
         }
         Ok(())

@@ -70,13 +70,14 @@ impl LedgerStore for LocalWalStore {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 let mut guard = inner.lock();
-                if let Some(existing) = guard.groups.get(&group_id) {
-                    if existing.claimed && fence < existing.fence {
-                        return Err(StoreError::FenceStale {
-                            expected: existing.fence,
-                            actual: fence,
-                        });
-                    }
+                if let Some(existing) = guard.groups.get(&group_id)
+                    && existing.claimed
+                    && fence < existing.fence
+                {
+                    return Err(StoreError::FenceStale {
+                        expected: existing.fence,
+                        actual: fence,
+                    });
                 }
                 let frame = encode_wal_record(&WalRecord::Claim {
                     group_id: group_id.clone(),

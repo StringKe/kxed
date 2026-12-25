@@ -209,13 +209,13 @@ impl WebPushMessage {
             }
             (None, None) => None,
         };
-        if let Some(ref data) = bytes {
-            if data.len() > MAX_WEBPUSH_PAYLOAD_BYTES {
-                return Err(WebPushError::PayloadTooLarge {
-                    size: data.len(),
-                    limit: MAX_WEBPUSH_PAYLOAD_BYTES,
-                });
-            }
+        if let Some(ref data) = bytes
+            && data.len() > MAX_WEBPUSH_PAYLOAD_BYTES
+        {
+            return Err(WebPushError::PayloadTooLarge {
+                size: data.len(),
+                limit: MAX_WEBPUSH_PAYLOAD_BYTES,
+            });
         }
         Ok(bytes)
     }

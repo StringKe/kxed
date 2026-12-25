@@ -36,10 +36,11 @@ fn detect_framework_revision(dir: &Path) -> Option<String> {
 fn register_git_rerun_paths(dir: &Path) {
     emit_git_path(dir, "HEAD");
     emit_git_path(dir, "index");
-    if let Some(symbolic_ref) = git_output(dir, &["rev-parse", "--symbolic-full-name", "HEAD"]) {
-        if !symbolic_ref.is_empty() && symbolic_ref != "HEAD" {
-            emit_git_path(dir, &symbolic_ref);
-        }
+    if let Some(symbolic_ref) = git_output(dir, &["rev-parse", "--symbolic-full-name", "HEAD"])
+        && !symbolic_ref.is_empty()
+        && symbolic_ref != "HEAD"
+    {
+        emit_git_path(dir, &symbolic_ref);
     }
     emit_git_path(dir, "packed-refs");
     // 监听包内与工作区全部路径依赖源码目录及清单，确保修改任意已跟踪源码（含 third_party）后无需刷新 index 即重算 -dirty。

@@ -205,10 +205,10 @@ impl ListClient {
     async fn event(&mut self) -> Result<(), String> {
         let (kind, key, value, expected) = self.next();
         self.sequence += 1;
-        if self.stats.started.get().is_none() {
-            if let Ok(now) = kxed_bench::resources::capture() {
-                let _ = self.stats.started.set(now);
-            }
+        if self.stats.started.get().is_none()
+            && let Ok(now) = kxed_bench::resources::capture()
+        {
+            let _ = self.stats.started.set(now);
         }
         let mut message = json!({
             "version": PROTOCOL_VERSION,

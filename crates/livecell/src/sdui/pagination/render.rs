@@ -162,18 +162,18 @@ fn render_link(
 ) {
     let state = &pagination.state;
     let reachable = target.filter(|_| !state.is_disabled());
-    if state.uses_url() {
-        if let Some(page) = reachable {
-            markup::render_link(
-                &state.page_url(page),
-                label,
-                content,
-                relation,
-                current,
-                sink,
-            );
-            return;
-        }
+    if state.uses_url()
+        && let Some(page) = reachable
+    {
+        markup::render_link(
+            &state.page_url(page),
+            label,
+            content,
+            relation,
+            current,
+            sink,
+        );
+        return;
     }
     let item_class = super::PAGINATION_ITEM.default_classes();
     let aria_current = current.then_some("page");

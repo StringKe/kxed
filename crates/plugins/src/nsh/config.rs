@@ -50,13 +50,13 @@ impl NshWebConfig {
         if self.dist_dir.is_none() && self.dev_proxy_url.is_none() {
             return Err("nsh.web requires either dist_dir or dev_proxy_url".to_owned());
         }
-        if let Some(url) = &self.dev_proxy_url {
-            if !(url.starts_with("http://") || url.starts_with("https://")) {
-                return Err(format!(
-                    "nsh.web dev_proxy_url {:?} must start with http:// or https://",
-                    url
-                ));
-            }
+        if let Some(url) = &self.dev_proxy_url
+            && !(url.starts_with("http://") || url.starts_with("https://"))
+        {
+            return Err(format!(
+                "nsh.web dev_proxy_url {:?} must start with http:// or https://",
+                url
+            ));
         }
         Ok(())
     }

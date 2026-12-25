@@ -55,10 +55,9 @@ pub(crate) async fn notification_html(page: &mut ConnectedPage) -> String {
             .expect("push channel open");
         if let (true, Some(Effect::Morph { target, html })) =
             (push.applies_to(&page.page), push.effect())
+            && target == "livecell-notifications"
         {
-            if target == "livecell-notifications" {
-                return html;
-            }
+            return html;
         }
     }
 }

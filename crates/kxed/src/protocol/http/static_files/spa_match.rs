@@ -38,10 +38,10 @@ impl<T> SpaIndex<T> {
         req_host: Option<&str>,
         raw_path: &'a str,
     ) -> Option<(&'a T, &'a str)> {
-        if let Some(group) = req_host.and_then(|host| self.host_groups.get(host)) {
-            if let Some(matched) = match_group(group, raw_path) {
-                return Some(matched);
-            }
+        if let Some(group) = req_host.and_then(|host| self.host_groups.get(host))
+            && let Some(matched) = match_group(group, raw_path)
+        {
+            return Some(matched);
         }
         match_group(&self.default_group, raw_path)
     }

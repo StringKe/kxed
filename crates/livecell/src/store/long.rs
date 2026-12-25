@@ -101,10 +101,10 @@ impl LongFields {
             let segments: Vec<&str> = shape.split('.').collect();
             extra = extra.saturating_add(held(store, &segments, *max));
         }
-        if let Some((path, value)) = incoming {
-            if let Some(max) = self.limit_of(path) {
-                extra = extra.saturating_add(counted(value, max));
-            }
+        if let Some((path, value)) = incoming
+            && let Some(max) = self.limit_of(path)
+        {
+            extra = extra.saturating_add(counted(value, max));
         }
         base.saturating_add(extra.min(self.budget))
     }

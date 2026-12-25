@@ -88,16 +88,16 @@ impl LivecellRuntime {
         };
         let counters = &self.inner.counters;
         counters.record_discard(result.is_ok());
-        if let Err(error) = &result {
-            if let Some(suppressed) = counters.discard_warnings.admit() {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    token = %token,
-                    error = %error,
-                    suppressed,
-                    "Livecell upload discard failed"
-                );
-            }
+        if let Err(error) = &result
+            && let Some(suppressed) = counters.discard_warnings.admit()
+        {
+            tracing::warn!(
+                target: "kxed::livecell",
+                token = %token,
+                error = %error,
+                suppressed,
+                "Livecell upload discard failed"
+            );
         }
         result
     }

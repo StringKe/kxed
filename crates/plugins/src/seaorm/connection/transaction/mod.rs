@@ -59,30 +59,29 @@ async fn open(
     if sea_orm::ConnectionTrait::get_database_backend(db) == sea_orm::DbBackend::MySql
         && options.isolation_level == Some(IsolationLevel::ReadCommitted)
         && options.access_mode.is_none()
+        && let Some(runtime) = crate::seaorm::pool::dialect::lookup_tidb_preset(db)
     {
-        if let Some(runtime) = crate::seaorm::pool::dialect::lookup_tidb_preset(db) {
+        if runtime.is_active() {
+            let preset_options = TransactionOptions {
+                isolation_level: None,
+                ..options
+            };
+            let txn = db
+                .begin_with_options(preset_options)
+                .await
+                .map_err(|error| {
+                    crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
+                })?;
             if runtime.is_active() {
-                let preset_options = TransactionOptions {
-                    isolation_level: None,
-                    ..options
-                };
-                let txn = db
-                    .begin_with_options(preset_options)
-                    .await
-                    .map_err(|error| {
-                        crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
-                    })?;
-                if runtime.is_active() {
-                    return Ok(txn);
-                }
-                // 本次借连/重连期间池已退回逐笔设置：空事务立即回滚并用完整隔离级别重新开启。
-                let _ = txn.rollback().await;
-                return db.begin_with_options(options).await;
+                return Ok(txn);
             }
-            return db.begin_with_options(options).await.map_err(|error| {
-                crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
-            });
+            // 本次借连/重连期间池已退回逐笔设置：空事务立即回滚并用完整隔离级别重新开启。
+            let _ = txn.rollback().await;
+            return db.begin_with_options(options).await;
         }
+        return db.begin_with_options(options).await.map_err(|error| {
+            crate::seaorm::pool::tidb_preset::enrich_reject_error(error, &runtime)
+        });
     }
     db.begin_with_options(options).await
 }

@@ -148,20 +148,20 @@ pub fn decide_after_rate_limit(
     max_runtime: Option<Duration>,
     retry: &RetryWait,
 ) -> BatchAction {
-    if let Some(budget) = max_runtime {
-        if elapsed + retry.wait >= budget {
-            return BatchAction::StopGracefully {
-                reason: format!(
-                    "waiting {}s until {} would exceed max runtime budget ({}s elapsed / {}s budget)",
-                    retry.wait.as_secs(),
-                    retry.retry_after,
-                    elapsed.as_secs(),
-                    budget.as_secs()
-                ),
-                retry_after: Some(retry.retry_after.clone()),
-                retry_epoch: Some(retry.retry_epoch),
-            };
-        }
+    if let Some(budget) = max_runtime
+        && elapsed + retry.wait >= budget
+    {
+        return BatchAction::StopGracefully {
+            reason: format!(
+                "waiting {}s until {} would exceed max runtime budget ({}s elapsed / {}s budget)",
+                retry.wait.as_secs(),
+                retry.retry_after,
+                elapsed.as_secs(),
+                budget.as_secs()
+            ),
+            retry_after: Some(retry.retry_after.clone()),
+            retry_epoch: Some(retry.retry_epoch),
+        };
     }
     BatchAction::WaitAndRetry {
         wait: retry.wait,

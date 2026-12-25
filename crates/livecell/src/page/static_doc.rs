@@ -200,13 +200,12 @@ fn push_unique_head_tag(head: &mut Vec<HeadTag>, tag: HeadTag) {
     if tag.is_theme_script() && head.iter().any(HeadTag::is_theme_script) {
         return;
     }
-    if let Some(asset_key) = tag.attributes().get("data-kxed-asset") {
-        if head
+    if let Some(asset_key) = tag.attributes().get("data-kxed-asset")
+        && head
             .iter()
             .any(|existing| existing.attributes().get("data-kxed-asset") == Some(asset_key))
-        {
-            return;
-        }
+    {
+        return;
     }
     HeadTag::upsert(head, tag);
 }

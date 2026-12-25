@@ -433,13 +433,13 @@ impl ResourceContract for ChannelsResource {
         target: &ActionTarget<Self::Id>,
         _data: &Value,
     ) -> Result<(), ResourceError> {
-        if action == "provision" {
-            if let ActionTarget::Record(id) = target {
-                self.feedback
-                    .set(viewer, Alert::success(format!("专属账号补齐完成 #{id}")));
-                if let Some(barrier) = &self.submitted {
-                    barrier.wait().await;
-                }
+        if action == "provision"
+            && let ActionTarget::Record(id) = target
+        {
+            self.feedback
+                .set(viewer, Alert::success(format!("专属账号补齐完成 #{id}")));
+            if let Some(barrier) = &self.submitted {
+                barrier.wait().await;
             }
         }
         Ok(())

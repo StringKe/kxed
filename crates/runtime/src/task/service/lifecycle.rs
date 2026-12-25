@@ -132,11 +132,9 @@ impl TaskService {
     /// 返回 `(resumed, status)`；若实例已进入不可逆的停机阶段，返回 `(false, status)` 且 `draining` 保持为 `true`。
     pub fn resume_task_drain(&self) -> (bool, TaskDrainStatus) {
         let resumed = self.inner.runtime.resume_task_drain();
-        if resumed {
-            if let Some(durable) = self.inner.durable.get() {
-                durable.signals.admitted[0].notify_one();
-                durable.signals.admitted[1].notify_one();
-            }
+        if resumed && let Some(durable) = self.inner.durable.get() {
+            durable.signals.admitted[0].notify_one();
+            durable.signals.admitted[1].notify_one();
         }
         (resumed, self.task_drain_status())
     }

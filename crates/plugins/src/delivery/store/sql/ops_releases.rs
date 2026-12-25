@@ -6,15 +6,15 @@ use crate::seaorm::sql::statement;
 
 impl SqlDeliveryStore {
     pub(super) async fn insert_bundle(&self, record: BundleRelease) -> Result<(), DeliveryError> {
-        if let Some(latest) = self.latest_bundle(&record.app_id, &record.channel).await? {
-            if record.build <= latest.build {
-                return Err(DeliveryError::RollbackRejected {
-                    app_id: record.app_id,
-                    channel: record.channel,
-                    attempted: record.build,
-                    latest: latest.build,
-                });
-            }
+        if let Some(latest) = self.latest_bundle(&record.app_id, &record.channel).await?
+            && record.build <= latest.build
+        {
+            return Err(DeliveryError::RollbackRejected {
+                app_id: record.app_id,
+                channel: record.channel,
+                attempted: record.build,
+                latest: latest.build,
+            });
         }
         let backend = self.db.get_database_backend();
         let localized_json = serde_json::to_string(&record.localized_notes)
@@ -41,15 +41,15 @@ impl SqlDeliveryStore {
             Value::from(record.created_at_ms),
         ];
         if let Err(err) = self.db.execute_raw(statement(backend, &sql, values)).await {
-            if let Ok(Some(latest)) = self.latest_bundle(&record.app_id, &record.channel).await {
-                if record.build <= latest.build {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: record.app_id,
-                        channel: record.channel,
-                        attempted: record.build,
-                        latest: latest.build,
-                    });
-                }
+            if let Ok(Some(latest)) = self.latest_bundle(&record.app_id, &record.channel).await
+                && record.build <= latest.build
+            {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: record.app_id,
+                    channel: record.channel,
+                    attempted: record.build,
+                    latest: latest.build,
+                });
             }
             return Err(store_err(err));
         }
@@ -91,15 +91,14 @@ impl SqlDeliveryStore {
         if let Some(latest) = self
             .latest_runtime_release(&release.app_id, &release.channel)
             .await?
+            && release.build <= latest.build
         {
-            if release.build <= latest.build {
-                return Err(DeliveryError::RollbackRejected {
-                    app_id: release.app_id,
-                    channel: release.channel,
-                    attempted: release.build,
-                    latest: latest.build,
-                });
-            }
+            return Err(DeliveryError::RollbackRejected {
+                app_id: release.app_id,
+                channel: release.channel,
+                attempted: release.build,
+                latest: latest.build,
+            });
         }
         let backend = self.db.get_database_backend();
         let localized_json = serde_json::to_string(&release.localized_notes)
@@ -126,15 +125,14 @@ impl SqlDeliveryStore {
             if let Ok(Some(latest)) = self
                 .latest_runtime_release(&release.app_id, &release.channel)
                 .await
+                && release.build <= latest.build
             {
-                if release.build <= latest.build {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: release.app_id,
-                        channel: release.channel,
-                        attempted: release.build,
-                        latest: latest.build,
-                    });
-                }
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: release.app_id,
+                    channel: release.channel,
+                    attempted: release.build,
+                    latest: latest.build,
+                });
             }
             return Err(store_err(err));
         }
@@ -171,15 +169,14 @@ impl SqlDeliveryStore {
         if let Some(latest) = self
             .latest_pack(&pack.app_id, &pack.channel, &pack.pack_id)
             .await?
+            && pack.build <= latest.build
         {
-            if pack.build <= latest.build {
-                return Err(DeliveryError::RollbackRejected {
-                    app_id: pack.app_id,
-                    channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
-                    attempted: pack.build,
-                    latest: latest.build,
-                });
-            }
+            return Err(DeliveryError::RollbackRejected {
+                app_id: pack.app_id,
+                channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
+                attempted: pack.build,
+                latest: latest.build,
+            });
         }
         let backend = self.db.get_database_backend();
         let permissions_json = serde_json::to_string(&pack.permissions)
@@ -210,15 +207,14 @@ impl SqlDeliveryStore {
             if let Ok(Some(latest)) = self
                 .latest_pack(&pack.app_id, &pack.channel, &pack.pack_id)
                 .await
+                && pack.build <= latest.build
             {
-                if pack.build <= latest.build {
-                    return Err(DeliveryError::RollbackRejected {
-                        app_id: pack.app_id,
-                        channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
-                        attempted: pack.build,
-                        latest: latest.build,
-                    });
-                }
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: pack.app_id,
+                    channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
+                    attempted: pack.build,
+                    latest: latest.build,
+                });
             }
             return Err(store_err(err));
         }

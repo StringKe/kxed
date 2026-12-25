@@ -36,18 +36,18 @@ mod auth_bridge {
             .headers()
             .get(AUTHORIZATION)
             .and_then(|v| v.to_str().ok());
-        if token == Some("Bearer secret-token") {
-            if let Some(req_ctx) = request.extensions().get::<RequestContext>() {
-                let id = Identity::new(GuardName::new("user").unwrap(), "u-42", "bearer")
-                    .unwrap()
-                    .with_metadata([("secret_note", "do-not-leak")])
-                    .unwrap()
-                    .with_auth_session("sess-secret-999")
-                    .unwrap()
-                    .with_credential_id("cred-secret-777")
-                    .unwrap();
-                let _ = req_ctx.set_identity(Arc::new(id));
-            }
+        if token == Some("Bearer secret-token")
+            && let Some(req_ctx) = request.extensions().get::<RequestContext>()
+        {
+            let id = Identity::new(GuardName::new("user").unwrap(), "u-42", "bearer")
+                .unwrap()
+                .with_metadata([("secret_note", "do-not-leak")])
+                .unwrap()
+                .with_auth_session("sess-secret-999")
+                .unwrap()
+                .with_credential_id("cred-secret-777")
+                .unwrap();
+            let _ = req_ctx.set_identity(Arc::new(id));
         }
         next.run(request).await
     }

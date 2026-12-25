@@ -243,8 +243,8 @@ async fn hooks_seen_by_dependent_route(routes_registered_first: bool) -> Vec<&'s
     let response = router.oneshot(request).await.unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::OK);
     manager.shutdown().await.unwrap();
-    let seen = log.lock().unwrap().clone();
-    seen
+
+    log.lock().unwrap().clone()
 }
 
 #[tokio::test]

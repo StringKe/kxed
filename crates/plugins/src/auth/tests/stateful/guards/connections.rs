@@ -40,10 +40,10 @@ async fn streams_recheck_both_guards_and_observe_logout_for_each_session_backend
                     StatusCode::OK
                 );
                 let socket = rx.recv().await.unwrap();
-                if let Some(mut old) = previous.take() {
-                    if backend == "cookie" {
-                        assert_eq!(old.refresh().await, Err(AppErr::unauthorized()));
-                    }
+                if let Some(mut old) = previous.take()
+                    && backend == "cookie"
+                {
+                    assert_eq!(old.refresh().await, Err(AppErr::unauthorized()));
                 }
                 let mut active =
                     Credential::for_identity(&socket, socket.identity_of(guard).unwrap());

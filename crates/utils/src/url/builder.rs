@@ -276,10 +276,10 @@ impl UrlBuilder {
             return None;
         }
         let mut out = format!("{scheme}://{host}");
-        if let Some(port) = self.effective_port() {
-            if default_port_for_scheme(scheme) != Some(port) {
-                let _ = write!(out, ":{port}");
-            }
+        if let Some(port) = self.effective_port()
+            && default_port_for_scheme(scheme) != Some(port)
+        {
+            let _ = write!(out, ":{port}");
         }
         Some(out)
     }

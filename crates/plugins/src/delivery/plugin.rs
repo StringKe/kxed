@@ -134,12 +134,12 @@ impl DeliveryPlugin {
                 "DeliveryPlugin prefix {prefix:?} is not a valid path rule"
             )));
         }
-        if let Some(base) = self.effective_public_base_url(config) {
-            if !(base.starts_with("http://") || base.starts_with("https://")) {
-                return Err(PluginError::config(format!(
-                    "DeliveryPlugin public_base_url {base:?} must start with http:// or https://"
-                )));
-            }
+        if let Some(base) = self.effective_public_base_url(config)
+            && !(base.starts_with("http://") || base.starts_with("https://"))
+        {
+            return Err(PluginError::config(format!(
+                "DeliveryPlugin public_base_url {base:?} must start with http:// or https://"
+            )));
         }
         self.tables
             .validate()
@@ -320,11 +320,11 @@ impl Plugin for DeliveryPlugin {
 }
 
 fn warn_memory_if_clustered(ctx: &PluginRun) {
-    if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-        if !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore) {
-            topology.when_clustered(|| {
-                tracing::warn!(target: "kxed::delivery", "{PROCESS_LOCAL_MEMORY}");
-            });
-        }
+    if let Ok(topology) = ctx.require_state::<ProcessTopology>()
+        && !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore)
+    {
+        topology.when_clustered(|| {
+            tracing::warn!(target: "kxed::delivery", "{PROCESS_LOCAL_MEMORY}");
+        });
     }
 }

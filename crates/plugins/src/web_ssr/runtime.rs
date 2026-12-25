@@ -38,10 +38,10 @@ pub(crate) struct WorkerLease {
 
 impl Drop for WorkerLease {
     fn drop(&mut self) {
-        if let Some(worker) = self.worker.take() {
-            if !worker.poisoned {
-                self.idle_workers.lock().push(worker);
-            }
+        if let Some(worker) = self.worker.take()
+            && !worker.poisoned
+        {
+            self.idle_workers.lock().push(worker);
         }
     }
 }

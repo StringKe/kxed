@@ -228,10 +228,10 @@ pub(super) fn next_scan_event<'a>(
             let Ok(block_id) = canonical_slot(raw_id) else {
                 return ScanEvent::Abort;
             };
-            if let Some(bid) = block_id {
-                if !advance_auto_slot(&mut state.auto_slot, bid) {
-                    return ScanEvent::Abort;
-                }
+            if let Some(bid) = block_id
+                && !advance_auto_slot(&mut state.auto_slot, bid)
+            {
+                return ScanEvent::Abort;
             }
             let inner_start = pos + "<!--kx:b:".len() + end_rel + "-->".len();
             #[cfg(test)]

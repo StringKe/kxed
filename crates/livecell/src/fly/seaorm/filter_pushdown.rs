@@ -105,10 +105,10 @@ where
             ("_ne", FlatFilterOp::Ne),
             ("_null", FlatFilterOp::IsNull),
         ] {
-            if let Some(base) = name.strip_suffix(suffix) {
-                if self.columns.contains_key(base) {
-                    return self.flat_suffix_condition(base, suffix, op, value);
-                }
+            if let Some(base) = name.strip_suffix(suffix)
+                && self.columns.contains_key(base)
+            {
+                return self.flat_suffix_condition(base, suffix, op, value);
             }
         }
         Err(column_denied().into())

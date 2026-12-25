@@ -67,11 +67,13 @@ fn collect_prod_rs(dir: &Path, out: &mut String) {
             }
             continue;
         }
-        if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("_tests.rs") {
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                out.push_str(&text);
-                out.push('\n');
-            }
+        if name.ends_with(".rs")
+            && name != "tests.rs"
+            && !name.ends_with("_tests.rs")
+            && let Ok(text) = std::fs::read_to_string(&path)
+        {
+            out.push_str(&text);
+            out.push('\n');
         }
     }
 }

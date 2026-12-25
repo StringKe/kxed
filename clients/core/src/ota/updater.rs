@@ -36,26 +36,25 @@ impl OtaManager {
                 actual: list.app_id,
             });
         }
-        if let Some(current) = state.verified_revocation_seq {
-            if list.sequence < current {
-                return Err(OtaError::ReplayedRevocation {
-                    incoming: list.sequence,
-                    current,
-                });
-            }
+        if let Some(current) = state.verified_revocation_seq
+            && list.sequence < current
+        {
+            return Err(OtaError::ReplayedRevocation {
+                incoming: list.sequence,
+                current,
+            });
         }
         state.verified_revocation_seq = Some(list.sequence);
         for sha in &list.revoked_packages {
             state.bad_shas.insert(sha.to_ascii_lowercase());
         }
         let mut rolled_back = false;
-        if let Some(active) = state.active_slot {
-            if let Some(rec) = state.slot(active) {
-                if list.is_package_revoked(&rec.sha256, rec.key_id.as_deref()) {
-                    Self::perform_rollback(&mut state, active);
-                    rolled_back = true;
-                }
-            }
+        if let Some(active) = state.active_slot
+            && let Some(rec) = state.slot(active)
+            && list.is_package_revoked(&rec.sha256, rec.key_id.as_deref())
+        {
+            Self::perform_rollback(&mut state, active);
+            rolled_back = true;
         }
         // 同时清理被吊销的按需分包，防止子应用或资源继续打开。
         state.packs.retain(|pack_id, rec| {
@@ -203,10 +202,10 @@ impl OtaManager {
                 reason: "blacklisted".to_owned(),
             });
         }
-        if let Some(active) = state.active_slot.and_then(|s| state.slot(s)) {
-            if pkg.build <= active.build {
-                return Some(UpdateOutcome::UpToDate);
-            }
+        if let Some(active) = state.active_slot.and_then(|s| state.slot(s))
+            && pkg.build <= active.build
+        {
+            return Some(UpdateOutcome::UpToDate);
         }
         None
     }

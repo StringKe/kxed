@@ -22,16 +22,15 @@ impl MemoryIdentityStore {
                 "uk_usess_token_hash violated".to_owned(),
             ));
         }
-        if let Some(ref key) = session.active_single_device_key {
-            if guard
+        if let Some(ref key) = session.active_single_device_key
+            && guard
                 .sessions
                 .values()
                 .any(|s| s.active_single_device_key.as_deref() == Some(key.as_str()))
-            {
-                return Err(IdentityError::Conflict(
-                    "uk_usess_single_device violated".to_owned(),
-                ));
-            }
+        {
+            return Err(IdentityError::Conflict(
+                "uk_usess_single_device violated".to_owned(),
+            ));
         }
         guard.sessions.insert(session.id, session.clone());
         Ok(session)

@@ -53,13 +53,11 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             } else if simple {
                 page_link(frame, current, true, inner);
             }
-            if !simple {
-                if let Some(total) = frame.state.total_pages() {
-                    for item in page_items(current, total, AROUND, EDGE) {
-                        match item {
-                            PageItem::Page(page) => page_link(frame, page, page == current, inner),
-                            PageItem::Gap => markup::render_gap(inner),
-                        }
+            if !simple && let Some(total) = frame.state.total_pages() {
+                for item in page_items(current, total, AROUND, EDGE) {
+                    match item {
+                        PageItem::Page(page) => page_link(frame, page, page == current, inner),
+                        PageItem::Gap => markup::render_gap(inner),
                     }
                 }
             }

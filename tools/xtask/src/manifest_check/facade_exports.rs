@@ -166,13 +166,13 @@ fn extract_public_exports(source: &str) -> BTreeSet<String> {
 
 fn parse_pub_use_statement(statement: &str, out: &mut BTreeSet<String>) {
     let trimmed = statement.trim().trim_end_matches(';').trim();
-    if let Some(open) = trimmed.find('{') {
-        if let Some(close) = trimmed.rfind('}') {
-            for item in trimmed[open + 1..close].split(',') {
-                insert_use_leaf(item, out);
-            }
-            return;
+    if let Some(open) = trimmed.find('{')
+        && let Some(close) = trimmed.rfind('}')
+    {
+        for item in trimmed[open + 1..close].split(',') {
+            insert_use_leaf(item, out);
         }
+        return;
     }
     insert_use_leaf(trimmed, out);
 }

@@ -31,10 +31,11 @@ impl EtagCache {
         let metadata = tokio::fs::metadata(path).await?;
         let len = metadata.len();
         let mtime = metadata.modified().ok();
-        if let Some(cached) = self.entries.lock().get(path) {
-            if cached.len == len && cached.mtime == mtime {
-                return Ok(cached.etag.clone());
-            }
+        if let Some(cached) = self.entries.lock().get(path)
+            && cached.len == len
+            && cached.mtime == mtime
+        {
+            return Ok(cached.etag.clone());
         }
         let owned = path.to_path_buf();
         let etag = tokio::task::spawn_blocking(move || hash_file_etag(&owned))

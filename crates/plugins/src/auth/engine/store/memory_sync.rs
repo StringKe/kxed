@@ -161,20 +161,19 @@ impl MemoryEntityStore {
             (guard.revision, prev)
         };
 
-        if let Ok(target) = EntityUid::new("Policy", policy.id.clone()) {
-            if let Ok(mut event) =
+        if let Ok(target) = EntityUid::new("Policy", policy.id.clone())
+            && let Ok(mut event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
+        {
+            if let Some(prev) = prev
+                && let Ok(val) = serde_json::to_value(prev)
             {
-                if let Some(prev) = prev {
-                    if let Ok(val) = serde_json::to_value(prev) {
-                        event = event.with_before(val);
-                    }
-                }
-                if let Ok(val) = serde_json::to_value(&policy) {
-                    event = event.with_after(val);
-                }
-                self.audit.record_change(event);
+                event = event.with_before(val);
             }
+            if let Ok(val) = serde_json::to_value(&policy) {
+                event = event.with_after(val);
+            }
+            self.audit.record_change(event);
         }
         Ok(rev)
     }

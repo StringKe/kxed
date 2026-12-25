@@ -141,10 +141,11 @@ pub trait RollupLedgerStore: Send + Sync {
         let Some(mut row) = self.window_row(rollup).await? else {
             return Ok(false);
         };
-        if let Some(target_day) = day {
-            if row.crash_day.is_some() && row.crash_day != Some(target_day) {
-                return Ok(false);
-            }
+        if let Some(target_day) = day
+            && row.crash_day.is_some()
+            && row.crash_day != Some(target_day)
+        {
+            return Ok(false);
         }
         let changed = row.crash_count > 0 || row.paused_until.is_some() || row.crash_day.is_some();
         row.crash_count = 0;

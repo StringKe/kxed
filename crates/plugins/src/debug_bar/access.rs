@@ -59,16 +59,16 @@ async fn resolve_authorized_subject(
     if let Some(identity) = ctx.identity() {
         let subject = format!("{}:{}", identity.guard(), identity.subject());
         if let Some(authorizer) = ctx.authorizer() {
-            if let Some(principal) = ctx.principal() {
-                if let Ok(resource) = EntityUid::new("Debug", "bar") {
-                    let request = AuthzRequest::new(principal, DEBUG_ACTION)
-                        .with_resource(resource, std::collections::BTreeMap::new())
-                        .with_context(ctx.auth_context());
-                    if let Ok(decision) = authorizer.inspect(&request).await {
-                        if decision.allowed {
-                            return Some(subject);
-                        }
-                    }
+            if let Some(principal) = ctx.principal()
+                && let Ok(resource) = EntityUid::new("Debug", "bar")
+            {
+                let request = AuthzRequest::new(principal, DEBUG_ACTION)
+                    .with_resource(resource, std::collections::BTreeMap::new())
+                    .with_context(ctx.auth_context());
+                if let Ok(decision) = authorizer.inspect(&request).await
+                    && decision.allowed
+                {
+                    return Some(subject);
                 }
             }
             return (is_dev && config.allow_anonymous_in_dev).then_some(subject);

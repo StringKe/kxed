@@ -212,10 +212,10 @@ impl LivecellInbound {
             .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         if message.kind == ClientKind::Remount {
             // session 存在性守卫与 render 分支同源：session token 的 tag 客户端可读可伪造，owner 上查无此 session 时回 Missing 让接入节点本地重挂，防止伪造 cookie 指定承载节点。
-            if let Some(session) = request.session.as_deref() {
-                if !self.session_known(session) {
-                    return Ok((LcReply::Missing, Bytes::new()));
-                }
+            if let Some(session) = request.session.as_deref()
+                && !self.session_known(session)
+            {
+                return Ok((LcReply::Missing, Bytes::new()));
             }
             let commands = self.attach.commands();
             let session = request.session.as_deref();

@@ -25,12 +25,12 @@ impl SinceCursor {
     }
 
     pub fn validate(&self) -> Result<(), RollupError> {
-        if let Some(id) = &self.id {
-            if id.is_empty() || id.len() > MAX_CURSOR_ID_BYTES {
-                return Err(RollupError::invalid(format!(
-                    "since_cursor.id must be 1..={MAX_CURSOR_ID_BYTES} bytes"
-                )));
-            }
+        if let Some(id) = &self.id
+            && (id.is_empty() || id.len() > MAX_CURSOR_ID_BYTES)
+        {
+            return Err(RollupError::invalid(format!(
+                "since_cursor.id must be 1..={MAX_CURSOR_ID_BYTES} bytes"
+            )));
         }
         Ok(())
     }

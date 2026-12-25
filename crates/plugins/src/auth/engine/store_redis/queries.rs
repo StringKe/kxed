@@ -27,12 +27,11 @@ impl RedisEntityStore {
         policy.revision = self.bump_revision().await?;
         self.write_policy(&policy).await?;
 
-        if let Ok(target) = EntityUid::new("Policy", policy.id.clone()) {
-            if let Ok(event) =
+        if let Ok(target) = EntityUid::new("Policy", policy.id.clone())
+            && let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
-            {
-                self.audit.record_change(event);
-            }
+        {
+            self.audit.record_change(event);
         }
         Ok(policy.revision)
     }

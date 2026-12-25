@@ -243,10 +243,10 @@ fn settle(
 fn ensure_alive(cluster: &mut Cluster) -> Result<()> {
     for node in &mut cluster.nodes {
         let index = node.index;
-        if let Some(child) = node.child() {
-            if let Some(status) = child.try_wait()? {
-                bail!("node {index} exited with {status}");
-            }
+        if let Some(child) = node.child()
+            && let Some(status) = child.try_wait()?
+        {
+            bail!("node {index} exited with {status}");
         }
     }
     Ok(())

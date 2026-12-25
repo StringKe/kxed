@@ -47,20 +47,20 @@ pub(crate) fn into_jsonrpc_error_with(
     if let Some(secs) = body.retry_after {
         data.insert("retry_after_seconds".to_owned(), Value::from(secs));
     }
-    if !body.fields.is_empty() {
-        if let Ok(fields) = serde_json::to_value(&body.fields) {
-            data.insert("fields".to_owned(), fields);
-        }
+    if !body.fields.is_empty()
+        && let Ok(fields) = serde_json::to_value(&body.fields)
+    {
+        data.insert("fields".to_owned(), fields);
     }
-    if !body.violations.is_empty() {
-        if let Ok(violations) = serde_json::to_value(&body.violations) {
-            data.insert("violations".to_owned(), violations);
-        }
+    if !body.violations.is_empty()
+        && let Ok(violations) = serde_json::to_value(&body.violations)
+    {
+        data.insert("violations".to_owned(), violations);
     }
-    if !body.details.is_empty() {
-        if let Ok(details) = serde_json::to_value(&body.details) {
-            data.insert("details".to_owned(), details);
-        }
+    if !body.details.is_empty()
+        && let Ok(details) = serde_json::to_value(&body.details)
+    {
+        data.insert("details".to_owned(), details);
     }
     JsonRpcError::new(code, body.message).with_data(Value::Object(data))
 }

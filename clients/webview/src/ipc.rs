@@ -195,14 +195,14 @@ impl IpcDispatcher {
                     });
                     return;
                 }
-                if let Some(ota) = &self.ota {
-                    if let Err(err) = ota.notify_ready() {
-                        let _ = sink(IpcOutbound::Reject {
-                            call_id,
-                            error: rejection(AppErr::internal(err.to_string())),
-                        });
-                        return;
-                    }
+                if let Some(ota) = &self.ota
+                    && let Err(err) = ota.notify_ready()
+                {
+                    let _ = sink(IpcOutbound::Reject {
+                        call_id,
+                        error: rejection(AppErr::internal(err.to_string())),
+                    });
+                    return;
                 }
                 let _ = sink(IpcOutbound::Resolve {
                     call_id,

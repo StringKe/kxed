@@ -117,12 +117,11 @@ async fn handle_patch(
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|raw| raw.trim().parse::<u64>().ok())
+        && declared > max_patch
     {
-        if declared > max_patch {
-            return Err(TusError::TooLarge {
-                max_bytes: max_patch,
-            });
-        }
+        return Err(TusError::TooLarge {
+            max_bytes: max_patch,
+        });
     }
     let chunk = read_bounded_body(body, max_patch).await?;
     if let Some(expected) = checksum {

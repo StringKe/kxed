@@ -43,10 +43,10 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
             write_toggle(area, &bar_id, open, s);
         }
         // 业务高级搜索弹窗入口排在浮层筛选标签之后。
-        if area.show_advanced_modal() {
-            if let Some(search) = area.advanced_search {
-                modal::render(area, search, s);
-            }
+        if area.show_advanced_modal()
+            && let Some(search) = area.advanced_search
+        {
+            modal::render(area, search, s);
         }
         if active {
             let clear_attrs = AttrBag::new()

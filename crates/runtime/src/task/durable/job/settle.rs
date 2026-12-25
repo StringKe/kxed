@@ -130,35 +130,35 @@ pub(super) async fn settle(
     if owned.shared.stopping.load(Ordering::Acquire) {
         // 结果已在手时停机先提交终态；仍未确认就保留 started 交还，下一个 owner 按接管计 attempt，不当作未开始重跑。
         let mut in_hand = false;
-        if let Some((status, wire)) = result.or_else(|| owned.lease.outcome()) {
-            if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
-                in_hand = true;
-                let store = &*owned.lease.store;
-                let followed = owned.successors.admissions(owned.entry.id, status, &wire);
-                let (status, retention) = persisted(status, owned.dead_letter, settings);
-                let admissions = followed.admissions.clone();
-                let finish = store.finish_with(
-                    owned.lease.token,
-                    status,
-                    wire.clone(),
-                    retention,
-                    admissions,
-                );
-                match tokio::time::timeout(settings.control_timeout(), finish).await {
-                    Ok(Ok(won)) => {
-                        let (lease, limit) = (owned.lease.token, settings.control_timeout());
-                        if finishes
-                            .has_won(won, store, lease, (status, &wire), limit)
-                            .await
-                        {
-                            followed.wake(signals);
-                            owned.shared.record_terminal(&owned.entry, status);
-                            return Ok(Ran::Settled);
-                        }
-                        return Ok(Ran::Released);
+        if let Some((status, wire)) = result.or_else(|| owned.lease.outcome())
+            && !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost)
+        {
+            in_hand = true;
+            let store = &*owned.lease.store;
+            let followed = owned.successors.admissions(owned.entry.id, status, &wire);
+            let (status, retention) = persisted(status, owned.dead_letter, settings);
+            let admissions = followed.admissions.clone();
+            let finish = store.finish_with(
+                owned.lease.token,
+                status,
+                wire.clone(),
+                retention,
+                admissions,
+            );
+            match tokio::time::timeout(settings.control_timeout(), finish).await {
+                Ok(Ok(won)) => {
+                    let (lease, limit) = (owned.lease.token, settings.control_timeout());
+                    if finishes
+                        .has_won(won, store, lease, (status, &wire), limit)
+                        .await
+                    {
+                        followed.wake(signals);
+                        owned.shared.record_terminal(&owned.entry, status);
+                        return Ok(Ran::Settled);
                     }
-                    error => storage_error(owned, StorageOperation::Finish, error)?,
+                    return Ok(Ran::Released);
                 }
+                error => storage_error(owned, StorageOperation::Finish, error)?,
             }
         }
         if !in_hand || owned.lease.is_checkpoint_unconfirmed() {

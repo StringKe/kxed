@@ -39,15 +39,15 @@ impl CronRuntime {
                 },
             },
         };
-        if let Some(active) = &active {
-            if incoming <= active.incarnation() {
-                return CronInsert::Present(active.clone());
-            }
+        if let Some(active) = &active
+            && incoming <= active.incarnation()
+        {
+            return CronInsert::Present(active.clone());
         }
-        if let Some(dead) = dead {
-            if incoming <= dead {
-                return CronInsert::Cancelled(dead);
-            }
+        if let Some(dead) = dead
+            && incoming <= dead
+        {
+            return CronInsert::Cancelled(dead);
         }
         // 更高代次替换本地活跃记录时仅在本地停用，不写入墓碑且不对外扇出取消。
         if let Some(active) = &active {

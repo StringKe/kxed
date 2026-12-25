@@ -115,10 +115,10 @@ fn collect_lineage<'a>(records: &'a [Record], key: &str, path: &mut Vec<&'a str>
         if record.key() == key {
             return true;
         }
-        if let Some(children) = record.children() {
-            if collect_lineage(children, key, path) {
-                return true;
-            }
+        if let Some(children) = record.children()
+            && collect_lineage(children, key, path)
+        {
+            return true;
         }
         path.pop();
     }

@@ -112,8 +112,8 @@ async fn settle<T: crate::task::NormalTask>(
         assert_eq!(entry.status(), TaskStatus::Succeeded);
     }
     shared.expire_all();
-    let warnings = warnings.lock().unwrap().clone();
-    warnings
+
+    warnings.lock().unwrap().clone()
 }
 
 #[tokio::test]

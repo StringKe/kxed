@@ -52,10 +52,10 @@ pub fn with_owner<R>(owner: OwnerId, f: impl FnOnce() -> R) -> Result<R, Runtime
     impl Drop for RestoreOwnerGuard {
         fn drop(&mut self) {
             ACTIVE_RT.with(|cell| {
-                if let Ok(mut borrow) = cell.try_borrow_mut() {
-                    if let Some(rt) = borrow.as_mut() {
-                        rt.current_owner = self.0;
-                    }
+                if let Ok(mut borrow) = cell.try_borrow_mut()
+                    && let Some(rt) = borrow.as_mut()
+                {
+                    rt.current_owner = self.0;
                 }
             });
         }
@@ -66,10 +66,10 @@ pub fn with_owner<R>(owner: OwnerId, f: impl FnOnce() -> R) -> Result<R, Runtime
 
 pub fn on_cleanup(f: impl FnOnce() + Send + 'static) {
     with_rt_mut(|rt| {
-        if let Some(own_id) = rt.current_owner {
-            if let Some(own) = rt.owners.get_mut(own_id) {
-                own.cleanups.push(Box::new(f));
-            }
+        if let Some(own_id) = rt.current_owner
+            && let Some(own) = rt.owners.get_mut(own_id)
+        {
+            own.cleanups.push(Box::new(f));
         }
     });
 }
@@ -96,10 +96,10 @@ fn dispose_owner_inner(
     let Some(cell) = rt.owners.remove(owner_id) else {
         return;
     };
-    if let Some(parent_id) = cell.parent {
-        if let Some(p) = rt.owners.get_mut(parent_id) {
-            p.children.retain(|c| *c != owner_id);
-        }
+    if let Some(parent_id) = cell.parent
+        && let Some(p) = rt.owners.get_mut(parent_id)
+    {
+        p.children.retain(|c| *c != owner_id);
     }
     for child in cell.children {
         dispose_owner_inner(rt, child, cleanups);
@@ -138,10 +138,10 @@ pub fn try_signal<T: Send + 'static>(initial: T) -> Result<Signal<T>, RuntimeErr
             value: Some(Box::new(initial)),
             subscribers: SmallVec::new(),
         });
-        if let Some(own_id) = rt.current_owner {
-            if let Some(own) = rt.owners.get_mut(own_id) {
-                own.signals.push(id);
-            }
+        if let Some(own_id) = rt.current_owner
+            && let Some(own) = rt.owners.get_mut(own_id)
+        {
+            own.signals.push(id);
         }
         Ok(Signal {
             runtime_id,
@@ -175,10 +175,10 @@ where
             subscribers: SmallVec::new(),
             compute: None,
         });
-        if let Some(own_id) = rt.current_owner {
-            if let Some(own) = rt.owners.get_mut(own_id) {
-                own.memos.push(id);
-            }
+        if let Some(own_id) = rt.current_owner
+            && let Some(own) = rt.owners.get_mut(own_id)
+        {
+            own.memos.push(id);
         }
         Ok((rid, id))
     })??;
@@ -227,10 +227,10 @@ where
             deps: SmallVec::new(),
             callback: Some(Box::new(f)),
         });
-        if let Some(own_id) = rt.current_owner {
-            if let Some(own) = rt.owners.get_mut(own_id) {
-                own.effects.push(id);
-            }
+        if let Some(own_id) = rt.current_owner
+            && let Some(own) = rt.owners.get_mut(own_id)
+        {
+            own.effects.push(id);
         }
         Ok((rid, id))
     })??;
@@ -255,10 +255,10 @@ pub fn batch<R>(f: impl FnOnce() -> R) -> (R, MountBatch) {
     impl Drop for BatchDepthGuard {
         fn drop(&mut self) {
             ACTIVE_RT.with(|cell| {
-                if let Ok(mut borrow) = cell.try_borrow_mut() {
-                    if let Some(rt) = borrow.as_mut() {
-                        rt.batch_depth = rt.batch_depth.saturating_sub(1);
-                    }
+                if let Ok(mut borrow) = cell.try_borrow_mut()
+                    && let Some(rt) = borrow.as_mut()
+                {
+                    rt.batch_depth = rt.batch_depth.saturating_sub(1);
                 }
             });
         }

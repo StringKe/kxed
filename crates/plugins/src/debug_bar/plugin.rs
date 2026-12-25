@@ -149,10 +149,11 @@ impl Plugin for DebugBarPlugin {
             ));
         }
         #[cfg(feature = "auth")]
-        if is_dev && config.allow_anonymous_in_dev {
-            if let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>() {
-                registry.register(&config.endpoint)?;
-            }
+        if is_dev
+            && config.allow_anonymous_in_dev
+            && let Some(registry) = ctx.app_state().get::<crate::auth::AnonymousPaths>()
+        {
+            registry.register(&config.endpoint)?;
         }
         ctx.register_trace_contributor(Arc::new(CorePanelsContributor))?;
         let store = ctx.provide(DebugStore::new(config.max_traces, config.ttl))?;

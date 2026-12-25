@@ -153,11 +153,11 @@ where
     let mut guard = options.guard.map(BackfillGuard::new);
     let mut report = PruneReport::default();
     loop {
-        if let Some(limit) = options.max_batches {
-            if report.batches >= limit {
-                report.stopped_by_limit = true;
-                return Ok(report);
-            }
+        if let Some(limit) = options.max_batches
+            && report.batches >= limit
+        {
+            report.stopped_by_limit = true;
+            return Ok(report);
         }
         let started = Instant::now();
         let deleted = delete_batch(options.batch_size).await?;

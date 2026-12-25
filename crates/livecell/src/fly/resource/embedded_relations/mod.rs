@@ -234,10 +234,10 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             return Ok(false);
         }
         if event.target == ACTION_SELECT_RELATION {
-            if let ComponentOperation::Call { params, .. } = &event.operation {
-                if let Some(slug) = params.first().and_then(Value::as_str) {
-                    return self.select(slug, ctx).await;
-                }
+            if let ComponentOperation::Call { params, .. } = &event.operation
+                && let Some(slug) = params.first().and_then(Value::as_str)
+            {
+                return self.select(slug, ctx).await;
             }
             return Ok(false);
         }
@@ -246,10 +246,8 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         };
         let is_dismiss = event.target.starts_with("fly_dismiss_feedback:");
         child.event(event, ctx).await?;
-        if !is_dismiss {
-            if let Some(owner) = self.owner.clone() {
-                self.refresh_active_badge(&owner, ctx.viewer()).await;
-            }
+        if !is_dismiss && let Some(owner) = self.owner.clone() {
+            self.refresh_active_badge(&owner, ctx.viewer()).await;
         }
         Ok(true)
     }

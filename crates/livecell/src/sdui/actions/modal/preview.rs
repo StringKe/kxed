@@ -148,10 +148,10 @@ pub(super) fn step1_submit_action(modal: &Modal, action: &str) -> String {
 }
 
 pub(super) fn step1_submit_label(modal: &Modal, ctx: &ClosureCtx<'_>) -> String {
-    if modal.preview {
-        if let Some(label) = &modal.preview_submit_label {
-            return label.get(ctx);
-        }
+    if modal.preview
+        && let Some(label) = &modal.preview_submit_label
+    {
+        return label.get(ctx);
     }
     modal.submit_label.get(ctx)
 }

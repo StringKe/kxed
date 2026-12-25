@@ -282,12 +282,12 @@ impl VersionHistorySource for InMemoryVersionHistory {
                 .resources
                 .get_mut(resource_id)
                 .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
-            if let Some(current) = current_id(list) {
-                if current != request.expected_version {
-                    return Err(ResourceError::conflict(
-                        "version conflict: current version changed",
-                    ));
-                }
+            if let Some(current) = current_id(list)
+                && current != request.expected_version
+            {
+                return Err(ResourceError::conflict(
+                    "version conflict: current version changed",
+                ));
             }
             if !list.iter().any(|item| item.id == request.target_version) {
                 return Err(ResourceError::operation(ResourceErrorKind::NotFound));

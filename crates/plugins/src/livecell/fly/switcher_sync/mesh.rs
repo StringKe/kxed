@@ -109,10 +109,10 @@ impl FlySwitcherHub {
             if local_slug == Some(peer.slug.as_str()) {
                 continue;
             }
-            if let Some(ref allowed) = allowed_set {
-                if !allowed.contains(peer.slug.as_str()) {
-                    continue;
-                }
+            if let Some(ref allowed) = allowed_set
+                && !allowed.contains(peer.slug.as_str())
+            {
+                continue;
             }
             target_slugs.insert(peer.slug);
         }

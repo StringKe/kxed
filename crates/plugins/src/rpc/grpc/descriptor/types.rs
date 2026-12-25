@@ -196,10 +196,10 @@ impl Builder {
             let type_name = reference
                 .strip_prefix("#/components/schemas/")
                 .ok_or_else(|| format!("`{reference}` is not a component reference"))?;
-            if let Some(definition) = set.types.get(type_name) {
-                if !self.messages.contains_key(type_name) {
-                    self.object(type_name, definition, set)?;
-                }
+            if let Some(definition) = set.types.get(type_name)
+                && !self.messages.contains_key(type_name)
+            {
+                self.object(type_name, definition, set)?;
             }
             return Ok((None, Type::Message, Some(format!(".{PACKAGE}.{type_name}"))));
         }

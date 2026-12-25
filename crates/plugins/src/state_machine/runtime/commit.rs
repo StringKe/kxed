@@ -64,15 +64,15 @@ where
         options: FireOptions<C>,
     ) -> Result<PreparedCommit<S, E, C>, StateMachineError> {
         let machine = self.definition.name();
-        if let Some(expected) = options.expected_version {
-            if expected != current.version {
-                return Err(StateMachineError::VersionConflict {
-                    machine: machine.to_owned(),
-                    entity_id: current.entity_id.clone(),
-                    expected,
-                    actual: current.version,
-                });
-            }
+        if let Some(expected) = options.expected_version
+            && expected != current.version
+        {
+            return Err(StateMachineError::VersionConflict {
+                machine: machine.to_owned(),
+                entity_id: current.entity_id.clone(),
+                expected,
+                actual: current.version,
+            });
         }
         let rule = self
             .definition

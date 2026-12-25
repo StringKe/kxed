@@ -151,10 +151,10 @@ impl StatelessSsoRuntime {
         if claims.v != CLAIMS_VERSION || claims.user_id.is_empty() || claims.exp <= now_unix {
             return None;
         }
-        if let Some(abs_exp) = claims.abs_exp {
-            if abs_exp <= now_unix || claims.exp > abs_exp {
-                return None;
-            }
+        if let Some(abs_exp) = claims.abs_exp
+            && (abs_exp <= now_unix || claims.exp > abs_exp)
+        {
+            return None;
         }
         Some(claims)
     }
@@ -166,21 +166,20 @@ impl StatelessSsoRuntime {
     }
 
     pub(crate) fn evict_session(&self, user_id: &str, session_id: &str) {
-        if let Ok(mut guard) = self.verified.write() {
-            if guard
+        if let Ok(mut guard) = self.verified.write()
+            && guard
                 .get(user_id)
                 .is_some_and(|c| c.session_id.as_deref() == Some(session_id))
-            {
-                guard.remove(user_id);
-            }
+        {
+            guard.remove(user_id);
         }
     }
 
     fn evict_matching(&self, claims: &StatelessSsoClaims) {
-        if let Ok(mut guard) = self.verified.write() {
-            if guard.get(&claims.user_id) == Some(claims) {
-                guard.remove(&claims.user_id);
-            }
+        if let Ok(mut guard) = self.verified.write()
+            && guard.get(&claims.user_id) == Some(claims)
+        {
+            guard.remove(&claims.user_id);
         }
     }
 
@@ -208,10 +207,10 @@ impl StatelessSsoRuntime {
     }
 
     pub(super) fn remember(&self, claims: &StatelessSsoClaims, now_unix: i64) {
-        if let Ok(guard) = self.verified.read() {
-            if guard.get(&claims.user_id) == Some(claims) {
-                return;
-            }
+        if let Ok(guard) = self.verified.read()
+            && guard.get(&claims.user_id) == Some(claims)
+        {
+            return;
         }
         if let Ok(mut guard) = self.verified.write() {
             if guard.get(&claims.user_id) == Some(claims) {

@@ -76,17 +76,16 @@ where
         let actor_snap = options.actor.clone();
         let has_idem = options.idempotency_key.is_some();
         let event_name = event.as_str().to_owned();
-        if let Some(idem_key) = options.idempotency_key.as_deref() {
-            if let Some(replayed) = with_timeout(
+        if let Some(idem_key) = options.idempotency_key.as_deref()
+            && let Some(replayed) = with_timeout(
                 self.backend_timeout,
                 self.store.find_by_idempotency(machine, entity_id, idem_key),
             )
             .await?
-            {
-                let outcome = self.outcome_from_replay(replayed, &event)?;
-                self.observe_transition(&outcome, actor_snap.as_deref(), true, started);
-                return Ok(outcome);
-            }
+        {
+            let outcome = self.outcome_from_replay(replayed, &event)?;
+            self.observe_transition(&outcome, actor_snap.as_deref(), true, started);
+            return Ok(outcome);
         }
         let current = match self.load(entity_id).await? {
             Some(record) => record,

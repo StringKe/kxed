@@ -87,15 +87,15 @@ pub(in crate::task::runtime) fn run_worker(
         drain_token,
     } = host;
     Box::pin(async move {
-        if let Some(lease) = &work.durable {
-            if !lease.begin(work.attempt).await {
-                return WorkerDone {
-                    entry,
-                    work,
-                    result: WorkerResult::Cancelled,
-                    ran: None,
-                };
-            }
+        if let Some(lease) = &work.durable
+            && !lease.begin(work.attempt).await
+        {
+            return WorkerDone {
+                entry,
+                work,
+                result: WorkerResult::Cancelled,
+                ran: None,
+            };
         }
         let waited = work.trace.queue_wait();
         let waited = waited.unwrap_or_else(|| entry.admitted_at.elapsed());
@@ -257,18 +257,17 @@ pub(in crate::task::runtime) fn run_worker(
                 panic,
             );
         }
-        if let Some(lease) = &work.durable {
-            if let Some(class) = attempt_class(&result, work.runner.as_ref()) {
-                if work.retry.retries_after(class, work.attempt) {
-                    let delay = work.retry.delay(entry.id, work.attempt + 1);
-                    let due = Instant::now() + delay;
-                    if work.deadline.is_none_or(|deadline| due < deadline) {
-                        work.retry_due = lease.retry(work.attempt + 1, delay).await;
-                        // 退避时长超过交还阈值时释放本机领取槽位，到期后由任意节点按检查点重新领取。
-                        if work.retry_due.is_none() || delay > handoff_delay {
-                            result = WorkerResult::Cancelled;
-                        }
-                    }
+        if let Some(lease) = &work.durable
+            && let Some(class) = attempt_class(&result, work.runner.as_ref())
+            && work.retry.retries_after(class, work.attempt)
+        {
+            let delay = work.retry.delay(entry.id, work.attempt + 1);
+            let due = Instant::now() + delay;
+            if work.deadline.is_none_or(|deadline| due < deadline) {
+                work.retry_due = lease.retry(work.attempt + 1, delay).await;
+                // 退避时长超过交还阈值时释放本机领取槽位，到期后由任意节点按检查点重新领取。
+                if work.retry_due.is_none() || delay > handoff_delay {
+                    result = WorkerResult::Cancelled;
                 }
             }
         }

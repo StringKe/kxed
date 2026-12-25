@@ -44,12 +44,12 @@ fn relay(bytes: &[u8]) -> bool {
     let Some(body) = json::<LcRelayBody>(bytes) else {
         return false;
     };
-    if let LcRelayBody::Inline(relay) = body {
-        if let Ok(effect) = effect_from_value(relay.delivery.effect) {
-            let value = effect_to_value(&effect).expect("a rebuilt effect encodes");
-            let again = effect_from_value(value.clone()).expect("an effect value rebuilds");
-            assert_eq!(effect_to_value(&again).ok(), Some(value));
-        }
+    if let LcRelayBody::Inline(relay) = body
+        && let Ok(effect) = effect_from_value(relay.delivery.effect)
+    {
+        let value = effect_to_value(&effect).expect("a rebuilt effect encodes");
+        let again = effect_from_value(value.clone()).expect("an effect value rebuilds");
+        assert_eq!(effect_to_value(&again).ok(), Some(value));
     }
     true
 }

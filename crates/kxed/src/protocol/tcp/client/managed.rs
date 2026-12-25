@@ -242,17 +242,17 @@ where
             }
         });
 
-        if let Some(hook) = &args.on_connected {
-            if let Err(reason) = hook(session.clone()).await {
-                tracing::warn!(reason = %reason, target = %args.target, "tcp client on_connected hook failed");
-                session.close().await;
-                forwarder.abort();
-                if !sleep_backoff(&args.options, failures, &mut args.shutdown_rx).await {
-                    break;
-                }
-                failures = failures.saturating_add(1);
-                continue;
+        if let Some(hook) = &args.on_connected
+            && let Err(reason) = hook(session.clone()).await
+        {
+            tracing::warn!(reason = %reason, target = %args.target, "tcp client on_connected hook failed");
+            session.close().await;
+            forwarder.abort();
+            if !sleep_backoff(&args.options, failures, &mut args.shutdown_rx).await {
+                break;
             }
+            failures = failures.saturating_add(1);
+            continue;
         }
 
         failures = 0;

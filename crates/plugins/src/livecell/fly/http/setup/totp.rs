@@ -199,12 +199,11 @@ async fn ensure_pending_display(
     force_regenerate: bool,
 ) -> Result<PendingTotpDisplay, Failure> {
     let now = crate::livecell::fly::sso_stateless::now_unix().unwrap_or(0);
-    if !force_regenerate {
-        if let Some(existing) = load_pending_display(session, viewer).await {
-            if existing.expires_at > now {
-                return Ok(existing);
-            }
-        }
+    if !force_regenerate
+        && let Some(existing) = load_pending_display(session, viewer).await
+        && existing.expires_at > now
+    {
+        return Ok(existing);
     }
     let enrollment = accounts.service()?.begin_forced_totp(viewer).await?;
     let display = PendingTotpDisplay {

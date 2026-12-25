@@ -268,10 +268,10 @@ impl Drop for PendingAsk {
         if !self.resolved {
             self.table.cancel(self.corr);
         }
-        if !self.finished {
-            if let Some(session) = &self.remote_session {
-                session.queue_ask_cancel(self.corr);
-            }
+        if !self.finished
+            && let Some(session) = &self.remote_session
+        {
+            session.queue_ask_cancel(self.corr);
         }
     }
 }

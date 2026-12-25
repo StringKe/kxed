@@ -93,10 +93,10 @@ fn stale(
         )]);
     }
     let mut failures = Vec::new();
-    if let Some(anchor) = &entry.anchor {
-        if !anchors.contains(root, &entry.owner, anchor)? {
-            failures.push(format!("{at}: {} has no heading `{anchor}`", entry.owner));
-        }
+    if let Some(anchor) = &entry.anchor
+        && !anchors.contains(root, &entry.owner, anchor)?
+    {
+        failures.push(format!("{at}: {} has no heading `{anchor}`", entry.owner));
     }
     let source = read(root, &entry.owner)?;
     for text in entry

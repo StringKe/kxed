@@ -112,13 +112,13 @@ impl SmsMessage {
                 "sms message must set either non-empty `text` or `template_id`".to_owned(),
             ));
         }
-        if let Some(sender) = self.sender.as_deref() {
-            if sender.trim().is_empty() || sender.chars().any(char::is_control) {
-                return Err(SmsError::InvalidRequest(
-                    "sms `sender` must be non-empty without control characters when provided"
-                        .to_owned(),
-                ));
-            }
+        if let Some(sender) = self.sender.as_deref()
+            && (sender.trim().is_empty() || sender.chars().any(char::is_control))
+        {
+            return Err(SmsError::InvalidRequest(
+                "sms `sender` must be non-empty without control characters when provided"
+                    .to_owned(),
+            ));
         }
         Ok(())
     }

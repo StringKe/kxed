@@ -229,10 +229,10 @@ fn validate_session_for_kind(
     if !kind_is_accepted(session.peer_accepting(), session.peer_task_gates(), kind) {
         return Err(Reject::Busy);
     }
-    if let Some(required) = required_capability(kind) {
-        if !session.capabilities.contains(required) {
-            return Err(Reject::Busy);
-        }
+    if let Some(required) = required_capability(kind)
+        && !session.capabilities.contains(required)
+    {
+        return Err(Reject::Busy);
     }
     Ok(session)
 }

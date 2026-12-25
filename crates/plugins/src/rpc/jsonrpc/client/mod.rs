@@ -256,15 +256,15 @@ pub(super) fn validate_response(
             reason: format!("unsupported jsonrpc version {:?}", response.jsonrpc),
         });
     }
-    if let Some(expected) = expected_id {
-        if &response.id != expected {
-            return Err(JsonRpcClientError::Protocol {
-                reason: format!(
-                    "response id {:?} did not match request id {:?}",
-                    response.id, expected
-                ),
-            });
-        }
+    if let Some(expected) = expected_id
+        && &response.id != expected
+    {
+        return Err(JsonRpcClientError::Protocol {
+            reason: format!(
+                "response id {:?} did not match request id {:?}",
+                response.id, expected
+            ),
+        });
     }
     Ok(())
 }

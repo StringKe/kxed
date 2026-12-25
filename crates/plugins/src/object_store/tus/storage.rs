@@ -223,10 +223,10 @@ pub(crate) async fn commit_final(
         }
         PendingCommit::SinglePut { payload, tail_key } => {
             let result = store.put(target_path, payload).await?;
-            if let Some(key) = tail_key {
-                if let Ok(path) = ObjectPath::parse(&key) {
-                    delete_ignore_not_found(store, &path).await;
-                }
+            if let Some(key) = tail_key
+                && let Ok(path) = ObjectPath::parse(&key)
+            {
+                delete_ignore_not_found(store, &path).await;
             }
             Ok(result)
         }

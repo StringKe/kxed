@@ -39,21 +39,21 @@ impl TaskPlugin {
 
     pub(super) async fn open_maintenance(&mut self, ctx: &PluginRun) -> PluginResult {
         #[cfg(feature = "task-sql")]
-        if !self.durable() {
-            if let Fallback::Database(config, store) = &mut self.maintenance {
-                if let Some(tables) = &self.tables {
-                    config.tables = tables.clone();
-                }
-                if kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
-                    if let Some(file) = config.missing_relative_file() {
-                        return Err(format!("maintenance storage file {} does not exist: database.url is a SQLite path relative to the working directory, and a command does not create an empty database; run it in the service's working directory or set an absolute path", file.display()).into());
-                    }
-                }
-                let opened = crate::task::storage::SqlTaskStore::connect_control(config)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                *store = Some(std::sync::Arc::new(opened));
+        if !self.durable()
+            && let Fallback::Database(config, store) = &mut self.maintenance
+        {
+            if let Some(tables) = &self.tables {
+                config.tables = tables.clone();
             }
+            if kxed_core::command::CommandProcess::is_active(&ctx.app_state())
+                && let Some(file) = config.missing_relative_file()
+            {
+                return Err(format!("maintenance storage file {} does not exist: database.url is a SQLite path relative to the working directory, and a command does not create an empty database; run it in the service's working directory or set an absolute path", file.display()).into());
+            }
+            let opened = crate::task::storage::SqlTaskStore::connect_control(config)
+                .await
+                .map_err(|error| error.to_string())?;
+            *store = Some(std::sync::Arc::new(opened));
         }
         let _ = ctx;
         Ok(())
@@ -80,14 +80,14 @@ impl TaskPlugin {
     /// 关池要等在途的回池探测让出连接，探测最迟在 `connect_timeout` 后断开。
     pub(super) async fn close_maintenance(&mut self) -> Result<(), String> {
         #[cfg(feature = "task-sql")]
-        if let Fallback::Database(config, store) = &mut self.maintenance {
-            if let Some(store) = store.take() {
-                let budget = config.connect_timeout + super::budget::STORE_CLOSE_FLOOR;
-                return tokio::time::timeout(budget, store.close())
-                    .await
-                    .map_err(|_| "maintenance storage close timed out".to_owned())
-                    .and_then(|result| result.map_err(|error| error.to_string()));
-            }
+        if let Fallback::Database(config, store) = &mut self.maintenance
+            && let Some(store) = store.take()
+        {
+            let budget = config.connect_timeout + super::budget::STORE_CLOSE_FLOOR;
+            return tokio::time::timeout(budget, store.close())
+                .await
+                .map_err(|_| "maintenance storage close timed out".to_owned())
+                .and_then(|result| result.map_err(|error| error.to_string()));
         }
         Ok(())
     }

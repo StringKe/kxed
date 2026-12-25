@@ -231,13 +231,13 @@ impl ManifestMaterializer for AppRoleManifestMaterializer {
                     "manifest app_slug must not be empty".to_owned(),
                 ));
             }
-            if let Some(ref ent) = manifest_entity {
-                if ent.uid.id() != app_slug {
-                    return Err(AuthzError::InvalidEntityUid(format!(
-                        "manifest entity id `{}` does not match app_slug `{app_slug}`",
-                        ent.uid.id()
-                    )));
-                }
+            if let Some(ref ent) = manifest_entity
+                && ent.uid.id() != app_slug
+            {
+                return Err(AuthzError::InvalidEntityUid(format!(
+                    "manifest entity id `{}` does not match app_slug `{app_slug}`",
+                    ent.uid.id()
+                )));
             }
 
             let existing_apps = store

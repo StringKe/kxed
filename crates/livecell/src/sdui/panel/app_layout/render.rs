@@ -137,13 +137,12 @@ impl AppLayout {
                                 if divider_after_controls {
                                     Self::render_topbar_divider(s);
                                 }
-                                if has_brand {
-                                    if let Some(brand) = &self.page.brand {
+                                if has_brand
+                                    && let Some(brand) = &self.page.brand {
                                         wrap_brand_in_topbar(ctx, s, |inner| {
                                             brand.render_with_context(ctx, inner)
                                         });
                                     }
-                                }
                                 if !trailing_html.is_empty() {
                                     s.buf.push_raw(&trailing_html);
                                 }

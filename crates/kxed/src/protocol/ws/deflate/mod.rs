@@ -94,10 +94,10 @@ impl DeflateUpgrade {
                 SEC_WEBSOCKET_EXTENSIONS,
                 HeaderValue::from_static(NEGOTIATED_EXTENSION_HEADER),
             );
-        if let Some(protocol) = self.selected_protocol {
-            if let Ok(value) = HeaderValue::from_str(&protocol) {
-                response = response.header(SEC_WEBSOCKET_PROTOCOL, value);
-            }
+        if let Some(protocol) = self.selected_protocol
+            && let Ok(value) = HeaderValue::from_str(&protocol)
+        {
+            response = response.header(SEC_WEBSOCKET_PROTOCOL, value);
         }
         response
             .body(axum::body::Body::empty())
@@ -112,10 +112,10 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
         if !is_websocket_upgrade(&parts.headers) {
             return Ok(Self::NotUpgrade);
         }
-        if negotiate_deflate(&parts.headers) {
-            if let Some(deflate) = try_extract_deflate(parts) {
-                return Ok(Self::Deflate(deflate));
-            }
+        if negotiate_deflate(&parts.headers)
+            && let Some(deflate) = try_extract_deflate(parts)
+        {
+            return Ok(Self::Deflate(deflate));
         }
         match <WebSocketUpgrade as FromRequestParts<S>>::from_request_parts(parts, state).await {
             Ok(upgrade) => Ok(Self::Plain(Box::new(upgrade))),
@@ -223,10 +223,10 @@ fn offer_supports_deflate(offer: &str) -> bool {
                 return false;
             }
             seen_client_bits = true;
-            if let Some(raw) = value {
-                if !matches!(raw.parse::<u8>().ok(), Some(8..=15)) {
-                    return false;
-                }
+            if let Some(raw) = value
+                && !matches!(raw.parse::<u8>().ok(), Some(8..=15))
+            {
+                return false;
             }
         } else {
             return false;

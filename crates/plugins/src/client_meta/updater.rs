@@ -110,10 +110,10 @@ where
     A: Fn(T) -> S + Send + Sync,
 {
     let mut request = spec.client.get(&spec.url).timeout(spec.timeout);
-    if spec.use_etag {
-        if let Some(tag) = etag {
-            request = request.header("if-none-match", tag);
-        }
+    if spec.use_etag
+        && let Some(tag) = etag
+    {
+        request = request.header("if-none-match", tag);
     }
     let response = request
         .send()
@@ -131,13 +131,13 @@ where
         None
     };
     let bytes = response.bytes().to_vec();
-    if let Some(limit) = spec.max_bytes {
-        if bytes.len() > limit {
-            return Err(RemoteUpdateError::TooLarge {
-                actual: bytes.len(),
-                limit,
-            });
-        }
+    if let Some(limit) = spec.max_bytes
+        && bytes.len() > limit
+    {
+        return Err(RemoteUpdateError::TooLarge {
+            actual: bytes.len(),
+            limit,
+        });
     }
     if let Some(expected) = &spec.expected_sha256 {
         verify_sha256(&bytes, expected)?;

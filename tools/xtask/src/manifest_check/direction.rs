@@ -127,13 +127,13 @@ pub(crate) fn violations(packages: &[Package]) -> Vec<String> {
             if !members.contains(to) {
                 continue;
             }
-            if let Some((_, allowed)) = layer {
-                if !allowed.contains(&to) {
-                    found.insert(format!(
-                        "{from} -> {to}: {from} may depend only on [{}]",
-                        allowed.join(", ")
-                    ));
-                }
+            if let Some((_, allowed)) = layer
+                && !allowed.contains(&to)
+            {
+                found.insert(format!(
+                    "{from} -> {to}: {from} may depend only on [{}]",
+                    allowed.join(", ")
+                ));
             }
             if from == FACADE && OPTIONAL_IN_FACADE.contains(&to) && !dependency.optional {
                 found.insert(format!(

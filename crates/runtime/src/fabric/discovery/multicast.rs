@@ -201,11 +201,10 @@ impl PeerDiscovery for MulticastDiscovery {
                     let Ok((len, _)) = received else {
                         continue;
                     };
-                    if let Some((peer_id, peer_addr)) = self.keys.open(&buf[..len]) {
-                        if peer_id != ctx.local_id() {
+                    if let Some((peer_id, peer_addr)) = self.keys.open(&buf[..len])
+                        && peer_id != ctx.local_id() {
                             sink.report([peer_addr]).await;
                         }
-                    }
                 }
                 _ = tick.tick() => {
                     let live_peers = ctx.live_peer_count();

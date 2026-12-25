@@ -127,10 +127,10 @@ async fn watch(
                             .metrics
                             .record_cancel(status != TaskStatus::Cancelled);
                     }
-                    if status == Some(TaskStatus::Cancelled) {
-                        if let Some(entry) = shared.get(id) {
-                            shared.cancel(&entry);
-                        }
+                    if status == Some(TaskStatus::Cancelled)
+                        && let Some(entry) = shared.get(id)
+                    {
+                        shared.cancel(&entry);
                     }
                     signals.settled(id);
                     return Ok(());

@@ -42,10 +42,10 @@ pub fn assemble_document(input: &DocumentAssemblyInput<'_>) -> String {
 
     let mut html = apply_html_attrs(input.template_html, &merged_attrs);
 
-    if let Some(head_start) = input.hook_html.get(&SsrDocumentHookSlot::HeadStart) {
-        if !head_start.is_empty() {
-            html = insert_after_open_tag(&html, "<head", head_start);
-        }
+    if let Some(head_start) = input.hook_html.get(&SsrDocumentHookSlot::HeadStart)
+        && !head_start.is_empty()
+    {
+        html = insert_after_open_tag(&html, "<head", head_start);
     }
 
     let mut head_end_buf = String::new();
@@ -80,18 +80,18 @@ pub fn assemble_document(input: &DocumentAssemblyInput<'_>) -> String {
     ));
     html = insert_before_close_tag(&html, "</head>", &head_end_buf);
 
-    if let Some(body_start) = input.hook_html.get(&SsrDocumentHookSlot::BodyStart) {
-        if !body_start.is_empty() {
-            html = insert_after_open_tag(&html, "<body", body_start);
-        }
+    if let Some(body_start) = input.hook_html.get(&SsrDocumentHookSlot::BodyStart)
+        && !body_start.is_empty()
+    {
+        html = insert_after_open_tag(&html, "<body", body_start);
     }
 
     html = inject_app_markup(&html, &input.result.html);
 
-    if let Some(body_end) = input.hook_html.get(&SsrDocumentHookSlot::BodyEnd) {
-        if !body_end.is_empty() {
-            html = insert_before_close_tag(&html, "</body>", body_end);
-        }
+    if let Some(body_end) = input.hook_html.get(&SsrDocumentHookSlot::BodyEnd)
+        && !body_end.is_empty()
+    {
+        html = insert_before_close_tag(&html, "</body>", body_end);
     }
 
     html
@@ -105,25 +105,25 @@ pub(crate) fn assemble_shell_document(
 ) -> String {
     let mut html = apply_html_attrs(template_html, hook_html_attrs);
 
-    if let Some(head_start) = hook_html.get(&SsrDocumentHookSlot::HeadStart) {
-        if !head_start.is_empty() {
-            html = insert_after_open_tag(&html, "<head", head_start);
-        }
+    if let Some(head_start) = hook_html.get(&SsrDocumentHookSlot::HeadStart)
+        && !head_start.is_empty()
+    {
+        html = insert_after_open_tag(&html, "<head", head_start);
     }
-    if let Some(head_end) = hook_html.get(&SsrDocumentHookSlot::HeadEnd) {
-        if !head_end.is_empty() {
-            html = insert_before_close_tag(&html, "</head>", head_end);
-        }
+    if let Some(head_end) = hook_html.get(&SsrDocumentHookSlot::HeadEnd)
+        && !head_end.is_empty()
+    {
+        html = insert_before_close_tag(&html, "</head>", head_end);
     }
-    if let Some(body_start) = hook_html.get(&SsrDocumentHookSlot::BodyStart) {
-        if !body_start.is_empty() {
-            html = insert_after_open_tag(&html, "<body", body_start);
-        }
+    if let Some(body_start) = hook_html.get(&SsrDocumentHookSlot::BodyStart)
+        && !body_start.is_empty()
+    {
+        html = insert_after_open_tag(&html, "<body", body_start);
     }
-    if let Some(body_end) = hook_html.get(&SsrDocumentHookSlot::BodyEnd) {
-        if !body_end.is_empty() {
-            html = insert_before_close_tag(&html, "</body>", body_end);
-        }
+    if let Some(body_end) = hook_html.get(&SsrDocumentHookSlot::BodyEnd)
+        && !body_end.is_empty()
+    {
+        html = insert_before_close_tag(&html, "</body>", body_end);
     }
 
     html
@@ -230,15 +230,15 @@ fn find_tag_start(html: &str, prefix: &str) -> Option<usize> {
 }
 
 fn insert_after_open_tag(html: &str, open_prefix: &str, fragment: &str) -> String {
-    if let Some(start) = find_tag_start(html, open_prefix) {
-        if let Some(rel_end) = html[start..].find('>') {
-            let pos = start + rel_end + 1;
-            let mut out = String::with_capacity(html.len() + fragment.len());
-            out.push_str(&html[..pos]);
-            out.push_str(fragment);
-            out.push_str(&html[pos..]);
-            return out;
-        }
+    if let Some(start) = find_tag_start(html, open_prefix)
+        && let Some(rel_end) = html[start..].find('>')
+    {
+        let pos = start + rel_end + 1;
+        let mut out = String::with_capacity(html.len() + fragment.len());
+        out.push_str(&html[..pos]);
+        out.push_str(fragment);
+        out.push_str(&html[pos..]);
+        return out;
     }
     format!("{fragment}{html}")
 }

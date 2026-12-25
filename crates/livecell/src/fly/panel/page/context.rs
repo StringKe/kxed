@@ -62,10 +62,10 @@ impl PanelPage {
         message: &TopicMessage,
         ctx: &mut EventCtx<'_>,
     ) -> LiveResult<bool> {
-        if let Some(badges) = &mut self.badges {
-            if badges.loaded(message) {
-                return Ok(true);
-            }
+        if let Some(badges) = &mut self.badges
+            && badges.loaded(message)
+        {
+            return Ok(true);
         }
         if message.topic.is_empty() {
             return Ok(false);
@@ -88,10 +88,10 @@ impl PanelPage {
             return Err(self.denied());
         };
         self.navigation = resolved;
-        if let Some(inbox) = &mut self.inbox {
-            if inbox.info(message, ctx.viewer()).await {
-                return Ok(true);
-            }
+        if let Some(inbox) = &mut self.inbox
+            && inbox.info(message, ctx.viewer()).await
+        {
+            return Ok(true);
         }
         Ok(false)
     }
@@ -162,21 +162,22 @@ impl PanelPage {
             inner.event(event, ctx),
         )
         .await;
-        if let Err(ref error) = outcome {
-            if error.kind() == crate::sdui::LiveErrorKind::Forbidden && should_clear {
-                let msg = error.message().trim();
-                let subtitle = (!msg.is_empty()).then(|| msg.to_owned());
-                if let Err(drop_err) = self.clear_inner(subtitle).await {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        panel = %self.shared.id,
-                        path = %self.path,
-                        error = %drop_err,
-                        "failed to drop inner page after forbidden event"
-                    );
-                }
-                ctx.render_page();
+        if let Err(ref error) = outcome
+            && error.kind() == crate::sdui::LiveErrorKind::Forbidden
+            && should_clear
+        {
+            let msg = error.message().trim();
+            let subtitle = (!msg.is_empty()).then(|| msg.to_owned());
+            if let Err(drop_err) = self.clear_inner(subtitle).await {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    panel = %self.shared.id,
+                    path = %self.path,
+                    error = %drop_err,
+                    "failed to drop inner page after forbidden event"
+                );
             }
+            ctx.render_page();
         }
         outcome
     }

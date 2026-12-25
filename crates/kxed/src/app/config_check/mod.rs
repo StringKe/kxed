@@ -261,10 +261,10 @@ impl App {
         if let Some(hint) = resident_call_timeout_hint(&parts.resident) {
             report.hints.push(hint);
         }
-        if let Some(tls) = parts.server.serve.tls.as_ref() {
-            if let Some(hint) = tls_pqc_readiness_hint(tls) {
-                report.hints.push(hint);
-            }
+        if let Some(tls) = parts.server.serve.tls.as_ref()
+            && let Some(hint) = tls_pqc_readiness_hint(tls)
+        {
+            report.hints.push(hint);
         }
         let http_tls = parts
             .server

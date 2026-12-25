@@ -176,11 +176,9 @@ where
             nav.request_id = Some(guard.request_id().to_owned());
             nav
         });
-        if !operations {
-            if let Some(response) = shared.reject_admitted(&request) {
-                let response = negotiate_direct(response, browser_nav.as_ref());
-                return AdmittedResponse::finished(attach_request_guard(response, guard));
-            }
+        if !operations && let Some(response) = shared.reject_admitted(&request) {
+            let response = negotiate_direct(response, browser_nav.as_ref());
+            return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
         let streaming = match bounds.message_limit {
             None => None,

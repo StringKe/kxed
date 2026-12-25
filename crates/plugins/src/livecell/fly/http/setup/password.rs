@@ -98,12 +98,12 @@ pub(in crate::livecell::fly::http) async fn submit(
     };
     // 改密前快照原会话的已认证因子（例如先通过 TOTP 再强制改密时保留 "otp"）。
     let mut refreshed_amr = vec!["pwd".to_owned()];
-    if let (Ok(installed), Some(sid)) = (accounts.installed(), viewer.auth_session()) {
-        if let Ok(Some(meta)) = installed.auth.session(sid).await {
-            for method in meta.amr {
-                if !refreshed_amr.iter().any(|existing| existing == &method) {
-                    refreshed_amr.push(method);
-                }
+    if let (Ok(installed), Some(sid)) = (accounts.installed(), viewer.auth_session())
+        && let Ok(Some(meta)) = installed.auth.session(sid).await
+    {
+        for method in meta.amr {
+            if !refreshed_amr.iter().any(|existing| existing == &method) {
+                refreshed_amr.push(method);
             }
         }
     }

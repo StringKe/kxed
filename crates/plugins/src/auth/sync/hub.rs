@@ -284,25 +284,25 @@ impl AuthSyncHub {
         if snapshot.authority_id.is_none() {
             snapshot.authority_id = Some(self.authority_id().await?);
         }
-        if let Some(slug) = app_slug {
-            if !snapshot.policy_templates.is_empty() || !snapshot.template_links.is_empty() {
-                let foreign_templates: HashSet<String> = self
-                    .authorizer
-                    .store()
-                    .list_policy_templates()
-                    .await?
-                    .into_iter()
-                    .filter(|tpl| tpl.app_slug.as_deref().is_some_and(|owner| owner != slug))
-                    .map(|tpl| tpl.id)
-                    .collect();
+        if let Some(slug) = app_slug
+            && (!snapshot.policy_templates.is_empty() || !snapshot.template_links.is_empty())
+        {
+            let foreign_templates: HashSet<String> = self
+                .authorizer
+                .store()
+                .list_policy_templates()
+                .await?
+                .into_iter()
+                .filter(|tpl| tpl.app_slug.as_deref().is_some_and(|owner| owner != slug))
+                .map(|tpl| tpl.id)
+                .collect();
+            snapshot
+                .policy_templates
+                .retain(|tpl| tpl.app_slug.as_deref().is_none_or(|owner| owner == slug));
+            if !foreign_templates.is_empty() {
                 snapshot
-                    .policy_templates
-                    .retain(|tpl| tpl.app_slug.as_deref().is_none_or(|owner| owner == slug));
-                if !foreign_templates.is_empty() {
-                    snapshot
-                        .template_links
-                        .retain(|link| !foreign_templates.contains(&link.template_id));
-                }
+                    .template_links
+                    .retain(|link| !foreign_templates.contains(&link.template_id));
             }
         }
         Ok(snapshot)

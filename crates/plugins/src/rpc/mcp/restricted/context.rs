@@ -109,10 +109,10 @@ fn derive_guard_name(principal: &PrincipalUid) -> GuardName {
             normalized.push('_');
         }
     }
-    if !RESERVED_ACTOR_TYPES.contains(&normalized.as_str()) {
-        if let Ok(guard) = GuardName::new(normalized) {
-            return guard;
-        }
+    if !RESERVED_ACTOR_TYPES.contains(&normalized.as_str())
+        && let Ok(guard) = GuardName::new(normalized)
+    {
+        return guard;
     }
     GuardName::new("mcp_pat").expect("static fallback guard name is valid")
 }

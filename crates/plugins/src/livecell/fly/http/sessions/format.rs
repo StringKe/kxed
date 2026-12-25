@@ -44,12 +44,11 @@ pub(super) fn require_current_session<'a>(
         }
         return Ok((subject, session_id));
     }
-    if let Some(rt) = installed.stateless_sso.as_ref() {
-        if viewer.guard() == Some(rt.guard().as_str())
-            && accounts.stateless_claims(viewer).is_some()
-        {
-            return Ok((subject, ""));
-        }
+    if let Some(rt) = installed.stateless_sso.as_ref()
+        && viewer.guard() == Some(rt.guard().as_str())
+        && accounts.stateless_claims(viewer).is_some()
+    {
+        return Ok((subject, ""));
     }
     Err(Failure(AccountError::Denied))
 }

@@ -204,10 +204,10 @@ fn storage_error<T>(
     result: Result<Result<T, TaskStoreError>, tokio::time::error::Elapsed>,
 ) -> Result<(), TaskStoreError> {
     root.shared.metrics.record_storage_error(operation);
-    if let Ok(Err(error)) = result {
-        if !error.is_transient() {
-            return Err(error);
-        }
+    if let Ok(Err(error)) = result
+        && !error.is_transient()
+    {
+        return Err(error);
     }
     Ok(())
 }

@@ -13,12 +13,12 @@ pub(super) fn check(name: &str) -> Result<(), String> {
         check_segment(name, segment)?;
     }
     let owner = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
-    if let Some(prefix) = RESERVED.iter().find(|prefix| name.starts_with(**prefix)) {
-        if !BUILTIN_OWNERS.contains(&owner.as_str()) {
-            return Err(format!(
-                "procedure name `{name}` uses the reserved prefix `{prefix}`; pick another name"
-            ));
-        }
+    if let Some(prefix) = RESERVED.iter().find(|prefix| name.starts_with(**prefix))
+        && !BUILTIN_OWNERS.contains(&owner.as_str())
+    {
+        return Err(format!(
+            "procedure name `{name}` uses the reserved prefix `{prefix}`; pick another name"
+        ));
     }
     Ok(())
 }

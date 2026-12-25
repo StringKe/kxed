@@ -196,15 +196,15 @@ impl LiveComponent for PanelPage {
             };
             self.navigation = resolved;
         }
-        if let Some(search) = &mut self.search {
-            if search.handle_event(&event, ctx.viewer()).await.is_applied() {
-                return Ok(());
-            }
+        if let Some(search) = &mut self.search
+            && search.handle_event(&event, ctx.viewer()).await.is_applied()
+        {
+            return Ok(());
         }
-        if let Some(inbox) = &mut self.inbox {
-            if inbox.event(&event, ctx).await {
-                return Ok(());
-            }
+        if let Some(inbox) = &mut self.inbox
+            && inbox.event(&event, ctx).await
+        {
+            return Ok(());
         }
         if let Some(tz) = context::handle_timezone_event(&self.shared, &event, ctx.viewer()).await {
             self.timezone = tz;

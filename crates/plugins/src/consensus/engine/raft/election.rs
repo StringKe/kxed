@@ -230,14 +230,13 @@ where
     }
 
     pub(super) fn check_transfer_timeout(&mut self) {
-        if let Some(ref transfer) = self.pending_transfer {
-            if Instant::now() >= transfer.deadline {
-                if let Some(expired) = self.pending_transfer.take() {
-                    let _ = expired.reply.send(Err(ConsensusError::transfer_failed(
-                        "target follower did not take leadership before timeout",
-                    )));
-                }
-            }
+        if let Some(ref transfer) = self.pending_transfer
+            && Instant::now() >= transfer.deadline
+            && let Some(expired) = self.pending_transfer.take()
+        {
+            let _ = expired.reply.send(Err(ConsensusError::transfer_failed(
+                "target follower did not take leadership before timeout",
+            )));
         }
     }
 

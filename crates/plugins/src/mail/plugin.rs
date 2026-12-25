@@ -226,14 +226,13 @@ impl Plugin for MailPlugin {
 
         let config = ctx.config::<MailConfig>()?;
         let verify = self.verify_on_startup.unwrap_or(config.verify_on_startup);
-        if verify {
-            if let Some(mailer) = &self.mailer {
-                if !mailer.is_fake() {
-                    mailer.check_connection().await.map_err(|error| {
-                        PluginError::message(format!("mail.smtp readiness check failed: {error}"))
-                    })?;
-                }
-            }
+        if verify
+            && let Some(mailer) = &self.mailer
+            && !mailer.is_fake()
+        {
+            mailer.check_connection().await.map_err(|error| {
+                PluginError::message(format!("mail.smtp readiness check failed: {error}"))
+            })?;
         }
 
         #[cfg(feature = "mail-imap")]
@@ -242,14 +241,13 @@ impl Plugin for MailPlugin {
             let imap_verify = self
                 .imap_verify_on_startup
                 .unwrap_or(imap_config.verify_on_startup);
-            if imap_verify {
-                if let Some(client) = &self.imap_client {
-                    if !client.is_fake() {
-                        client.noop().await.map_err(|err| {
-                            PluginError::message(format!("mail.imap readiness check failed: {err}"))
-                        })?;
-                    }
-                }
+            if imap_verify
+                && let Some(client) = &self.imap_client
+                && !client.is_fake()
+            {
+                client.noop().await.map_err(|err| {
+                    PluginError::message(format!("mail.imap readiness check failed: {err}"))
+                })?;
             }
         }
 
@@ -259,16 +257,13 @@ impl Plugin for MailPlugin {
             let pop3_verify = self
                 .pop3_verify_on_startup
                 .unwrap_or(pop3_config.verify_on_startup);
-            if pop3_verify {
-                if let Some(client) = &self.pop3_client {
-                    if !client.is_fake() {
-                        client.noop().await.map_err(|error| {
-                            PluginError::message(format!(
-                                "mail.pop3 readiness check failed: {error}"
-                            ))
-                        })?;
-                    }
-                }
+            if pop3_verify
+                && let Some(client) = &self.pop3_client
+                && !client.is_fake()
+            {
+                client.noop().await.map_err(|error| {
+                    PluginError::message(format!("mail.pop3 readiness check failed: {error}"))
+                })?;
             }
         }
 

@@ -301,15 +301,13 @@ pub(in crate::fly::panel) fn host_topbar_end_items(
     include_timezone: bool,
 ) -> Vec<SchemaNode> {
     let mut items = Vec::new();
-    if include_timezone {
-        if let Some(switcher) = &shared.timezone_switcher {
-            items.push(switcher.render(ctx, topbar.timezone()));
-        }
+    if include_timezone && let Some(switcher) = &shared.timezone_switcher {
+        items.push(switcher.render(ctx, topbar.timezone()));
     }
-    if let Some(switcher) = &shared.locale_switcher {
-        if let Some(node) = switcher.render(ctx) {
-            items.push(node);
-        }
+    if let Some(switcher) = &shared.locale_switcher
+        && let Some(node) = switcher.render(ctx)
+    {
+        items.push(node);
     }
     for item in &shared.topbar_items {
         items.push(RenderedFragment::capture(|sink| item(ctx, topbar, sink)).into_node());

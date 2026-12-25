@@ -161,28 +161,28 @@ pub(super) async fn poll_device_code(
         return Ok(DevicePollResult::Denied);
     }
     if device.status == DeviceCodeStatus::Pending {
-        if let Some(last) = device.last_polled_at {
-            if now.saturating_sub(last) < device.interval_secs as i64 {
-                let next_interval =
-                    (device.interval_secs as i64).saturating_add(SLOW_DOWN_INCREMENT_SECS);
-                let slow = statement(
-                    backend,
-                    &format!(
-                        "UPDATE {table} SET interval_secs = ?, last_polled_at = ?, updated_at = ? \
+        if let Some(last) = device.last_polled_at
+            && now.saturating_sub(last) < device.interval_secs as i64
+        {
+            let next_interval =
+                (device.interval_secs as i64).saturating_add(SLOW_DOWN_INCREMENT_SECS);
+            let slow = statement(
+                backend,
+                &format!(
+                    "UPDATE {table} SET interval_secs = ?, last_polled_at = ?, updated_at = ? \
                          WHERE device_code_hash = ? AND status = 'pending'"
-                    ),
-                    vec![
-                        Value::from(next_interval),
-                        ts_val(now),
-                        ts_val(now),
-                        Value::from(device_code_hash.to_owned()),
-                    ],
-                );
-                let _ = db.execute_raw(slow).await.map_err(unavailable)?;
-                return Ok(DevicePollResult::SlowDown {
-                    next_interval_secs: next_interval as u64,
-                });
-            }
+                ),
+                vec![
+                    Value::from(next_interval),
+                    ts_val(now),
+                    ts_val(now),
+                    Value::from(device_code_hash.to_owned()),
+                ],
+            );
+            let _ = db.execute_raw(slow).await.map_err(unavailable)?;
+            return Ok(DevicePollResult::SlowDown {
+                next_interval_secs: next_interval as u64,
+            });
         }
         let touch = statement(
             backend,

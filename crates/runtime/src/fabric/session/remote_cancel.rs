@@ -52,10 +52,10 @@ pub(super) struct RemoteAskState {
 impl RemoteAskState {
     /// 发起方 corr 不重用：已结束的 corr 再收到 cancel 只能是迟到的，不需要 tombstone。
     fn record_finished(&mut self, corr: u128) {
-        if self.finished_order.len() >= crate::fabric::types::ASK_SLOTS {
-            if let Some(oldest) = self.finished_order.pop_front() {
-                self.finished.remove(&oldest);
-            }
+        if self.finished_order.len() >= crate::fabric::types::ASK_SLOTS
+            && let Some(oldest) = self.finished_order.pop_front()
+        {
+            self.finished.remove(&oldest);
         }
         if self.finished.insert(corr) {
             self.finished_order.push_back(corr);

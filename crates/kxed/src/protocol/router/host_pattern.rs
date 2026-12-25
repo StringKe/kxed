@@ -137,10 +137,10 @@ impl HostPatternMatcher {
             let Some(label) = labels.next() else {
                 return false;
             };
-            if let PatternSegment::Literal(expected) = segment {
-                if label != expected {
-                    return false;
-                }
+            if let PatternSegment::Literal(expected) = segment
+                && label != expected
+            {
+                return false;
             }
         }
         labels.next().is_none()

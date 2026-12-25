@@ -169,13 +169,13 @@ fn merge_ranges<T: Ord + Copy>(
     ranges.sort_unstable();
     let mut merged: Vec<(T, T)> = Vec::with_capacity(ranges.len());
     for (start, end) in ranges {
-        if let Some(last) = merged.last_mut() {
-            if start <= saturating_next(last.1) {
-                if end > last.1 {
-                    last.1 = end;
-                }
-                continue;
+        if let Some(last) = merged.last_mut()
+            && start <= saturating_next(last.1)
+        {
+            if end > last.1 {
+                last.1 = end;
             }
+            continue;
         }
         merged.push((start, end));
     }

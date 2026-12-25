@@ -49,16 +49,16 @@ impl RuntimeInner {
     /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
     pub(super) async fn discard_rejected(&self, page: &str, component: ComponentBox, path: &str) {
         let pending = Requeue::new(self, page.to_string(), component);
-        if let Err(error) = pending.release().await {
-            if let Some(suppressed) = self.counters.retiring_warnings.admit() {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    path,
-                    error = %error,
-                    suppressed,
-                    "Livecell component drop failed after rejected mount"
-                );
-            }
+        if let Err(error) = pending.release().await
+            && let Some(suppressed) = self.counters.retiring_warnings.admit()
+        {
+            tracing::warn!(
+                target: "kxed::livecell",
+                path,
+                error = %error,
+                suppressed,
+                "Livecell component drop failed after rejected mount"
+            );
         }
     }
 
@@ -147,16 +147,16 @@ pub(super) fn drop_one(
     let page = job.page.clone();
     let guard = Requeue::new(inner, job.page, job.component);
     async move {
-        if let Err(error) = guard.release().await {
-            if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    page = %page,
-                    error = %error,
-                    suppressed,
-                    "Livecell component drop failed after expiry"
-                );
-            }
+        if let Err(error) = guard.release().await
+            && let Some(suppressed) = inner.counters.retiring_warnings.admit()
+        {
+            tracing::warn!(
+                target: "kxed::livecell",
+                page = %page,
+                error = %error,
+                suppressed,
+                "Livecell component drop failed after expiry"
+            );
         }
     }
 }

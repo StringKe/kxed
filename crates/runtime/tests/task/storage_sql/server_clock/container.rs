@@ -88,11 +88,11 @@ impl FakeClockDatabase {
         let ready = async {
             loop {
                 let connected = sea_orm::Database::connect(self.url.as_str()).await;
-                if let Ok(database) = connected {
-                    if database.ping().await.is_ok() {
-                        let _ = database.close().await;
-                        return;
-                    }
+                if let Ok(database) = connected
+                    && database.ping().await.is_ok()
+                {
+                    let _ = database.close().await;
+                    return;
                 }
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }

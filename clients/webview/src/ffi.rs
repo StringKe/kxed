@@ -57,8 +57,8 @@ impl KxedMobileCore {
         self.dispatcher
             .dispatch_raw(label, origin, raw_json, sink)
             .await;
-        let replies = out.lock().unwrap().clone();
-        replies
+
+        out.lock().unwrap().clone()
     }
 
     pub fn handle_ipc_sync(&self, label: &str, origin: &str, raw_json: &str) -> Vec<IpcOutbound> {

@@ -53,10 +53,10 @@ impl WebPushCredentialPool {
         credential_key: Option<&str>,
     ) -> Result<Arc<ResolvedWebPushCredentials>, WebPushError> {
         let normalized = normalize_credential_key(credential_key)?;
-        if normalized.is_none() {
-            if let Some(default) = self.default_credentials() {
-                return Ok(default.clone());
-            }
+        if normalized.is_none()
+            && let Some(default) = self.default_credentials()
+        {
+            return Ok(default.clone());
         }
         let Some(resolver) = &self.resolver else {
             return Err(WebPushError::InvalidConfig(

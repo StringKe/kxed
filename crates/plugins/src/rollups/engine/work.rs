@@ -58,11 +58,11 @@ impl RollupEngine {
         let Some(published_at) = app_row.as_ref().and_then(|row| row.published_at) else {
             return Ok(report);
         };
-        if let Some(changed_at) = app_row.as_ref().and_then(|row| row.schema_changed_at) {
-            if published_at <= changed_at {
-                report.skipped_stale_schema = true;
-                return Ok(report);
-            }
+        if let Some(changed_at) = app_row.as_ref().and_then(|row| row.schema_changed_at)
+            && published_at <= changed_at
+        {
+            report.skipped_stale_schema = true;
+            return Ok(report);
         }
 
         self.maybe_schedule_nightly_rescan(now).await?;

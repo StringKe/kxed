@@ -120,14 +120,14 @@ where
 
         let mut next_index = guard.last_index;
         for (pos, (cmd, req_id)) in commands.into_iter().enumerate() {
-            if let Some(id) = req_id {
-                if let Some(cached) = guard.dedup.get(&id) {
-                    let resp: SM::Response = postcard::from_bytes(cached).map_err(|err| {
-                        ConsensusError::codec(format!("decode cached dedup response: {err}"))
-                    })?;
-                    results[pos] = Some(resp);
-                    continue;
-                }
+            if let Some(id) = req_id
+                && let Some(cached) = guard.dedup.get(&id)
+            {
+                let resp: SM::Response = postcard::from_bytes(cached).map_err(|err| {
+                    ConsensusError::codec(format!("decode cached dedup response: {err}"))
+                })?;
+                results[pos] = Some(resp);
+                continue;
             }
             next_index += 1;
             let raw = postcard::to_stdvec(&cmd)
@@ -250,10 +250,10 @@ fn apply_entries_to_sm<SM: StateMachine>(
             request_id,
         } = &entry.payload
         {
-            if let Some(id) = request_id {
-                if dedup.get(id).is_some() {
-                    continue;
-                }
+            if let Some(id) = request_id
+                && dedup.get(id).is_some()
+            {
+                continue;
             }
             let decoded: SM::Command = postcard::from_bytes(command).map_err(|err| {
                 ConsensusError::codec(format!(

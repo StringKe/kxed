@@ -26,18 +26,18 @@ impl AuditLogSource for FakeAuditSource {
             .records
             .iter()
             .filter(|row| {
-                if let Some(cursor) = before {
-                    if row.id >= cursor {
-                        return false;
-                    }
+                if let Some(cursor) = before
+                    && row.id >= cursor
+                {
+                    return false;
                 }
                 if !filter.entities.is_empty() && !filter.entities.contains(&row.entity) {
                     return false;
                 }
-                if let Some(subject) = &filter.subject_id {
-                    if &row.subject_id != subject {
-                        return false;
-                    }
+                if let Some(subject) = &filter.subject_id
+                    && &row.subject_id != subject
+                {
+                    return false;
                 }
                 !filter.exclude_kinds.contains(&row.kind)
             })

@@ -88,12 +88,11 @@ impl ColumnSource for ResourceSource<'_> {
             .unwrap_or(column);
         let from_attrs = self.attrs.get(attr_name);
         if column == self.lookup.primary_key_column {
-            if let Some(expected_ty) = expected_entity_type {
-                if expected_ty == self.uid.entity_type()
-                    && !matches!(from_attrs, Some(AttrValue::Entity(_)))
-                {
-                    return Some(Cow::Owned(AttrValue::Entity(self.uid.clone())));
-                }
+            if let Some(expected_ty) = expected_entity_type
+                && expected_ty == self.uid.entity_type()
+                && !matches!(from_attrs, Some(AttrValue::Entity(_)))
+            {
+                return Some(Cow::Owned(AttrValue::Entity(self.uid.clone())));
             }
             if from_attrs.is_none() {
                 if self.lookup.primary_key_is_string {

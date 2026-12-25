@@ -25,14 +25,13 @@ impl NshRevocationList {
         {
             return true;
         }
-        if let Some(key_id) = &pkg.release_key_id {
-            if self
+        if let Some(key_id) = &pkg.release_key_id
+            && self
                 .revoked_keys
                 .iter()
                 .any(|k| k.eq_ignore_ascii_case(key_id))
-            {
-                return true;
-            }
+        {
+            return true;
         }
         false
     }

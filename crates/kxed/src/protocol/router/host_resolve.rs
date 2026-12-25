@@ -21,10 +21,10 @@ impl Router {
     /// 在 `check_unclaimed` 之前认领已配置的 `host_from_config` 精确键路径，避免默认 `config.strict = true` 误报未认领。
     pub(crate) fn claim_host_config_keys(&self, repository: &ConfigRepository) {
         for entry in &self.host_entries {
-            if let HostBinding::ConfigKey(key) = &entry.binding {
-                if repository.contains(key).unwrap_or(false) {
-                    let _ = repository.get::<Value>(key);
-                }
+            if let HostBinding::ConfigKey(key) = &entry.binding
+                && repository.contains(key).unwrap_or(false)
+            {
+                let _ = repository.get::<Value>(key);
             }
         }
     }

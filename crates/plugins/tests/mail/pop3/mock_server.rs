@@ -253,12 +253,11 @@ async fn serve_session<S: AsyncRead + AsyncWrite + Unpin>(
                 if let Some((_, del)) = idx
                     .and_then(|n| n.checked_sub(1))
                     .and_then(|i| snapshot.get_mut(i))
+                    && !*del
                 {
-                    if !*del {
-                        *del = true;
-                        let _ = w.write_all(b"+OK marked deleted\r\n").await;
-                        continue;
-                    }
+                    *del = true;
+                    let _ = w.write_all(b"+OK marked deleted\r\n").await;
+                    continue;
                 }
                 let _ = w.write_all(b"-ERR no such message\r\n").await;
             }

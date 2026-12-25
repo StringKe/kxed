@@ -219,12 +219,11 @@ impl FeaturesPage {
                 self.declared_scopes.insert(item.name.clone(), scope);
             }
         }
-        if let Some(current) = &self.expanded {
-            if !self.items.iter().any(|item| item.name == *current)
-                || self.scope_config(current).is_none()
-            {
-                self.expanded = None;
-            }
+        if let Some(current) = &self.expanded
+            && (!self.items.iter().any(|item| item.name == *current)
+                || self.scope_config(current).is_none())
+        {
+            self.expanded = None;
         }
         if let Some(expanded) = self.expanded.clone() {
             self.ensure_scope_options(&expanded).await;

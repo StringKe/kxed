@@ -41,10 +41,10 @@ where
         writes.push((key, value));
     }
     for key in diff.deleted {
-        if let Some(old_val) = old.get(&key) {
-            if *old_val != zero {
-                writes.push((key, zero.clone()));
-            }
+        if let Some(old_val) = old.get(&key)
+            && *old_val != zero
+        {
+            writes.push((key, zero.clone()));
         }
     }
     writes

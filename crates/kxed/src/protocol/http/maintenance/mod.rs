@@ -141,8 +141,8 @@ impl MaintenanceGate {
     async fn loaded_active(&self) -> Option<Arc<Active>> {
         let mut state = (*self.loaded).clone();
         let _ = state.wait_for(Snapshot::loaded).await;
-        let snapshot = state.borrow().active();
-        snapshot
+
+        state.borrow().active()
     }
 
     /// 维护进行中时对一个请求的处置：`None` 是放行，`Some` 是直接给出的响应。

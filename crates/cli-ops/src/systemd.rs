@@ -95,10 +95,10 @@ pub fn place_unit(path: &Path, text: &str, force: bool) -> Result<&'static str, 
         Err(error) if error.kind() == ErrorKind::NotFound => false,
         Err(error) => return Err(io_failure(path)(error)),
     };
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
     }
     let temporary = temp_path(path);
     let mut options = std::fs::OpenOptions::new();

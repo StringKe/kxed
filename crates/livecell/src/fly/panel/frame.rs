@@ -284,10 +284,10 @@ impl PanelFrame {
         let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
             .unwrap_or_else(|_| super::ViewerTimezone::utc());
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
-        if let Some(title) = heading {
-            if !breadcrumb.is_empty() {
-                breadcrumb = breadcrumb.text(title.to_owned());
-            }
+        if let Some(title) = heading
+            && !breadcrumb.is_empty()
+        {
+            breadcrumb = breadcrumb.text(title.to_owned());
         }
         with_frame_ctx(
             "kxed-fly-frame",

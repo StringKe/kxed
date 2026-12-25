@@ -136,10 +136,9 @@ fn scan_layout_items(html: &str) -> Vec<String> {
                 if let Some(field) = attr_value(tag_content, "data-livecell-field").or_else(|| {
                     attr_value(tag_content, "data-livecell-bind")
                         .and_then(|v| v.strip_prefix("field:"))
-                }) {
-                    if !field.is_empty() {
-                        items.push(format!("field: {field}"));
-                    }
+                }) && !field.is_empty()
+                {
+                    items.push(format!("field: {field}"));
                 }
             }
         }

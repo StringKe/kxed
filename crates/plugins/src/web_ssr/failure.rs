@@ -96,10 +96,10 @@ fn describe_value<'js>(val: &Value<'js>) -> ScriptError {
 }
 
 fn describe_value_at<'js>(val: &Value<'js>, depth: usize) -> ScriptError {
-    if is_error_like(val) {
-        if let Some(obj) = val.as_object() {
-            return describe_object(obj, depth);
-        }
+    if is_error_like(val)
+        && let Some(obj) = val.as_object()
+    {
+        return describe_object(obj, depth);
     }
     if val.is_string() {
         let text = val
@@ -128,15 +128,16 @@ fn describe_value_at<'js>(val: &Value<'js>, depth: usize) -> ScriptError {
             cause: None,
         };
     }
-    if !val.is_symbol() && !val.is_big_int() {
-        if let Ok(Coerced(text)) = val.get::<Coerced<String>>() {
-            return ScriptError {
-                name: format!("Uncaught {}", val.type_name()),
-                message: truncate(&text),
-                stack: String::new(),
-                cause: None,
-            };
-        }
+    if !val.is_symbol()
+        && !val.is_big_int()
+        && let Ok(Coerced(text)) = val.get::<Coerced<String>>()
+    {
+        return ScriptError {
+            name: format!("Uncaught {}", val.type_name()),
+            message: truncate(&text),
+            stack: String::new(),
+            cause: None,
+        };
     }
     ScriptError {
         name: format!("Uncaught {}", val.type_name()),
@@ -150,12 +151,12 @@ fn describe_object<'js>(obj: &Object<'js>, depth: usize) -> ScriptError {
     let name = read_string(obj, "name").unwrap_or_default();
     let raw_message = read_string(obj, "message").unwrap_or_default();
     let mut message = raw_message.clone();
-    if name == "ReferenceError" {
-        if let Some(global) = missing_browser_global(&raw_message, obj) {
-            message = format!(
-                "{raw_message}\nkxed web_ssr: browser global '{global}' is not available during SSR; read it in an effect callback / onSettled or guard with isServer"
-            );
-        }
+    if name == "ReferenceError"
+        && let Some(global) = missing_browser_global(&raw_message, obj)
+    {
+        message = format!(
+            "{raw_message}\nkxed web_ssr: browser global '{global}' is not available during SSR; read it in an effect callback / onSettled or guard with isServer"
+        );
     }
     let stack = read_string(obj, "stack").unwrap_or_default();
     let cause = (depth < MAX_CAUSE_DEPTH)
@@ -233,10 +234,10 @@ pub(crate) fn format_js_value<'js>(ctx: &Ctx<'js>, val: Value<'js>) -> String {
     if val.is_null() {
         return "null".to_owned();
     }
-    if let Ok(Some(json)) = ctx.json_stringify(val.clone()) {
-        if let Ok(s) = json.to_string() {
-            return s;
-        }
+    if let Ok(Some(json)) = ctx.json_stringify(val.clone())
+        && let Ok(s) = json.to_string()
+    {
+        return s;
     }
     format!("{val:?}")
 }

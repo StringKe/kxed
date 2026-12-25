@@ -55,16 +55,16 @@ impl Layout {
         hook_meta: Option<&DocumentHookMeta>,
     ) -> Document {
         let mut main_html = mounted.html.clone();
-        if let Some(hydrate) = &mounted.hydrate {
-            if let Ok(json) = hydrate.to_safe_json() {
-                use kxed_view::RenderSsrExt as _;
-                let json_raw = kxed_view::PreEscaped(json.as_str());
-                let script = crate::view! {
-                    <script type="application/json" data-kx-hydrate>{json_raw}</script>
-                }
-                .render_to_string();
-                main_html.push_str(&script);
+        if let Some(hydrate) = &mounted.hydrate
+            && let Ok(json) = hydrate.to_safe_json()
+        {
+            use kxed_view::RenderSsrExt as _;
+            let json_raw = kxed_view::PreEscaped(json.as_str());
+            let script = crate::view! {
+                <script type="application/json" data-kx-hydrate>{json_raw}</script>
             }
+            .render_to_string();
+            main_html.push_str(&script);
         }
         let mut main = Slot::new("main", "div", main_html)
             .attribute("data-livecell-page", &mounted.page)
@@ -134,14 +134,13 @@ impl Layout {
                 });
                 if let Some(bundled) = bundled_keys {
                     for tag in &mut head_assets {
-                        if let Some(attrs) = tag.attributes_mut() {
-                            if attrs
+                        if let Some(attrs) = tag.attributes_mut()
+                            && attrs
                                 .get("data-kxed-asset")
                                 .is_some_and(|key| key.starts_with("style:file:assets/style.css:"))
-                            {
-                                attrs.insert("data-kxed-bundle".to_string(), bundled.clone());
-                                break;
-                            }
+                        {
+                            attrs.insert("data-kxed-bundle".to_string(), bundled.clone());
+                            break;
                         }
                     }
                 }

@@ -298,11 +298,10 @@ impl LivecellRuntime {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .get_mut(session)
+            && let Some(lease) = state.pages.get_mut(page)
         {
-            if let Some(lease) = state.pages.get_mut(page) {
-                lease.active_connections = lease.active_connections.saturating_sub(1);
-                lease.touch_last_seen(Instant::now());
-            }
+            lease.active_connections = lease.active_connections.saturating_sub(1);
+            lease.touch_last_seen(Instant::now());
         }
     }
 

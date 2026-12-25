@@ -123,10 +123,10 @@ async fn echo_socket(upgrade: WebSocketUpgrade) -> Response {
     let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
     upgrade.on_upgrade(|mut socket| async move {
         while let Some(Ok(message)) = socket.recv().await {
-            if let Message::Text(_) | Message::Binary(_) = message {
-                if socket.send(message).await.is_err() {
-                    break;
-                }
+            if let Message::Text(_) | Message::Binary(_) = message
+                && socket.send(message).await.is_err()
+            {
+                break;
             }
         }
     })

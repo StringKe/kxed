@@ -172,10 +172,10 @@ async fn ensure_tables(db: &DatabaseConnection) -> Result<(), DbErr> {
         if db.query_all(&probe).await.is_ok() {
             continue;
         }
-        if let Err(error) = db.execute(&create).await {
-            if db.query_all(&probe).await.is_err() {
-                return Err(error);
-            }
+        if let Err(error) = db.execute(&create).await
+            && db.query_all(&probe).await.is_err()
+        {
+            return Err(error);
         }
     }
     Ok(())

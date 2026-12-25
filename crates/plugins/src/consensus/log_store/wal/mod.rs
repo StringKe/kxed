@@ -80,10 +80,10 @@ impl FileWalLogStore {
 
         let vote = read_atomic_file::<VoteState>(&vote_path, VOTE_MAGIC)?.unwrap_or_default();
         let snapshot = read_atomic_file::<Snapshot>(&snapshot_path, SNAP_MAGIC)?;
-        if let Some(ref snap) = snapshot {
-            if !snap.is_valid() {
-                return Err(ConsensusError::snapshot("corrupted snapshot file on disk"));
-            }
+        if let Some(ref snap) = snapshot
+            && !snap.is_valid()
+        {
+            return Err(ConsensusError::snapshot("corrupted snapshot file on disk"));
         }
 
         let mut purged = snapshot

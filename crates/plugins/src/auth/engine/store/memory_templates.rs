@@ -155,17 +155,15 @@ impl MemoryEntityStore {
         require_non_empty(link_id, "template link id")?;
         let (rev, prev) = {
             let mut guard = self.state.write();
-            if let Some((existing, _)) = guard.template_links.get(link_id) {
-                if let (Some(principal), Some(actor_id)) = (&existing.principal, actor.entity_id())
-                {
-                    if actor.entity_type() == principal.entity_type() && actor_id == principal.id()
-                    {
-                        return Err(AuthzError::Forbidden {
-                            reason: "auth.self_role_mutation_forbidden".to_owned(),
-                            decision: None,
-                        });
-                    }
-                }
+            if let Some((existing, _)) = guard.template_links.get(link_id)
+                && let (Some(principal), Some(actor_id)) = (&existing.principal, actor.entity_id())
+                && actor.entity_type() == principal.entity_type()
+                && actor_id == principal.id()
+            {
+                return Err(AuthzError::Forbidden {
+                    reason: "auth.self_role_mutation_forbidden".to_owned(),
+                    decision: None,
+                });
             }
             guard.revision += 1;
             let rev = guard.revision;

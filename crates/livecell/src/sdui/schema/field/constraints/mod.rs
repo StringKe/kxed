@@ -86,10 +86,10 @@ impl Field {
             if self.covered_by_explicit(constraint, ctx) {
                 continue;
             }
-            if let Some(message) = self.check_constraint(constraint, value, &text, ctx) {
-                if !messages.contains(&message) {
-                    messages.push(message);
-                }
+            if let Some(message) = self.check_constraint(constraint, value, &text, ctx)
+                && !messages.contains(&message)
+            {
+                messages.push(message);
             }
         }
     }

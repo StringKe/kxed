@@ -167,10 +167,8 @@ async fn resume_task_drain(
         (false, status)
     };
     let resumed = bg_resumed && task_resumed;
-    if !resumed {
-        if let Some(bg) = bg.as_deref() {
-            bg.begin_drain();
-        }
+    if !resumed && let Some(bg) = bg.as_deref() {
+        bg.begin_drain();
     }
     let status = combine_drain_status(task_status, bg.as_deref());
     let code = if resumed {

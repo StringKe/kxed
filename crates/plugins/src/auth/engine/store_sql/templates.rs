@@ -158,10 +158,10 @@ impl SqlEntityStore {
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit put_policy_template tx failed: {err}"))
         })?;
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }
@@ -230,10 +230,10 @@ impl SqlEntityStore {
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit delete_policy_template tx failed: {err}"))
         })?;
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }

@@ -195,16 +195,16 @@ impl<'a> AttachmentCollector<'a> {
         let filename = part.attachment_name().map(str::to_owned);
         let content_id = part.content_id().map(str::to_owned);
         let data = Bytes::copy_from_slice(decoded.as_ref());
-        if part.is_inline() {
-            if let Some(cid) = content_id {
-                self.inline_assets.push(InboundInlineAsset {
-                    content_id: cid,
-                    filename,
-                    content_type,
-                    data,
-                });
-                return Ok(());
-            }
+        if part.is_inline()
+            && let Some(cid) = content_id
+        {
+            self.inline_assets.push(InboundInlineAsset {
+                content_id: cid,
+                filename,
+                content_type,
+                data,
+            });
+            return Ok(());
         }
         self.attachments.push(InboundAttachment {
             filename,
@@ -219,10 +219,10 @@ impl<'a> AttachmentCollector<'a> {
 fn collect_body_text<'m>(parts: impl Iterator<Item = MessagePart<'m>>) -> Option<String> {
     let mut chunks = Vec::new();
     for part in parts {
-        if let Some(text) = part.text() {
-            if !text.is_empty() {
-                chunks.push(text.into_owned());
-            }
+        if let Some(text) = part.text()
+            && !text.is_empty()
+        {
+            chunks.push(text.into_owned());
         }
     }
     if chunks.is_empty() {

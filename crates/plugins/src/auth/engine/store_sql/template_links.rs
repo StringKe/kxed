@@ -203,10 +203,10 @@ impl SqlEntityStore {
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit link_template tx failed: {err}"))
         })?;
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }
@@ -248,13 +248,14 @@ impl SqlEntityStore {
             let p_ty: Option<String> = row.try_get("", "principal_type").ok().flatten();
             let p_id: Option<String> = row.try_get("", "principal_id").ok().flatten();
             if let (Some(ty), Some(id)) = (p_ty, p_id) {
-                if let Some(a_id) = actor.entity_id() {
-                    if actor.entity_type() == ty && a_id == id {
-                        return Err(AuthzError::Forbidden {
-                            reason: "auth.self_role_mutation_forbidden".to_owned(),
-                            decision: None,
-                        });
-                    }
+                if let Some(a_id) = actor.entity_id()
+                    && actor.entity_type() == ty
+                    && a_id == id
+                {
+                    return Err(AuthzError::Forbidden {
+                        reason: "auth.self_role_mutation_forbidden".to_owned(),
+                        decision: None,
+                    });
                 }
                 target_uid = EntityUid::new(ty, id).ok();
             }
@@ -296,10 +297,10 @@ impl SqlEntityStore {
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit unlink_template tx failed: {err}"))
         })?;
-        if self.audit_tables.is_none() {
-            if let Some(event) = change_event {
-                self.audit.record_change(event);
-            }
+        if self.audit_tables.is_none()
+            && let Some(event) = change_event
+        {
+            self.audit.record_change(event);
         }
         Ok(rev)
     }

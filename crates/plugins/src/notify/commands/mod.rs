@@ -235,10 +235,10 @@ impl Command for NotifyDeadPurge {
                 }
             }
         }
-        if self.all {
-            if let Err(error) = purge_all(&store, self.channel.as_deref(), &mut done).await {
-                done.aborted = Some(error);
-            }
+        if self.all
+            && let Err(error) = purge_all(&store, self.channel.as_deref(), &mut done).await
+        {
+            done.aborted = Some(error);
         }
         purge_outcome(done)
     }

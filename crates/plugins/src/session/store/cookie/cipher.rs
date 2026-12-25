@@ -118,10 +118,10 @@ pub(crate) fn extract_cookie_value(headers: &HeaderMap, cookie_name: &str) -> Op
             continue;
         };
         for pair in text.split(';') {
-            if let Ok(cookie) = Cookie::parse_encoded(pair.trim().to_owned()) {
-                if cookie.name() == cookie_name {
-                    return Some(cookie.value().to_owned());
-                }
+            if let Ok(cookie) = Cookie::parse_encoded(pair.trim().to_owned())
+                && cookie.name() == cookie_name
+            {
+                return Some(cookie.value().to_owned());
             }
         }
     }

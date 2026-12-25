@@ -75,10 +75,10 @@ impl ResourceContract for MockContract {
         _: &str,
         record: Option<&u64>,
     ) -> Result<bool, ResourceError> {
-        if let Some(id) = record {
-            if self.denied_records.lock().unwrap().contains(id) {
-                return Ok(false);
-            }
+        if let Some(id) = record
+            && self.denied_records.lock().unwrap().contains(id)
+        {
+            return Ok(false);
         }
         Ok(true)
     }

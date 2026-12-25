@@ -23,10 +23,11 @@ impl LedgerEngine {
             let stored = stored_from_committed(item);
             self.cold_absent_transfers.remove(&item.transfer.id);
             self.transfers.insert(item.transfer.id, stored);
-            if item.status == TransferStatus::VoidedOriginal && item.transfer.pending_id != 0 {
-                if let Some(target) = self.transfers.get_mut(&item.transfer.pending_id) {
-                    target.voided = true;
-                }
+            if item.status == TransferStatus::VoidedOriginal
+                && item.transfer.pending_id != 0
+                && let Some(target) = self.transfers.get_mut(&item.transfer.pending_id)
+            {
+                target.voided = true;
             }
         }
         for tomb in &batch.tombstones {

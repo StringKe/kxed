@@ -128,23 +128,23 @@ pub(crate) async fn handle_rebind(
         )
             .into_response();
     };
-    if let Some(forward) = forward_slot.get() {
-        if !matches!(forward.locate(&message.page), Locality::Local) {
-            let (reply_tx, reply_rx) = oneshot::channel();
-            let _ = tx
-                .send(RebindRequest {
-                    message,
-                    viewer,
-                    reply: reply_tx,
-                })
-                .await;
-            let _ = reply_rx.await;
-            return (
-                StatusCode::CONFLICT,
-                Json(json!({ "rebound": false, "reason": "reconnect_required" })),
-            )
-                .into_response();
-        }
+    if let Some(forward) = forward_slot.get()
+        && !matches!(forward.locate(&message.page), Locality::Local)
+    {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        let _ = tx
+            .send(RebindRequest {
+                message,
+                viewer,
+                reply: reply_tx,
+            })
+            .await;
+        let _ = reply_rx.await;
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "rebound": false, "reason": "reconnect_required" })),
+        )
+            .into_response();
     }
     let (reply_tx, reply_rx) = oneshot::channel();
     if tx
@@ -198,11 +198,11 @@ pub(crate) async fn apply_rebind(
         let _ = request.reply.send(RebindResult::ReconnectRequired);
         return false;
     }
-    if let Some(forward) = forward_slot.get() {
-        if !matches!(forward.locate(&request.message.page), Locality::Local) {
-            let _ = request.reply.send(RebindResult::ReconnectRequired);
-            return false;
-        }
+    if let Some(forward) = forward_slot.get()
+        && !matches!(forward.locate(&request.message.page), Locality::Local)
+    {
+        let _ = request.reply.send(RebindResult::ReconnectRequired);
+        return false;
     }
     if !matches!(
         target.access.authorize(writer, &request.message.page).await,

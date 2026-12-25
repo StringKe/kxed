@@ -104,10 +104,11 @@ fn setup(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     }
     Ok(match service::register(&workdir, args, &mut table) {
         Ok(()) => {
-            if user && cfg!(target_os = "linux") {
-                if let Some(hint) = systemd::Scope::User.linger_hint() {
-                    table = table.note(hint);
-                }
+            if user
+                && cfg!(target_os = "linux")
+                && let Some(hint) = systemd::Scope::User.linger_hint()
+            {
+                table = table.note(hint);
             }
             table.into()
         }

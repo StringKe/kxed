@@ -204,10 +204,10 @@ impl<'a> PreparedFilter<'a> {
     /// 某一维筛选的当前值。取自查询而不是 store：查询是从 URL 重建的那一份，让 store 决定显示什么会在重挂后显示一个并未生效的筛选。
     pub fn value(&self, key: &str) -> Option<&'a Value> {
         let state: &'a TableState = self.state;
-        if self.drafting {
-            if let Some(draft) = state.filter_draft(key) {
-                return (!is_blank(draft)).then_some(draft);
-            }
+        if self.drafting
+            && let Some(draft) = state.filter_draft(key)
+        {
+            return (!is_blank(draft)).then_some(draft);
         }
         state.query().filter(key)
     }

@@ -44,14 +44,13 @@ impl ObjectStoreClient {
             return Err(ObjectStoreError::ReadOnly);
         }
         let meta = self.head(path).await?;
-        if let Some(current) = meta.version.as_deref() {
-            if current != version_id {
-                return Err(ObjectStoreError::Store(object_store::Error::NotFound {
-                    path: path.to_string(),
-                    source: format!("version mismatch: expected {version_id}, found {current}")
-                        .into(),
-                }));
-            }
+        if let Some(current) = meta.version.as_deref()
+            && current != version_id
+        {
+            return Err(ObjectStoreError::Store(object_store::Error::NotFound {
+                path: path.to_string(),
+                source: format!("version mismatch: expected {version_id}, found {current}").into(),
+            }));
         }
         self.delete(path).await
     }

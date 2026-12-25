@@ -37,10 +37,10 @@ pub(super) fn resolve_allowed_locales(
 ) -> Option<Vec<String>> {
     if let Some(policy) = site_policy {
         let mut locales = policy.locale.supported_locales.clone();
-        if let Some(default) = &policy.locale.default_locale {
-            if !locales.iter().any(|l| l.eq_ignore_ascii_case(default)) {
-                locales.push(default.clone());
-            }
+        if let Some(default) = &policy.locale.default_locale
+            && !locales.iter().any(|l| l.eq_ignore_ascii_case(default))
+        {
+            locales.push(default.clone());
         }
         if !locales.is_empty() {
             return Some(locales);

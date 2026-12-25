@@ -47,11 +47,9 @@ impl<E: IndexWriter> SyncRelay<E> {
             return self.finish(round, index, settle).await;
         };
         let rebuilding = fence.is_some_and(|fence| !fence.targets.is_empty());
-        if !rebuilding {
-            if let Err(error) = self.prepare(&entry.schema).await {
-                fail_all(&mut settle, index, &keys, &error, max_attempts);
-                return self.finish(round, index, settle).await;
-            }
+        if !rebuilding && let Err(error) = self.prepare(&entry.schema).await {
+            fail_all(&mut settle, index, &keys, &error, max_attempts);
+            return self.finish(round, index, settle).await;
         }
         let loaded = match (entry.load)(round.db.clone(), keys.keys().cloned().collect()).await {
             Ok(loaded) => loaded,

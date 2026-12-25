@@ -336,13 +336,13 @@ fn finish_task(
     if let Some(mut finished) = state.tasks.remove(&id) {
         finished.task = None;
     }
-    if let Some(message) = failure {
-        if state.completed.len() < PLUGIN_FAILURE_CAPACITY {
-            state.completed.push(PluginError::TaskFailed {
-                plugin,
-                task: task.into_owned(),
-                message,
-            });
-        }
+    if let Some(message) = failure
+        && state.completed.len() < PLUGIN_FAILURE_CAPACITY
+    {
+        state.completed.push(PluginError::TaskFailed {
+            plugin,
+            task: task.into_owned(),
+            message,
+        });
     }
 }

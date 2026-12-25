@@ -147,10 +147,10 @@ impl CompletedRecord {
         if attach_header {
             builder = builder.header(IDEMPOTENCY_REPLAYED, HeaderValue::from_static("true"));
         }
-        if let Some(op_id) = self.operation_id.as_deref().filter(|id| !id.is_empty()) {
-            if let Ok(header) = HeaderValue::from_str(op_id) {
-                builder = builder.header(IDEMPOTENCY_OPERATION_ID, header);
-            }
+        if let Some(op_id) = self.operation_id.as_deref().filter(|id| !id.is_empty())
+            && let Ok(header) = HeaderValue::from_str(op_id)
+        {
+            builder = builder.header(IDEMPOTENCY_OPERATION_ID, header);
         }
         builder
             .body(Body::from(self.body.clone()))
@@ -188,13 +188,14 @@ pub(crate) fn decode_entry(raw: &[u8]) -> StoredEntry {
         if let Some(rest) = text.strip_prefix(IN_FLIGHT_PREFIX_V1) {
             let mut parts = rest.splitn(3, ':');
             let _owner = parts.next();
-            if let Some(fingerprint) = parts.next() {
-                if !fingerprint.is_empty() && parts.next().is_some() {
-                    return StoredEntry::InFlight {
-                        fingerprint: fingerprint.to_owned(),
-                        operation_id: None,
-                    };
-                }
+            if let Some(fingerprint) = parts.next()
+                && !fingerprint.is_empty()
+                && parts.next().is_some()
+            {
+                return StoredEntry::InFlight {
+                    fingerprint: fingerprint.to_owned(),
+                    operation_id: None,
+                };
             }
         }
     }

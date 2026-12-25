@@ -52,13 +52,11 @@ async fn round_trip<E: SearchEngine + IndexWriter>(engine: &E, rev: u64, what: &
             if engine.ensure_index(&schema).await.is_ok() {
                 let outcome = engine.upsert_batch(INDEX, upsert(rev)).await;
                 let applied = matches!(&outcome, Ok(outcomes) if outcomes.iter().all(|outcome| matches!(outcome, OperationOutcome::Applied | OperationOutcome::Ignored)));
-                if applied && engine.flush(INDEX).await.is_ok() {
-                    if let Ok(hits) = engine.search(&schema, &by_rev(rev)).await {
-                        if hits.keys == ["1"] {
+                if applied && engine.flush(INDEX).await.is_ok()
+                    && let Ok(hits) = engine.search(&schema, &by_rev(rev)).await
+                        && hits.keys == ["1"] {
                             return;
                         }
-                    }
-                }
             }
             tokio::time::sleep(POLL).await;
         }

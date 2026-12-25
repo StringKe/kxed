@@ -157,14 +157,13 @@ async fn run_call(
     let mut stream = match session.call(request).await {
         Ok(output) => {
             // 只在准入通过且确实是流时告知类型，与 SSE 只给流响应带 `X-Kxed-Kind` 一致：一元结果没有可重订的东西。
-            if let (WireOutput::Stream(_), Some(kind)) = (&output, kind) {
-                if sink
+            if let (WireOutput::Stream(_), Some(kind)) = (&output, kind)
+                && sink
                     .send_text_wait(frames::encode_open(corr, kind).into())
                     .await
                     .is_err()
-                {
-                    return;
-                }
+            {
+                return;
             }
             procedure::frames(output).boxed()
         }

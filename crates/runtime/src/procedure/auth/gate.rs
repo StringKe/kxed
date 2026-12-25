@@ -54,24 +54,25 @@ pub(crate) async fn admit_with(
         Source::Delegated { who } => scoped(ctx, Some(Arc::new(Identity::clone(who))), None, true)?,
     };
     if admitted.checks.policy {
-        if let Some(auth_registry) = ctx.state::<ProcedureAuthRegistry>() {
-            if let Some(RouteAuthDecl::Action(action_id)) = auth_registry.get(descriptor.name) {
-                let principal = admitted
-                    .scope
-                    .auth()
-                    .principal()
-                    .ok_or_else(AppErr::unauthorized)?;
-                let auth_ctx = admitted.scope.auth().auth_context();
-                let req = AuthzRequest::new(principal, action_id.clone()).with_context(auth_ctx);
-                admitted.scope.auth().authorize_request(&req).await?;
-            }
+        if let Some(auth_registry) = ctx.state::<ProcedureAuthRegistry>()
+            && let Some(RouteAuthDecl::Action(action_id)) = auth_registry.get(descriptor.name)
+        {
+            let principal = admitted
+                .scope
+                .auth()
+                .principal()
+                .ok_or_else(AppErr::unauthorized)?;
+            let auth_ctx = admitted.scope.auth().auth_context();
+            let req = AuthzRequest::new(principal, action_id.clone()).with_context(auth_ctx);
+            admitted.scope.auth().authorize_request(&req).await?;
         }
-        if caller.is_external() && needs_transport_authz(caller.meta().transport) {
-            if let Some(authorizer) = ctx.state::<Arc<dyn ProcedureAuthorizer>>() {
-                authorizer
-                    .authorize(&admitted.scope, admitted.who.as_deref(), descriptor)
-                    .await?;
-            }
+        if caller.is_external()
+            && needs_transport_authz(caller.meta().transport)
+            && let Some(authorizer) = ctx.state::<Arc<dyn ProcedureAuthorizer>>()
+        {
+            authorizer
+                .authorize(&admitted.scope, admitted.who.as_deref(), descriptor)
+                .await?;
         }
         grant(&admitted, &descriptor.access).await?;
     }

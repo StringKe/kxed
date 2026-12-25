@@ -119,10 +119,10 @@ pub(super) fn build_wire_headers(
     if let Ok(value) = HeaderValue::try_from(record.id.as_str()) {
         headers.insert(HeaderName::from_static("idempotency-key"), value);
     }
-    if !record.event_type.is_empty() {
-        if let Ok(value) = HeaderValue::try_from(record.event_type.as_str()) {
-            headers.insert(HeaderName::from_static("x-kxed-event"), value);
-        }
+    if !record.event_type.is_empty()
+        && let Ok(value) = HeaderValue::try_from(record.event_type.as_str())
+    {
+        headers.insert(HeaderName::from_static("x-kxed-event"), value);
     }
     headers
         .entry(HeaderName::from_static("content-type"))
@@ -138,22 +138,21 @@ pub(super) fn build_wire_headers(
             headers.entry(header_name).or_insert(header_value);
         }
     }
-    if let Some(request_id) = &record.request_id {
-        if let Ok(value) = HeaderValue::try_from(request_id.as_str()) {
-            headers
-                .entry(HeaderName::from_static("x-request-id"))
-                .or_insert(value);
-        }
+    if let Some(request_id) = &record.request_id
+        && let Ok(value) = HeaderValue::try_from(request_id.as_str())
+    {
+        headers
+            .entry(HeaderName::from_static("x-request-id"))
+            .or_insert(value);
     }
     if let Some(traceparent) = kxed_core::trace::current()
         .map(TraceContext::to_traceparent)
         .or_else(|| record.traceparent.clone())
+        && let Ok(value) = HeaderValue::try_from(traceparent.as_str())
     {
-        if let Ok(value) = HeaderValue::try_from(traceparent.as_str()) {
-            headers
-                .entry(HeaderName::from_static("traceparent"))
-                .or_insert(value);
-        }
+        headers
+            .entry(HeaderName::from_static("traceparent"))
+            .or_insert(value);
     }
     headers
 }

@@ -56,10 +56,10 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             config.actor_id = ctx
                 .config::<kxed_core::audit::AuditConfig>()?
                 .actor_id_kind();
-            if kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
-                if let Some(file) = config.missing_relative_file() {
-                    return Err(format!("Task storage file {} does not exist: tasks.storage.url is a SQLite path relative to the working directory, and a command does not create an empty database that cannot hold the service's Tasks; run it in the service's working directory or set an absolute path", file.display()).into());
-                }
+            if kxed_core::command::CommandProcess::is_active(&ctx.app_state())
+                && let Some(file) = config.missing_relative_file()
+            {
+                return Err(format!("Task storage file {} does not exist: tasks.storage.url is a SQLite path relative to the working directory, and a command does not create an empty database that cannot hold the service's Tasks; run it in the service's working directory or set an absolute path", file.display()).into());
             }
             let store = crate::task::storage::SqlTaskStore::connect(config)
                 .await

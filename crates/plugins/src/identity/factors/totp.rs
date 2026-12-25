@@ -100,10 +100,10 @@ impl TotpFactor {
         let purpose = format!("fly totp:{user_id}");
         for key in self.keyring.all() {
             let crypto = kxed_core::crypto::Crypto::new(key.clone());
-            if let Ok(raw) = crypto.decrypt(&purpose, secret_enc) {
-                if let Ok(secret) = TotpSecret::from_bytes(&raw) {
-                    return Some(secret);
-                }
+            if let Ok(raw) = crypto.decrypt(&purpose, secret_enc)
+                && let Ok(secret) = TotpSecret::from_bytes(&raw)
+            {
+                return Some(secret);
             }
         }
         None

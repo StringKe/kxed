@@ -162,10 +162,10 @@ pub(super) fn build_scatter(chart: &ChartWidget) -> Option<BuiltOption> {
         obj.insert("type".to_string(), json!("scatter"));
         obj.insert("name".to_string(), json!(s.label));
         obj.insert("data".to_string(), Value::Array(data));
-        if let Some(color) = &s.color {
-            if !chart.intensity_color {
-                obj.insert("itemStyle".to_string(), json!({ "color": color }));
-            }
+        if let Some(color) = &s.color
+            && !chart.intensity_color
+        {
+            obj.insert("itemStyle".to_string(), json!({ "color": color }));
         }
         series_out.push(Value::Object(obj));
     }

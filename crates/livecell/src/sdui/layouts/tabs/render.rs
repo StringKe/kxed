@@ -135,12 +135,11 @@ impl Tabs {
 
     fn resolve_active(&self, ctx: &ClosureCtx<'_>) -> usize {
         let last = self.tabs.len().saturating_sub(1);
-        if self.persist {
-            if let Some(raw) = query::value(&self.query, &self.url_key(ctx)) {
-                if let Some(index) = self.index_of(&raw, ctx) {
-                    return index.min(last);
-                }
-            }
+        if self.persist
+            && let Some(raw) = query::value(&self.query, &self.url_key(ctx))
+            && let Some(index) = self.index_of(&raw, ctx)
+        {
+            return index.min(last);
         }
         self.active.get(ctx).min(last)
     }

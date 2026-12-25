@@ -72,10 +72,10 @@ pub async fn wait_for_leader(
             if Some(id) == exclude {
                 continue;
             }
-            if let Ok(status) = node.handle.status() {
-                if status.role == NodeRole::Leader {
-                    return id;
-                }
+            if let Ok(status) = node.handle.status()
+                && status.role == NodeRole::Leader
+            {
+                return id;
             }
         }
         assert!(

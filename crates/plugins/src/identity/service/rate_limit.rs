@@ -62,19 +62,18 @@ impl IdentityRateLimiter {
             let pair_key = format!("{ip_key}|{scope_identifier}");
             check_sliding_window(&mut guard.pair_hits, &pair_key, 10, window, now)?;
         }
-        if let Some(uid) = user_id {
-            if let Some(backoff) = guard.user_backoff.get(&uid) {
-                if now < backoff.blocked_until {
-                    let wait = backoff
-                        .blocked_until
-                        .saturating_duration_since(now)
-                        .as_secs()
-                        .max(1);
-                    return Err(IdentityError::RateLimited {
-                        retry_after_secs: wait,
-                    });
-                }
-            }
+        if let Some(uid) = user_id
+            && let Some(backoff) = guard.user_backoff.get(&uid)
+            && now < backoff.blocked_until
+        {
+            let wait = backoff
+                .blocked_until
+                .saturating_duration_since(now)
+                .as_secs()
+                .max(1);
+            return Err(IdentityError::RateLimited {
+                retry_after_secs: wait,
+            });
         }
         Ok(())
     }

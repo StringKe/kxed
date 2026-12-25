@@ -63,10 +63,10 @@ pub(crate) async fn handle_detached_with_frames(
         }
         (_, Some(tasks)) => run_tracked(runtime, tasks, message, viewer, frames).await,
     };
-    if let Ok(EncodedResponse { response, .. }) = &response {
-        if let Some(error) = &response.error {
-            log_command_error(&commands.warnings, error);
-        }
+    if let Ok(EncodedResponse { response, .. }) = &response
+        && let Some(error) = &response.error
+    {
+        log_command_error(&commands.warnings, error);
     }
     response
 }

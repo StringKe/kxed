@@ -173,10 +173,11 @@ where
             };
             request.extensions_mut().insert(Holding(key));
             // 若外层中间件在获锁前预读过会话，获锁后重新载入以观察上一持有者提交的改动。
-            if crate::session::store::loaded() && !session.is_modified() {
-                if let Err(error) = session.load().await {
-                    return Ok(AppErr::from(SessionError::from(error)).into_response());
-                }
+            if crate::session::store::loaded()
+                && !session.is_modified()
+                && let Err(error) = session.load().await
+            {
+                return Ok(AppErr::from(SessionError::from(error)).into_response());
             }
             let Ok(mut response) = ready.call(request).await;
             response.extensions_mut().insert(held);

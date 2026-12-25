@@ -41,10 +41,10 @@ impl<'a> SortKey<'a> {
             Some(Value::Bool(flag)) => Self::Bool(*flag),
             Some(Value::Number(num)) => Self::from_number(num),
             Some(Value::String(text)) => {
-                if looks_like_timestamp(text) {
-                    if let Ok(ts) = text.parse::<Timestamp>() {
-                        return Self::Timestamp(ts, text);
-                    }
+                if looks_like_timestamp(text)
+                    && let Ok(ts) = text.parse::<Timestamp>()
+                {
+                    return Self::Timestamp(ts, text);
                 }
                 Self::Str(text)
             }
@@ -282,10 +282,10 @@ pub(super) fn scalar_text(value: &Value) -> String {
 
 /// 记录内路径求值：先整键命中，再按点路径逐段下钻，数组段用序号。
 pub(super) fn value_at<'a>(record: &'a Value, path: &str) -> Option<&'a Value> {
-    if let Value::Object(fields) = record {
-        if let Some(value) = fields.get(path) {
-            return Some(value);
-        }
+    if let Value::Object(fields) = record
+        && let Some(value) = fields.get(path)
+    {
+        return Some(value);
     }
     path.split('.')
         .try_fold(record, |value, segment| match value {

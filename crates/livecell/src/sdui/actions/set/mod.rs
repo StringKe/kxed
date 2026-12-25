@@ -129,11 +129,11 @@ impl ActionSet {
         match action.call() {
             Some(call) => {
                 let procedure = call.procedure;
-                if crate::sdui::is_recording_procedure_uses() {
-                    if let Some(form) = action.modal_form() {
-                        for (name, usage) in form.get(&ClosureCtx::empty()).procedure_uses() {
-                            crate::sdui::record_procedure_use(name, usage);
-                        }
+                if crate::sdui::is_recording_procedure_uses()
+                    && let Some(form) = action.modal_form()
+                {
+                    for (name, usage) in form.get(&ClosureCtx::empty()).procedure_uses() {
+                        crate::sdui::record_procedure_use(name, usage);
                     }
                 }
                 self.entries.push(Entry {

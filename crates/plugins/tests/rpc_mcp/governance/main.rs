@@ -106,10 +106,10 @@ async fn refund_order(ctx: &AppCtx, input: RefundInput) -> Result<Value, AppErr>
         }));
     }
     let ledger = ctx.require_state::<RefundLedger>()?;
-    if let Some(key) = idem.as_ref() {
-        if let Some(cached) = ledger.entries.lock().unwrap().get(key).cloned() {
-            return Ok(cached);
-        }
+    if let Some(key) = idem.as_ref()
+        && let Some(cached) = ledger.entries.lock().unwrap().get(key).cloned()
+    {
+        return Ok(cached);
     }
     let exec_seq = ledger.count.fetch_add(1, Ordering::SeqCst) + 1;
     if !input.order_id.starts_with("cons-") {

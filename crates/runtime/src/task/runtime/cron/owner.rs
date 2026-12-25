@@ -63,11 +63,12 @@ impl CronRuntime {
                 }
                 CronOwnership::Foreign => {
                     // 仅在刚失去 owner 身份且预算未耗尽时发送一次 handoff，避免稳定 `Foreign` 期间重复发送。
-                    if flipped && transfer_budget > 0 {
-                        if let Some(intent) = record.handoff_snapshot() {
-                            handoffs.push(intent);
-                            transfer_budget -= 1;
-                        }
+                    if flipped
+                        && transfer_budget > 0
+                        && let Some(intent) = record.handoff_snapshot()
+                    {
+                        handoffs.push(intent);
+                        transfer_budget -= 1;
                     }
                     advance_like_foreign(&record, now, metrics);
                 }

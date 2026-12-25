@@ -185,15 +185,10 @@ impl<T: RenderSsr> RenderSsr for [T] {
         target_local_id: u32,
         matches: &mut u32,
     ) {
-        if let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth) {
-            if let Some(item) = self.get(slot_id as usize) {
-                item.count_event_matches_by_path(
-                    target_segments,
-                    depth + 1,
-                    target_local_id,
-                    matches,
-                );
-            }
+        if let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth)
+            && let Some(item) = self.get(slot_id as usize)
+        {
+            item.count_event_matches_by_path(target_segments, depth + 1, target_local_id, matches);
         }
     }
 
@@ -206,18 +201,17 @@ impl<T: RenderSsr> RenderSsr for [T] {
         event: &Event,
         dispatched: &mut bool,
     ) {
-        if !*dispatched {
-            if let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth) {
-                if let Some(item) = self.get(slot_id as usize) {
-                    item.dispatch_event_by_path(
-                        target_segments,
-                        depth + 1,
-                        target_local_id,
-                        event,
-                        dispatched,
-                    );
-                }
-            }
+        if !*dispatched
+            && let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth)
+            && let Some(item) = self.get(slot_id as usize)
+        {
+            item.dispatch_event_by_path(
+                target_segments,
+                depth + 1,
+                target_local_id,
+                event,
+                dispatched,
+            );
         }
     }
 }

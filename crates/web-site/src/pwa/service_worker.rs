@@ -14,10 +14,10 @@ pub fn service_worker_response(js_body: impl Into<String>, scope: Option<&str>) 
         js_body.into(),
     )
         .into_response();
-    if let Some(scope) = scope {
-        if let Ok(value) = HeaderValue::from_str(scope) {
-            response.headers_mut().insert(SERVICE_WORKER_ALLOWED, value);
-        }
+    if let Some(scope) = scope
+        && let Ok(value) = HeaderValue::from_str(scope)
+    {
+        response.headers_mut().insert(SERVICE_WORKER_ALLOWED, value);
     }
     response
 }

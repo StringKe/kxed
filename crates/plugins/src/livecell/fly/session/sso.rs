@@ -67,12 +67,12 @@ pub(in crate::livecell::fly) fn install_sso(
                 .and_then(|c| c.inferred_principal_type(guard.as_str()))
                 .map(str::to_owned)
         });
-    if let Some(pt) = resolved_principal_type.as_deref() {
-        if kxed_core::auth::PrincipalUid::new(pt, "probe").is_err() {
-            return Err(PluginError::config(
-                "Fly SSO principal_type must be a valid Cedar entity type",
-            ));
-        }
+    if let Some(pt) = resolved_principal_type.as_deref()
+        && kxed_core::auth::PrincipalUid::new(pt, "probe").is_err()
+    {
+        return Err(PluginError::config(
+            "Fly SSO principal_type must be a valid Cedar entity type",
+        ));
     }
     let uses_shared_redis = explicit_shared_store || auth_cfg.backend == AuthBackendKind::Redis;
     if let Some(warning) = sso::diagnose_topology(sso, uses_shared_redis, session_cfg.backend) {
@@ -168,14 +168,14 @@ impl FlyAccounts {
     /// Hub 侧在业务推进用户吊销水位（如 `sso_revoked_before`、离职、强制下线）后主动向已连接 Spoke 推送失效通知；
     /// 即使漏推或丢包，Spoke 也会在 `cache_ttl_secs`（默认 15s）内经 Mesh RPC 自动拉取权威结论。
     pub fn notify_sso_user_revoked(&self, user_id: &str, revoked_before: i64) {
-        if let Ok(installed) = self.installed() {
-            if let Some(rt) = &installed.stateless_sso {
-                rt.evict_user(user_id);
-                rt.broadcast_revoked(SsoRevokedEvent::UserRevokedBefore {
-                    user_id: user_id.to_owned(),
-                    revoked_before,
-                });
-            }
+        if let Ok(installed) = self.installed()
+            && let Some(rt) = &installed.stateless_sso
+        {
+            rt.evict_user(user_id);
+            rt.broadcast_revoked(SsoRevokedEvent::UserRevokedBefore {
+                user_id: user_id.to_owned(),
+                revoked_before,
+            });
         }
     }
 
@@ -237,14 +237,14 @@ impl FlyAccounts {
         if let Some(tenant) = viewer.tenant() {
             claims = claims.with_tenant(tenant);
         }
-        if let Ok(service) = self.service() {
-            if let Ok(profile) = service.profile(&viewer).await {
-                if !profile.display_name.trim().is_empty() {
-                    claims = claims.with_name(profile.display_name.clone());
-                }
-                if !profile.identifier().is_empty() {
-                    claims = claims.with_email(profile.identifier());
-                }
+        if let Ok(service) = self.service()
+            && let Ok(profile) = service.profile(&viewer).await
+        {
+            if !profile.display_name.trim().is_empty() {
+                claims = claims.with_name(profile.display_name.clone());
+            }
+            if !profile.identifier().is_empty() {
+                claims = claims.with_email(profile.identifier());
             }
         }
         if let Ok(Some(role)) = self

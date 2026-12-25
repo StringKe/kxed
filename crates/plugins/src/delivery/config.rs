@@ -71,16 +71,16 @@ impl ConfigSection for DeliveryConfig {
                 ),
             });
         }
-        if let Some(base) = &self.public_base_url {
-            if !(base.starts_with("http://") || base.starts_with("https://")) {
-                return Err(ConfigError::Section {
-                    namespace: Self::NAMESPACE,
-                    message: format!(
-                        "delivery.public_base_url {:?} must start with http:// or https://",
-                        base
-                    ),
-                });
-            }
+        if let Some(base) = &self.public_base_url
+            && !(base.starts_with("http://") || base.starts_with("https://"))
+        {
+            return Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: format!(
+                    "delivery.public_base_url {:?} must start with http:// or https://",
+                    base
+                ),
+            });
         }
         Ok(())
     }

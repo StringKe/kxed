@@ -31,10 +31,9 @@ pub fn negotiate(inputs: LocaleInputs<'_>, supported: &[Locale], default: &Local
     if let Some(header) = inputs
         .accept_language
         .filter(|header| header.len() <= MAX_ACCEPT_LANGUAGE_BYTES)
+        && let Some(found) = best(&accepted(header), &available)
     {
-        if let Some(found) = best(&accepted(header), &available) {
-            return found;
-        }
+        return found;
     }
     default.clone()
 }

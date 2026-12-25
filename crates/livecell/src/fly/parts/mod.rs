@@ -29,18 +29,18 @@ pub fn merge_schema_states(states: impl IntoIterator<Item = Value>) -> Value {
             continue;
         };
         for (key, value) in map {
-            if matches!(key.as_str(), "$async_options" | "$async_filter_options") {
-                if let Value::Object(entries) = value {
-                    let slot = merged
-                        .entry(key)
-                        .or_insert_with(|| Value::Object(Map::new()));
-                    if let Value::Object(target) = slot {
-                        target.extend(entries);
-                        continue;
-                    }
-                    *slot = Value::Object(entries);
+            if matches!(key.as_str(), "$async_options" | "$async_filter_options")
+                && let Value::Object(entries) = value
+            {
+                let slot = merged
+                    .entry(key)
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Value::Object(target) = slot {
+                    target.extend(entries);
                     continue;
                 }
+                *slot = Value::Object(entries);
+                continue;
             }
             merged.insert(key, value);
         }

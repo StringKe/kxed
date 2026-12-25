@@ -55,14 +55,12 @@ async fn tcp_eof_replaces_only_the_session_while_membership_stays_live() {
             if let (Some(smaller_new), Some(larger_new)) = (
                 current_session(&smaller, larger.local_id()),
                 current_session(&larger, smaller.local_id()),
-            ) {
-                if !smaller_new.is_closed()
-                    && !larger_new.is_closed()
-                    && !Arc::ptr_eq(&smaller_new, &old_smaller)
-                    && !Arc::ptr_eq(&larger_new, &old_larger)
-                {
-                    break;
-                }
+            ) && !smaller_new.is_closed()
+                && !larger_new.is_closed()
+                && !Arc::ptr_eq(&smaller_new, &old_smaller)
+                && !Arc::ptr_eq(&larger_new, &old_larger)
+            {
+                break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

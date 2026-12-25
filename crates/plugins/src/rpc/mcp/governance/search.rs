@@ -111,15 +111,15 @@ fn matches_filters(
     group: Option<&str>,
     risk: Option<ProcedureRisk>,
 ) -> bool {
-    if let Some(expected_group) = group {
-        if descriptor.governance.group != Some(expected_group) {
-            return false;
-        }
+    if let Some(expected_group) = group
+        && descriptor.governance.group != Some(expected_group)
+    {
+        return false;
     }
-    if let Some(expected_risk) = risk {
-        if descriptor.governance.risk != expected_risk {
-            return false;
-        }
+    if let Some(expected_risk) = risk
+        && descriptor.governance.risk != expected_risk
+    {
+        return false;
     }
     if let Some(needle) = query {
         let in_name = descriptor.name.to_ascii_lowercase().contains(needle);

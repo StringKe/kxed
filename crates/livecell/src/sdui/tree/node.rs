@@ -143,10 +143,10 @@ pub(crate) fn siblings_of<'a>(
         return Some((nodes, position));
     }
     for node in nodes.iter_mut() {
-        if let Some(children) = node.children.as_mut() {
-            if let Some(found) = siblings_of(children, id) {
-                return Some(found);
-            }
+        if let Some(children) = node.children.as_mut()
+            && let Some(found) = siblings_of(children, id)
+        {
+            return Some(found);
         }
     }
     None

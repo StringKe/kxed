@@ -81,13 +81,12 @@ impl PanelLayout {
                 @if show_header {
                     <div class={header_class}>
                         {Lazy::new(|s| {
-                            if has_brand {
-                                if let Some(brand) = &self.app.page.brand {
+                            if has_brand
+                                && let Some(brand) = &self.app.page.brand {
                                     wrap_brand_in_sidebar(ctx, s, |inner| {
                                         brand.render_with_context(ctx, inner)
                                     });
                                 }
-                            }
                         })}
                         @if has_section {
                             <div class={section_class} aria-hidden="true" data-kxed-section-title="">

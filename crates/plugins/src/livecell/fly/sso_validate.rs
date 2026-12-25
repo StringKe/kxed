@@ -227,15 +227,15 @@ pub(super) fn resolve_host_only_next(
     if next_host == canonical_host(req_host) {
         return Some(next.to_owned());
     }
-    if let Some(rewritten) = rewrite_url_host(next, req_host) {
-        if let Some(valid) = validate_redirect_next(
+    if let Some(rewritten) = rewrite_url_host(next, req_host)
+        && let Some(valid) = validate_redirect_next(
             &rewritten,
             allowed_redirect_hosts,
             excluded_routes,
             strict_origin,
-        ) {
-            return Some(valid);
-        }
+        )
+    {
+        return Some(valid);
     }
     tracing::warn!(
         target: "kxed::livecell",

@@ -21,15 +21,14 @@ pub(super) fn wait_for_convergence(ports: &[u16], expected_nodes: usize) -> Resu
         while Instant::now() < deadline {
             if let Ok(resp) =
                 http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/metrics", None)
+                && resp.status == 200
             {
-                if resp.status == 200 {
-                    let body = std::str::from_utf8(&resp.body)?;
-                    if let Some(val) = metric_value(body, "kxed_fabric_live_nodes") {
-                        if val as usize == expected_nodes {
-                            ready = true;
-                            break;
-                        }
-                    }
+                let body = std::str::from_utf8(&resp.body)?;
+                if let Some(val) = metric_value(body, "kxed_fabric_live_nodes")
+                    && val as usize == expected_nodes
+                {
+                    ready = true;
+                    break;
                 }
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -45,28 +44,28 @@ pub(super) fn wait_for_convergence(ports: &[u16], expected_nodes: usize) -> Resu
 pub(super) fn wait_for_mount(port: u16, name: &str) -> Result<MountedPage> {
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
-        if let Ok(resp) = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/", None) {
-            if resp.status == 200 {
-                let html = std::str::from_utf8(&resp.body)?;
-                let token = extract_attr(html, "data-livecell-page")?;
-                ensure!(
-                    token.len() == 48,
-                    "{name} token must be 48 hex characters in clustered mode"
-                );
-                ensure!(
-                    html.contains("data-livecell-store") || html.contains("data-livecell-restore"),
-                    "{name} HTML must contain Livecell store/restore markers"
-                );
-                let connection = extract_attr(html, "data-livecell-connection")?;
-                let csrf = extract_attr(html, "data-livecell-csrf")?;
-                let guard = extract_attr(html, "data-livecell-guard")?;
-                return Ok(MountedPage {
-                    token,
-                    connection,
-                    csrf,
-                    guard,
-                });
-            }
+        if let Ok(resp) = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/", None)
+            && resp.status == 200
+        {
+            let html = std::str::from_utf8(&resp.body)?;
+            let token = extract_attr(html, "data-livecell-page")?;
+            ensure!(
+                token.len() == 48,
+                "{name} token must be 48 hex characters in clustered mode"
+            );
+            ensure!(
+                html.contains("data-livecell-store") || html.contains("data-livecell-restore"),
+                "{name} HTML must contain Livecell store/restore markers"
+            );
+            let connection = extract_attr(html, "data-livecell-connection")?;
+            let csrf = extract_attr(html, "data-livecell-csrf")?;
+            let guard = extract_attr(html, "data-livecell-guard")?;
+            return Ok(MountedPage {
+                token,
+                connection,
+                csrf,
+                guard,
+            });
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -305,12 +304,11 @@ pub(super) fn extract_attr(html: &str, name: &str) -> Result<String> {
 
 pub(super) fn metric_value(metrics: &str, line_prefix: &str) -> Option<f64> {
     for line in metrics.lines() {
-        if line.starts_with(line_prefix) {
-            if let Some(val_str) = line.rsplit(' ').next() {
-                if let Ok(val) = val_str.parse::<f64>() {
-                    return Some(val);
-                }
-            }
+        if line.starts_with(line_prefix)
+            && let Some(val_str) = line.rsplit(' ').next()
+            && let Ok(val) = val_str.parse::<f64>()
+        {
+            return Some(val);
         }
     }
     None

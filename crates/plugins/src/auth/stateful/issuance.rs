@@ -43,10 +43,10 @@ impl Issuance {
         }
         let withdrawal = tokio::spawn(self.withdrawal().run());
         self.armed = false;
-        if let Err(error) = withdrawal.await {
-            if error.is_panic() {
-                std::panic::resume_unwind(error.into_panic());
-            }
+        if let Err(error) = withdrawal.await
+            && error.is_panic()
+        {
+            std::panic::resume_unwind(error.into_panic());
         }
     }
 

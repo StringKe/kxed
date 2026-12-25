@@ -81,27 +81,26 @@ impl IdentityOidcSubjects {
         if is_revoked_by_watermark(&record.info, summary.user.revoked_before_at) {
             return Ok(None);
         }
-        if let Some(operator) = record.principal.impersonator() {
-            if !self
+        if let Some(operator) = record.principal.impersonator()
+            && !self
                 .is_impersonator_valid(
                     &operator.subject,
                     operator.security_stamp.as_deref(),
                     &record.info,
                 )
                 .await?
-            {
-                return Ok(None);
-            }
+        {
+            return Ok(None);
         }
         let tenant = record
             .info
             .tenant
             .clone()
             .or_else(|| identity.tenant().map(str::to_owned));
-        if let Some(ref tid) = tenant {
-            if !self.is_tenant_permitted(user_id, tid).await? {
-                return Ok(None);
-            }
+        if let Some(ref tid) = tenant
+            && !self.is_tenant_permitted(user_id, tid).await?
+        {
+            return Ok(None);
         }
         let reauthenticated = consume_fly_reauth(req_ctx, extensions, &record.info.id).await;
         let mut auth_sub =

@@ -91,11 +91,10 @@ fn render_toolbar(
                             .size(Size::Xs)
                             .render_with_context(ctx, s);
                     }
-                    if viewer.line_diff.is_some() {
-                        if let Some(action) = &viewer.view_mode_action {
+                    if viewer.line_diff.is_some()
+                        && let Some(action) = &viewer.view_mode_action {
                             render_mode_buttons(&action.get(ctx), view_mode, ctx, s);
                         }
-                    }
                 })}
             </div>
         </div>

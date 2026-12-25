@@ -58,13 +58,11 @@ pub(super) fn resolve_credentials_key_fallback(
     process_environment: bool,
     credentials_dir: Option<&Path>,
 ) -> Result<Option<SecretString>, ConfigError> {
-    if process_environment {
-        if let Some(raw) = std::env::var_os(KEY_FILE_VARIABLE) {
-            let path_text = os_string(KEY_FILE_VARIABLE, raw)?;
-            if !path_text.is_empty() {
-                let value = read_secret_file(KEY_FILE_VARIABLE, Path::new(&path_text))?;
-                return Ok((!value.is_empty()).then(|| SecretString::from(value)));
-            }
+    if process_environment && let Some(raw) = std::env::var_os(KEY_FILE_VARIABLE) {
+        let path_text = os_string(KEY_FILE_VARIABLE, raw)?;
+        if !path_text.is_empty() {
+            let value = read_secret_file(KEY_FILE_VARIABLE, Path::new(&path_text))?;
+            return Ok((!value.is_empty()).then(|| SecretString::from(value)));
         }
     }
     let Some(dir) = credentials_dir else {

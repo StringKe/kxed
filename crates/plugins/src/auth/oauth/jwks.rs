@@ -95,12 +95,11 @@ impl JwksCache {
     ) -> Result<DecodingKey, OAuthError> {
         validate_http_url("jwks_uri", jwks_uri, self.allow_insecure_http)?;
         let now = kxed_core::clock::instant();
-        if let Some(cached) = self.entries.load().get(jwks_uri) {
-            if now.saturating_duration_since(cached.fetched_at) < self.ttl {
-                if let Some(key) = select_key(&cached.keys, kid, algorithm) {
-                    return Ok(key);
-                }
-            }
+        if let Some(cached) = self.entries.load().get(jwks_uri)
+            && now.saturating_duration_since(cached.fetched_at) < self.ttl
+            && let Some(key) = select_key(&cached.keys, kid, algorithm)
+        {
+            return Ok(key);
         }
         // 并发请求共用一次拉取，避免密钥轮换瞬间放大成上游惊群。
         let _guard = self.refresh_lock.lock().await;
@@ -150,14 +149,13 @@ impl JwksCache {
         let mut next = (**current).clone();
         if next.len() >= MAX_CACHED_URIS && !next.contains_key(jwks_uri) {
             next.retain(|_, cached| now.saturating_duration_since(cached.fetched_at) < self.ttl);
-            if next.len() >= MAX_CACHED_URIS {
-                if let Some(oldest) = next
+            if next.len() >= MAX_CACHED_URIS
+                && let Some(oldest) = next
                     .iter()
                     .min_by_key(|(_, cached)| cached.fetched_at)
                     .map(|(uri, _)| uri.clone())
-                {
-                    next.remove(&oldest);
-                }
+            {
+                next.remove(&oldest);
             }
         }
         next.insert(jwks_uri.to_owned(), entry);

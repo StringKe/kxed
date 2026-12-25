@@ -96,10 +96,10 @@ pub(crate) fn build_cedar_entities(
             };
             Some(spec)
         } else {
-            if let Some(known) = fallback_types.as_ref() {
-                if !known.contains(ty) {
-                    continue;
-                }
+            if let Some(known) = fallback_types.as_ref()
+                && !known.contains(ty)
+            {
+                continue;
             }
             None
         };
@@ -107,10 +107,10 @@ pub(crate) fn build_cedar_entities(
         // `metadata_json` 专用于展示/辅助信息，绝不进入 Cedar 实体属性或策略求值。
         let mut attrs = HashMap::with_capacity(item.attrs.len());
         for (k, v) in &item.attrs {
-            if let Some(spec) = spec {
-                if !spec.declared_attrs.contains(k) {
-                    continue;
-                }
+            if let Some(spec) = spec
+                && !spec.declared_attrs.contains(k)
+            {
+                continue;
             }
             if let Some(expr) = attr_to_restricted_expr(v)? {
                 attrs.insert(k.clone(), expr);
@@ -124,25 +124,25 @@ pub(crate) fn build_cedar_entities(
         for p in &item.parents {
             let parent_uid = to_cedar_uid(p)?;
             let parent_ty = parent_uid.type_name();
-            if let Some(proj) = projection {
-                if !proj.contains_type(parent_ty) {
-                    continue;
-                }
+            if let Some(proj) = projection
+                && !proj.contains_type(parent_ty)
+            {
+                continue;
             }
             if let Some(spec) = spec {
                 if !spec.allowed_parents.contains(parent_ty) {
                     continue;
                 }
             } else {
-                if let Some(known) = fallback_types.as_ref() {
-                    if !known.contains(parent_ty) {
-                        continue;
-                    }
+                if let Some(known) = fallback_types.as_ref()
+                    && !known.contains(parent_ty)
+                {
+                    continue;
                 }
-                if let Some(allowed) = fallback_ancestors.as_ref() {
-                    if !allowed.contains(parent_ty) {
-                        continue;
-                    }
+                if let Some(allowed) = fallback_ancestors.as_ref()
+                    && !allowed.contains(parent_ty)
+                {
+                    continue;
                 }
             }
             parents.insert(parent_uid);

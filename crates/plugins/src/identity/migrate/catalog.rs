@@ -77,10 +77,10 @@ pub(super) async fn resolve_user_id(
     subject: &str,
 ) -> Result<Option<i64>, IdentityError> {
     let trimmed = subject.trim();
-    if let Ok(id) = trimmed.parse::<i64>() {
-        if id > 0 {
-            return Ok(Some(id));
-        }
+    if let Ok(id) = trimmed.parse::<i64>()
+        && id > 0
+    {
+        return Ok(Some(id));
     }
     let backend = conn.get_database_backend();
     let sql = format!("SELECT id FROM {users_table} WHERE public_id = ? LIMIT 1");

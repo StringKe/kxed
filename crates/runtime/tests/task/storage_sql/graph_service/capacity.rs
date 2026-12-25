@@ -214,14 +214,12 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
                 .found()
                 .unwrap()
                 .lease
+                && opener.is_none_or(|opener| opener.owner != lease.owner)
+                && claims
+                    .last()
+                    .is_none_or(|(generation, _)| *generation != lease.generation)
             {
-                if opener.is_none_or(|opener| opener.owner != lease.owner)
-                    && claims
-                        .last()
-                        .is_none_or(|(generation, _)| *generation != lease.generation)
-                {
-                    claims.push((lease.generation, Instant::now()));
-                }
+                claims.push((lease.generation, Instant::now()));
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

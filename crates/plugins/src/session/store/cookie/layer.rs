@@ -226,10 +226,8 @@ async fn finalize_response(
     restore_persistence(session, force_save).await;
 
     if slot.is_deleted() && session.id().is_none() && session.is_empty().await {
-        if had_cookie {
-            if let Some(clear) = build_clear_cookie(&slot.spec) {
-                response.headers_mut().append(SET_COOKIE, clear);
-            }
+        if had_cookie && let Some(clear) = build_clear_cookie(&slot.spec) {
+            response.headers_mut().append(SET_COOKIE, clear);
         }
         return response;
     }
@@ -238,19 +236,17 @@ async fn finalize_response(
         if let Err(error) = session.save().await {
             return AppErr::from(SessionError::from(error)).into_response();
         }
-    } else if force_save {
-        if let Some(mut record) = slot.loaded_record() {
-            record.expiry_date = match session.expiry().unwrap_or(slot.default_expiry) {
-                Expiry::OnInactivity(dur) => OffsetDateTime::now_utc().saturating_add(dur),
-                Expiry::AtDateTime(at) => at,
-                Expiry::OnSessionEnd => record.expiry_date,
-            };
-            if let Err(error) = slot.seal_record(&record, false) {
-                return AppErr::from(SessionError::from(tower_sessions::session::Error::Store(
-                    error,
-                )))
-                .into_response();
-            }
+    } else if force_save && let Some(mut record) = slot.loaded_record() {
+        record.expiry_date = match session.expiry().unwrap_or(slot.default_expiry) {
+            Expiry::OnInactivity(dur) => OffsetDateTime::now_utc().saturating_add(dur),
+            Expiry::AtDateTime(at) => at,
+            Expiry::OnSessionEnd => record.expiry_date,
+        };
+        if let Err(error) = slot.seal_record(&record, false) {
+            return AppErr::from(SessionError::from(tower_sessions::session::Error::Store(
+                error,
+            )))
+            .into_response();
         }
     }
 

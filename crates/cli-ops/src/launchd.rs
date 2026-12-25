@@ -134,10 +134,10 @@ pub fn registered(name: &str) -> Result<PathBuf, AppErr> {
 
 pub fn collect_environment(env_file: Option<&Path>) -> Result<BTreeMap<String, String>, AppErr> {
     let mut vars = BTreeMap::new();
-    if let Ok(env) = std::env::var("KXED_ENV") {
-        if !env.trim().is_empty() {
-            vars.insert("KXED_ENV".to_owned(), env);
-        }
+    if let Ok(env) = std::env::var("KXED_ENV")
+        && !env.trim().is_empty()
+    {
+        vars.insert("KXED_ENV".to_owned(), env);
     }
     if let Some(path) = env_file {
         let content = std::fs::read_to_string(path).map_err(io_failure(path))?;

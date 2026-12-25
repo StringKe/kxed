@@ -140,10 +140,10 @@ fn write_bar(
         }
         if let Some(search) = merged {
             modal::render_with(area, search, advanced_filters, s);
-        } else if area.show_advanced_modal() {
-            if let Some(search) = area.advanced_search {
-                modal::render(area, search, s);
-            }
+        } else if area.show_advanced_modal()
+            && let Some(search) = area.advanced_search
+        {
+            modal::render(area, search, s);
         }
     });
     sink.render(crate::view! {

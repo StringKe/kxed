@@ -116,13 +116,13 @@ impl ExecutionLease {
     }
 
     fn record_failure<T>(&self, result: &Result<T, TaskStoreError>) {
-        if let Err(error) = result {
-            if !error.is_transient() {
-                *self
-                    .failure
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(*error);
-            }
+        if let Err(error) = result
+            && !error.is_transient()
+        {
+            *self
+                .failure
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(*error);
         }
     }
 
