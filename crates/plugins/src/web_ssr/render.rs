@@ -141,7 +141,12 @@ impl SsrRenderer {
         };
         Ok(Self {
             inner: Arc::new(RendererInner {
-                workers: WorkerPool::new(workers, stack_exec),
+                workers: WorkerPool::new(
+                    workers,
+                    config.max_memory_bytes,
+                    config.max_stack_bytes,
+                    stack_exec,
+                ),
                 admission: RenderAdmission::new(config.concurrency, config.max_queued),
                 budget: config.budget,
                 max_memory_bytes: config.max_memory_bytes,

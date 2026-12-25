@@ -221,15 +221,14 @@ pub(crate) async fn run_in_worker(
                                     }
                                 }
                                 Err(err) => {
-                                    tracing::warn!(target: "kxed::web_ssr", request_id, error = %err, "SSR background job threw");
-                                    tokio::task::yield_now().await;
-                                    if let Ok(r) = rx.try_recv() {
-                                        break r;
-                                    }
-                                    if !worker.runtime.is_job_pending().await && !timer_check.has_active() {
-                                        break Err(job_script_error(err.to_string()));
-                                    }
+                                    tracing::warn!(
+                                        target: "kxed::web_ssr",
+                                        request_id,
+                                        error = %err,
+                                        "SSR background job threw"
+                                    );
                                     last_job_err = Some(err.to_string());
+                                    tokio::task::yield_now().await;
                                 }
                             },
                         },
@@ -262,8 +261,13 @@ pub(crate) async fn run_in_worker(
                 worker.requests_since_gc.store(0, Ordering::Relaxed);
             }
             Err(err) => {
+                tracing::warn!(
+                    target: "kxed::web_ssr",
+                    request_id,
+                    error = %err,
+                    "SSR worker runtime rebuild failed; retiring worker"
+                );
                 worker.poisoned = true;
-                return Err(err);
             }
         }
     } else {

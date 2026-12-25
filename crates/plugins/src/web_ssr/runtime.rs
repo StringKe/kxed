@@ -64,16 +64,25 @@ impl Drop for AllWorkersLease {
 /// `interrupt_handler` 硬中断。`WebSsrPlugin` 与 `SsrRenderer` 共用。
 pub(crate) struct WorkerPool {
     pool_size: usize,
+    max_memory_bytes: usize,
+    max_stack_bytes: usize,
     idle_workers: Arc<SyncMutex<Vec<Worker>>>,
     permits: Arc<Semaphore>,
     stack_exec: Option<LargeStackExecutor>,
 }
 
 impl WorkerPool {
-    pub(crate) fn new(workers: Vec<Worker>, stack_exec: Option<LargeStackExecutor>) -> Self {
+    pub(crate) fn new(
+        workers: Vec<Worker>,
+        max_memory_bytes: usize,
+        max_stack_bytes: usize,
+        stack_exec: Option<LargeStackExecutor>,
+    ) -> Self {
         let count = workers.len().max(1);
         Self {
             pool_size: count,
+            max_memory_bytes,
+            max_stack_bytes,
             idle_workers: Arc::new(SyncMutex::new(workers)),
             permits: Arc::new(Semaphore::new(count)),
             stack_exec,
@@ -100,11 +109,18 @@ impl WorkerPool {
             .acquire_owned()
             .await
             .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
-        let worker = self
-            .idle_workers
-            .lock()
-            .pop()
-            .ok_or_else(|| WebSsrError::Runtime("SSR worker pool exhausted".to_owned()))?;
+        let popped = self.idle_workers.lock().pop();
+        let worker = match popped {
+            Some(worker) => worker,
+            None => {
+                let memory = self.max_memory_bytes;
+                let stack = self.max_stack_bytes;
+                let rt = self
+                    .run_on_executor(async move { create_configured_runtime(memory, stack).await })
+                    .await??;
+                Worker::new(rt, memory, stack)
+            }
+        };
         Ok(WorkerLease {
             idle_workers: Arc::clone(&self.idle_workers),
             worker: Some(worker),
@@ -208,7 +224,7 @@ impl QuickJsSsrPool {
             }
         };
         Ok(Self {
-            workers: WorkerPool::new(workers, stack_exec),
+            workers: WorkerPool::new(workers, max_memory_bytes, max_stack_bytes, stack_exec),
             bundle: RwLock::new(bundle),
         })
     }

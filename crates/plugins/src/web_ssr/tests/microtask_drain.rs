@@ -127,3 +127,70 @@ async fn infinite_throwing_microtask_loop_times_out_within_budget() {
         started.elapsed()
     );
 }
+
+/// 用例 4：`__kxed_ssr_call` 异步 bridge 在途时微任务抛错，页面仍正常返回 200
+#[tokio::test]
+async fn microtask_throw_while_ssr_call_in_flight_still_renders() {
+    use super::{boot_web_ssr, get_response, make_ssr_dir, read_body_string};
+    use crate::web_ssr::WebSsrPlugin;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+
+    let ssr_js = r#"
+        export async function render(req) {
+            const p = __kxed_ssr_call(
+                "web_ssr_bridge.public_info",
+                JSON.stringify({ a: "in-flight" }),
+                "{}"
+            );
+            queueMicrotask(() => { throw new Error('microtask-boom-during-ssr-call'); });
+            const res = JSON.parse(await p);
+            return {
+                status: 200,
+                html: `<main>${res.echo.a}</main>`,
+            };
+        }
+    "#;
+    let dir = make_ssr_dir(ssr_js);
+    let (mut running, router) = boot_web_ssr(
+        WebSsrPlugin::new()
+            .with_dir(dir.path())
+            .with_origin("https://app.test")
+            .with_pool_size(1),
+    )
+    .await;
+
+    let resp = get_response(&router, Request::get("/").body(Body::empty()).unwrap()).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = read_body_string(resp).await;
+    assert!(html.contains("<main>in-flight</main>"), "html={html}");
+
+    running.shutdown().await.expect("shutdown");
+}
+
+/// 用例 5：Worker 标记 poisoned 丢弃后，下一次获取自动补建新 Worker，不会永久耗尽池子
+#[tokio::test]
+async fn poisoned_worker_is_replenished_on_next_acquire() {
+    use crate::web_ssr::runtime::WorkerPool;
+    use crate::web_ssr::runtime_worker::{create_configured_runtime, Worker};
+
+    let mem = 32 * 1024 * 1024;
+    let stack = 2 * 1024 * 1024;
+    let rt = create_configured_runtime(mem, stack).await.expect("rt");
+    let pool = WorkerPool::new(vec![Worker::new(rt, mem, stack)], mem, stack, None);
+
+    // 第一次借出后标记作废并归还（drop 时不回池）
+    {
+        let mut lease = pool.acquire_worker().await.expect("first acquire");
+        lease.worker.as_mut().expect("worker").poisoned = true;
+    }
+
+    // 第二次借出必须自动补建新 Worker，而非报 SSR worker pool exhausted
+    let lease2 = pool
+        .acquire_worker()
+        .await
+        .expect("pool should replenish poisoned worker");
+    assert!(lease2.worker.is_some());
+    drop(lease2);
+    pool.shutdown().await;
+}
