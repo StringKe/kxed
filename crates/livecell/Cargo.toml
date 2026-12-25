@@ -25,7 +25,7 @@ fly-sqlite = ["fly-seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning
 fuzz = ["sdui", "fly-seaorm"]
 
 [dependencies]
-ammonia = { version = "4.2.5", optional = true }
+ammonia = { version = "4.2.7", optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
 blake3.workspace = true
 const-hex = { workspace = true, default-features = true, optional = true }
