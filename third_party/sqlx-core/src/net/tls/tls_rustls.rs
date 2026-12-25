@@ -117,6 +117,7 @@ where
         feature = "_tls-rustls-ring-webpki",
         feature = "_tls-rustls-ring-native-roots"
     ))]
+    #[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
     let provider = Arc::new(rustls::crypto::ring::default_provider());
 
     // Unwrapping is safe here because we use a default provider.

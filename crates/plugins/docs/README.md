@@ -151,7 +151,7 @@ async fn main() -> kxed::Result<()> {
 
 - `cluster-backends` 同时编译 Task、认证、会话、缓存、限流、状态机、补发与批量写入的 Redis 支持。运行时仍需选择后端。
 - 进程内 HTTPS 的 `tls` 使用 aws-lc-rs，`tls-ring` 使用 ring。两者同开时选 aws-lc-rs。
-- Redis 的 `redis-tls` 使用 aws-lc-rs，`redis-tls-ring` 使用 ring。两者同开时选 ring。认证、邮件和 Web Push 也使用 ring。
+- Redis 的 `redis-tls` 使用 aws-lc-rs，`redis-tls-ring` 使用 ring。两者同开时选 aws-lc-rs。认证、邮件和 Web Push 也使用 ring。
 
 ## 扩展与验证
 

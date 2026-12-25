@@ -57,14 +57,15 @@ pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
         .map_err(|error| Error::new(ErrorKind::Tls, error))
 }
 
-#[cfg(feature = "redis-tls-ring")]
-fn provider() -> fred::rustls::crypto::CryptoProvider {
-    fred::rustls::crypto::ring::default_provider()
-}
-
-#[cfg(all(feature = "redis-tls", not(feature = "redis-tls-ring")))]
+#[cfg(feature = "redis-tls")]
 fn provider() -> fred::rustls::crypto::CryptoProvider {
     fred::rustls::crypto::aws_lc_rs::default_provider()
+}
+
+#[cfg(all(feature = "redis-tls-ring", not(feature = "redis-tls")))]
+#[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
+fn provider() -> fred::rustls::crypto::CryptoProvider {
+    fred::rustls::crypto::ring::default_provider()
 }
 
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]

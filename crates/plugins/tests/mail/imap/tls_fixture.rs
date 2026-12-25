@@ -69,7 +69,7 @@ const SERVER_KEY_PKCS8_DER: &[u8] = &[
 ];
 
 pub fn server_tls_acceptor() -> TlsAcceptor {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = kxed_runtime::tls_client::default_crypto_provider();
     let server_cert = CertificateDer::from(SERVER_CERT_DER.to_vec());
     let ca_cert = CertificateDer::from(CA_CERT_DER.to_vec());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(SERVER_KEY_PKCS8_DER.to_vec()));
@@ -83,7 +83,7 @@ pub fn server_tls_acceptor() -> TlsAcceptor {
 }
 
 pub fn client_tls_config() -> Arc<ClientConfig> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = kxed_runtime::tls_client::default_crypto_provider();
     let mut roots = RootCertStore::empty();
     roots
         .add(CertificateDer::from(CA_CERT_DER.to_vec()))

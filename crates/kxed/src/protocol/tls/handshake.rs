@@ -138,6 +138,7 @@ pub(super) fn provider(policy: TlsKeyExchangePolicy) -> Result<CryptoProvider, S
 }
 
 #[cfg(all(feature = "tls-ring", not(feature = "tls")))]
+#[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 tls-ring 回退特性
 pub(super) fn provider(policy: TlsKeyExchangePolicy) -> Result<CryptoProvider, String> {
     if policy == TlsKeyExchangePolicy::HybridOnly {
         return Err(

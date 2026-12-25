@@ -145,15 +145,16 @@ pub fn load_root_cert_store(extra_ca_pem: Option<&str>) -> Result<RootCertStore,
 }
 
 /// 显式返回当前编译启用的 rustls `CryptoProvider`，不依赖或抢占进程全局 provider。
-#[cfg(feature = "tls-client-ring")]
+#[cfg(feature = "tls-client-aws-lc-rs")]
 pub fn default_crypto_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 /// 显式返回当前编译启用的 rustls `CryptoProvider`，不依赖或抢占进程全局 provider。
-#[cfg(all(feature = "tls-client-aws-lc-rs", not(feature = "tls-client-ring")))]
+#[cfg(all(feature = "tls-client-ring", not(feature = "tls-client-aws-lc-rs")))]
+#[allow(deprecated)] // rustls 0.23.49 起将 ring provider 标为 deprecated，保留作为显式 ring 回退特性
 pub fn default_crypto_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 /// 使用指定 `CryptoProvider` 构造统一 `rustls::ClientConfig`（合并系统根证书与 `webpki-roots`）。

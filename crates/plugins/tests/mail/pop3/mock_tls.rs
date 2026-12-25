@@ -45,7 +45,7 @@ pub fn test_tls_client_config() -> Arc<ClientConfig> {
     roots
         .add(CertificateDer::from(TEST_CERT_DER.to_vec()))
         .unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = kxed_runtime::tls_client::default_crypto_provider();
     let cfg = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -55,7 +55,7 @@ pub fn test_tls_client_config() -> Arc<ClientConfig> {
 }
 
 pub fn test_tls_acceptor() -> TlsAcceptor {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = kxed_runtime::tls_client::default_crypto_provider();
     let cert = CertificateDer::from(TEST_CERT_DER.to_vec());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(TEST_KEY_DER.to_vec()));
     let cfg = ServerConfig::builder_with_provider(provider)
