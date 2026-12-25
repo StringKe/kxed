@@ -1,6 +1,6 @@
 {
   "name": "@kxed/game-core",
-  "version": "0.0.19-alpha.9",
+  "version": "0.0.19-alpha.10",
   "description": "PixiJS 2D game vertical core: MasterClock (60/90/120fps + QualityTier) and AudioController (3-track + gesture unlock), built on @kxed/solid",
   "license": "MIT",
   "type": "module",
